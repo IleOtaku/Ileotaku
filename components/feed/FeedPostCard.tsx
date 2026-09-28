@@ -155,6 +155,8 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
   const [boostLevel, setBoostLevel] = useState(post.boostLevel ?? 0);
   const [boostExpiresAt, setBoostExpiresAt] = useState(post.boostExpiresAt);
   const [videoProgress, setVideoProgress] = useState(0);
+  const [videoCurrentTime, setVideoCurrentTime] = useState(0);
+  const [showVideoControls, setShowVideoControls] = useState(false);
   const { download: downloadPost, downloading: downloadingPost, canDownload } = usePostDownload(post);
   const cardRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -437,7 +439,18 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
       </p>
 
       {isVideo ? (
-        <div className="relative mt-3 overflow-hidden rounded-xl border border-bg4 bg-black">
+        <div
+          className="group relative mt-3 overflow-hidden rounded-xl border border-bg4 bg-black"
+          onMouseEnter={() => setShowVideoControls(true)}
+          onMouseLeave={() => setShowVideoControls(false)}
+          onClick={() => setShowVideoControls((v) => !v)}
+          onContextMenu={(e) => {
+            // Custom right-click: the browser's native "Save video as" menu never appears — this
+            // opens the same options menu (Download/Boost/Report) the "⋯" button does instead.
+            e.preventDefault();
+            setMenuOpen(true);
+          }}
+        >
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
           <video
             ref={videoRef}
@@ -451,12 +464,10 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
             playsInline
             onTimeUpdate={(e) => {
               const v = e.currentTarget;
+              setVideoCurrentTime(v.currentTime);
               if (v.duration) setVideoProgress((v.currentTime / v.duration) * 100);
             }}
           />
-          <div className="absolute inset-x-0 bottom-0 h-1 bg-white/10">
-            <div className="h-full bg-clay transition-[width]" style={{ width: `${videoProgress}%` }} />
-          </div>
           <div className="absolute left-2 top-2 flex items-center gap-1.5">
             {videoResLabel && (
               <span className="rounded-full bg-black/70 px-2 py-0.5 font-noto text-[10px] font-semibold text-gold">
@@ -465,14 +476,49 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
             )}
             <EditingAppBadge app={post.editingApp} />
           </div>
-          {post.videoDuration !== undefined && post.videoDuration > 0 && (
+          {/* Seek bar — a thin passive line normally, expanding into a clickable, time-labeled bar
+              on hover or whenever the video isn't actively playing (scrolled away, autoplay paused). */}
+          <div
+            className={`absolute inset-x-0 bottom-0 transition-all duration-200 ${
+              showVideoControls || !isPlayingVideo ? "bg-gradient-to-t from-black/80 to-transparent px-3 pb-2 pt-6" : ""
+            }`}
+            onClick={(e) => {
+              const v = videoRef.current;
+              if (!v || !v.duration) return;
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              v.currentTime = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * v.duration;
+            }}
+          >
+            <div
+              className={`w-full cursor-pointer rounded-full bg-white/30 transition-all ${
+                showVideoControls || !isPlayingVideo ? "h-1.5" : "h-1"
+              }`}
+            >
+              <div className="h-full rounded-full bg-clay transition-[width]" style={{ width: `${videoProgress}%` }} />
+            </div>
+            {(showVideoControls || !isPlayingVideo) && (
+              <div className="mt-1 flex justify-between font-mono text-[10px] text-white">
+                <span>{formatDuration(Math.floor(videoCurrentTime))}</span>
+                <span>{formatDuration(post.videoDuration ?? 0)}</span>
+              </div>
+            )}
+          </div>
+          {!showVideoControls && isPlayingVideo && post.videoDuration !== undefined && post.videoDuration > 0 && (
             <span className="absolute bottom-2 right-2 rounded-full bg-black/70 px-2 py-0.5 font-noto text-[10px] font-semibold text-ivory">
               {formatDuration(post.videoDuration)}
             </span>
           )}
         </div>
       ) : (
-        <ImageGrid images={post.attachments ?? []} resLabel={imageResLabel} tier={post.imageResolution} />
+        <div
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setMenuOpen(true);
+          }}
+        >
+          <ImageGrid images={post.attachments ?? []} resLabel={imageResLabel} tier={post.imageResolution} />
+        </div>
       )}
 
       <div className="mt-4 flex items-center gap-5 border-t border-bg4 pt-3">

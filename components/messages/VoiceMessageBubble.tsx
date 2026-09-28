@@ -63,6 +63,17 @@ export default function VoiceMessageBubble({ url, duration, isOwn, waveform, acc
   const progress = total > 0 ? position / total : 0;
   const activeIndex = Math.floor(progress * bars.length);
 
+  /** Beta feedback: "voice notes should be seekable." Clicking anywhere along the waveform jumps
+   * playback to that point — same click-to-seek gesture as the feed video seek bar. */
+  function seek(e: React.MouseEvent<HTMLDivElement>) {
+    const audio = audioRef.current;
+    if (!audio || !total) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    audio.currentTime = pos * total;
+    setPosition(pos * total);
+  }
+
   // Beta feedback: "the color picked for dms bubble should be the same for the voice note icon."
   // With a custom bubble color the whole control is drawn from it: the play button is a solid disc in
   // the bubble's text color with the play/pause glyph cut out in the bubble color itself, and the
@@ -85,7 +96,14 @@ export default function VoiceMessageBubble({ url, duration, isOwn, waveform, acc
           {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
         </span>
       </button>
-      <div className="flex h-7 flex-1 items-center gap-[2px]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+      <div
+        onClick={seek}
+        className="flex h-7 flex-1 cursor-pointer items-center gap-[2px]"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(progress * 100)}
+      >
         {bars.map((h, i) => {
           const isActive = i < activeIndex || (progress > 0 && i === activeIndex);
           const nearHead = playing && Math.abs(i - activeIndex) <= 1;

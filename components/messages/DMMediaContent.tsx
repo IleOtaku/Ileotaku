@@ -16,6 +16,10 @@ export interface DMMediaContentProps {
    * Omitted entirely for share cards (manga/post) — only real media (image/video/voice/file/
    * sticker) gets the quick-forward overlay; those still have Forward via the long-press menu. */
   onForward?: () => void;
+  /** False for any view-controlled message (view-once, timed, multi-view, daily) — hides every
+   * download affordance on the rendered media, since that content is meant to disappear rather
+   * than be saved out to a device. Defaults to true for ordinary messages. */
+  allowDownload?: boolean;
 }
 
 /** Visible always on mobile, only on hover on desktop — same "sm:opacity-0 sm:group-hover:opacity-100"
@@ -50,7 +54,7 @@ function formatBytes(bytes?: number): string {
  * — everything else about the bubble (bubble shape/color, timestamp, reactions, reply quote)
  * stays exactly as MessagesClient already renders it around this. Returns null for a plain text
  * message, so callers can render this unconditionally right before MentionText. */
-export default function DMMediaContent({ message: m, isOwn, accentColor, onForward }: DMMediaContentProps) {
+export default function DMMediaContent({ message: m, isOwn, accentColor, onForward, allowDownload = true }: DMMediaContentProps) {
 
   if (m.sharedMangaId) {
     return (
@@ -102,6 +106,7 @@ export default function DMMediaContent({ message: m, isOwn, accentColor, onForwa
             isOwn={isOwn}
             width={m.mediaWidth}
             height={m.mediaHeight}
+            allowDownload={allowDownload}
           />
           {onForward && <ForwardOverlayButton onForward={onForward} className="right-3 top-2" />}
         </div>
@@ -139,6 +144,7 @@ export default function DMMediaContent({ message: m, isOwn, accentColor, onForwa
             height={m.mediaHeight}
             caption={m.text || undefined}
             isOwn={isOwn}
+            allowDownload={allowDownload}
           />
           {/* Left corner — the video's own duration badge already owns the top-right. */}
           {onForward && <ForwardOverlayButton onForward={onForward} className="left-3 top-2" />}
@@ -189,7 +195,7 @@ export default function DMMediaContent({ message: m, isOwn, accentColor, onForwa
               <Forward className="h-4 w-4" />
             </button>
           )}
-          <Download className="h-4 w-4 shrink-0 opacity-70" />
+          {allowDownload && <Download className="h-4 w-4 shrink-0 opacity-70" />}
         </a>
       );
 

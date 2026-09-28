@@ -61,7 +61,21 @@ export default function ViewControlledMedia({
   onRevealed,
 }: DMMediaContentProps & { conversationId: string; viewerUid: string; onRevealed?: (messageId: string) => void }) {
   const [revealed, setRevealed] = useState(false);
+  // Best-effort screenshot deterrent for view-once content: switching away from the tab hides the
+  // revealed media behind the lock card again (without touching `revealed` itself, so coming back
+  // doesn't re-trigger recordMessageView or fall foul of isMessageViewable already being spent).
+  const [tabHidden, setTabHidden] = useState(false);
   const settings = m.viewSettings;
+  const isViewOnce = settings?.mode === "view_once";
+
+  useEffect(() => {
+    if (!revealed || !isViewOnce) return;
+    function onVisibilityChange() {
+      setTabHidden(document.hidden);
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [revealed, isViewOnce]);
 
   if (!settings || isOwn) return <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} onForward={onForward} />;
 
@@ -97,9 +111,23 @@ export default function ViewControlledMedia({
     );
   }
 
+  if (isViewOnce && tabHidden) {
+    return (
+      <div className="relative mb-1 flex h-40 w-56 flex-col items-center justify-center gap-2 overflow-hidden rounded-xl bg-black/60 text-ivory">
+        <Lock className="h-6 w-6" />
+        <span className="font-noto text-xs font-semibold">Hidden while the app is in the background</span>
+      </div>
+    );
+  }
+
   return (
-    <div className="relative">
-      <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} onForward={onForward} />
+    <div
+      className="relative"
+      style={isViewOnce ? { userSelect: "none", WebkitUserSelect: "none" } : undefined}
+      onContextMenu={(e) => { if (isViewOnce) e.preventDefault(); }}
+      data-view-once={isViewOnce ? "true" : undefined}
+    >
+      <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} onForward={onForward} allowDownload={false} />
       {settings.mode === "timed" && settings.expiresAt && <CountdownBadge expiresAt={settings.expiresAt} />}
     </div>
   );

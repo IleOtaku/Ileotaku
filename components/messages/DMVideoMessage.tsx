@@ -18,6 +18,9 @@ export interface DMVideoMessageProps {
   height?: number;
   caption?: string;
   isOwn: boolean;
+  /** False for view-controlled media — hides the Download control and blocks the native
+   * right-click "Save video as" menu. Defaults to true. */
+  allowDownload?: boolean;
 }
 
 const CARD_WIDTH = 280;
@@ -30,7 +33,7 @@ const CONTROLS_HIDE_MS = 2500;
  *   mouse-move. Muted by default (browsers only allow silent autoplay) with an unmute button.
  * - Controls: play/pause, mute, current / total time, a scrubbable seek bar, fullscreen, and Download.
  *   Download is ALWAYS the plain original — private conversations are never watermarked. */
-export function DMVideoMessage({ url, posterUrl, duration, width, height, caption, isOwn }: DMVideoMessageProps) {
+export function DMVideoMessage({ url, posterUrl, duration, width, height, caption, isOwn, allowDownload = true }: DMVideoMessageProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -107,6 +110,7 @@ export function DMVideoMessage({ url, posterUrl, duration, width, height, captio
           playsInline
           preload="metadata"
           muted={muted}
+          onContextMenu={(e) => { if (!allowDownload) e.preventDefault(); }}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onEnded={() => {
@@ -167,9 +171,11 @@ export function DMVideoMessage({ url, posterUrl, duration, width, height, captio
               <button type="button" onClick={fullscreen} aria-label="Fullscreen">
                 <Maximize2 className="h-4 w-4" />
               </button>
-              <button type="button" onClick={(e) => { e.stopPropagation(); void downloadMediaDirect(url, "video.mp4"); }} aria-label="Download video">
-                <Download className="h-4 w-4" />
-              </button>
+              {allowDownload && (
+                <button type="button" onClick={(e) => { e.stopPropagation(); void downloadMediaDirect(url, "video.mp4"); }} aria-label="Download video">
+                  <Download className="h-4 w-4" />
+                </button>
+              )}
             </div>
           </div>
         </div>

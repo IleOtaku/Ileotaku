@@ -2510,8 +2510,11 @@ export default function MessagesClient() {
                               >
                                 <Copy className="h-4 w-4" /> Copy
                               </button>
-                              {/* Download — media only, always the plain original (never watermarked). */}
-                              {(m.mediaType === "image" || m.mediaType === "video" || m.mediaType === "voice" || m.mediaType === "file" || m.mediaType === "gif") &&
+                              {/* Download — media only, always the plain original (never watermarked).
+                                  Never offered for view-controlled messages (view-once, timed,
+                                  multi-view, daily): that content is meant to disappear, not be saved. */}
+                              {!m.viewSettings?.mode &&
+                                (m.mediaType === "image" || m.mediaType === "video" || m.mediaType === "voice" || m.mediaType === "file" || m.mediaType === "gif") &&
                                 (m.mediaUrl || (m.mediaUrls?.length ?? 0) > 0) && (
                                   <button
                                     type="button"

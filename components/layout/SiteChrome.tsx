@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { subscribeToUnreadDMCount } from "@/lib/dms";
-import { updateAppBadge } from "@/lib/notifications";
+import { markAllAsRead, updateAppBadge } from "@/lib/notifications";
 import Footer from "./Footer";
 import Navbar from "./Navbar";
 
@@ -40,6 +40,21 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
       return;
     }
     return subscribeToUnreadDMCount(user.uid, (count) => updateAppBadge(count));
+  }, [user]);
+
+  // Beta feedback: "Clear notifications when app opens" — reopening the app (foregrounding the
+  // tab/PWA, including via a push notification's own tap-to-open) marks every notification read
+  // and clears the PWA badge immediately, instead of waiting for the user to open the bell.
+  useEffect(() => {
+    if (!user) return;
+    function onVisible() {
+      if (document.visibilityState !== "visible" || !user) return;
+      markAllAsRead(user.uid).catch(() => {});
+      updateAppBadge(0).catch(() => {});
+    }
+    onVisible();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [user]);
 
   const isImmersiveRoute =

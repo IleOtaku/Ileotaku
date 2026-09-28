@@ -64,7 +64,16 @@ export class VoiceRecorder {
     if (typeof MediaRecorder === "undefined") throw new Error("Voice recording isn't supported in this browser.");
 
     this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+      // Beta feedback: "voice note quality is low." autoGainControl plus explicit 48kHz/16-bit
+      // capture, matching what the call audio path now asks for (lib/webrtc.ts).
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+        sampleRate: 48000,
+        sampleSize: 16,
+      },
     });
 
     const mimeType = MIME_CANDIDATES.find((t) => MediaRecorder.isTypeSupported(t)) || "";
@@ -72,7 +81,12 @@ export class VoiceRecorder {
     this.chunks = [];
     this.maxReached = false;
     try {
-      this.mediaRecorder = new MediaRecorder(this.stream, mimeType ? { mimeType } : undefined);
+      // 128kbps instead of MediaRecorder's low-bitrate default — a voice note is kept and
+      // replayed, unlike a live call, so the extra bytes are worth it for clarity.
+      this.mediaRecorder = new MediaRecorder(this.stream, {
+        ...(mimeType ? { mimeType } : {}),
+        audioBitsPerSecond: 128000,
+      });
     } catch (error) {
       this.cleanup();
       throw error;

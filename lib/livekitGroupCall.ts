@@ -11,6 +11,7 @@
  * needed no changes at all to make this swap.
  */
 import {
+  AudioPresets,
   ConnectionState,
   Room,
   RoomEvent,
@@ -24,6 +25,13 @@ import { auth } from "./firebase";
 import { groupCallRoomName } from "./livekitRoom";
 
 export type PeerState = "connecting" | "connected" | "reconnecting" | "failed";
+
+/** Beta feedback: "call quality is low." LiveKit defaults new audio tracks to its `music` preset
+ * (48kbps) — musicHighQualityStereo asks for the SFU's max (128kbps), with dtx off (LiveKit skips
+ * encoding silent frames by default, which is efficient but adds a faint "cutting in and out"
+ * texture to soft speech) and red on (redundant frames so a lost packet can still be reconstructed
+ * rather than blanking a sample). */
+const MIC_PUBLISH_OPTIONS = { audioPreset: AudioPresets.musicHighQualityStereo, dtx: false, red: true };
 
 export interface GroupCallCallbacks {
   onPeerStates?: (states: Record<string, PeerState>) => void;
@@ -75,7 +83,7 @@ export class LiveKitGroupCallManager {
    * again immediately rather than held and republished. */
   async initLocalStream(): Promise<MediaStream> {
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 48000 },
       video: false,
     });
     if (this.destroyed) {
@@ -102,7 +110,8 @@ export class LiveKitGroupCallManager {
     const room = new Room({
       adaptiveStream: true,
       dynacast: true,
-      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 48000 },
+      publishDefaults: MIC_PUBLISH_OPTIONS,
     });
     this.room = room;
 
@@ -140,7 +149,7 @@ export class LiveKitGroupCallManager {
       await room.disconnect();
       return;
     }
-    await room.localParticipant.setMicrophoneEnabled(!this.muted);
+    await room.localParticipant.setMicrophoneEnabled(!this.muted, undefined, MIC_PUBLISH_OPTIONS);
     room.remoteParticipants.forEach((p) => this.setPeerState(p.identity, "connected"));
   }
 
@@ -154,7 +163,7 @@ export class LiveKitGroupCallManager {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    this.room?.localParticipant.setMicrophoneEnabled(!muted).catch(() => {});
+    this.room?.localParticipant.setMicrophoneEnabled(!muted, undefined, MIC_PUBLISH_OPTIONS).catch(() => {});
   }
 
   /** Same "speaker" meaning as the mesh manager: silences (or restores) everyone else's audio on

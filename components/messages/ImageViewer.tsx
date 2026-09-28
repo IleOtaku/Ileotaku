@@ -14,7 +14,19 @@ const SWIPE_PX = 70;
  * double-click) to zoom in/out, mouse-wheel / trackpad-pinch zoom, swipe left/right (or arrow keys)
  * between the photos of one message, swipe down or Esc to close. Gestures are hand-rolled on pointer
  * events (two pointers = pinch) so there's no dependency and it behaves the same on touch and mouse. */
-export default function ImageViewer({ urls, startIndex = 0, onClose }: { urls: string[]; startIndex?: number; onClose: () => void }) {
+export default function ImageViewer({
+  urls,
+  startIndex = 0,
+  onClose,
+  allowDownload = true,
+}: {
+  urls: string[];
+  startIndex?: number;
+  onClose: () => void;
+  /** False for view-controlled media — hides the Download button and blocks the native
+   * right-click "Save image as" menu. Defaults to true. */
+  allowDownload?: boolean;
+}) {
   const [index, setIndex] = useState(startIndex);
   const [scale, setScale] = useState(1);
   const [tx, setTx] = useState(0);
@@ -157,14 +169,16 @@ export default function ImageViewer({ urls, startIndex = 0, onClose }: { urls: s
           <X className="h-6 w-6" />
         </button>
         {urls.length > 1 && <span className="font-noto text-sm tabular-nums">{index + 1} / {urls.length}</span>}
-        <button
-          type="button"
-          onClick={() => void downloadMediaDirect(urls[index], `photo-${index + 1}.jpg`)}
-          aria-label="Download photo"
-          className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 font-noto text-xs hover:bg-white/20"
-        >
-          <Download className="h-4 w-4" /> Download
-        </button>
+        {allowDownload && (
+          <button
+            type="button"
+            onClick={() => void downloadMediaDirect(urls[index], `photo-${index + 1}.jpg`)}
+            aria-label="Download photo"
+            className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 font-noto text-xs hover:bg-white/20"
+          >
+            <Download className="h-4 w-4" /> Download
+          </button>
+        )}
       </div>
 
       <div
@@ -184,6 +198,7 @@ export default function ImageViewer({ urls, startIndex = 0, onClose }: { urls: s
           src={urls[index]}
           alt=""
           draggable={false}
+          onContextMenu={(e) => { if (!allowDownload) e.preventDefault(); }}
           data-testid="viewer-image"
           data-scale={scale.toFixed(2)}
           className="max-h-full max-w-full select-none object-contain"

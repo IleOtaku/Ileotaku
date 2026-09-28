@@ -81,6 +81,28 @@ export interface CallDoc {
   duration?: number;
 }
 
+/** Beta feedback: "call quality is low." Browsers default Opus to its low-bitrate voice preset
+ * (~32kbps) regardless of what the mic captured — there's no getUserMedia or RTCRtpSender option
+ * for this, only the SDP's own `fmtp` line, so this rewrites it after every createOffer/
+ * createAnswer to ask for a 128kbps music-grade encode (with FEC, since a higher bitrate is wasted
+ * if a lost packet still blanks the sample instead of being reconstructed from neighbors). */
+function boostOpusAudioQuality(sdp: string): string {
+  const lines = sdp.split("\r\n");
+  const rtpmapIndex = lines.findIndex((l) => /^a=rtpmap:\d+ opus\/48000/i.test(l));
+  if (rtpmapIndex === -1) return sdp;
+  const opusPt = lines[rtpmapIndex].match(/^a=rtpmap:(\d+) opus/i)?.[1];
+  if (!opusPt) return sdp;
+
+  const fmtpIndex = lines.findIndex((l) => new RegExp(`^a=fmtp:${opusPt} `).test(l));
+  const extra = "maxaveragebitrate=128000;stereo=0;useinbandfec=1";
+  if (fmtpIndex !== -1) {
+    lines[fmtpIndex] = `${lines[fmtpIndex]};${extra}`;
+  } else {
+    lines.splice(rtpmapIndex + 1, 0, `a=fmtp:${opusPt} ${extra}`);
+  }
+  return lines.join("\r\n");
+}
+
 /** A fresh random call id — the caller mints this before writing anything, so both the
  * `calls/{callId}` doc's own id and the id handed to the callee (via the FCM push /
  * IncomingCallListener's live query) are the same value from the very first write. */
@@ -157,7 +179,17 @@ export class WebRTCCall {
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
+        // Beta feedback: "call quality is low." echoCancellation/noiseSuppression were already on;
+        // autoGainControl plus explicit 48kHz/16-bit capture (instead of whatever default the
+        // browser and mic happen to pick) is the rest of what a normal voice call asks for.
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          sampleRate: 48000,
+          sampleSize: 16,
+          channelCount: 1,
+        },
         video: false,
       });
     } catch (error) {
@@ -233,6 +265,7 @@ export class WebRTCCall {
       };
 
       const offer = await this.pc.createOffer();
+      offer.sdp = offer.sdp ? boostOpusAudioQuality(offer.sdp) : offer.sdp;
       await this.pc.setLocalDescription(offer);
 
       await setDoc(this.callDocRef, {
@@ -306,6 +339,7 @@ export class WebRTCCall {
       await this.pc.setRemoteDescription(new RTCSessionDescription(data.offer));
       await this.flushPendingCandidates();
       const answer = await this.pc.createAnswer();
+      answer.sdp = answer.sdp ? boostOpusAudioQuality(answer.sdp) : answer.sdp;
       await this.pc.setLocalDescription(answer);
 
       await updateDoc(this.callDocRef, {

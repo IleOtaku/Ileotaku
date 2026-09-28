@@ -636,7 +636,17 @@ export async function deleteGroup(conversationId: string, creatorUid: string): P
  * messages (ordered by createdAt, no mediaType filter — an equality/`in` filter combined with an
  * orderBy on a different field needs a composite index; this avoids that entirely) and filters to
  * image/video ones client-side, capped to the newest 12 by default. A conversation's message
- * history isn't large enough for "scan the last few hundred" to be a real cost. */
+ * history isn't large enough for "scan the last few hundred" to be a real cost.
+ *
+ * Two beta feedback bugs fixed here rather than in every caller (ContactInfoPanel, GroupInfoPanel,
+ * ConversationMediaClient all just read `m.mediaUrl`/`m.mediaType` off whatever this returns):
+ * - View-controlled messages (view-once, timed, multi-view, daily) are excluded entirely — that
+ *   media is meant to disappear, never to sit in a permanent "shared media" grid.
+ * - A multi-image message is one Firestore doc holding several URLs in `mediaUrls`, which used to
+ *   surface as a single grid cell no matter how many photos it actually held. Expanding it into one
+ *   synthetic entry per photo (same id + index suffix, that one photo as `mediaUrl`) makes every
+ *   existing `m.mediaUrl`-reading caller render one cell per photo for free.
+ */
 export async function getConversationMedia(conversationId: string, take = 12): Promise<DMMessage[]> {
   try {
     const q = query(
@@ -645,9 +655,18 @@ export async function getConversationMedia(conversationId: string, take = 12): P
       limit(200)
     );
     const snap = await getDocs(q);
-    const media = snap.docs
-      .map((d) => ({ id: d.id, ...d.data() }) as DMMessage)
-      .filter((m) => m.mediaType === "image" || m.mediaType === "video");
+    const media: DMMessage[] = [];
+    for (const d of snap.docs) {
+      const m = { id: d.id, ...d.data() } as DMMessage;
+      if (m.mediaType !== "image" && m.mediaType !== "video") continue;
+      if (m.viewSettings?.mode) continue;
+      if (m.mediaType === "image" && m.mediaUrls && m.mediaUrls.length > 1) {
+        m.mediaUrls.forEach((url, i) => media.push({ ...m, id: `${m.id}-${i}`, mediaUrl: url, mediaUrls: [url] }));
+      } else {
+        media.push(m);
+      }
+      if (media.length >= take) break;
+    }
     return media.slice(0, take);
   } catch (error) {
     await logError(error, { operation: "getConversationMedia", conversationId });
