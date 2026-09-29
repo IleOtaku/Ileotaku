@@ -12,6 +12,8 @@ import { Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { useAuth } from "@/hooks/useAuth";
 import { checkAndAwardAchievements } from "@/lib/achievements";
+import { recordChapterCompletion } from "@/lib/analytics";
+import { bumpCommunityChallengeProgress, recordChapterForChallenge } from "@/lib/challenges";
 import { claimStreak } from "@/lib/payments";
 import {
   getLockConfig,
@@ -140,6 +142,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   const furthestParagraphRef = useRef(0);
   const initializedFromUrl = useRef(false);
   const recordedRef = useRef<Set<string>>(new Set());
+  const trackedCompletions = useRef<Set<string>>(new Set());
   const historyTrackingRef = useRef<{ id: string; startedAt: number } | null>(null);
   const themeSyncedFromProfile = useRef(false);
 
@@ -295,6 +298,16 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
     return () => window.removeEventListener("scroll", handleScroll);
   }, [chapterIndex, gate.status]);
 
+  // ---- Missing Features sprint, Part 3: chapter completion tracking (mirrors ReaderClient's
+  // manga-format copy of this same effect) ----
+  useEffect(() => {
+    if (!user || progress < 90 || !currentChapter) return;
+    const key = `${workId}:${currentChapter.id}:${user.uid}`;
+    if (trackedCompletions.current.has(key)) return;
+    trackedCompletions.current.add(key);
+    recordChapterCompletion(workId, currentChapter.id, user.uid);
+  }, [user, progress, workId, currentChapter]);
+
   // ---- Record a read + history + bookmark once the chapter is actually open ----
   useEffect(() => {
     if (!user || !series || !currentChapter || gate.status !== "open") return;
@@ -310,6 +323,8 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
         const freshProfile = await getUserProfile(uid);
         const chaptersRead = (freshProfile?.chaptersRead ?? 0) + 1;
         await updateUserPrefs(uid, { chaptersRead });
+        recordChapterForChallenge(uid).catch(() => {});
+        bumpCommunityChallengeProgress(uid, freshProfile?.displayName ?? "Reader").catch(() => {});
         const historyId = await addHistoryEntry(uid, {
           mangaId: workId,
           title: series.title,
@@ -612,7 +627,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
 
         {gate.status === "open" && (
           <div className="mt-10 border-t pt-6" style={{ borderColor: palette.border }}>
-            <CommentSection mangaId={workId} chapterId={currentChapter.id} />
+            <CommentSection mangaId={workId} chapterId={currentChapter.id} chapterLabel={`Chapter ${currentChapter.chapterNumber}`} />
           </div>
         )}
       </main>

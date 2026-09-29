@@ -30,6 +30,7 @@ const CoverStylePicker = dynamic(() => import("@/components/profile/CoverStylePi
 const ImageCropModal = dynamic(() => import("@/components/ui/ImageCropModal"), { ssr: false });
 const HistoryTab = dynamic(() => import("@/components/profile/HistoryTab"), { ssr: false });
 const LibraryTab = dynamic(() => import("@/components/profile/LibraryTab"), { ssr: false });
+const CollectionsTab = dynamic(() => import("@/components/profile/CollectionsTab"), { ssr: false });
 const ProfilePostsTab = dynamic(() => import("@/components/profile/ProfilePostsTab"), { ssr: false });
 const SettingsTab = dynamic(() => import("@/components/profile/SettingsTab"), { ssr: false });
 import { checkAndAwardAchievements } from "@/lib/achievements";
@@ -40,10 +41,11 @@ import { getOptimizedImageUrl, uploadImage } from "@/lib/cloudinary";
 import { getUserProfile, propagateProfileChange, upsertUserProfile } from "@/lib/firestore";
 import { initials, stringToColor } from "@/lib/utils";
 
-type ProfileTab = "library" | "history" | "achievements" | "posts" | "settings";
+type ProfileTab = "library" | "collections" | "history" | "achievements" | "posts" | "settings";
 
 const TABS: { label: string; value: ProfileTab }[] = [
   { label: "Library", value: "library" },
+  { label: "Collections", value: "collections" },
   { label: "History", value: "history" },
   { label: "Achievements", value: "achievements" },
   { label: "Posts", value: "posts" },
@@ -350,6 +352,7 @@ export default function ProfileClient() {
           </div>
           <div className="mt-8">
             {tab === "library" && <LibraryTab />}
+            {tab === "collections" && <CollectionsTab />}
             {tab === "history" && <HistoryTab />}
             {tab === "achievements" && <AchievementsTab />}
             {tab === "posts" && <ProfilePostsTab />}

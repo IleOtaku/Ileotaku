@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
  * environment.
  */
 export async function POST(request: Request) {
-  const { idToken, toCreatorId, coins, mangaId } = await request.json();
+  const { idToken, toCreatorId, coins, mangaId, postId } = await request.json();
 
   if (!idToken || !toCreatorId || typeof coins !== "number" || coins <= 0) {
     return Response.json({ success: false, message: "Invalid tip request." }, { status: 400 });
@@ -57,10 +57,17 @@ export async function POST(request: Request) {
   const db = getFirestore();
   const senderRef = db.collection("users").doc(fromUserId);
   const creatorRef = db.collection("users").doc(toCreatorId);
+  const postRef = postId ? db.collection("creatorFeed").doc(postId) : null;
 
   try {
     const result = await db.runTransaction(async (tx) => {
-      const [senderSnap, creatorSnap] = await Promise.all([tx.get(senderRef), tx.get(creatorRef)]);
+      // Every read in a Firestore transaction must happen before any write — postSnap included,
+      // even though its own write (tipCount) is conditional on it existing.
+      const [senderSnap, creatorSnap, postSnap] = await Promise.all([
+        tx.get(senderRef),
+        tx.get(creatorRef),
+        postRef ? tx.get(postRef) : Promise.resolve(null),
+      ]);
       if (!senderSnap.exists) throw new Error("SENDER_NOT_FOUND");
       if (!creatorSnap.exists) throw new Error("CREATOR_NOT_FOUND");
 
@@ -74,6 +81,12 @@ export async function POST(request: Request) {
 
       tx.update(senderRef, { coins: senderBalance });
       tx.update(creatorRef, { coins: creatorBalance });
+
+      // Missing Features sprint, Part 8: tipping on feed posts — a post-scoped tip also bumps
+      // that post's own visible tip counter, inside the same transaction as the money movement.
+      if (postRef && postSnap?.exists) {
+        tx.update(postRef, { tipCount: (postSnap.data()?.tipCount ?? 0) + coins });
+      }
 
       const now = new Date().toISOString();
       tx.set(senderRef.collection("transactions").doc(), {
@@ -105,8 +118,10 @@ export async function POST(request: Request) {
       await db.collection("users").doc(toCreatorId).collection("notifications").add({
         type: NotificationType.COINS_RECEIVED,
         title: "You got tipped!",
-        body: `${result.senderDisplayName ?? "Someone"} tipped you ${coins} coins.`,
-        actionURL: "/profile",
+        body: postId
+          ? `${result.senderDisplayName ?? "Someone"} tipped you ${coins} coins on your post!`
+          : `${result.senderDisplayName ?? "Someone"} tipped you ${coins} coins.`,
+        actionURL: postId ? `/feed/${postId}` : "/profile",
         isRead: false,
         createdAt: new Date().toISOString(),
       });

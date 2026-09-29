@@ -29,6 +29,7 @@ import DeleteWorkModal from "@/components/creator/DeleteWorkModal";
 import ManageChaptersModal from "@/components/creator/ManageChaptersModal";
 import EditSeriesModal from "@/components/creator/EditSeriesModal";
 import TransferOwnershipModal from "@/components/creator/TransferOwnershipModal";
+import AnalyticsTab from "@/components/creator/AnalyticsTab";
 import EarningsChart from "@/components/creator/EarningsChart";
 import PayoutTab from "@/components/creator/PayoutTab";
 import { EmptyState, SectionEyebrow, Skeleton, Tabs } from "@/components/ui";
@@ -82,7 +83,7 @@ const GUIDELINES = [
   },
 ];
 
-type TabValue = "works" | "feed" | "stories" | "earnings" | "payout" | "stickers" | "guidelines";
+type TabValue = "works" | "feed" | "stories" | "analytics" | "earnings" | "payout" | "stickers" | "guidelines";
 
 function StatCard({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
   return (
@@ -333,6 +334,7 @@ export default function CreatorDashboardClient() {
                 { label: "Works", value: "works" },
                 { label: "Feed", value: "feed" },
                 { label: "Stories", value: "stories" },
+                { label: "Analytics", value: "analytics" },
                 { label: "Earnings", value: "earnings" },
                 { label: "Payout", value: "payout" },
                 // PART 6 — sticker packs: Platinum-only, per spec.
@@ -392,6 +394,8 @@ export default function CreatorDashboardClient() {
               {tab === "feed" && <CreatorFeedTab uid={user.uid} />}
 
               {tab === "stories" && <CreatorStoriesTab uid={user.uid} />}
+
+              {tab === "analytics" && <AnalyticsTab uid={user.uid} />}
 
               {tab === "payout" && <PayoutTab />}
 

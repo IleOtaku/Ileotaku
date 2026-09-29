@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, Play } from "lucide-react";
+import { Eye, Pin, Play } from "lucide-react";
 import { getVideoThumbnail } from "@/lib/cloudinary";
 import { Skeleton } from "@/components/ui";
 import type { CreatorPost } from "@/types";
@@ -9,6 +9,8 @@ import type { CreatorPost } from "@/types";
 export interface PostGridCardProps {
   post: CreatorPost;
   onClick: () => void;
+  /** Missing Features sprint, Part 10 — shows a small 📌 badge for a pinned post. */
+  pinned?: boolean;
 }
 
 /** Small square preview cell for a creator's Posts tab — beta feedback: "should just be small
@@ -25,7 +27,7 @@ export interface PostGridCardProps {
  * space; (3) an onError fallback — if a thumbnail URL genuinely fails to load (a deleted asset, a
  * transient Cloudinary error), the cell drops back to the same colored text-preview treatment as a
  * text-only post instead of a browser's broken-image icon. */
-export default function PostGridCard({ post, onClick }: PostGridCardProps) {
+export default function PostGridCard({ post, onClick, pinned }: PostGridCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   const isVideo = post.mediaType === "video" && !!post.videoUrl;
@@ -65,6 +67,12 @@ export default function PostGridCard({ post, onClick }: PostGridCardProps) {
             className={`h-full w-full object-cover transition-transform group-hover:scale-105 ${imgLoaded ? "opacity-100" : "opacity-0"}`}
           />
         </>
+      )}
+
+      {pinned && (
+        <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-gold">
+          <Pin className="h-3.5 w-3.5 fill-current" />
+        </span>
       )}
 
       {isVideo && !showFallback && (

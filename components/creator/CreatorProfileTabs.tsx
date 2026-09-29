@@ -44,6 +44,11 @@ export default function CreatorProfileTabs({
   // here the way the old creatorWorks-backed version required.
   const published = works;
   const social = creator.socialLinks;
+  // Missing Features sprint, Part 10 — pinned posts sort first, each carrying a 📌 badge; the
+  // sort is stable within each group so pinned/unpinned each keep their own original order.
+  const pinnedIds = creator.pinnedPosts ?? [];
+  const orderedPosts = [...posts].sort((a, b) => Number(pinnedIds.includes(b.id)) - Number(pinnedIds.includes(a.id)));
+  const pinnedCount = orderedPosts.filter((p) => pinnedIds.includes(p.id)).length;
 
   return (
     <div className="mt-10">
@@ -69,10 +74,15 @@ export default function CreatorProfileTabs({
             // grid)." Already 3 columns at every width — tightened the gap to match that
             // reference (Instagram/TikTok grids sit edge-to-edge, not with visible breathing room
             // between cells).
-            <div className="mx-auto grid max-w-2xl grid-cols-3 gap-0.5">
-              {posts.map((post, i) => (
-                <PostGridCard key={post.id} post={post} onClick={() => setViewerIndex(i)} />
-              ))}
+            <div className="mx-auto max-w-2xl">
+              {pinnedCount > 0 && (
+                <p className="mb-1.5 px-0.5 font-syne text-xs font-semibold text-muted">📌 Pinned</p>
+              )}
+              <div className="grid grid-cols-3 gap-0.5">
+                {orderedPosts.map((post, i) => (
+                  <PostGridCard key={post.id} post={post} pinned={pinnedIds.includes(post.id)} onClick={() => setViewerIndex(i)} />
+                ))}
+              </div>
             </div>
           ))}
 
@@ -171,7 +181,7 @@ export default function CreatorProfileTabs({
       </div>
 
       {viewerIndex !== null && (
-        <CreatorPostsViewer posts={posts} startIndex={viewerIndex} onClose={() => setViewerIndex(null)} />
+        <CreatorPostsViewer posts={orderedPosts} startIndex={viewerIndex} onClose={() => setViewerIndex(null)} />
       )}
 
       <FollowListModal

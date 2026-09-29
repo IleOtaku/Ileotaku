@@ -36,6 +36,9 @@ export interface UserProfile {
   foundingCreator?: boolean;
   /** Manga/series IDs the user has saved to their personal library. */
   readingList?: string[];
+  /** Missing Features sprint, Part 10 — up to 3 of this creator's own feed post ids, shown first
+   * (with a 📌 badge) on their profile's Posts tab. */
+  pinnedPosts?: string[];
   /** Per-manga last-read position, keyed by manga id — powers the profile's "Currently Reading" grid. */
   readingProgress?: Record<string, ReadingProgressEntry>;
   /** Total chapters read across all series — a simple lifetime counter. */
@@ -416,6 +419,12 @@ export interface CreatorWork {
   contentRating?: string;
   updateSchedule?: string;
   chapterCount?: number;
+  /** Missing Features sprint, Part 11/14/16/18 — mirrors the identically-named fields on
+   * PublishedSeries; see that interface's doc comments. */
+  nextChapterExpected?: string;
+  contentWarnings?: string[];
+  trailerUrl?: string;
+  ageRating?: "G" | "PG" | "PG-13" | "R";
 
   /** Copyright certificate, generated once on approval — see /creator/certificate/[certId]. */
   certId?: string;
@@ -465,6 +474,17 @@ export interface PublishedSeries {
    * getAllPublishedSeries()/getPublishedSeries() this filters by default) without touching its
    * chapters or any reader's unlock records, so "Restore Series" can bring it straight back. */
   isHidden?: boolean;
+  /** Missing Features sprint, Part 11 — ISO date string; shown on the series page as "Next
+   * chapter: Oct 21" alongside `updateSchedule`. */
+  nextChapterExpected?: string;
+  /** Missing Features sprint, Part 14 — content warning chips selected at creation/edit time. */
+  contentWarnings?: string[];
+  /** Missing Features sprint, Part 16 — a short trailer video, uploaded to Cloudinary. */
+  trailerUrl?: string;
+  /** Missing Features sprint, Part 18 — G/PG/PG-13/R, set by the admin approving the series (or
+   * defaulted from the creator's own submission). Absent on any series predating the age gate —
+   * treated as non-restricted (see isAdultContent() in lib/ageGate.ts). */
+  ageRating?: "G" | "PG" | "PG-13" | "R";
 }
 
 /** One chapter of a creator-published work, stored at `series/{workId}/chapters/{chapterId}`.
@@ -846,6 +866,22 @@ export interface SeriesRating {
   review?: string;
   isSpoiler?: boolean;
   createdAt: string;
+  /** Missing Features sprint (Part 5 — reviews): an optional short headline for the written
+   * review, shown bold above the body in the Community Reviews list. Absent on a bare star rating
+   * with no title, or on any rating saved before this field existed. */
+  title?: string;
+  /** Denormalized from the author's profile at submit time (same convention as CreatorPost/
+   * SeriesComment) so the reviews list never needs a per-review profile lookup. */
+  displayName?: string;
+  photoURL?: string;
+  isVerified?: boolean;
+  verifiedType?: string | null;
+  /** UIDs who marked this review "Helpful" — count is `helpfulBy.length` (mirrors CreatorPost's
+   * `likes`/`likes.length` pattern). `helpfulCount` is kept alongside it as a redundant plain
+   * number ONLY because it's what the sprint spec names directly; readers should treat
+   * `helpfulBy.length` as the source of truth and `helpfulCount` as a denormalized mirror of it. */
+  helpfulBy?: string[];
+  helpfulCount?: number;
 }
 
 /** Lightweight social-metadata doc keyed by a creator work's own id — the average rating/count
@@ -853,6 +889,44 @@ export interface SeriesRating {
 export interface SeriesMeta {
   averageRating: number;
   ratingCount: number;
+}
+
+/* ---------------------------- Collections (Missing Features sprint, Part 2) ---------------------------- */
+
+/** A user-curated reading list — `collections/{id}`, alongside (not instead of) the profile's own
+ * flat `readingList` array: a work can sit in `readingList` (their overall library) AND in any
+ * number of named collections at once. */
+export interface Collection {
+  id: string;
+  uid: string;
+  name: string;
+  description?: string;
+  /** A workId from `workIds` to use as the cover — falls back to the first entry when unset. */
+  coverWorkId?: string;
+  workIds: string[];
+  isPublic: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* ---------------------------- Reading challenges (Missing Features sprint, Part 7) ---------------------------- */
+
+export type ReadingChallengeType = "monthly_chapters" | "genre_explorer" | "streak" | "custom";
+
+/** `challenges/{uid}/entries/{id}` — a personal reading goal; several can exist at once (this
+ * month's auto-created one, plus any custom ones). */
+export interface ReadingChallenge {
+  id: string;
+  uid: string;
+  type: ReadingChallengeType;
+  target: number;
+  current: number;
+  /** Human-readable period label, e.g. "October 2026". */
+  period: string;
+  reward: number;
+  completed: boolean;
+  completedAt?: string;
+  createdAt: string;
 }
 
 /* ---------------------------- Stories ---------------------------- */
@@ -1108,7 +1182,15 @@ export interface DMMessage {
 
 /* ---------------------------- Creator feed ---------------------------- */
 
-export type CreatorPostType = "update" | "preview" | "announcement" | "milestone";
+export type CreatorPostType = "update" | "preview" | "announcement" | "milestone" | "poll" | "fanart";
+
+/** One option of a poll post — `votedBy` is the source of truth (mirrors CreatorPost.likes),
+ * `votes` a denormalized mirror of `votedBy.length` kept in step on every vote. */
+export interface PollOption {
+  text: string;
+  votes: number;
+  votedBy: string[];
+}
 export type EditingApp = "capcut" | "alightmotion" | "aftereffects" | "premiere" | "other";
 
 export interface CreatorPost {
@@ -1236,6 +1318,27 @@ export interface CreatorPost {
   /** Times this post was bookmarked (Saved Posts) and still saved — incremented by savePost(),
    * decremented by unsavePost(). Sprint "Polish-2" Part 8. */
   bookmarkCount?: number;
+  /** Missing Features sprint, Part 8: total coins tipped on this specific post (not the same as
+   * the author's overall tip earnings, which also include tips from their series pages/profile).
+   * Bumped server-side, inside the same transaction as the tip itself — see
+   * app/api/tip-creator/route.ts. */
+  tipCount?: number;
+
+  /* ------------------------- Missing Features sprint, Part 9: polls ------------------------- */
+
+  /** Only set on `type: "poll"` posts — the question itself is `content` above. */
+  options?: PollOption[];
+  /** ISO date string — absent means "no expiry". Past this, the poll shows final results only. */
+  expiresAt?: string;
+
+  /* ------------------------- Missing Features sprint, Part 13: fan art ------------------------- */
+
+  /** Only set on `type: "fanart"` posts — the series this fan art is tagged to. */
+  taggedSeriesId?: string;
+  taggedSeriesTitle?: string;
+  /** Set by the tagged series' creator via "Feature this fan art" — shows a ⭐ badge and sorts to
+   * the top of that series' Fan Art tab. */
+  isFeaturedFanArt?: boolean;
 }
 
 /* ---------------------------- Feed post comments ---------------------------- */

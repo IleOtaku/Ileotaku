@@ -755,17 +755,26 @@ export async function submitRating(
   userId: string,
   rating: number,
   review?: string,
-  isSpoiler?: boolean
+  isSpoiler?: boolean,
+  title?: string,
+  author?: Partial<Pick<UserProfile, "displayName" | "photoURL" | "isVerified" | "verifiedType">>
 ): Promise<void> {
   try {
+    // helpfulCount/helpfulBy are deliberately left out of this write — `merge: true` then leaves
+    // whatever a review already accumulated untouched across an edit, instead of resetting it.
     await setDoc(
       doc(ratingsCollection(seriesId), userId),
       {
         userId,
         rating,
         review: review ?? "",
+        title: title?.trim().slice(0, 80) ?? "",
         isSpoiler: !!isSpoiler,
         createdAt: new Date().toISOString(),
+        ...(author?.displayName ? { displayName: author.displayName } : {}),
+        ...(author?.photoURL ? { photoURL: author.photoURL } : {}),
+        isVerified: author?.isVerified ?? false,
+        verifiedType: author?.verifiedType ?? null,
       } satisfies SeriesRating,
       { merge: true }
     );
@@ -779,6 +788,38 @@ export async function submitRating(
     );
   } catch (error) {
     await logError(error, { operation: "submitRating", seriesId, userId });
+    throw error;
+  }
+}
+
+/** Beta feedback (Missing Features sprint, Part 5): "Edit and Delete options" on your own review.
+ * Removes the rating doc and recomputes the series' average/count from what's left. */
+export async function deleteRating(seriesId: string, userId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(ratingsCollection(seriesId), userId));
+    const all = await getRatings(seriesId);
+    await setDoc(
+      doc(db, SERIES, seriesId),
+      { averageRating: all.length > 0 ? all.reduce((sum, r) => sum + r.rating, 0) / all.length : 0, ratingCount: all.length } satisfies SeriesMeta,
+      { merge: true }
+    );
+  } catch (error) {
+    await logError(error, { operation: "deleteRating", seriesId, userId });
+    throw error;
+  }
+}
+
+/** Toggles the caller's "Helpful" vote on someone else's review — one vote per viewer, undoable. */
+export async function toggleReviewHelpful(seriesId: string, reviewUserId: string, viewerUid: string): Promise<void> {
+  try {
+    const ref = doc(ratingsCollection(seriesId), reviewUserId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const current = (snap.data() as SeriesRating).helpfulBy ?? [];
+    const helpfulBy = current.includes(viewerUid) ? current.filter((u) => u !== viewerUid) : [...current, viewerUid];
+    await updateDoc(ref, { helpfulBy, helpfulCount: helpfulBy.length });
+  } catch (error) {
+    await logError(error, { operation: "toggleReviewHelpful", seriesId, reviewUserId, viewerUid });
     throw error;
   }
 }

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { BookmarkCheck, BookmarkPlus, Loader2 } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, FolderPlus, Loader2 } from "lucide-react";
+import AddToCollectionSheet from "@/components/social/AddToCollectionSheet";
 import { useAuth } from "@/hooks/useAuth";
 import { addBookmark } from "@/lib/bookmarks";
 import { addToReadingList } from "@/lib/firestore";
@@ -17,6 +18,7 @@ export default function AddToLibraryButton({ mangaId }: AddToLibraryButtonProps)
   const { user, profile } = useAuth();
   const [added, setAdded] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [collectionSheetOpen, setCollectionSheetOpen] = useState(false);
 
   const alreadyInLibrary = added || profile?.readingList?.includes(mangaId) === true;
 
@@ -43,18 +45,30 @@ export default function AddToLibraryButton({ mangaId }: AddToLibraryButtonProps)
   }
 
   return (
-    <button type="button" onClick={handleClick} disabled={saving || alreadyInLibrary} className="btn-ghost">
-      {saving ? (
-        <Loader2 className="h-4 w-4 animate-spin" />
-      ) : alreadyInLibrary ? (
-        <>
-          <BookmarkCheck className="h-4 w-4" /> In Library
-        </>
-      ) : (
-        <>
-          <BookmarkPlus className="h-4 w-4" /> Add to Library
-        </>
-      )}
-    </button>
+    <div className="flex items-center gap-1.5">
+      <button type="button" onClick={handleClick} disabled={saving || alreadyInLibrary} className="btn-ghost">
+        {saving ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : alreadyInLibrary ? (
+          <>
+            <BookmarkCheck className="h-4 w-4" /> In Library
+          </>
+        ) : (
+          <>
+            <BookmarkPlus className="h-4 w-4" /> Add to Library
+          </>
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={() => setCollectionSheetOpen(true)}
+        aria-label="Add to collection"
+        title="Add to collection"
+        className="btn-ghost !px-2.5"
+      >
+        <FolderPlus className="h-4 w-4" />
+      </button>
+      <AddToCollectionSheet open={collectionSheetOpen} onClose={() => setCollectionSheetOpen(false)} workId={mangaId} />
+    </div>
   );
 }

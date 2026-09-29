@@ -17,6 +17,8 @@ import {
   subscribeToSavedPostIds,
   type FeedPage,
 } from "@/lib/creatorFeed";
+import { getFollowedTags } from "@/lib/tags";
+import { getPublishedSeries } from "@/lib/publishedSeries";
 import type { CreatorPost } from "@/types";
 import type { DocumentData, QueryDocumentSnapshot } from "firebase/firestore";
 
@@ -47,8 +49,10 @@ export default function FeedClient() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [pendingPosts, setPendingPosts] = useState<CreatorPost[]>([]);
   const [blockedUids, setBlockedUids] = useState<Set<string>>(new Set());
+  const [followedTags, setFollowedTags] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [composerOpen, setComposerOpen] = useState(false);
+  const [fanArtSeries, setFanArtSeries] = useState<{ id: string; title: string } | undefined>(undefined);
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
   const sentinelRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -70,6 +74,26 @@ export default function FeedClient() {
       return;
     }
     getBlockedUsers(user.uid).then((uids) => setBlockedUids(new Set(uids)));
+  }, [user]);
+
+  useEffect(() => {
+    const fanArtWorkId = searchParams.get("fanart");
+    if (!fanArtWorkId) return;
+    getPublishedSeries(fanArtWorkId).then((series) => {
+      if (series) {
+        setFanArtSeries({ id: series.id, title: series.title });
+        setComposerOpen(true);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!user) {
+      setFollowedTags([]);
+      return;
+    }
+    getFollowedTags(user.uid).then(setFollowedTags);
   }, [user]);
 
   useEffect(() => {
@@ -111,7 +135,7 @@ export default function FeedClient() {
         const page: FeedPage =
           activeTab === "following"
             ? await getFollowingFeed(followingIds, PAGE_SIZE)
-            : await getForYouFeed(PAGE_SIZE, null, { followingIds, viewerUid: user?.uid });
+            : await getForYouFeed(PAGE_SIZE, null, { followingIds, viewerUid: user?.uid, followedTags });
         setPosts(page.posts);
         setCursor(page.lastDoc);
         setHasMore(page.exhausted !== undefined ? !page.exhausted : page.posts.length === PAGE_SIZE);
@@ -120,7 +144,7 @@ export default function FeedClient() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user?.uid, followingKey]
+    [user?.uid, followingKey, followedTags.join(",")]
   );
 
   useEffect(() => {
@@ -168,7 +192,7 @@ export default function FeedClient() {
       const page =
         tab === "following"
           ? await getFollowingFeed(followingIds, PAGE_SIZE, cursor)
-          : await getForYouFeed(PAGE_SIZE, cursor, { followingIds, viewerUid: user?.uid });
+          : await getForYouFeed(PAGE_SIZE, cursor, { followingIds, viewerUid: user?.uid, followedTags });
       setPosts((prev) => {
         const knownIds = new Set(prev.map((p) => p.id));
         return [...prev, ...page.posts.filter((p) => !knownIds.has(p.id))];
@@ -360,6 +384,7 @@ export default function FeedClient() {
       <PostComposer
         open={composerOpen}
         onOpenChange={setComposerOpen}
+        initialFanArtSeries={fanArtSeries}
         onPosted={() => {
           setComposerOpen(false);
           loadFirstPage(tab);

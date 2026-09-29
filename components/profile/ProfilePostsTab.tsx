@@ -19,6 +19,9 @@ export default function ProfilePostsTab() {
   const [loading, setLoading] = useState(true);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const canPost = profile?.isCreator === true || profile?.isPublisher === true;
+  const pinnedIds = profile?.pinnedPosts ?? [];
+  const orderedPosts = [...posts].sort((a, b) => Number(pinnedIds.includes(b.id)) - Number(pinnedIds.includes(a.id)));
+  const pinnedCount = orderedPosts.filter((p) => pinnedIds.includes(p.id)).length;
 
   useEffect(() => {
     if (!user || !canPost) {
@@ -62,15 +65,18 @@ export default function ProfilePostsTab() {
       ) : posts.length === 0 ? (
         <EmptyState title="No posts yet" description="Share your first update above." />
       ) : (
-        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-          {posts.map((post, i) => (
-            <PostGridCard key={post.id} post={post} onClick={() => setViewerIndex(i)} />
-          ))}
+        <div>
+          {pinnedCount > 0 && <p className="mb-1.5 font-syne text-xs font-semibold text-muted">📌 Pinned</p>}
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+            {orderedPosts.map((post, i) => (
+              <PostGridCard key={post.id} post={post} pinned={pinnedIds.includes(post.id)} onClick={() => setViewerIndex(i)} />
+            ))}
+          </div>
         </div>
       )}
 
       {viewerIndex !== null && (
-        <CreatorPostsViewer posts={posts} startIndex={viewerIndex} onClose={() => setViewerIndex(null)} />
+        <CreatorPostsViewer posts={orderedPosts} startIndex={viewerIndex} onClose={() => setViewerIndex(null)} />
       )}
     </div>
   );

@@ -32,6 +32,9 @@ export interface CommentSectionProps {
   mangaId: string;
   /** When provided, shows this chapter's comments instead of the series-wide thread. */
   chapterId?: string;
+  /** Missing Features sprint, Part 4: shown in the spoiler-warning banner above chapter comments
+   * — "Chapter 5", "Chapter 12", etc. Only meaningful alongside `chapterId`. */
+  chapterLabel?: string;
   /**
    * "page" (default): normal document flow, composer above the list, used on the manga
    * detail page. "sheet": fills its parent's height with the comment list scrolling in its
@@ -273,7 +276,7 @@ const CommentRow = memo(function CommentRow({
 });
 
 /** Full threaded comment system: series-wide (no chapterId) or per-chapter, real-time. */
-export default function CommentSection({ mangaId, chapterId, variant = "page" }: CommentSectionProps) {
+export default function CommentSection({ mangaId, chapterId, chapterLabel, variant = "page" }: CommentSectionProps) {
   const { user, profile } = useAuth();
   const [comments, setComments] = useState<SeriesComment[]>([]);
   const [take, setTake] = useState(PAGE_SIZE);
@@ -472,7 +475,12 @@ export default function CommentSection({ mangaId, chapterId, variant = "page" }:
   const header = (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <h2 className="flex items-center gap-2 font-cinzel text-xl text-text">
-        <MessageCircle className="h-5 w-5 text-gold" /> Comments
+        <MessageCircle className="h-5 w-5 text-gold" /> {chapterId ? `${chapterLabel ?? "Chapter"} Comments` : "Comments"}
+        {chapterId && (
+          <span className="rounded-full bg-clay/15 px-2 py-0.5 font-noto text-[10px] font-semibold text-clay2">
+            ⚠️ {chapterLabel ?? "Chapter"} spoilers
+          </span>
+        )}
       </h2>
       <div className="flex gap-1 rounded-full border border-muted2 bg-bg3 p-1">
         <button

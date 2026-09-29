@@ -17,17 +17,46 @@ export interface EditSeriesModalProps {
 }
 
 const CONTENT_RATINGS = ["All Ages", "Teen", "Mature"];
+const SCHEDULE_OPTIONS = ["Daily", "Weekly", "Bi-weekly", "Monthly", "Irregular"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** Edits a work's series-level details (title, synopsis, genres, cover, update schedule, content
  * rating) — writes go through updateSeriesDetails() (lib/publishedSeries.ts), which keeps
  * creatorWorks and publishedSeries in sync so the change reflects on the public manga page and
  * in the reader immediately, not just the dashboard. */
+const CONTENT_WARNING_OPTIONS = [
+  "Violence",
+  "Gore",
+  "Death",
+  "Grief",
+  "Abuse",
+  "Mental Health",
+  "Sexual Content",
+  "Substance Use",
+  "Flashing Lights",
+  "Body Horror",
+  "Other",
+];
+
+/** Best-effort split of a free-text `updateSchedule` string ("Weekly on Fridays") back into the
+ * structured frequency + day this modal edits with — anything that doesn't match one of the 5
+ * frequencies (an older, truly freehand value) falls back to "Irregular" rather than crashing. */
+function parseSchedule(text: string): { frequency: string; day: string } {
+  const match = SCHEDULE_OPTIONS.find((f) => text.startsWith(f));
+  if (!match) return { frequency: text ? "Irregular" : "", day: "" };
+  const dayMatch = WEEKDAYS.find((d) => text.includes(d));
+  return { frequency: match, day: dayMatch ?? "" };
+}
+
 export default function EditSeriesModal({ open, onClose, work, onSaved }: EditSeriesModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [genres, setGenres] = useState<string[]>([]);
-  const [updateSchedule, setUpdateSchedule] = useState("");
+  const [scheduleFrequency, setScheduleFrequency] = useState("");
+  const [scheduleDay, setScheduleDay] = useState("Monday");
+  const [nextChapterExpected, setNextChapterExpected] = useState("");
   const [contentRating, setContentRating] = useState("");
+  const [contentWarnings, setContentWarnings] = useState<string[]>([]);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -40,11 +69,19 @@ export default function EditSeriesModal({ open, onClose, work, onSaved }: EditSe
     setTitle(work.title);
     setDescription(work.description);
     setGenres(work.genres);
-    setUpdateSchedule(work.updateSchedule ?? "");
+    const parsed = parseSchedule(work.updateSchedule ?? "");
+    setScheduleFrequency(parsed.frequency);
+    if (parsed.day) setScheduleDay(parsed.day);
+    setNextChapterExpected(work.nextChapterExpected?.slice(0, 10) ?? "");
     setContentRating(work.contentRating ?? "");
+    setContentWarnings(work.contentWarnings ?? []);
     setCoverFile(null);
     setCoverPreviewUrl(null);
   }, [work]);
+
+  function toggleWarning(w: string) {
+    setContentWarnings((current) => (current.includes(w) ? current.filter((x) => x !== w) : [...current, w]));
+  }
 
   function toggleGenre(genre: string) {
     setGenres((current) => (current.includes(genre) ? current.filter((g) => g !== genre) : [...current, genre]));
@@ -78,12 +115,20 @@ export default function EditSeriesModal({ open, onClose, work, onSaved }: EditSe
         coverURL = uploaded.secureUrl;
       }
 
+      const updateSchedule = scheduleFrequency
+        ? scheduleFrequency === "Weekly"
+          ? `Weekly on ${scheduleDay}s`
+          : scheduleFrequency
+        : undefined;
+
       const patch = {
         title: title.trim(),
         description: description.trim(),
         genres,
-        updateSchedule: updateSchedule.trim() || undefined,
+        updateSchedule,
+        nextChapterExpected: nextChapterExpected || undefined,
         contentRating: contentRating || undefined,
+        contentWarnings,
         ...(coverURL ? { coverURL } : {}),
       };
       await updateSeriesDetails(work.id, patch);
@@ -139,12 +184,14 @@ export default function EditSeriesModal({ open, onClose, work, onSaved }: EditSe
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">Update Schedule</label>
-            <input
-              className="input-base"
-              value={updateSchedule}
-              onChange={(e) => setUpdateSchedule(e.target.value)}
-              placeholder="e.g. Weekly on Fridays"
-            />
+            <select className="input-base" value={scheduleFrequency} onChange={(e) => setScheduleFrequency(e.target.value)}>
+              <option value="">Unset</option>
+              {SCHEDULE_OPTIONS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">Content Rating</label>
@@ -160,6 +207,51 @@ export default function EditSeriesModal({ open, onClose, work, onSaved }: EditSe
                 </option>
               ))}
             </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          {scheduleFrequency === "Weekly" && (
+            <div>
+              <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">Which day</label>
+              <select className="input-base" value={scheduleDay} onChange={(e) => setScheduleDay(e.target.value)}>
+                {WEEKDAYS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div>
+            <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">Next chapter expected</label>
+            <input
+              type="date"
+              className="input-base"
+              value={nextChapterExpected}
+              onChange={(e) => setNextChapterExpected(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">Content Warnings</label>
+          <div className="flex flex-wrap gap-2">
+            {CONTENT_WARNING_OPTIONS.map((w) => {
+              const active = contentWarnings.includes(w);
+              return (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => toggleWarning(w)}
+                  className={`rounded-full border px-3 py-1.5 font-noto text-xs transition-colors ${
+                    active ? "border-clay bg-clay text-ivory" : "border-muted2 bg-bg3 text-muted hover:text-text"
+                  }`}
+                >
+                  {w}
+                </button>
+              );
+            })}
           </div>
         </div>
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { Lock } from "lucide-react";
+import ReadingGoalsSection from "@/components/profile/ReadingGoalsSection";
 import { useAuth } from "@/hooks/useAuth";
 import { ACHIEVEMENTS, isAchievementUnlocked, type AchievementColor } from "@/lib/achievements";
 
@@ -15,7 +16,9 @@ export default function AchievementsTab() {
   const { profile } = useAuth();
 
   return (
-    <div className="grid gap-4 sm:grid-cols-3">
+    <div>
+      <ReadingGoalsSection />
+      <div className="grid gap-4 sm:grid-cols-3">
       {ACHIEVEMENTS.map((a) => {
         const unlocked = isAchievementUnlocked(profile, a.id);
         return (
@@ -31,6 +34,7 @@ export default function AchievementsTab() {
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

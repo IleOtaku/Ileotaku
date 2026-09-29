@@ -12,6 +12,7 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
+import { bumpChapterUnlockCount } from "./analytics";
 import { logError } from "./errorLogger";
 import { db } from "./firebase";
 import { getUserProfile, updateUserPrefs } from "./firestore";
@@ -210,6 +211,7 @@ export async function unlockChapterWithCoins(
     } catch {
       // Non-fatal, see comment above.
     }
+    bumpChapterUnlockCount(mangaId, chapterId);
 
     return { success: true };
   } catch (error) {

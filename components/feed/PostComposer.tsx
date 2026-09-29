@@ -6,13 +6,16 @@ import dynamic from "next/dynamic";
 import toast from "react-hot-toast";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  BarChart3,
   Crown,
   FileEdit,
   Hash,
   Image as ImageIcon,
   Loader2,
   Megaphone,
+  Minus,
   Music,
+  Palette,
   Plus,
   Smile,
   Sparkles,
@@ -37,6 +40,8 @@ import {
   type UploadedVideo,
 } from "@/lib/creatorFeed";
 import { uploadImage } from "@/lib/cloudinary";
+import { searchAllCreatorWorks } from "@/lib/publishedSeries";
+import { getTrendingTags, type TagStats } from "@/lib/tags";
 import { useAuth } from "@/hooks/useAuth";
 import type { CreatorPost, CreatorPostType, EditingApp, Sound } from "@/types";
 
@@ -51,6 +56,15 @@ const POST_TYPES: { value: CreatorPostType; label: string; icon: typeof Sparkles
   { value: "preview", label: "Chapter Preview", icon: ImageIcon },
   { value: "announcement", label: "Announcement", icon: Megaphone },
   { value: "milestone", label: "Milestone", icon: Trophy },
+  { value: "poll", label: "Poll", icon: BarChart3 },
+  { value: "fanart", label: "Fan Art", icon: Palette },
+];
+
+const POLL_DURATIONS: { label: string; hours: number | null }[] = [
+  { label: "24 hours", hours: 24 },
+  { label: "3 days", hours: 72 },
+  { label: "7 days", hours: 168 },
+  { label: "No expiry", hours: null },
 ];
 
 const EDITING_APP_OPTIONS: { value: EditingApp | ""; label: string }[] = [
@@ -80,6 +94,9 @@ export interface PostComposerProps {
    * CreatorFeedTab): a plain "Share an update..." bar manages its own open state instead. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Missing Features sprint, Part 13 — pre-tags a series and pre-selects the Fan Art post type,
+   * for the "Submit Fan Art" link on a series' Fan Art tab. */
+  initialFanArtSeries?: { id: string; title: string };
 }
 
 /**
@@ -92,7 +109,7 @@ export interface PostComposerProps {
  * Everything below the presentation layer — posting, drafts, resolution charges, badges — is
  * unchanged from before this redesign.
  */
-export default function PostComposer({ onPosted, open, onOpenChange }: PostComposerProps) {
+export default function PostComposer({ onPosted, open, onOpenChange, initialFanArtSeries }: PostComposerProps) {
   const { user, profile } = useAuth();
   const controlled = open !== undefined;
   const [internalExpanded, setInternalExpanded] = useState(false);
@@ -117,6 +134,15 @@ export default function PostComposer({ onPosted, open, onOpenChange }: PostCompo
   const [draftCount, setDraftCount] = useState(0);
   const [posting, setPosting] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
+  const [trendingTags, setTrendingTags] = useState<TagStats[]>([]);
+  const [tagQuery, setTagQuery] = useState<string | null>(null);
+  // Missing Features sprint, Part 9 — poll posts.
+  const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+  const [pollDurationHours, setPollDurationHours] = useState<number | null>(24);
+  // Missing Features sprint, Part 13 — fan art posts.
+  const [fanArtQuery, setFanArtQuery] = useState("");
+  const [fanArtResults, setFanArtResults] = useState<{ id: string; title: string }[]>([]);
+  const [taggedSeries, setTaggedSeries] = useState<{ id: string; title: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -128,6 +154,66 @@ export default function PostComposer({ onPosted, open, onOpenChange }: PostCompo
     if (expanded) refreshDraftCount();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expanded]);
+
+  useEffect(() => {
+    if (initialFanArtSeries) {
+      setType("fanart");
+      setTaggedSeries(initialFanArtSeries);
+    }
+  }, [initialFanArtSeries]);
+
+  // Beta feedback: "hashtag suggestions while typing." Loaded once the composer opens rather than
+  // per-keystroke — 8 trending tags is cheap enough to just hold in state and filter client-side.
+  useEffect(() => {
+    if (expanded) getTrendingTags(8).then(setTrendingTags);
+  }, [expanded]);
+
+  // Missing Features sprint, Part 13 — fan art's required series tagger.
+  useEffect(() => {
+    if (type !== "fanart" || !fanArtQuery.trim()) {
+      setFanArtResults([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      searchAllCreatorWorks(fanArtQuery).then((results) => {
+        if (!cancelled) setFanArtResults(results.slice(0, 6));
+      });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [type, fanArtQuery]);
+
+  /** Finds the `#partial` token (if any) the cursor is currently inside, so the dropdown can filter
+   * trending tags by prefix and know exactly what span to replace on selection. */
+  function currentHashtagQuery(text: string, cursor: number): string | null {
+    const upToCursor = text.slice(0, cursor);
+    const match = upToCursor.match(/#(\w*)$/);
+    return match ? match[1].toLowerCase() : null;
+  }
+
+  function handleContentChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
+    const next = e.target.value.slice(0, MAX_CHARS);
+    setContent(next);
+    setTagQuery(currentHashtagQuery(next, e.target.selectionStart ?? next.length));
+  }
+
+  function selectTag(tag: string) {
+    const el = textareaRef.current;
+    const cursor = el?.selectionStart ?? content.length;
+    const upToCursor = content.slice(0, cursor);
+    const start = upToCursor.search(/#\w*$/);
+    if (start === -1) return;
+    const next = (content.slice(0, start) + `#${tag} ` + content.slice(cursor)).slice(0, MAX_CHARS);
+    setContent(next);
+    setTagQuery(null);
+    requestAnimationFrame(() => el?.focus());
+  }
+
+  const matchingTags =
+    tagQuery !== null ? trendingTags.filter((t) => t.tag.startsWith(tagQuery)).slice(0, 8) : [];
 
   // Beta feedback: "everyone can post on feed" — reach is decided by lib/feedAlgorithm.ts, not by a role gate.
   const canPost = profile?.isBanned !== true;
@@ -234,7 +320,20 @@ export default function PostComposer({ onPosted, open, onOpenChange }: PostCompo
     }
     const trimmed = content.trim();
     if (!trimmed) {
-      toast.error("Write something before posting.");
+      toast.error(type === "poll" ? "Write a poll question first." : "Write something before posting.");
+      return;
+    }
+    const filledPollOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
+    if (type === "poll" && filledPollOptions.length < 2) {
+      toast.error("A poll needs at least 2 options.");
+      return;
+    }
+    if (type === "fanart" && !taggedSeries) {
+      toast.error("Tag the series this fan art is for.");
+      return;
+    }
+    if (type === "fanart" && images.length === 0) {
+      toast.error("Fan art needs an image.");
       return;
     }
     setPosting(true);
@@ -276,6 +375,13 @@ export default function PostComposer({ onPosted, open, onOpenChange }: PostCompo
         videoPublicId: mediaKind === "video" ? video?.publicId : undefined,
         editingApp: mediaKind === "video" ? (editingApp || null) : undefined,
         forYouEligible,
+        pollOptions: type === "poll" ? filledPollOptions.slice(0, 4) : undefined,
+        expiresAt:
+          type === "poll" && pollDurationHours !== null
+            ? new Date(Date.now() + pollDurationHours * 3_600_000).toISOString()
+            : undefined,
+        taggedSeriesId: type === "fanart" ? taggedSeries?.id : undefined,
+        taggedSeriesTitle: type === "fanart" ? taggedSeries?.title : undefined,
       };
       // Have Cloudinary build the AI-enhanced / resized versions now so the post is ready when it's first seen.
       if (mediaKind === "photo") attachments.forEach((u) => warmImageTier(u, imageResolution));
@@ -464,15 +570,36 @@ export default function PostComposer({ onPosted, open, onOpenChange }: PostCompo
                   )}
                 </div>
 
-                <textarea
-                  ref={textareaRef}
-                  autoFocus
-                  value={content}
-                  onChange={(e) => setContent(e.target.value.slice(0, MAX_CHARS))}
-                  placeholder="What's on your mind?"
-                  rows={6}
-                  className="mt-3 w-full resize-none border-0 bg-transparent font-noto text-lg text-text placeholder:text-muted focus:outline-none focus:ring-0"
-                />
+                <div className="relative">
+                  <textarea
+                    ref={textareaRef}
+                    autoFocus
+                    value={content}
+                    onChange={handleContentChange}
+                    onBlur={() => setTimeout(() => setTagQuery(null), 150)}
+                    placeholder="What's on your mind?"
+                    rows={6}
+                    className="mt-3 w-full resize-none border-0 bg-transparent font-noto text-lg text-text placeholder:text-muted focus:outline-none focus:ring-0"
+                  />
+                  {tagQuery !== null && matchingTags.length > 0 && (
+                    <div className="glass absolute left-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-xl py-1 shadow-xl">
+                      {matchingTags.map((t) => (
+                        <button
+                          key={t.tag}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => selectTag(t.tag)}
+                          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left font-noto text-sm text-text hover:bg-bg4"
+                        >
+                          <span className="flex items-center gap-1 text-gold">
+                            <Hash className="h-3.5 w-3.5" /> {t.tag}
+                          </span>
+                          <span className="font-noto text-[10px] text-muted">{t.postCount.toLocaleString()} posts</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 <div className="mt-2 flex flex-wrap gap-1.5 overflow-x-auto">
                   {POST_TYPES.map((t) => (
@@ -488,6 +615,108 @@ export default function PostComposer({ onPosted, open, onOpenChange }: PostCompo
                     </button>
                   ))}
                 </div>
+
+                {type === "poll" && (
+                  <div className="mt-3 flex flex-col gap-2 rounded-xl border border-bg4 bg-bg3 p-3">
+                    <p className="font-syne text-xs font-semibold text-muted">Poll options</p>
+                    {pollOptions.map((opt, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={opt}
+                          onChange={(e) =>
+                            setPollOptions((prev) => prev.map((o, idx) => (idx === i ? e.target.value.slice(0, 80) : o)))
+                          }
+                          placeholder={`Option ${i + 1}`}
+                          className="input-base flex-1"
+                        />
+                        {pollOptions.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() => setPollOptions((prev) => prev.filter((_, idx) => idx !== i))}
+                            aria-label="Remove option"
+                            className="text-muted hover:text-clay2"
+                          >
+                            <Minus className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {pollOptions.length < 4 && (
+                      <button
+                        type="button"
+                        onClick={() => setPollOptions((prev) => [...prev, ""])}
+                        className="flex items-center gap-1.5 self-start font-noto text-xs text-gold hover:underline"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Add option
+                      </button>
+                    )}
+                    <div>
+                      <p className="mb-1.5 font-syne text-xs font-semibold text-muted">Duration</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {POLL_DURATIONS.map((d) => (
+                          <button
+                            key={d.label}
+                            type="button"
+                            onClick={() => setPollDurationHours(d.hours)}
+                            className={`rounded-full border px-3 py-1 font-noto text-xs ${
+                              pollDurationHours === d.hours ? "border-clay bg-clay text-ivory" : "border-muted2 text-muted"
+                            }`}
+                          >
+                            {d.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {type === "fanart" && (
+                  <div className="mt-3 flex flex-col gap-2 rounded-xl border border-bg4 bg-bg3 p-3">
+                    <p className="font-syne text-xs font-semibold text-muted">Tag the series</p>
+                    {taggedSeries ? (
+                      <div className="flex items-center justify-between rounded-full border border-clay/40 bg-clay/10 px-3 py-1.5">
+                        <span className="font-noto text-xs text-text">{taggedSeries.title}</span>
+                        <button type="button" onClick={() => setTaggedSeries(null)} aria-label="Remove tagged series" className="text-muted hover:text-clay2">
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <input
+                          type="text"
+                          value={fanArtQuery}
+                          onChange={(e) => setFanArtQuery(e.target.value)}
+                          placeholder="Search for a series..."
+                          className="input-base"
+                        />
+                        {fanArtResults.length > 0 && (
+                          <div className="flex flex-col gap-1">
+                            {fanArtResults.map((r) => (
+                              <button
+                                key={r.id}
+                                type="button"
+                                onClick={() => {
+                                  setTaggedSeries(r);
+                                  setFanArtQuery("");
+                                  setFanArtResults([]);
+                                }}
+                                className="rounded-lg px-2.5 py-1.5 text-left font-noto text-xs text-text hover:bg-bg4"
+                              >
+                                {r.title}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                    {images.length === 0 && (
+                      <button type="button" onClick={handlePhotoTap} className="flex items-center gap-1.5 self-start font-noto text-xs text-gold hover:underline">
+                        <ImageIcon className="h-3.5 w-3.5" /> Add image (required)
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {sound && (
                   <div className="mt-3 flex items-center gap-2 self-start rounded-full border border-clay/40 bg-clay/10 py-1 pl-1 pr-3">

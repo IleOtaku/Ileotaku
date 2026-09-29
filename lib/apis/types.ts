@@ -61,6 +61,13 @@ export interface MangaDetailData {
   contentRating?: string;
   format?: string;
   language?: string;
+  /** Missing Features sprint, Parts 11/14/16/18 — mirrors the identically-named PublishedSeries
+   * fields for a creator work; see that interface's doc comments. */
+  updateSchedule?: string;
+  nextChapterExpected?: string;
+  contentWarnings?: string[];
+  trailerUrl?: string;
+  ageRating?: "G" | "PG" | "PG-13" | "R";
   [key: string]: unknown;
 }
 

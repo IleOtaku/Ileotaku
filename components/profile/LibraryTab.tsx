@@ -5,7 +5,8 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { BookOpen, Bookmark, Check, CheckSquare, Loader2, Trash2, X } from "lucide-react";
 import DownloadsSection from "@/components/profile/DownloadsSection";
-import { EmptyState, Modal, Skeleton } from "@/components/ui";
+import RecommendedForYouSection from "@/components/home/RecommendedForYouSection";
+import { EmptyState, Modal, SectionEyebrow, Skeleton } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { useMangaSummaries } from "@/hooks/useMangaSummaries";
 import { getSavedPosts, type SavedPostEntry } from "@/lib/creatorFeed";
@@ -288,6 +289,15 @@ export default function LibraryTab() {
           </div>
         )}
       </div>
+
+      {user && (
+        <div>
+          <SectionEyebrow>Discover More</SectionEyebrow>
+          <div className="mt-4">
+            <RecommendedForYouSection uid={user.uid} />
+          </div>
+        </div>
+      )}
 
       <DownloadsSection />
 

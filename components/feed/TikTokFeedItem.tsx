@@ -5,10 +5,13 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import {
   Bookmark,
+  Coins,
   Heart,
   MessageCircle,
   MoreHorizontal,
   Pause,
+  Pin,
+  PinOff,
   Play,
   Share2,
   Sparkles,
@@ -17,8 +20,10 @@ import {
 import BoostModal from "./BoostModal";
 import FeedCommentSheet from "./FeedCommentSheet";
 import FeedShareSheet from "./FeedShareSheet";
+import PollCard from "./PollCard";
 import FollowButton from "@/components/social/FollowButton";
 import ReportButton from "@/components/social/ReportButton";
+import TipModal from "@/components/monetisation/TipModal";
 import { Avatar } from "@/components/ui/Avatar";
 import { PlatinumBadge } from "@/components/ui/Badges";
 import { BirthdayBadge } from "@/components/ui/BirthdayBadge";
@@ -31,13 +36,16 @@ import {
   deletePost,
   incrementViewCount,
   likePost,
+  pinPost,
   savePost,
   trackProfileVisit,
   trackVideoCompleted,
   trackVideoReplay,
   trackWatchTime,
+  unpinPost,
   unsavePost,
 } from "@/lib/creatorFeed";
+import { getUserProfile } from "@/lib/firestore";
 import { formatPostTimestamp, getUserProfileUrl, stringToColor } from "@/lib/utils";
 import type { CreatorPost } from "@/types";
 
@@ -88,6 +96,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [boostOpen, setBoostOpen] = useState(false);
+  const [tipOpen, setTipOpen] = useState(false);
+  const [tipCount, setTipCount] = useState(post.tipCount ?? 0);
   const [likeBurst, setLikeBurst] = useState<{ x: number; y: number; key: number } | null>(null);
   const [inView, setInView] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -115,6 +125,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
   const isOwnPost = user?.uid === post.uid;
   const isVideo = post.mediaType === "video" && !!post.videoUrl;
   const isImage = !isVideo && (post.attachments?.length ?? 0) > 0;
+  const isPoll = post.type === "poll" && !!post.options;
+  const [pollOptions, setPollOptions] = useState(post.options ?? []);
   const isPlayingVideo = isVideo && currentVideoId === post.id;
   const isFollowing = !!profile?.following?.includes(post.uid);
 
@@ -321,6 +333,26 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
     }
   }
 
+  const isPinned = profile?.pinnedPosts?.includes(post.id) ?? false;
+
+  async function handleTogglePin() {
+    if (!user) return;
+    setMenuOpen(false);
+    try {
+      if (isPinned) {
+        await unpinPost(user.uid, post.id);
+        toast.success("Unpinned from profile.");
+      } else {
+        await pinPost(user.uid, post.id);
+        toast.success("Pinned to profile.");
+      }
+      const fresh = await getUserProfile(user.uid);
+      useAuth.getState().setProfile(fresh);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't update pinned posts.");
+    }
+  }
+
   const profileHref = getUserProfileUrl({ uid: post.uid, isCreator: true, handle: post.handle });
   const gradient = brandGradientFor(post.uid + post.id);
 
@@ -413,6 +445,12 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
           />
           <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
         </>
+      ) : !isVideo && isPoll ? (
+        <div className="absolute inset-0 flex items-center justify-center p-6" style={{ background: `linear-gradient(160deg, ${stringToColor(post.uid)}, #0c0a08)` }}>
+          <div className="w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+            <PollCard post={{ ...post, options: pollOptions }} onVoted={setPollOptions} />
+          </div>
+        </div>
       ) : !isVideo ? (
         <div
           className="absolute inset-0 flex items-center justify-center p-10"
@@ -456,13 +494,15 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setCaptionExpanded((v) => !v)}
-            className={`mt-2 max-w-[85vw] text-left font-noto text-sm text-ivory/95 sm:max-w-sm ${captionExpanded ? "" : "line-clamp-2"}`}
-          >
-            <MentionText text={post.content} />
-          </button>
+          {!isPoll && (
+            <button
+              type="button"
+              onClick={() => setCaptionExpanded((v) => !v)}
+              className={`mt-2 max-w-[85vw] text-left font-noto text-sm text-ivory/95 sm:max-w-sm ${captionExpanded ? "" : "line-clamp-2"}`}
+            >
+              <MentionText text={post.content} />
+            </button>
+          )}
 
           {post.soundTitle && (
             <p className="mt-2 flex items-center gap-1.5 truncate font-noto text-xs text-ivory/80">
@@ -500,6 +540,15 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
             </span>
           </button>
 
+          {!isOwnPost && (
+            <button type="button" onClick={() => setTipOpen(true)} disabled={!user} className="flex flex-col items-center gap-1">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur">
+                <Coins className="h-6 w-6" />
+              </span>
+              {tipCount > 0 && <span className="font-syne text-[11px] font-semibold text-white drop-shadow">{tipCount}</span>}
+            </button>
+          )}
+
           <div className="relative">
             <button
               type="button"
@@ -527,6 +576,14 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
                       </button>
                       <button
                         type="button"
+                        onClick={handleTogglePin}
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left font-noto text-sm text-white hover:bg-white/10"
+                      >
+                        {isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+                        {isPinned ? "Unpin from Profile" : "Pin to Profile"}
+                      </button>
+                      <button
+                        type="button"
                         onClick={handleDelete}
                         disabled={deleting}
                         className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left font-noto text-sm text-clay2 hover:bg-white/10"
@@ -548,6 +605,14 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
 
       <FeedCommentSheet postId={post.id} postAuthorUid={post.uid} open={commentsOpen} onClose={() => setCommentsOpen(false)} />
       <FeedShareSheet post={post} open={shareOpen} onClose={() => setShareOpen(false)} />
+      <TipModal
+        open={tipOpen}
+        onClose={() => setTipOpen(false)}
+        creatorId={post.uid}
+        creatorName={post.displayName}
+        postId={post.id}
+        onTipped={(coins) => setTipCount((c) => c + coins)}
+      />
       <BoostModal open={boostOpen} onClose={() => setBoostOpen(false)} postId={post.id} onBoosted={() => {}} />
     </div>
   );

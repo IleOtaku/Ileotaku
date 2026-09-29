@@ -1,4 +1,4 @@
-import { arrayRemove, arrayUnion, doc, updateDoc } from "firebase/firestore";
+import { arrayRemove, arrayUnion, doc, setDoc, updateDoc } from "firebase/firestore";
 import { logError } from "./errorLogger";
 import { db } from "./firebase";
 import { followCreator, getUserProfile, unfollowCreator } from "./firestore";
@@ -18,6 +18,13 @@ export async function followUser(currentUid: string, targetUid: string): Promise
   if (currentUid === targetUid) return;
   try {
     await followCreator(currentUid, targetUid);
+    // Missing Features sprint, Part 3: a timestamped append-only log (never deleted on unfollow)
+    // so the creator analytics dashboard can count "followers gained this month" — the plain
+    // `followers` array on the profile only ever reflects who follows RIGHT NOW, with no history.
+    setDoc(doc(db, "users", targetUid, "followerEvents", currentUid), {
+      uid: currentUid,
+      followedAt: new Date().toISOString(),
+    }).catch(() => {});
     const me = await getUserProfile(currentUid);
     await createNotification(
       targetUid,

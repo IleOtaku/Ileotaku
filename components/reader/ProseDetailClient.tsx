@@ -4,13 +4,17 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookOpen, Lock, Sparkles, Star } from "lucide-react";
+import AddToLibraryButton from "@/components/manga/AddToLibraryButton";
 import PublishedWorkCard from "@/components/creator/PublishedWorkCard";
 import LiveStatsStrip from "@/components/manga/LiveStatsStrip";
 import TipCreatorButton from "@/components/monetisation/TipCreatorButton";
-import CommentSection from "@/components/social/CommentSection";
 import FollowButton from "@/components/social/FollowButton";
 import RatingWidget from "@/components/social/RatingWidget";
 import ReportButton from "@/components/social/ReportButton";
+import SeriesCommentsSection from "@/components/social/SeriesCommentsSection";
+import SeriesFanArtTab from "@/components/social/SeriesFanArtTab";
+import SeriesScheduleSection from "@/components/social/SeriesScheduleSection";
+import SeriesTrailerPlayer from "@/components/social/SeriesTrailerPlayer";
 import { Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { VerificationBadge } from "@/components/ui/VerificationBadge";
@@ -76,6 +80,39 @@ function ChapterRow({ workId, chapter, index }: { workId: string; chapter: Publi
         <span className="shrink-0 rounded-full bg-green/15 px-2.5 py-1 font-noto text-xs font-semibold text-green2">Free</span>
       )}
     </Link>
+  );
+}
+
+/** Missing Features sprint, Part 13 — "Fan Art (N)" tab alongside Comments. */
+function DiscussionSection({ workId, authorId, chapters }: { workId: string; authorId: string; chapters: PublishedChapter[] }) {
+  const [tab, setTab] = useState<"comments" | "fanart">("comments");
+  return (
+    <div>
+      <div className="mb-4 flex gap-1 rounded-full border border-muted2 bg-bg3 p-1">
+        <button
+          type="button"
+          onClick={() => setTab("comments")}
+          className={`min-h-[40px] flex-1 rounded-full px-3.5 font-syne text-xs font-semibold ${tab === "comments" ? "bg-clay text-ivory" : "text-muted"}`}
+        >
+          Comments
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("fanart")}
+          className={`min-h-[40px] flex-1 rounded-full px-3.5 font-syne text-xs font-semibold ${tab === "fanart" ? "bg-clay text-ivory" : "text-muted"}`}
+        >
+          Fan Art
+        </button>
+      </div>
+      {tab === "comments" ? (
+        <SeriesCommentsSection
+          workId={workId}
+          chapters={chapters.map((c) => ({ id: c.id, label: `Chapter ${c.chapterNumber}${c.title ? ` — ${c.title}` : ""}` }))}
+        />
+      ) : (
+        <SeriesFanArtTab workId={workId} authorId={authorId} />
+      )}
+    </div>
   );
 }
 
@@ -172,6 +209,16 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
 
             <HeaderRatingRow seriesId={workId} />
 
+            <div className="mt-4">
+              <SeriesScheduleSection workId={workId} series={series} />
+            </div>
+
+            {series.trailerUrl && (
+              <div className="mt-4 max-w-2xl">
+                <SeriesTrailerPlayer url={series.trailerUrl} />
+              </div>
+            )}
+
             {series.description && (
               <details className="group mt-4 max-w-2xl">
                 <p className="font-noto text-sm leading-relaxed text-muted line-clamp-4 group-open:hidden">{series.description}</p>
@@ -194,6 +241,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
               <Link href={`/story/${workId}/read/1`} className="btn-primary">
                 Start Reading
               </Link>
+              <AddToLibraryButton mangaId={workId} />
               <ReportButton targetType="series" targetId={workId} compact />
             </div>
           </div>
@@ -217,7 +265,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
             )}
 
             <div id="comments" className="mt-10 w-full scroll-mt-20">
-              <CommentSection mangaId={workId} />
+              <DiscussionSection workId={workId} authorId={series.authorId} chapters={chapters} />
             </div>
           </div>
 

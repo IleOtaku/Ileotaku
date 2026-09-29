@@ -27,6 +27,7 @@ import { db } from "./firebase";
 import { getUserProfile, updateLastActive, updateUserPrefs } from "./firestore";
 import { createNotification } from "./notifications";
 import { audioUrlFromVideo, incrementSoundUsage, saveSoundFromVideo } from "./sounds";
+import { bumpTagPostCounts } from "./tags";
 import { NotificationType, type CreatorPost, type CreatorPostType, type EditingApp, type FeedComment, type Sound, type UserProfile } from "@/types";
 
 import { isConsistentPoster, reachTierOf, viewerSees } from "./feedAlgorithm";
@@ -227,6 +228,7 @@ type ScoreInput = Pick<
   | "isFounder"
   | "isAdmin"
   | "verifiedType"
+  | "hashtags"
 >;
 
 /** Per-viewer signals calculateForYouScore can't derive from the post document alone — see the
@@ -240,6 +242,11 @@ export interface ForYouUserContext {
    * there's no reverse index today from a viewer to every author they've ever engaged with, which
    * a true "interacted with this AUTHOR before" check would need across the author's other posts. */
   hasInteractedBefore?: boolean;
+  /** Hashtag sprint: lowercased tags this viewer follows (users/{uid}/followedTags). A post
+   * carrying any of them gets a flat ranking boost — same "second pass on the shared score" shape
+   * as followsAuthor/hasInteractedBefore, since which tags a given viewer follows is exactly the
+   * kind of per-viewer signal the stored forYouScore can't bake in. */
+  followedTags?: string[];
 }
 
 /**
@@ -309,6 +316,9 @@ export function calculateForYouScore(post: ScoreInput, userContext?: ForYouUserC
 
   const relationshipScore = (userContext?.followsAuthor ? 25 : 0) + (userContext?.hasInteractedBefore ? 10 : 0);
 
+  const followedTagBoost =
+    userContext?.followedTags?.length && post.hashtags?.some((t) => userContext.followedTags!.includes(t)) ? 15 : 0;
+
   const recencyBonus = ageHours < 2 ? 50 : ageHours < 6 ? 20 : 0;
 
   const decay = Math.pow(ageHours + 2, 1.2);
@@ -318,7 +328,13 @@ export function calculateForYouScore(post: ScoreInput, userContext?: ForYouUserC
   const boostMultiplier = boostActive ? BOOST_TIERS[post.boostLevel as 1 | 2 | 3].multiplier : 1;
 
   const baseScore =
-    ((engagementScore + qualityScore + relationshipScore + recencyBonus + verificationBoost + platinumBoost) /
+    ((engagementScore +
+      qualityScore +
+      relationshipScore +
+      followedTagBoost +
+      recencyBonus +
+      verificationBoost +
+      platinumBoost) /
       decay) *
     boostMultiplier;
 
@@ -414,6 +430,14 @@ export interface CreatePostInput {
    * computed by the caller from the author's profile (see getForYouEligibility() below), since
    * createPost() itself has no reason to re-derive role logic from a bare uid. */
   forYouEligible: boolean;
+  /** Missing Features sprint, Part 9 — `type: "poll"` only: 2-4 option labels, turned into full
+   * PollOption entries (votes: 0, votedBy: []) here. */
+  pollOptions?: string[];
+  /** Missing Features sprint, Part 9 — `type: "poll"` only. */
+  expiresAt?: string;
+  /** Missing Features sprint, Part 13 — `type: "fanart"` only: the series this art is tagged to. */
+  taggedSeriesId?: string;
+  taggedSeriesTitle?: string;
 }
 
 /** Beta feedback: "add profile tags (mentions) and hashtags to feed" — mentions already render
@@ -448,6 +472,10 @@ export async function createPost(input: CreatePostInput): Promise<string> {
     videoPublicId,
     editingApp,
     forYouEligible,
+    pollOptions,
+    expiresAt,
+    taggedSeriesId,
+    taggedSeriesTitle,
   } = input;
 
   const mediaType: CreatorPost["mediaType"] = videoUrl
@@ -554,6 +582,11 @@ export async function createPost(input: CreatePostInput): Promise<string> {
           }
         : {}),
       ...(editingApp !== undefined ? { editingApp } : {}),
+      ...(pollOptions && pollOptions.length > 0
+        ? { options: pollOptions.map((text) => ({ text: text.trim().slice(0, 80), votes: 0, votedBy: [] })) }
+        : {}),
+      ...(expiresAt ? { expiresAt } : {}),
+      ...(taggedSeriesId ? { taggedSeriesId, taggedSeriesTitle: taggedSeriesTitle ?? "" } : {}),
       isDraft: false,
       reachConsistent,
       boostLevel: 0,
@@ -566,6 +599,8 @@ export async function createPost(input: CreatePostInput): Promise<string> {
     });
     // Fire-and-forget — a missed usage-count bump shouldn't fail the post itself.
     if (sound) incrementSoundUsage(sound.id);
+    const postHashtags = extractHashtags(content);
+    if (postHashtags.length > 0) bumpTagPostCounts(postHashtags);
 
     // Beta feedback: "Auto-save audio from creator video uploads." A video post's own audio
     // automatically becomes a reusable Sound (discoverable via SoundPicker's "From Videos" tab)
@@ -621,6 +656,8 @@ export async function getPosts(
 export interface ForYouFeedContext {
   followingIds?: string[];
   viewerUid?: string;
+  /** Lowercased tags this viewer follows — see ForYouUserContext.followedTags. */
+  followedTags?: string[];
 }
 
 /** Paginated, algorithmically-ranked "For You" feed — only posts whose author is
@@ -650,6 +687,7 @@ export async function getForYouFeed(
     );
     const followingIds = userContext?.followingIds ?? [];
     const viewerUid = userContext?.viewerUid;
+    const followedTags = userContext?.followedTags ?? [];
 
     // The candidate pool is every eligible post, best score first; the reach algorithm (lib/feedAlgorithm.ts)
     // then decides per viewer which of them this viewer is actually allowed to see. That can drop most of a
@@ -686,10 +724,12 @@ export async function getForYouFeed(
             calculateForYouScore(b, {
               followsAuthor: followingIds.includes(b.uid),
               hasInteractedBefore: b.likes.includes(viewerUid),
+              followedTags,
             }) -
             calculateForYouScore(a, {
               followsAuthor: followingIds.includes(a.uid),
               hasInteractedBefore: a.likes.includes(viewerUid),
+              followedTags,
             })
         )
       : posts;
@@ -776,6 +816,95 @@ export async function likePost(uid: string, postId: string, currentlyLiked: bool
   }
 }
 
+/** Missing Features sprint, Part 9 — casts (or changes) `uid`'s vote on a poll post. One vote per
+ * user: voting for a different option moves it rather than adding a second vote, and voting for
+ * the same option again is a no-op. Read-modify-write rather than arrayUnion/increment, since
+ * moving a vote needs to touch two array entries (remove from the old option, add to the new) in
+ * one consistent write. */
+export async function votePoll(postId: string, optionIndex: number, uid: string): Promise<void> {
+  try {
+    const ref = doc(db, FEED, postId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const post = toPost(snap as QueryDocumentSnapshot<DocumentData>);
+    const options = post.options;
+    if (!options || !options[optionIndex]) return;
+    if (post.expiresAt && new Date(post.expiresAt).getTime() < Date.now()) return;
+
+    const nextOptions = options.map((opt, i) => {
+      const votedBy = opt.votedBy.filter((u) => u !== uid);
+      if (i === optionIndex) votedBy.push(uid);
+      return { ...opt, votedBy, votes: votedBy.length };
+    });
+    await updateDoc(ref, { options: nextOptions });
+  } catch (error) {
+    await logError(error, { operation: "creatorFeed.votePoll", postId, optionIndex, uid });
+    throw error;
+  }
+}
+
+const MAX_PINNED_POSTS = 3;
+
+/** Missing Features sprint, Part 10 — pins `postId` to the top of `uid`'s own profile, up to
+ * MAX_PINNED_POSTS at once. Throws (rather than silently dropping the oldest) once already at the
+ * cap, since the UI is expected to ask the creator which pinned post to remove first. */
+/** Missing Features sprint, Part 13 — every fan art post tagged to `workId`, featured ones first
+ * (each creator can only feature via featureFanArt, which is itself gated to that series' own
+ * author server-side by firestore.rules — a post's `uid` field never grants that). */
+export async function getFanArtForSeries(workId: string): Promise<CreatorPost[]> {
+  try {
+    const q = query(collection(db, FEED), where("taggedSeriesId", "==", workId), where("type", "==", "fanart"));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map(toPost)
+      .filter((p) => !p.isDraft)
+      .sort((a, b) => Number(!!b.isFeaturedFanArt) - Number(!!a.isFeaturedFanArt));
+  } catch (error) {
+    await logError(error, { operation: "creatorFeed.getFanArtForSeries", workId });
+    return [];
+  }
+}
+
+/** Missing Features sprint, Part 13 — "Feature this fan art," offered only to the tagged series'
+ * own creator. Notifies the fan artist once featured. */
+export async function featureFanArt(postId: string, featuredBy: string): Promise<void> {
+  try {
+    const ref = doc(db, FEED, postId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const post = toPost(snap as QueryDocumentSnapshot<DocumentData>);
+    await updateDoc(ref, { isFeaturedFanArt: true });
+    if (post.uid !== featuredBy) {
+      const featurer = await getUserProfile(featuredBy).catch(() => null);
+      await createNotification(
+        post.uid,
+        NotificationType.ACHIEVEMENT_UNLOCKED,
+        "Your fan art was featured! ⭐",
+        `${featurer?.displayName ?? "The creator"} featured your fan art${post.taggedSeriesTitle ? ` for ${post.taggedSeriesTitle}` : ""}!`,
+        `/feed/${postId}`
+      ).catch(() => {});
+    }
+  } catch (error) {
+    await logError(error, { operation: "creatorFeed.featureFanArt", postId, featuredBy });
+    throw error;
+  }
+}
+
+export async function pinPost(uid: string, postId: string): Promise<void> {
+  const ref = doc(db, "users", uid);
+  const snap = await getDoc(ref);
+  const current: string[] = snap.data()?.pinnedPosts ?? [];
+  if (current.includes(postId)) return;
+  if (current.length >= MAX_PINNED_POSTS) {
+    throw new Error(`You can only pin ${MAX_PINNED_POSTS} posts — unpin one first.`);
+  }
+  await updateDoc(ref, { pinnedPosts: [...current, postId] });
+}
+
+export async function unpinPost(uid: string, postId: string): Promise<void> {
+  await updateDoc(doc(db, "users", uid), { pinnedPosts: arrayRemove(postId) });
+}
+
 /** Deletes a post. Firestore rules enforce that only the post's own author may do this — this
  * function doesn't re-check ownership client-side, it just relies on the UI only ever showing
  * the delete action on the signed-in user's own posts. */
@@ -857,7 +986,7 @@ export async function getPostsByHashtag(tag: string, cap = 60): Promise<CreatorP
     return snap.docs
       .map(toPost)
       .filter((p) => !p.isDraft)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      .sort((a, b) => b.forYouScore - a.forYouScore);
   } catch (error) {
     await logError(error, { operation: "creatorFeed.getPostsByHashtag", tag });
     return [];

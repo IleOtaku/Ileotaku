@@ -2,6 +2,7 @@ import type { User } from "firebase/auth";
 import { addDoc, collection, doc, getDoc, setDoc } from "firebase/firestore";
 import type { CoinTransaction, PlatinumTier } from "@/types";
 import { checkAndAwardAchievements } from "./achievements";
+import { bumpChapterUnlockCount } from "./analytics";
 import { logError } from "./errorLogger";
 import { db } from "./firebase";
 import { getUserProfile, updateUserPrefs } from "./firestore";
@@ -461,7 +462,8 @@ export async function tipCreator(
   user: User,
   toCreatorId: string,
   coins: number,
-  mangaId?: string
+  mangaId?: string,
+  postId?: string
 ): Promise<PaymentResult> {
   if (coins <= 0) {
     return { success: false, message: "Enter a tip amount first." };
@@ -480,7 +482,7 @@ export async function tipCreator(
     const res = await fetch("/api/tip-creator", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idToken, toCreatorId, coins, mangaId }),
+      body: JSON.stringify({ idToken, toCreatorId, coins, mangaId, postId }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
@@ -623,6 +625,7 @@ export async function purchaseChapterWithCoins(
       relatedMangaId: mangaId,
       relatedChapterId: chapterId,
     });
+    bumpChapterUnlockCount(mangaId, chapterId);
 
     return { success: true };
   } catch (error) {

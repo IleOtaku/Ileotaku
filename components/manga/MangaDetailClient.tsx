@@ -11,10 +11,13 @@ import LiveChatPreview from "@/components/manga/LiveChatPreview";
 import LiveStatsStrip from "@/components/manga/LiveStatsStrip";
 import MobileCommentFab from "@/components/manga/MobileCommentFab";
 import TipCreatorButton from "@/components/monetisation/TipCreatorButton";
-import CommentSection from "@/components/social/CommentSection";
 import FollowButton from "@/components/social/FollowButton";
 import RatingWidget from "@/components/social/RatingWidget";
 import ReportButton from "@/components/social/ReportButton";
+import SeriesCommentsSection from "@/components/social/SeriesCommentsSection";
+import SeriesFanArtTab from "@/components/social/SeriesFanArtTab";
+import SeriesScheduleSection from "@/components/social/SeriesScheduleSection";
+import SeriesTrailerPlayer from "@/components/social/SeriesTrailerPlayer";
 import { Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { subscribeToCommentsCount, subscribeToRatings } from "@/lib/firestore";
@@ -25,6 +28,50 @@ import { subscribeToSeriesChapters } from "@/lib/publishedSeries";
  * computes further down the page, subscribed independently here since this row renders well
  * before RatingWidget mounts (RatingWidget itself does the read-threshold gate/submit UI; this
  * one is display-only). */
+/** Missing Features sprint, Part 13 — "Fan Art (N)" tab alongside Comments, and maps this page's
+ * `creator:{workId}:{chapterDocId}`-composite chapter ids down to the bare doc id
+ * SeriesCommentsSection/CommentSection actually store comments under. */
+function DiscussionSection({
+  workId,
+  authorId,
+  chapters,
+}: {
+  workId: string;
+  authorId?: string;
+  chapters: { id: string; chapter: string }[];
+}) {
+  const [tab, setTab] = useState<"comments" | "fanart">("comments");
+  const commentTargets = chapters.map((c) => ({
+    id: c.id.startsWith("creator:") ? c.id.split(":")[2] : c.id,
+    label: c.chapter,
+  }));
+  return (
+    <div>
+      <div className="mb-4 flex gap-1 rounded-full border border-muted2 bg-bg3 p-1">
+        <button
+          type="button"
+          onClick={() => setTab("comments")}
+          className={`min-h-[40px] flex-1 rounded-full px-3.5 font-syne text-xs font-semibold ${tab === "comments" ? "bg-clay text-ivory" : "text-muted"}`}
+        >
+          Comments
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("fanart")}
+          className={`min-h-[40px] flex-1 rounded-full px-3.5 font-syne text-xs font-semibold ${tab === "fanart" ? "bg-clay text-ivory" : "text-muted"}`}
+        >
+          Fan Art
+        </button>
+      </div>
+      {tab === "comments" ? (
+        <SeriesCommentsSection workId={workId} chapters={commentTargets} />
+      ) : (
+        <SeriesFanArtTab workId={workId} authorId={authorId ?? ""} />
+      )}
+    </div>
+  );
+}
+
 function HeaderRatingRow({ seriesId }: { seriesId: string }) {
   const [average, setAverage] = useState(0);
   const [count, setCount] = useState(0);
@@ -243,6 +290,16 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
 
             <HeaderRatingRow seriesId={id} />
 
+            <div className="mt-4">
+              <SeriesScheduleSection workId={id} series={detail} />
+            </div>
+
+            {detail.trailerUrl && (
+              <div className="mt-4 max-w-2xl">
+                <SeriesTrailerPlayer url={detail.trailerUrl} />
+              </div>
+            )}
+
             {detail.description && (
               <details className="group mt-4 max-w-2xl">
                 <p className="font-noto text-sm leading-relaxed text-muted line-clamp-4 group-open:hidden">
@@ -280,7 +337,7 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
             <ChapterList mangaId={id} chapters={chapters} />
 
             <div id="comments" className="w-full scroll-mt-20">
-              <CommentSection mangaId={id} />
+              <DiscussionSection workId={id} authorId={detail.authorId} chapters={chapters} />
             </div>
 
             <LiveChatPreview mangaId={id} />

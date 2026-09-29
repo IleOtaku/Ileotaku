@@ -22,8 +22,11 @@ import type { PublishedSeries } from "@/types";
 import BirthdayBanner from "./BirthdayBanner";
 import ContinueReadingRow from "./ContinueReadingRow";
 import CreatorUpdatesSection from "./CreatorUpdatesSection";
+import CommunityChallengeBanner from "./CommunityChallengeBanner";
 import LatestFromFollowingSection from "./LatestFromFollowingSection";
+import MonthlyChallengeCard from "./MonthlyChallengeCard";
 import PlatinumUpsellBanner from "./PlatinumUpsellBanner";
+import RecommendedForYouSection from "./RecommendedForYouSection";
 import StreakCard from "./StreakCard";
 
 export interface HomeClientProps {
@@ -113,6 +116,12 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
 
       <BirthdayBanner />
 
+      <Reveal>
+        <div className="mt-6">
+          <CommunityChallengeBanner />
+        </div>
+      </Reveal>
+
       <section className="mt-10">
         <div className="mb-4 flex items-center justify-between">
           <SectionEyebrow>Continue Reading</SectionEyebrow>
@@ -136,7 +145,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       </Reveal>
 
       <Reveal>
-        <section className="mt-14 grid gap-6 sm:grid-cols-2">
+        <section className="mt-14 grid gap-6 sm:grid-cols-3">
           <div>
             <SectionEyebrow>Daily Spin</SectionEyebrow>
             <CoinRoulette />
@@ -145,6 +154,10 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
             <SectionEyebrow>Keep Your Streak</SectionEyebrow>
             <StreakCard />
           </div>
+          <div>
+            <SectionEyebrow>Reading Goal</SectionEyebrow>
+            <MonthlyChallengeCard />
+          </div>
         </section>
       </Reveal>
 
@@ -152,6 +165,15 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
         <section className="mt-14">
           <SectionEyebrow>Friend Activity</SectionEyebrow>
           <FriendActivity />
+        </section>
+      </Reveal>
+
+      <Reveal>
+        <section className="mt-14">
+          <div className="mb-4 flex items-center justify-between">
+            <SectionEyebrow>Recommended for You 📖</SectionEyebrow>
+          </div>
+          <RecommendedForYouSection uid={user.uid} />
         </section>
       </Reveal>
 

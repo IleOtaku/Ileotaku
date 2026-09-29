@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
+import { ensureMonthlyChallenge } from "@/lib/challenges";
 import { subscribeToUnreadDMCount } from "@/lib/dms";
 import { markAllAsRead, updateAppBadge } from "@/lib/notifications";
 import Footer from "./Footer";
@@ -28,7 +29,7 @@ import Navbar from "./Navbar";
  */
 export default function SiteChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
 
   // Beta feedback: "PWA app icon notification dot." Lives here (not just in Navbar) because
   // Navbar itself is unmounted on the immersive routes below — /messages most of all, which is
@@ -56,6 +57,13 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [user]);
+
+  // Missing Features sprint, Part 7: auto-creates this month's reading challenge the first time
+  // it's needed — a no-op every time after that (ensureMonthlyChallenge checks existence first).
+  useEffect(() => {
+    if (!user) return;
+    ensureMonthlyChallenge(user.uid, profile?.isPlatinum === true);
+  }, [user, profile?.isPlatinum]);
 
   const isImmersiveRoute =
     pathname?.startsWith("/auth") ||

@@ -11,6 +11,8 @@ import {
   Download,
   Loader2,
   MoreHorizontal,
+  Pin,
+  PinOff,
   Rocket,
   Share2,
   Sparkles,
@@ -21,6 +23,7 @@ import {
 } from "lucide-react";
 import BoostModal from "./BoostModal";
 import EditingAppBadge from "./EditingAppBadge";
+import PollCard from "./PollCard";
 import { Avatar } from "@/components/ui/Avatar";
 import { PlatinumBadge } from "@/components/ui/Badges";
 import { BirthdayBadge } from "@/components/ui/BirthdayBadge";
@@ -28,8 +31,9 @@ import MentionText from "@/components/ui/MentionText";
 import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import { getOptimizedImageUrl, getVideoThumbnail } from "@/lib/cloudinary";
 import { tierImageUrl, tierVideoUrl } from "@/lib/mediaQuality";
-import { deletePost, incrementPostViews, incrementViewCount, likePost, trackWatchTime } from "@/lib/creatorFeed";
+import { deletePost, incrementPostViews, incrementViewCount, likePost, pinPost, trackWatchTime, unpinPost } from "@/lib/creatorFeed";
 import { useAuth } from "@/hooks/useAuth";
+import { getUserProfile } from "@/lib/firestore";
 import { usePostDownload } from "@/hooks/usePostDownload";
 import { useFeedAudio } from "@/lib/audioContext";
 import { formatPostTimestamp } from "@/lib/utils";
@@ -46,6 +50,8 @@ const TYPE_LABEL: Record<CreatorPostType, string> = {
   preview: "Chapter Preview",
   announcement: "Announcement",
   milestone: "Milestone 🏆",
+  poll: "Poll 📊",
+  fanart: "Fan Art 🎨",
 };
 
 const IMAGE_RES_LABEL: Partial<Record<NonNullable<CreatorPost["imageResolution"]>, string>> = {
@@ -145,7 +151,7 @@ export interface FeedPostCardProps {
 }
 
 function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { currentPostId, isMuted, play, pause, setMuted, currentVideoId, playVideo, pauseVideo } = useFeedAudio();
   const [likes, setLikes] = useState(post.likes);
   const [liking, setLiking] = useState(false);
@@ -157,6 +163,7 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
   const [videoProgress, setVideoProgress] = useState(0);
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
   const [showVideoControls, setShowVideoControls] = useState(false);
+  const [pollOptions, setPollOptions] = useState(post.options ?? []);
   const { download: downloadPost, downloading: downloadingPost, canDownload } = usePostDownload(post);
   const cardRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -295,6 +302,26 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
     }
   }
 
+  const isPinned = profile?.pinnedPosts?.includes(post.id) ?? false;
+
+  async function handleTogglePin() {
+    if (!user) return;
+    setMenuOpen(false);
+    try {
+      if (isPinned) {
+        await unpinPost(user.uid, post.id);
+        toast.success("Unpinned from profile.");
+      } else {
+        await pinPost(user.uid, post.id);
+        toast.success("Pinned to profile.");
+      }
+      const fresh = await getUserProfile(user.uid);
+      useAuth.getState().setProfile(fresh);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't update pinned posts.");
+    }
+  }
+
   const imageResLabel = post.imageResolution ? IMAGE_RES_LABEL[post.imageResolution] : undefined;
   const videoResLabel = post.videoResolution ? VIDEO_RES_LABEL[post.videoResolution] : undefined;
 
@@ -399,6 +426,14 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
                   </button>
                   <button
                     type="button"
+                    onClick={handleTogglePin}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-noto text-xs text-text hover:bg-bg3"
+                  >
+                    {isPinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+                    {isPinned ? "Unpin from Profile" : "Pin to Profile"}
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleDelete}
                     disabled={deleting}
                     className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-noto text-xs text-clay2 hover:bg-bg3"
@@ -429,16 +464,20 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
         </div>
       )}
 
-      <p
-        className={`whitespace-pre-wrap font-noto ${
-          isMilestone ? "mt-4 text-base text-text" : "mt-3 text-sm text-text/90"
-        }`}
-      >
-        {isMilestone && <Trophy className="mr-1.5 inline h-4 w-4 text-gold" />}
-        <MentionText text={post.content} />
-      </p>
+      {post.type !== "poll" && (
+        <p
+          className={`whitespace-pre-wrap font-noto ${
+            isMilestone ? "mt-4 text-base text-text" : "mt-3 text-sm text-text/90"
+          }`}
+        >
+          {isMilestone && <Trophy className="mr-1.5 inline h-4 w-4 text-gold" />}
+          <MentionText text={post.content} />
+        </p>
+      )}
 
-      {isVideo ? (
+      {post.type === "poll" && post.options ? (
+        <PollCard post={{ ...post, options: pollOptions }} onVoted={setPollOptions} />
+      ) : isVideo ? (
         <div
           className="group relative mt-3 overflow-hidden rounded-xl border border-bg4 bg-black"
           onMouseEnter={() => setShowVideoControls(true)}

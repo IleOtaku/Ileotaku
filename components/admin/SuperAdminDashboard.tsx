@@ -15,6 +15,7 @@ import type { UserProfile } from "@/types";
 // other seven out of the bundle until their tab is actually clicked. ssr:false is safe here:
 // this whole dashboard only ever renders for a signed-in admin, well past first paint.
 const AdminAnnouncementsTab = dynamic(() => import("./AdminAnnouncementsTab"), { ssr: false });
+const AdminChallengesTab = dynamic(() => import("./AdminChallengesTab"), { ssr: false });
 const AdminAppealsTab = dynamic(() => import("./AdminAppealsTab"), { ssr: false });
 const AdminFeedbackTab = dynamic(() => import("./AdminFeedbackTab"), { ssr: false });
 const AdminFeedTab = dynamic(() => import("./AdminFeedTab"), { ssr: false });
@@ -35,6 +36,7 @@ type SuperAdminTab =
   | "reports"
   | "groupReports"
   | "announcements"
+  | "challenges"
   | "finance"
   | "feedback"
   | "appeals"
@@ -103,6 +105,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
     { label: "Reports", value: "reports" },
     { label: pendingGroupReports > 0 ? `Group Reports (${pendingGroupReports})` : "Group Reports", value: "groupReports" },
     { label: "Announcements", value: "announcements" },
+    { label: "Challenges", value: "challenges" },
     { label: "Finance", value: "finance" },
     { label: unresolvedFeedback > 0 ? `Feedback (${unresolvedFeedback})` : "Feedback", value: "feedback" },
     { label: pendingAppeals > 0 ? `Appeals (${pendingAppeals})` : "Appeals", value: "appeals" },
@@ -181,6 +184,8 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
           {tab === "groupReports" && <AdminGroupReportsTab isSuperAdmin={isSuperAdmin} />}
 
           {isSuperAdmin && tab === "announcements" && <AdminAnnouncementsTab />}
+
+          {tab === "challenges" && <AdminChallengesTab />}
 
           {isSuperAdmin && tab === "finance" && <AdminFinanceTab />}
 

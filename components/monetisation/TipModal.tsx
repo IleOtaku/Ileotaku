@@ -19,12 +19,18 @@ export interface TipModalProps {
   creatorId: string | null;
   creatorName: string;
   mangaId?: string;
+  /** Missing Features sprint, Part 8: when set, this tip is scoped to one feed post — it bumps
+   * that post's own tip counter and the recipient's notification says "on your post". */
+  postId?: string;
+  /** Fired with the coin amount once the tip succeeds — lets a caller update its own local tip
+   * count/UI immediately instead of waiting on a fresh read. */
+  onTipped?: (coins: number) => void;
 }
 
 const PRESET_AMOUNTS = [5, 10, 25, 50, 100];
 
 /** Tipping modal: preset/custom coin amount, balance check, calls tipCreator on send. */
-export default function TipModal({ open, onClose, creatorId, creatorName, mangaId }: TipModalProps) {
+export default function TipModal({ open, onClose, creatorId, creatorName, mangaId, postId, onTipped }: TipModalProps) {
   const { user, profile } = useAuth();
   const [amount, setAmount] = useState(10);
   const [customAmount, setCustomAmount] = useState("");
@@ -42,11 +48,12 @@ export default function TipModal({ open, onClose, creatorId, creatorName, mangaI
     }
     setSending(true);
     try {
-      const result = await tipCreator(user, creatorId, effectiveAmount, mangaId);
+      const result = await tipCreator(user, creatorId, effectiveAmount, mangaId, postId);
       if (result.success) {
         toast.success("Creator has been tipped! 🎉");
         const fresh = await getUserProfile(user.uid);
         useAuth.getState().setProfile(fresh);
+        onTipped?.(effectiveAmount);
         onClose();
       } else {
         toast.error(result.message ?? "Couldn't send this tip.");

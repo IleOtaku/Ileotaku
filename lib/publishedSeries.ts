@@ -16,8 +16,9 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { bumpDailyReads } from "./analytics";
 import { logError } from "./errorLogger";
-import { createNotification } from "./notifications";
+import { createNotification, notifySeriesSubscribers } from "./notifications";
 import { getUserByHandle } from "./firestore";
 import {
   NotificationType,
@@ -189,6 +190,7 @@ export async function searchPublishedWorks(
 export async function incrementSeriesReads(workId: string): Promise<void> {
   try {
     await updateDoc(doc(db, PUBLISHED_SERIES, workId), { totalReads: increment(1) });
+    bumpDailyReads(workId);
   } catch (error) {
     await logError(error, { operation: "incrementSeriesReads", workId });
   }
@@ -385,6 +387,11 @@ export async function getPublishedSeriesDetail(workId: string): Promise<MangaDet
     contentRating: series.contentRating,
     format: series.format,
     language: series.language,
+    updateSchedule: series.updateSchedule,
+    nextChapterExpected: series.nextChapterExpected,
+    contentWarnings: series.contentWarnings,
+    trailerUrl: series.trailerUrl,
+    ageRating: series.ageRating,
   };
 }
 
@@ -475,6 +482,10 @@ export async function addChapter(workId: string, chapter: NewChapterInput): Prom
           ).catch(() => {})
         )
       );
+      // Missing Features sprint, Part 11 — a per-series "🔔 Notify me" subscription, on top of
+      // (and deduplicated against) following the creator, so a reader who only cares about this
+      // one series doesn't need to follow everything else that creator posts.
+      await notifySeriesSubscribers(workId, series.title, label, series.coverImage, new Set(followers));
     }
   } catch (error) {
     await logError(error, { operation: "addChapter.notifyFollowers", workId });
@@ -534,6 +545,13 @@ export interface SeriesDetailsPatch {
   coverURL?: string;
   updateSchedule?: string;
   contentRating?: string;
+  /** Missing Features sprint, Part 11 — ISO date string, shown on the series page as "Next
+   * chapter: Oct 21" alongside the update schedule. */
+  nextChapterExpected?: string;
+  /** Missing Features sprint, Part 14 — content warning chips (Violence, Gore, ...). */
+  contentWarnings?: string[];
+  /** Missing Features sprint, Part 16 — the series trailer's Cloudinary URL. */
+  trailerUrl?: string;
 }
 
 /** Updates series-level details on BOTH creatorWorks (the source of truth the dashboard reads)

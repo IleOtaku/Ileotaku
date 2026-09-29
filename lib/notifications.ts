@@ -2,6 +2,7 @@ import {
   addDoc,
   arrayRemove,
   collection,
+  collectionGroup,
   deleteDoc,
   doc,
   getDoc,
@@ -10,12 +11,14 @@ import {
   onSnapshot,
   orderBy,
   query,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
   type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { logError } from "./errorLogger";
 import { NotificationType, type AppNotification, type NotificationCategoryPreferences } from "@/types";
 
 function notificationsCollection(uid: string) {
@@ -142,6 +145,73 @@ export async function updateAppBadge(count: number): Promise<void> {
     else await (navigator as unknown as { clearAppBadge: () => Promise<void> }).clearAppBadge();
   } catch {
     // Unsupported/denied — badge is a bonus, never required.
+  }
+}
+
+/* ---------------------------- Series subscriptions (Missing Features sprint, Part 11) ---------------------------- */
+
+function seriesSubscriptionDoc(uid: string, workId: string) {
+  return doc(db, "users", uid, "seriesSubscriptions", workId);
+}
+
+/** "🔔 Notify me" on a series page — separate from following the creator, since a reader might
+ * want updates for one series without following everything else that creator posts. */
+export async function subscribeToSeries(uid: string, workId: string): Promise<void> {
+  await setDoc(seriesSubscriptionDoc(uid, workId), { workId, subscribedAt: new Date().toISOString() });
+}
+
+export async function unsubscribeFromSeries(uid: string, workId: string): Promise<void> {
+  await deleteDoc(seriesSubscriptionDoc(uid, workId));
+}
+
+export async function isSubscribedToSeries(uid: string, workId: string): Promise<boolean> {
+  const snap = await getDoc(seriesSubscriptionDoc(uid, workId));
+  return snap.exists();
+}
+
+/** Every uid subscribed to `workId` — used both to notify on a new chapter and to show the
+ * creator a subscriber count. Reads a collectionGroup rather than maintaining a denormalized
+ * count, since this app doesn't use Firestore's aggregation queries anywhere else either. */
+export async function getSeriesSubscriberCount(workId: string): Promise<number> {
+  try {
+    const snap = await getDocs(
+      query(collectionGroup(db, "seriesSubscriptions"), where("workId", "==", workId))
+    );
+    return snap.size;
+  } catch {
+    return 0;
+  }
+}
+
+/** Fire-and-forget notification to every subscriber of `workId` — called from addChapter()
+ * alongside (and deduplicated against) the existing "notify followers of the creator" path, since
+ * a subscriber who also follows the creator should only get one notification. */
+export async function notifySeriesSubscribers(
+  workId: string,
+  seriesTitle: string,
+  chapterLabel: string,
+  coverImage: string | undefined,
+  alreadyNotified: Set<string>
+): Promise<void> {
+  try {
+    const snap = await getDocs(query(collectionGroup(db, "seriesSubscriptions"), where("workId", "==", workId)));
+    const subscriberUids = snap.docs
+      .map((d) => d.ref.parent.parent?.id)
+      .filter((uid): uid is string => !!uid && !alreadyNotified.has(uid));
+    await Promise.all(
+      subscriberUids.map((uid) =>
+        createNotification(
+          uid,
+          NotificationType.NEW_CHAPTER,
+          "New chapter!",
+          `${seriesTitle} — ${chapterLabel} is out now.`,
+          `/manga/${workId}`,
+          coverImage
+        ).catch(() => {})
+      )
+    );
+  } catch (error) {
+    await logError(error, { operation: "notifications.notifySeriesSubscribers", workId });
   }
 }
 

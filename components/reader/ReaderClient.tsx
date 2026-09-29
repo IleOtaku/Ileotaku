@@ -6,6 +6,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
 import Navbar from "@/components/layout/Navbar";
 import { checkAndAwardAchievements } from "@/lib/achievements";
+import { recordChapterCompletion } from "@/lib/analytics";
+import { bumpCommunityChallengeProgress, recordChapterForChallenge } from "@/lib/challenges";
 import { useAuth } from "@/hooks/useAuth";
 import { markChatRead } from "@/hooks/useChatUnread";
 import { useVisualViewportHeight } from "@/hooks/useVisualViewportHeight";
@@ -63,6 +65,7 @@ export default function ReaderClient() {
   const { user, profile } = useAuth();
   const recordedChapters = useRef<Set<string>>(new Set());
   const trackedReads = useRef<Set<string>>(new Set());
+  const trackedCompletions = useRef<Set<string>>(new Set());
   // Tracks the most recently written history entry's id + when the chapter it belongs to
   // started, so leaving that chapter can back-fill readingTimeMinutes on it. A ref (not state)
   // since it's only ever read inside effect cleanups, never rendered.
@@ -264,6 +267,8 @@ export default function ReaderClient() {
         const profile = await getUserProfile(uid);
         const chaptersRead = (profile?.chaptersRead ?? 0) + 1;
         await updateUserPrefs(uid, { chaptersRead });
+        recordChapterForChallenge(uid).catch(() => {});
+        bumpCommunityChallengeProgress(uid, profile?.displayName ?? "Reader").catch(() => {});
         const historyId = await addHistoryEntry(uid, {
           mangaId: detail.id ?? selectedId ?? "",
           title: detail.title,
@@ -351,6 +356,20 @@ export default function ReaderClient() {
       if (workId && chapterDocId) incrementChapterReads(workId, chapterDocId);
     }
   }, [isCreatorSource, detail, currentChapter, pagesLoading, pages.length, selectedId]);
+
+  // ---- Missing Features sprint, Part 3: chapter completion tracking — reusing the same
+  // onProgressChange signal (pageProgress) the between-chapters ad card already watches for its
+  // own >=95% threshold, just at a slightly lower bar, so the Analytics tab's completion-rate
+  // column has real data with no new scroll listener.
+  useEffect(() => {
+    if (!user || pageProgress < 90 || !isCreatorSource || !currentChapter?.id.startsWith("creator:")) return;
+    const [, workId, chapterDocId] = currentChapter.id.split(":");
+    if (!workId || !chapterDocId) return;
+    const key = `${workId}:${chapterDocId}:${user.uid}`;
+    if (trackedCompletions.current.has(key)) return;
+    trackedCompletions.current.add(key);
+    recordChapterCompletion(workId, chapterDocId, user.uid);
+  }, [user, pageProgress, isCreatorSource, currentChapter]);
 
   const handleSelectManga = useCallback(
     (id: string) => {
@@ -574,6 +593,7 @@ function MobileDetailsSheet({
 }) {
   const [tab, setTab] = useState<DetailsSheetTab>("details");
   const vvHeight = useVisualViewportHeight();
+  const currentChapter = chapters[chapterIndex];
 
   // Land back on Details each time the sheet is reopened (unless a one-shot initialTab says
   // otherwise), rather than remembering whatever tab was last active.
@@ -685,7 +705,12 @@ function MobileDetailsSheet({
             {tab === "comments" && (
               <div className="min-h-0 flex-1">
                 {mangaId ? (
-                  <CommentSection mangaId={mangaId} variant="sheet" />
+                  <CommentSection
+                    mangaId={mangaId}
+                    variant="sheet"
+                    chapterId={currentChapter?.id.startsWith("creator:") ? currentChapter.id.split(":")[2] : undefined}
+                    chapterLabel={currentChapter ? `Chapter ${currentChapter.chapter}` : undefined}
+                  />
                 ) : (
                   <p className="p-4 text-center font-noto text-sm text-muted">
                     Comments aren&apos;t available for this series.
