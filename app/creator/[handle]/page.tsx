@@ -125,6 +125,11 @@ export default async function CreatorProfilePage({ params }: CreatorProfilePageP
           <div className="flex flex-wrap items-center gap-2">
             <FollowButton targetUid={creator.uid} initialFollowerCount={followerCount} />
             <MessageButton targetUid={creator.uid} />
+            {creator.merchUrl && (
+              <a href={creator.merchUrl} target="_blank" rel="noopener noreferrer" className="btn-ghost">
+                🛍 Shop Merch
+              </a>
+            )}
             <TipCreatorButton
               creatorId={creator.uid}
               creatorName={creator.displayName}

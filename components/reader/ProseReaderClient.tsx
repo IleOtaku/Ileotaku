@@ -14,6 +14,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { checkAndAwardAchievements } from "@/lib/achievements";
 import { recordChapterCompletion } from "@/lib/analytics";
 import { bumpCommunityChallengeProgress, recordChapterForChallenge } from "@/lib/challenges";
+import { recordSeriesChapterProgress } from "@/lib/seriesProgress";
+import SeriesCompletedModal from "@/components/reader/SeriesCompletedModal";
 import { claimStreak } from "@/lib/payments";
 import {
   getLockConfig,
@@ -130,6 +132,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   const [prefs, setPrefs] = useState<ProsePrefs>(DEFAULT_PROSE_PREFS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [completedSeries, setCompletedSeries] = useState<{ title: string; chapterCount: number; authorId?: string } | null>(null);
 
   const [gate, setGate] = useState<{ status: "checking" | "open" | "locked"; config?: LockConfig }>({
     status: "checking",
@@ -346,11 +349,20 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
         // Beta feedback: "Fix the streak thing" — see ReaderClient's matching comment. Prose
         // chapters should extend the streak exactly like manga chapters do.
         await claimStreak(user).catch(() => {});
+
+        // Missing Features sprint, Part 12 — per-series completion (see ReaderClient's matching
+        // comment for why chapterIndex+1 is used as the furthest-chapter proxy).
+        if (chapters.length > 0) {
+          const { justCompleted } = await recordSeriesChapterProgress(uid, workId, chapterIndex + 1, chapters.length);
+          if (justCompleted) {
+            setCompletedSeries({ title: series.title, chapterCount: chapters.length, authorId: series.authorId });
+          }
+        }
       } catch {
         // Non-fatal — reading still works even if progress/achievement tracking fails.
       }
     })();
-  }, [user, series, currentChapter, gate.status, workId]);
+  }, [user, series, currentChapter, gate.status, workId, chapterIndex, chapters.length]);
 
   // Saves the furthest-read paragraph as this work's bookmark whenever the chapter changes or
   // the reader leaves — mirrors ReaderClient's history-time back-fill-on-leave pattern.
@@ -631,6 +643,18 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
           </div>
         )}
       </main>
+
+      {completedSeries && (
+        <SeriesCompletedModal
+          open
+          onClose={() => setCompletedSeries(null)}
+          seriesTitle={completedSeries.title}
+          chapterCount={completedSeries.chapterCount}
+          workId={workId}
+          authorId={completedSeries.authorId}
+          alreadyFollowingAuthor={!!completedSeries.authorId && (profile?.following ?? []).includes(completedSeries.authorId)}
+        />
+      )}
     </div>
   );
 }

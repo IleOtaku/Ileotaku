@@ -6,8 +6,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import toast from "react-hot-toast";
 import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { friendlyError, signUpEmail } from "@/lib/auth";
+import { applyReferral, ensureReferralCode } from "@/lib/referrals";
+import { REFERRAL_STORAGE_KEY } from "./JoinRedirectClient";
 import SocialButtons from "./SocialButtons";
+
+const CURRENT_YEAR = new Date().getFullYear();
+const BIRTH_YEARS = Array.from({ length: 100 }, (_, i) => CURRENT_YEAR - 13 - i);
 
 function scorePassword(password: string): number {
   let score = 0;
@@ -30,11 +36,13 @@ const STRENGTH_META = [
 export default function SignupForm() {
   const pathname = usePathname();
   const router = useRouter();
+  const t = useTranslations("auth");
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [birthYear, setBirthYear] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -44,7 +52,7 @@ export default function SignupForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!firstName.trim() || !email.trim() || !password) {
+    if (!firstName.trim() || !email.trim() || !password || !birthYear) {
       toast.error("Please fill in every field.");
       return;
     }
@@ -54,7 +62,21 @@ export default function SignupForm() {
     }
     setSubmitting(true);
     try {
-      await signUpEmail(`${firstName.trim()} ${lastName.trim()}`.trim(), email.trim(), password);
+      const cred = await signUpEmail(`${firstName.trim()} ${lastName.trim()}`.trim(), email.trim(), password, Number(birthYear));
+
+      // Missing Features sprint, Part 15 — every account gets its own referral code, and if this
+      // signup arrived via /join?ref=..., both sides get credited now that the account is real.
+      await ensureReferralCode(cred.user.uid).catch(() => {});
+      try {
+        const referralCode = localStorage.getItem(REFERRAL_STORAGE_KEY);
+        if (referralCode) {
+          await applyReferral(cred.user.uid, referralCode);
+          localStorage.removeItem(REFERRAL_STORAGE_KEY);
+        }
+      } catch {
+        // Storage unavailable — referral just isn't credited, signup itself already succeeded.
+      }
+
       setSuccess(true);
       setTimeout(() => router.push("/reader"), 1800);
     } catch (err) {
@@ -93,7 +115,7 @@ export default function SignupForm() {
             pathname === "/auth/signup" ? "bg-clay text-ivory" : "text-muted hover:text-text"
           }`}
         >
-          Create Account
+          {t("createAccount")}
         </Link>
         <Link
           href="/auth/login"
@@ -101,7 +123,7 @@ export default function SignupForm() {
             pathname === "/auth/login" ? "bg-clay text-ivory" : "text-muted hover:text-text"
           }`}
         >
-          Sign In
+          {t("signIn")}
         </Link>
       </div>
 
@@ -120,7 +142,7 @@ export default function SignupForm() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">
-              First name
+              {t("firstName")}
             </label>
             <input
               className="input-base"
@@ -132,7 +154,7 @@ export default function SignupForm() {
           </div>
           <div>
             <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">
-              Last name
+              {t("lastName")}
             </label>
             <input
               className="input-base"
@@ -144,7 +166,22 @@ export default function SignupForm() {
         </div>
 
         <div>
-          <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">Email</label>
+          <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">{t("yearOfBirth")}</label>
+          <select className="input-base" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} required>
+            <option value="" disabled>
+              Select year
+            </option>
+            {BIRTH_YEARS.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 font-noto text-[11px] text-muted">Used only to hide mature content from readers under 18.</p>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">{t("email")}</label>
           <input
             type="email"
             className="input-base"
@@ -157,7 +194,7 @@ export default function SignupForm() {
 
         <div>
           <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">
-            Password
+            {t("password")}
           </label>
           <div className="relative">
             <input
@@ -204,7 +241,7 @@ export default function SignupForm() {
         </p>
 
         <button type="submit" disabled={submitting} className="btn-primary mt-2 w-full">
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create Account"}
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("createAccount")}
         </button>
       </form>
     </div>

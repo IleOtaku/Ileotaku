@@ -1,9 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Award, BookPlus, FileEdit, ListChecks, MoreVertical, Repeat, Trash2 } from "lucide-react";
+import { Award, Bell, BookPlus, FileEdit, ListChecks, MoreVertical, Repeat, Trash2 } from "lucide-react";
 import { getOptimizedImageUrl } from "@/lib/cloudinary";
+import { getSeriesSubscriberCount } from "@/lib/notifications";
 import { formatTime } from "@/lib/utils";
 import type { CreatorWork } from "@/types";
+
+/** Missing Features sprint, Part 11/12 — subscriber count for this work's "🔔 Notify me"
+ * subscriptions, shown alongside its update schedule in the creator dashboard. */
+function SubscriberCount({ workId }: { workId: string }) {
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    getSeriesSubscriberCount(workId).then(setCount);
+  }, [workId]);
+  if (!count) return null;
+  return (
+    <span className="flex items-center gap-1">
+      <Bell className="h-3 w-3" /> {count.toLocaleString()} subscriber{count === 1 ? "" : "s"}
+    </span>
+  );
+}
 
 const STATUS_STYLES: Record<CreatorWork["status"], string> = {
   pending: "bg-gold/15 text-gold2",
@@ -163,6 +179,16 @@ export default function WorkCard({
           <span>{work.views.toLocaleString()} views</span>
           <span>Submitted {formatTime(work.createdAt)}</span>
         </div>
+
+        {work.status === "published" && (work.updateSchedule || work.nextChapterExpected) && (
+          <div className="flex flex-wrap items-center gap-3 font-noto text-[11px] text-muted">
+            {work.updateSchedule && <span>📅 {work.updateSchedule}</span>}
+            {work.nextChapterExpected && (
+              <span>Next: {new Date(work.nextChapterExpected).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+            )}
+            <SubscriberCount workId={work.id} />
+          </div>
+        )}
 
         <div className="flex items-center justify-between font-syne text-sm font-semibold">
           <span className="text-muted">Earnings</span>

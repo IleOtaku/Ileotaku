@@ -8,6 +8,9 @@ import Navbar from "@/components/layout/Navbar";
 import { checkAndAwardAchievements } from "@/lib/achievements";
 import { recordChapterCompletion } from "@/lib/analytics";
 import { bumpCommunityChallengeProgress, recordChapterForChallenge } from "@/lib/challenges";
+import { recordSeriesChapterProgress } from "@/lib/seriesProgress";
+import { filterForAudience, isAdultReader } from "@/lib/ageGate";
+import SeriesCompletedModal from "@/components/reader/SeriesCompletedModal";
 import { useAuth } from "@/hooks/useAuth";
 import { markChatRead } from "@/hooks/useChatUnread";
 import { useVisualViewportHeight } from "@/hooks/useVisualViewportHeight";
@@ -90,6 +93,7 @@ export default function ReaderClient() {
   // Sprint 10 — how far the reader has scrolled into the current chapter (0-100), fed up from
   // ReaderPages; drives the between-chapters ad/auto-advance card once it hits 95%.
   const [pageProgress, setPageProgress] = useState(0);
+  const [completedSeries, setCompletedSeries] = useState<{ workId: string; title: string; chapterCount: number; authorId?: string } | null>(null);
 
   const [mode, setMode] = useState<ReadingMode>("scroll");
   const [hdEnabled, setHdEnabled] = useState(false);
@@ -143,7 +147,8 @@ export default function ReaderClient() {
 
       request
         .then((items) => {
-          if (!cancelled) setMangaList(items);
+          // Missing Features sprint, Part 18 — the age gate's Browse-side filter.
+          if (!cancelled) setMangaList(filterForAudience(items, isAdultReader(profile)));
         })
         .catch(() => {
           if (!cancelled) setMangaList([]);
@@ -157,7 +162,7 @@ export default function ReaderClient() {
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [searchQuery, activeGenre, browseTab]);
+  }, [searchQuery, activeGenre, browseTab, profile]);
 
   // ---- Detail: load whenever the selected manga changes ----
   useEffect(() => {
@@ -305,11 +310,22 @@ export default function ReaderClient() {
         // activity; claimStreak is itself a no-op past the first call each day (see its own
         // alreadyClaimedToday short-circuit), so this is safe to run on every chapter.
         await claimStreak(user).catch(() => {});
+
+        // Missing Features sprint, Part 12 — per-series completion, separate from the flat
+        // lifetime chaptersRead bumped above. chapterIndex+1 (this reader's chapters are ascending,
+        // index 0 = Chapter 1) is the furthest-chapter proxy for "how far into this series."
+        if (isCreatorSource && chapters.length > 0) {
+          const workId = detail.id ?? selectedId ?? "";
+          const { justCompleted } = await recordSeriesChapterProgress(uid, workId, chapterIndex + 1, chapters.length);
+          if (justCompleted) {
+            setCompletedSeries({ workId, title: detail.title, chapterCount: chapters.length, authorId: detail.authorId });
+          }
+        }
       } catch {
         // Non-fatal — reading still works even if progress/achievement tracking fails.
       }
     })();
-  }, [user, detail, currentChapter, pagesLoading, pages.length, chapterIndex, chapters.length, selectedId]);
+  }, [user, detail, currentChapter, pagesLoading, pages.length, chapterIndex, chapters.length, selectedId, isCreatorSource]);
 
   // ---- Pages: load whenever the active chapter changes ----
   useEffect(() => {
@@ -549,6 +565,18 @@ export default function ReaderClient() {
           setChatReadSignal((n) => n + 1);
         }}
       />
+
+      {completedSeries && (
+        <SeriesCompletedModal
+          open
+          onClose={() => setCompletedSeries(null)}
+          seriesTitle={completedSeries.title}
+          chapterCount={completedSeries.chapterCount}
+          workId={completedSeries.workId}
+          authorId={completedSeries.authorId}
+          alreadyFollowingAuthor={!!completedSeries.authorId && (profile?.following ?? []).includes(completedSeries.authorId)}
+        />
+      )}
     </div>
   );
 }

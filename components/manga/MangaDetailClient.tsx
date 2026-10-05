@@ -20,6 +20,8 @@ import SeriesScheduleSection from "@/components/social/SeriesScheduleSection";
 import SeriesTrailerPlayer from "@/components/social/SeriesTrailerPlayer";
 import { Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
+import { isAdultReader } from "@/lib/ageGate";
+import { useAuth } from "@/hooks/useAuth";
 import { subscribeToCommentsCount, subscribeToRatings } from "@/lib/firestore";
 import { getMangaDetail, getMangaList, proxyImg, type MangaDetailResponse } from "@/lib/manga-api";
 import { subscribeToSeriesChapters } from "@/lib/publishedSeries";
@@ -113,12 +115,20 @@ export interface MangaDetailClientProps {
  */
 export default function MangaDetailClient({ id, from }: MangaDetailClientProps) {
   const router = useRouter();
+  const { profile } = useAuth();
   const [status, setStatus] = useState<"loading" | "ready" | "not-found">("loading");
   const [detail, setDetail] = useState<MangaDetailResponse["data"] | null>(null);
   const [related, setRelated] = useState<{ id: string; title: string; image: string }[]>([]);
   const [commentCount, setCommentCount] = useState(0);
 
   useEffect(() => subscribeToCommentsCount(id, setCommentCount), [id]);
+
+  // Missing Features sprint, Part 18 — the age gate.
+  useEffect(() => {
+    if (detail?.ageRating === "R" && !isAdultReader(profile)) {
+      router.replace("/not-allowed");
+    }
+  }, [detail, profile, router]);
 
   useEffect(() => {
     let cancelled = false;

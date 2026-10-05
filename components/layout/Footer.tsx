@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import FeedbackModal, { BETA_FEEDBACK_CUTOFF } from "@/components/feedback/FeedbackModal";
 import BugReportModal from "./BugReportModal";
 
@@ -25,18 +26,21 @@ const CREATOR_LINKS = [
   { label: "Payouts", href: "/creator" },
 ];
 
+// Missing Features sprint, Part 17 — `key` (when present) maps to messages/{en,fr}.json's
+// `footer.*`; the two links with no French copy yet just fall back to their English label.
 const COMPANY_LINKS = [
-  { label: "About", href: "/about" },
-  { label: "Help Center", href: "/help" },
-  { label: "Contact", href: "/contact" },
-  { label: "Privacy Policy", href: "/privacy" },
-  { label: "Terms of Service", href: "/terms" },
+  { label: "About", key: "about", href: "/about" },
+  { label: "Help Center", key: "help", href: "/help" },
+  { label: "Contact", key: "contact", href: "/contact" },
+  { label: "Privacy Policy", key: "privacy", href: "/privacy" },
+  { label: "Terms of Service", key: "terms", href: "/terms" },
   { label: "Creator Agreement", href: "/creator-agreement" },
   { label: "Cookie Policy", href: "/cookies" },
-];
+] as const;
 
 /** Four-column site footer: brand + tagline, then Explore / Creators / Company link columns. */
 export default function Footer() {
+  const t = useTranslations("footer");
   const [bugModalOpen, setBugModalOpen] = useState(false);
 
   // Beta feedback: "Remove floating feedback button, add to footer" — this used to be
@@ -102,7 +106,7 @@ export default function Footer() {
                   href={link.href}
                   className="font-noto text-sm text-muted transition-colors hover:text-gold"
                 >
-                  {link.label}
+                  {"key" in link ? t(link.key) : link.label}
                 </Link>
               </li>
             ))}
@@ -135,7 +139,7 @@ export default function Footer() {
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
 
       <div className="border-t border-bg4 px-4 py-4 text-center font-noto text-xs text-muted sm:px-6">
-        <p>© {new Date().getFullYear()} ÍléOtaku. All rights reserved.</p>
+        <p>© {new Date().getFullYear()} ÍléOtaku. {t("rights")}</p>
         <p className="mt-1">
           Every story on ÍléOtaku is published by{" "}
           <Link href="/creator" className="transition-colors hover:text-gold">

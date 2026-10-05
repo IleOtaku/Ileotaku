@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { LayoutGrid, List, Search, SlidersHorizontal, UsersRound, X } from "lucide-react";
 import { EmptyState, Skeleton } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
+import { filterForAudience, isAdultReader } from "@/lib/ageGate";
 import { getBlockedUsers } from "@/lib/blocking";
 import { getPopularCreators, searchUsers } from "@/lib/firestore";
 import { searchPublishedWorks } from "@/lib/publishedSeries";
@@ -61,17 +62,20 @@ function toResultItem(series: PublishedSeries): SearchResultItem {
     reads: series.totalReads ?? 0,
     chapters: series.chapterCount ?? 0,
     rating: series.averageRating ?? 0,
+    ageRating: series.ageRating,
   };
 }
 
 async function runSearch(
   query: string,
   filters: SearchFilters,
-  worksFormat: WorksFormatFilter
+  worksFormat: WorksFormatFilter,
+  isAdult: boolean
 ): Promise<SearchResultItem[]> {
   const format = worksFormat === "all" ? undefined : worksFormat;
   const series = await searchPublishedWorks(query, format);
-  let items = series.map(toResultItem);
+  // Missing Features sprint, Part 18 — the age gate.
+  let items = filterForAudience(series, isAdult).map(toResultItem);
 
   if (filters.genres.length > 0) {
     items = items.filter((i) => i.genres.some((g) => filters.genres.includes(g)));
@@ -130,7 +134,7 @@ function clearAllRecent(): void {
 export default function SearchClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [blockedUids, setBlockedUids] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -194,7 +198,7 @@ export default function SearchClient() {
     let cancelled = false;
     const handle = setTimeout(() => {
       setLoading(true);
-      runSearch(query, filters, worksFormat)
+      runSearch(query, filters, worksFormat, isAdultReader(profile))
         .then((items) => {
           if (cancelled) return;
           setResults(items);
@@ -221,7 +225,7 @@ export default function SearchClient() {
       clearTimeout(handle);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, filters, worksFormat]);
+  }, [query, filters, worksFormat, profile?.isAdult]);
 
   useEffect(() => {
     const trimmed = query.trim().replace(/^@/, "");

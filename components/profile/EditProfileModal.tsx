@@ -41,6 +41,7 @@ export default function EditProfileModal({ open, onClose }: EditProfileModalProp
   const [twitter, setTwitter] = useState("");
   const [instagram, setInstagram] = useState("");
   const [website, setWebsite] = useState("");
+  const [merchUrl, setMerchUrl] = useState("");
   // Beta feedback: a birthday feature — month/day only, no year (see types/index.ts's `birthday`
   // doc comment for why). "" means "not set" for both selects, matching this field being optional.
   const [birthMonth, setBirthMonth] = useState("");
@@ -59,6 +60,7 @@ export default function EditProfileModal({ open, onClose }: EditProfileModalProp
       setTwitter(profile?.socialLinks?.twitter ?? "");
       setInstagram(profile?.socialLinks?.instagram ?? "");
       setWebsite(profile?.socialLinks?.website ?? "");
+      setMerchUrl(profile?.merchUrl ?? "");
       const parsedBirthday = parseBirthday(profile?.birthday);
       setBirthMonth(parsedBirthday ? String(parsedBirthday.month) : "");
       setBirthDay(parsedBirthday ? String(parsedBirthday.day) : "");
@@ -139,6 +141,9 @@ export default function EditProfileModal({ open, onClose }: EditProfileModalProp
           ...(instagram.trim() ? { instagram: instagram.trim().replace(/^@/, "") } : {}),
           ...(website.trim() ? { website: website.trim() } : {}),
         },
+        // Missing Features sprint, Part 19 — "" clears it (a creator removing their store link),
+        // so this isn't gated behind a truthiness check the way the socialLinks fields above are.
+        merchUrl: merchUrl.trim(),
       });
       // Beta feedback: a changed display name used to only ever show on the profile page itself
       // — every already-published post/series still denormalizes the OLD name. Fan it out
@@ -310,6 +315,23 @@ export default function EditProfileModal({ open, onClose }: EditProfileModalProp
                 placeholder="https://yoursite.com"
               />
             </div>
+            {(profile?.isCreator || profile?.isPublisher) && (
+              <div>
+                <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">
+                  Merch Store Link
+                </label>
+                <input
+                  type="url"
+                  className="input-base"
+                  value={merchUrl}
+                  onChange={(e) => setMerchUrl(e.target.value)}
+                  placeholder="https://yourstore.com"
+                />
+                <p className="mt-1 font-noto text-[11px] text-muted">
+                  Shown as a &quot;🛍 Shop Merch&quot; button on your public profile.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 

@@ -19,14 +19,20 @@ type Processing = "approve" | "reject" | "changes" | null;
 
 /** One pending submission awaiting admin review — Approve / Reject (feedback modal) /
  * Request Changes (feedback modal, stays in the pending queue with a note attached). */
+const AGE_RATINGS = ["G", "PG", "PG-13", "R"] as const;
+
 export default function PendingWorkCard({ work, authorName, onResolved }: PendingWorkCardProps) {
   const [processing, setProcessing] = useState<Processing>(null);
   const [modal, setModal] = useState<"reject" | "changes" | null>(null);
+  // Missing Features sprint, Part 18 — the age gate can't filter R-rated content without a rating
+  // actually being set, so this starts unselected and Approve stays disabled until one is picked.
+  const [ageRating, setAgeRating] = useState<(typeof AGE_RATINGS)[number] | "">("");
 
   async function handleApprove() {
+    if (!ageRating) return;
     setProcessing("approve");
     try {
-      await approveWork(work.id, work.creatorId, work.title);
+      await approveWork(work.id, work.creatorId, work.title, ageRating);
       toast.success("Work approved.");
       onResolved(work.id);
     } catch {
@@ -99,11 +105,26 @@ export default function PendingWorkCard({ work, authorName, onResolved }: Pendin
       </div>
 
       <div className="flex shrink-0 gap-2 sm:flex-col">
+        <select
+          value={ageRating}
+          onChange={(e) => setAgeRating(e.target.value as (typeof AGE_RATINGS)[number])}
+          className="input-base py-1.5 text-xs"
+        >
+          <option value="" disabled>
+            Content rating…
+          </option>
+          {AGE_RATINGS.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           onClick={handleApprove}
-          disabled={processing !== null}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-green px-4 py-2 font-syne text-sm font-semibold text-ivory transition-colors hover:bg-green2 disabled:opacity-50"
+          disabled={processing !== null || !ageRating}
+          title={!ageRating ? "Set a content rating first" : undefined}
+          className="inline-flex items-center justify-center gap-2 rounded-full bg-green px-4 py-2 font-syne text-sm font-semibold text-ivory transition-colors hover:bg-green2 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {processing === "approve" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
           Approve

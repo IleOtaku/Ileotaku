@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, useRouter } from "next/navigation";
 import { BookOpen, Lock, Sparkles, Star } from "lucide-react";
 import AddToLibraryButton from "@/components/manga/AddToLibraryButton";
 import PublishedWorkCard from "@/components/creator/PublishedWorkCard";
@@ -18,6 +18,8 @@ import SeriesTrailerPlayer from "@/components/social/SeriesTrailerPlayer";
 import { Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { VerificationBadge } from "@/components/ui/VerificationBadge";
+import { isAdultReader } from "@/lib/ageGate";
+import { useAuth } from "@/hooks/useAuth";
 import { getOptimizedImageUrl } from "@/lib/cloudinary";
 import { subscribeToRatings } from "@/lib/firestore";
 import {
@@ -124,9 +126,19 @@ function DiscussionSection({ workId, authorId, chapters }: { workId: string; aut
  * Beta feedback: "Mangas have a page that shows manga details... proses dont, fix that."
  */
 export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
+  const router = useRouter();
+  const { profile } = useAuth();
   const [series, setSeries] = useState<PublishedSeries | null | undefined>(undefined);
   const [chapters, setChapters] = useState<PublishedChapter[]>([]);
   const [related, setRelated] = useState<PublishedSeries[]>([]);
+
+  // Missing Features sprint, Part 18 — the age gate. Runs once the series has actually loaded (not
+  // on every render) so a brief "profile still loading" window never bounces an adult reader.
+  useEffect(() => {
+    if (series && series.ageRating === "R" && !isAdultReader(profile)) {
+      router.replace("/not-allowed");
+    }
+  }, [series, profile, router]);
 
   useEffect(() => {
     let cancelled = false;

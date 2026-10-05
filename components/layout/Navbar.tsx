@@ -16,6 +16,7 @@ import {
   User as UserIcon,
   X,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import MobileNavSearch from "@/components/layout/MobileNavSearch";
 import NavSearch from "@/components/layout/NavSearch";
 import NotificationBell from "@/components/layout/NotificationBell";
@@ -24,17 +25,20 @@ import { useAuth } from "@/hooks/useAuth";
 import { logout } from "@/lib/auth";
 import { subscribeToUnreadDMCount } from "@/lib/dms";
 
+// Missing Features sprint, Part 17 — `key` maps to messages/{en,fr}.json's `nav.*`; see NAV_LINKS
+// usage below for the useTranslations("nav") lookup.
 const NAV_LINKS = [
-  { label: "Browse", href: "/reader" },
-  { label: "Explore", href: "/explore" },
-  { label: "Feed", href: "/feed" },
-  { label: "Pricing", href: "/pricing" },
-  { label: "Creators", href: "/creator" },
-];
+  { key: "browse", href: "/reader" },
+  { key: "explore", href: "/explore" },
+  { key: "feed", href: "/feed" },
+  { key: "pricing", href: "/pricing" },
+  { key: "creators", href: "/creator" },
+] as const;
 
 /** Sticky site navbar with desktop links, an auth-aware user menu, and a slide-down mobile menu. */
 export default function Navbar() {
   const { user, profile } = useAuth();
+  const t = useTranslations("nav");
   const [mobilePanel, setMobilePanel] = useState<"menu" | "search" | null>(null);
   const mobileOpen = mobilePanel === "menu";
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -111,7 +115,7 @@ export default function Navbar() {
               href={link.href}
               className="font-syne text-sm text-text/80 transition-colors hover:text-gold"
             >
-              {link.label}
+              {t(link.key)}
             </Link>
           ))}
         </div>
@@ -279,7 +283,7 @@ export default function Navbar() {
                       onClick={() => setMobilePanel(null)}
                       className="rounded-lg px-3 py-2 font-syne text-sm text-text hover:bg-bg4"
                     >
-                      {link.label}
+                      {t(link.key)}
                     </Link>
                   ))}
 

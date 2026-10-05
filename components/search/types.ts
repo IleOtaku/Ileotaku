@@ -12,6 +12,8 @@ export interface SearchResultItem {
   reads: number;
   chapters: number;
   rating: number;
+  /** Missing Features sprint, Part 18 — the age gate's Search-side filter. */
+  ageRating?: "G" | "PG" | "PG-13" | "R";
 }
 
 export type WorksFormatFilter = "all" | "manga" | "prose";

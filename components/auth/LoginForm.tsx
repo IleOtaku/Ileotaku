@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { friendlyError, resetPassword, signInEmail } from "@/lib/auth";
 import SocialButtons from "./SocialButtons";
 
@@ -12,6 +13,7 @@ import SocialButtons from "./SocialButtons";
 export default function LoginForm() {
   const pathname = usePathname();
   const router = useRouter();
+  const t = useTranslations("auth");
 
   const [view, setView] = useState<"login" | "reset">("login");
 
@@ -84,7 +86,7 @@ export default function LoginForm() {
           <form onSubmit={handleReset} className="flex flex-col gap-4">
             <div>
               <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">
-                Email
+                {t("email")}
               </label>
               <input
                 type="email"
@@ -113,7 +115,7 @@ export default function LoginForm() {
             pathname === "/auth/signup" ? "bg-clay text-ivory" : "text-muted hover:text-text"
           }`}
         >
-          Create Account
+          {t("createAccount")}
         </Link>
         <Link
           href="/auth/login"
@@ -121,7 +123,7 @@ export default function LoginForm() {
             pathname === "/auth/login" ? "bg-clay text-ivory" : "text-muted hover:text-text"
           }`}
         >
-          Sign In
+          {t("signIn")}
         </Link>
       </div>
 
@@ -138,7 +140,7 @@ export default function LoginForm() {
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div>
-          <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">Email</label>
+          <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">{t("email")}</label>
           <input
             type="email"
             className="input-base"
@@ -151,13 +153,13 @@ export default function LoginForm() {
 
         <div>
           <div className="mb-1.5 flex items-center justify-between">
-            <label className="font-syne text-xs font-semibold text-muted">Password</label>
+            <label className="font-syne text-xs font-semibold text-muted">{t("password")}</label>
             <button
               type="button"
               onClick={() => setView("reset")}
               className="font-noto text-xs text-gold hover:underline"
             >
-              Forgot password?
+              {t("forgotPassword")}?
             </button>
           </div>
           <div className="relative">
@@ -181,7 +183,7 @@ export default function LoginForm() {
         </div>
 
         <button type="submit" disabled={submitting} className="btn-primary mt-2 w-full">
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Sign In"}
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : t("signIn")}
         </button>
       </form>
 

@@ -39,6 +39,24 @@ export interface UserProfile {
   /** Missing Features sprint, Part 10 — up to 3 of this creator's own feed post ids, shown first
    * (with a 📌 badge) on their profile's Posts tab. */
   pinnedPosts?: string[];
+  /** Missing Features sprint, Part 15 — this account's own referral code (their handle, once set,
+   * or a short random code assigned at signup). `ileotaku.vercel.app/join?ref={referralCode}`. */
+  referralCode?: string;
+  referralStats?: { referred: string[]; totalCoins: number };
+  /** Missing Features sprint, Part 17 — UI language, independent of any creator content's own
+   * (untranslated) language. Persisted to Firestore for a signed-in reader; a logged-out visitor's
+   * choice lives in localStorage only (see lib/i18n.ts). */
+  language?: "en" | "fr";
+  /** Missing Features sprint, Part 18 — the age gate. `birthYear` alone (not a full birthdate) is
+   * what's actually collected at signup, kept for "Update age" in Settings; `isAdult` is the
+   * derived boolean every R-rated-content filter actually reads. Both absent on any account that
+   * signed up before the age gate existed — treated as non-adult (the safer default) until they
+   * update it once from Settings. */
+  birthYear?: number;
+  isAdult?: boolean;
+  /** Missing Features sprint, Part 19 — an external storefront link (Printful, Shopify, Selar,
+   * ...), shown as a "🛍 Shop Merch" button on the creator's public profile. */
+  merchUrl?: string;
   /** Per-manga last-read position, keyed by manga id — powers the profile's "Currently Reading" grid. */
   readingProgress?: Record<string, ReadingProgressEntry>;
   /** Total chapters read across all series — a simple lifetime counter. */
@@ -889,6 +907,18 @@ export interface SeriesRating {
 export interface SeriesMeta {
   averageRating: number;
   ratingCount: number;
+}
+
+/* ---------------------------- Series progress (Missing Features sprint, Part 12) ---------------------------- */
+
+/** `users/{uid}/seriesProgress/{workId}` — separate from the flat lifetime `chaptersRead`
+ * counter: this one tracks how far into THIS specific series the reader has gotten, so the
+ * Library tab can show a "✓ Completed" badge and the reader can show a one-time celebratory modal
+ * the moment they catch up to the latest chapter. */
+export interface SeriesProgress {
+  chaptersRead: number;
+  completed: boolean;
+  completedAt?: string;
 }
 
 /* ---------------------------- Collections (Missing Features sprint, Part 2) ---------------------------- */

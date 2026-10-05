@@ -243,6 +243,36 @@ service cloud.firestore {
       match /revealedVisitors/{profileUid} {
         allow read, write: if isOwner(uid);
       }
+
+      // Missing Features sprint, Part 1 — hashtags this account follows, for the +15
+      // forYouScore boost calculateForYouScore() (lib/creatorFeed.ts) applies. Private to the
+      // owner, same shape as drafts/savedPosts above.
+      match /followedTags/{tag} {
+        allow read, write: if isOwner(uid);
+      }
+
+      // Missing Features sprint, Part 11 — per-series "🔔 Notify me" subscriptions. Private
+      // reads/writes to the owner; notifySeriesSubscribers()/getSeriesSubscriberCount()
+      // (lib/notifications.ts) both need a collectionGroup query across every user's
+      // subscriptions for one workId, authorized separately below.
+      match /seriesSubscriptions/{workId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      // Missing Features sprint, Part 12 — per-series completion tracking (recordSeriesChapterProgress,
+      // lib/seriesProgress.ts). Private to the owner, same shape as history/readingProgress.
+      match /seriesProgress/{workId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      // Missing Features sprint, Part 3 — an append-only log of who followed this account and
+      // when, powering the Analytics tab's "followers gained this month." Written by whoever
+      // follows (followUser(), lib/social.ts — a cross-user write, same shape as `notifications`
+      // above), read only by the account it belongs to.
+      match /followerEvents/{followerUid} {
+        allow read: if isOwner(uid);
+        allow create: if isSignedIn();
+      }
     }
 
     // Sprint "Polish-2" Part 4: profileVisits/{profileUid}/visitors/{visitorUid} — who visited
@@ -293,6 +323,13 @@ service cloud.firestore {
       allow read: if isSignedIn() && (isAdmin() || path[1] == request.auth.uid);
     }
     match /{path=**}/history/{historyId} {
+      allow read: if isSignedIn();
+    }
+    // Missing Features sprint, Part 11 — notifySeriesSubscribers()/getSeriesSubscriberCount()
+    // (lib/notifications.ts) both run a collectionGroup query across every user's
+    // seriesSubscriptions for one workId; same reasoning as the transactions/history
+    // collection-group rules above.
+    match /{path=**}/seriesSubscriptions/{workId} {
       allow read: if isSignedIn();
     }
 
@@ -475,9 +512,17 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/creatorWorks/$(seriesId)).data.creatorId == request.auth.uid));
       }
 
+      // Missing Features sprint, Part 5: reviews extend this same doc (title/helpfulBy/
+      // helpfulCount alongside the original rating/review/isSpoiler) rather than a separate
+      // top-level `reviews` collection. toggleReviewHelpful() (lib/firestore.ts) needs any
+      // signed-in reader to be able to mark SOMEONE ELSE's review helpful — carved out to only
+      // those two fields, the same "narrow field-scoped write on another user's document" shape
+      // as users/{uid}'s own followers/following carve-out above.
       match /ratings/{userId} {
         allow read: if true;
-        allow create, update: if isOwner(userId);
+        allow create: if isOwner(userId);
+        allow update: if isOwner(userId)
+          || (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['helpfulBy', 'helpfulCount']));
         allow delete: if isOwner(userId) || isAdmin();
       }
     }
@@ -794,7 +839,20 @@ service cloud.firestore {
           // arbitrary boostLevel/boostExpiresAt, only clear them alongside the score recompute).
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["boostLevel", "boostExpiresAt", "forYouScore"])
             && request.resource.data.boostLevel == 0
-            && request.resource.data.boostExpiresAt == null));
+            && request.resource.data.boostExpiresAt == null)
+          // Missing Features sprint, Part 9 — votePoll() (lib/creatorFeed.ts) rewrites the whole
+          // `options` array to move/add the caller's own vote; any signed-in user, since a poll's
+          // whole point is other people voting on it. The vote-ownership dance itself (moving
+          // rather than duplicating a voter's entry) is enforced in application code, not here —
+          // matching this ruleset's existing trust level for engagement-counter carve-outs above.
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["options"])
+          // Missing Features sprint, Part 13 — featureFanArt() sets isFeaturedFanArt, but only
+          // the TAGGED SERIES' own author may do it (not just any signed-in user, unlike the
+          // engagement carve-outs above) — a get() on the series this fan art is tagged to.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["isFeaturedFanArt"])
+            && resource.data.taggedSeriesId != null
+            && exists(/databases/$(database)/documents/publishedSeries/$(resource.data.taggedSeriesId))
+            && get(/databases/$(database)/documents/publishedSeries/$(resource.data.taggedSeriesId)).data.authorId == request.auth.uid));
       allow delete: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
 
       // ---------------------------- feed post comments ----------------------------
@@ -1063,6 +1121,82 @@ service cloud.firestore {
     match /bookmarks/{workId}/users/{uid} {
       allow read: if true;
       allow write: if isOwner(uid);
+    }
+
+    // ---------------------------- Missing Features sprint ----------------------------
+
+    // Part 1 — hashtags/{tag}: postCount/followCount rollup. Public read (the tag page shows it
+    // to anyone), any signed-in user may write (bumpTagPostCounts() on a fresh post, followTag()/
+    // unfollowTag() incrementing followCount) — a plain counter document, not owner-scoped data.
+    match /tags/{tag} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    // Part 2 — collections/{collectionId}: a user-curated reading list. Public collections are
+    // readable by anyone (so they can be shared/followed); private ones only by their owner.
+    // Only the owner may create/update/delete their own collection.
+    match /collections/{collectionId} {
+      allow read: if resource.data.isPublic == true || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+
+      // followCollection()/unfollowCollection() (lib/collections.ts) — same
+      // bookmarks/{workId}/users/{uid} shape as everywhere else in this file a "follow" is one
+      // doc per follower, keyed by their own uid, under the thing being followed.
+      match /followers/{uid} {
+        allow read: if true;
+        allow write: if isOwner(uid);
+      }
+    }
+
+    // Part 7 — challenges/{uid}/entries/{entryId}: personal reading challenges (the auto-created
+    // monthly one, plus any future custom ones) — private to the account they track.
+    match /challenges/{uid}/entries/{entryId} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Part 7 — communityChallenges/{challengeId}: a single admin-created, platform-wide
+    // challenge at a time. Publicly readable (the home feed banner shows it to everyone); only
+    // an admin may create/edit one.
+    match /communityChallenges/{challengeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+
+      // bumpCommunityChallengeProgress() (lib/challenges.ts) — every reader writes their OWN
+      // participant doc as they read, powering the public leaderboard.
+      match /participants/{uid} {
+        allow read: if true;
+        allow write: if isOwner(uid);
+      }
+    }
+
+    // Part 3 — analytics/{workId}/...: creator analytics, written by any reader as they read/
+    // unlock/complete a chapter (bumpDailyReads/recordChapterCompletion/bumpChapterUnlockCount,
+    // lib/analytics.ts), read back only by that series' own creator (or an admin) — unlike this
+    // app's usually-public engagement counters, per-chapter analytics are the one creator-facing
+    // surface in this sprint worth keeping private to its owner.
+    function isSeriesAuthor(workId) {
+      return exists(/databases/$(database)/documents/publishedSeries/$(workId))
+        && get(/databases/$(database)/documents/publishedSeries/$(workId)).data.authorId == request.auth.uid;
+    }
+    match /analytics/{workId} {
+      allow read: if isSignedIn() && (isSeriesAuthor(workId) || isAdmin());
+      allow write: if false;
+
+      match /daily/{date} {
+        allow read: if isSignedIn() && (isSeriesAuthor(workId) || isAdmin());
+        allow write: if isSignedIn();
+      }
+      match /chapters/{chapterId} {
+        allow read: if isSignedIn() && (isSeriesAuthor(workId) || isAdmin());
+        allow write: if isSignedIn();
+
+        match /completions/{uid} {
+          allow read: if isSignedIn() && (isSeriesAuthor(workId) || isAdmin());
+          allow write: if isOwner(uid);
+        }
+      }
     }
 
     // Deny everything else by default.

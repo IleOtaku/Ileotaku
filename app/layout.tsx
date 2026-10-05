@@ -3,6 +3,7 @@ import { Toaster } from "react-hot-toast";
 import AuthProvider from "@/components/layout/AuthProvider";
 import BannedGate from "@/components/layout/BannedGate";
 import ErrorBoundary from "@/components/layout/ErrorBoundary";
+import I18nProvider from "@/components/layout/I18nProvider";
 import InstallPrompt from "@/components/layout/InstallPrompt";
 import MaintenanceGate from "@/components/layout/MaintenanceGate";
 import NotificationPrompt from "@/components/layout/NotificationPrompt";
@@ -103,6 +104,7 @@ export default function RootLayout({
         <SoundPreloader />
         <ErrorBoundary>
           <AuthProvider>
+            <I18nProvider>
             <FeedAudioProvider>
               <MaintenanceGate>
                 <BannedGate>
@@ -118,6 +120,7 @@ export default function RootLayout({
               <GiftPopup />
               <ShakeReporter />
             </FeedAudioProvider>
+            </I18nProvider>
           </AuthProvider>
         </ErrorBoundary>
         <ServiceWorkerRegister />

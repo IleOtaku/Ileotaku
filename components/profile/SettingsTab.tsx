@@ -38,6 +38,7 @@ import { deleteMyAccount, friendlyError, hasPasswordProvider, resetPassword } fr
 import { subscribeToBlockedUsers, unblockUser } from "@/lib/blocking";
 import { getHistory, getUserProfile, updateUserPrefs } from "@/lib/firestore";
 import { getMyBugReports } from "@/lib/admin";
+import { setStoredLocale, type AppLocale } from "@/lib/i18n";
 import {
   getNotificationPermissionStatus,
   requestNotificationPermission,
@@ -53,6 +54,10 @@ import type {
   UserProfile,
 } from "@/types";
 import { PLATINUM_READER_THEMES } from "@/types";
+
+// Missing Features sprint, Part 18 — same range SignupForm's year-of-birth dropdown offers.
+const SETTINGS_CURRENT_YEAR = new Date().getFullYear();
+const SETTINGS_BIRTH_YEARS = Array.from({ length: 100 }, (_, i) => SETTINGS_CURRENT_YEAR - 13 - i);
 
 const THEME_OPTIONS: { label: string; value: ReaderTheme }[] = [
   { label: "Dark", value: "dark" },
@@ -97,6 +102,9 @@ export default function SettingsTab() {
   const router = useRouter();
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
+  const [updateAgeOpen, setUpdateAgeOpen] = useState(false);
+  const [newBirthYear, setNewBirthYear] = useState("");
+  const [savingAge, setSavingAge] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
@@ -286,6 +294,26 @@ export default function SettingsTab() {
       toast.error(friendlyError(err));
     } finally {
       setSendingReset(false);
+    }
+  }
+
+  // Missing Features sprint, Part 18 — "Update age" for anyone who entered the wrong year (or
+  // signed up before the age gate existed at all, so `birthYear`/`isAdult` are both unset).
+  async function handleUpdateAge() {
+    if (!user || !newBirthYear) return;
+    setSavingAge(true);
+    try {
+      const birthYear = Number(newBirthYear);
+      const isAdult = new Date().getFullYear() - birthYear >= 18;
+      await updateUserPrefs(user.uid, { birthYear, isAdult });
+      const fresh = await getUserProfile(user.uid);
+      useAuth.getState().setProfile(fresh);
+      toast.success("Age updated.");
+      setUpdateAgeOpen(false);
+    } catch {
+      toast.error("Couldn't update your age. Please try again.");
+    } finally {
+      setSavingAge(false);
     }
   }
 
@@ -504,6 +532,15 @@ export default function SettingsTab() {
             {sendingReset ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
             Send password reset email
           </button>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-bg4 pt-3">
+            <span className="font-noto text-sm text-muted">
+              Age verification{profile?.birthYear ? ` — born ${profile.birthYear}` : ""}
+            </span>
+            <button type="button" onClick={() => setUpdateAgeOpen(true)} className="btn-ghost w-fit text-sm">
+              Update age
+            </button>
+          </div>
         </div>
       </section>
 
@@ -587,6 +624,29 @@ export default function SettingsTab() {
               feature — free accounts share with everyone or not at all.
             </p>
           )}
+        </div>
+      </section>
+
+      <section>
+        <h3 className="mb-4 font-syne text-sm font-semibold text-text">Language</h3>
+        <div className="rounded-2xl border border-bg4 bg-bg2 p-5">
+          <Select
+            label="Language"
+            value={profile?.language ?? "en"}
+            onChange={async (e) => {
+              const next = e.target.value as AppLocale;
+              setStoredLocale(next);
+              if (user) {
+                await updateUserPrefs(user.uid, { language: next });
+                const fresh = await getUserProfile(user.uid);
+                useAuth.getState().setProfile(fresh);
+              }
+            }}
+            options={[
+              { label: "English", value: "en" },
+              { label: "Français", value: "fr" },
+            ]}
+          />
         </div>
       </section>
 
@@ -1270,6 +1330,35 @@ export default function SettingsTab() {
             >
               {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <AlertTriangle className="h-4 w-4" />}
               Delete Forever
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={updateAgeOpen} onClose={() => setUpdateAgeOpen(false)} title="Update your age">
+        <div className="flex flex-col gap-4">
+          <p className="font-noto text-sm text-muted">Used only to hide mature content from readers under 18.</p>
+          <select className="input-base" value={newBirthYear} onChange={(e) => setNewBirthYear(e.target.value)}>
+            <option value="" disabled>
+              Select year
+            </option>
+            {SETTINGS_BIRTH_YEARS.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setUpdateAgeOpen(false)} className="btn-ghost text-sm">
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleUpdateAge}
+              disabled={savingAge || !newBirthYear}
+              className="btn-primary text-sm disabled:opacity-50"
+            >
+              {savingAge ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
             </button>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Star } from "lucide-react";
+import AfricanOriginalsGrid from "@/components/explore/AfricanOriginalsGrid";
+import AgeFilteredWorkGrid from "@/components/explore/AgeFilteredWorkGrid";
 import EmailSignupForm from "@/components/explore/EmailSignupForm";
 import GenreBrowser from "@/components/explore/GenreBrowser";
 import SpotlightCreatorLive from "@/components/explore/SpotlightCreatorLive";
@@ -8,9 +9,6 @@ import TrendingSoundsSection, { TrendingSoundsEmpty } from "@/components/explore
 import Trending from "@/components/landing/Trending";
 import Reveal from "@/components/landing/Reveal";
 import { SectionEyebrow } from "@/components/ui";
-import { VerificationBadge } from "@/components/ui/VerificationBadge";
-import { proxyImg } from "@/lib/manga-api";
-import { tierToBadgeUser, type VerificationTier } from "@/lib/verification";
 import {
   getAfricanOriginals,
   getFeaturedPublishedSeries,
@@ -18,15 +16,10 @@ import {
   listCreatorProseWorks,
 } from "@/lib/publishedSeries";
 import { getTrendingSounds } from "@/lib/sounds";
-import type { PublishedSeries } from "@/types";
 
 export const metadata: Metadata = {
   title: "Explore",
 };
-
-function seriesHref(work: PublishedSeries): string {
-  return work.format?.toLowerCase() === "prose" ? `/story/${work.id}` : `/manga/${encodeURIComponent(work.id)}`;
-}
 
 function SectionHeader({
   eyebrow,
@@ -51,73 +44,6 @@ function SectionHeader({
           View All →
         </Link>
       )}
-    </div>
-  );
-}
-
-function WorkCardGrid({
-  works,
-  emptyText,
-  accent,
-  showCta,
-}: {
-  works: PublishedSeries[];
-  emptyText: string;
-  accent?: "plat";
-  showCta?: boolean;
-}) {
-  if (works.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-muted2 p-8 text-center">
-        <p className="font-noto text-sm text-muted">{emptyText}</p>
-        {showCta && (
-          <Link href="/creator" className="btn-primary text-sm">
-            Become a Creator
-          </Link>
-        )}
-      </div>
-    );
-  }
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {works.map((work) => (
-        <Link
-          key={work.id}
-          href={seriesHref(work)}
-          className={`group overflow-hidden rounded-2xl border bg-bg2 transition-colors hover:border-clay ${
-            accent === "plat" ? "border-plat/30" : "border-bg4"
-          }`}
-        >
-          <div className="aspect-[16/9] overflow-hidden bg-bg3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              loading="lazy"
-              src={proxyImg(work.coverImage)}
-              alt={work.title}
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-            />
-          </div>
-          <div className="p-4">
-            {work.format?.toLowerCase() === "prose" && (
-              <span className="badge-plat mb-2 inline-flex items-center gap-1 whitespace-nowrap">📖 Prose</span>
-            )}
-            <p className="truncate font-syne text-base font-semibold text-text">{work.title}</p>
-            <p className="mt-0.5 flex items-center gap-1 truncate font-noto text-xs text-muted">
-              {work.authorName}
-              {/* Beta feedback (STEP 5): this raw checkmark used to show for every verified creator
-                  regardless of tier — VerificationBadge + tierToBadgeUser render the real
-                  founder/admin/publisher/creator/general badge from the denormalized
-                  authorVerifiedType instead. */}
-              <VerificationBadge user={tierToBadgeUser(work.authorVerifiedType as VerificationTier | null | undefined)} size={12} />
-            </p>
-            {work.averageRating > 0 && (
-              <p className="mt-1 flex items-center gap-1 font-noto text-xs text-gold2">
-                <Star className="h-3 w-3 fill-gold text-gold" /> {work.averageRating.toFixed(1)}
-              </p>
-            )}
-          </div>
-        </Link>
-      ))}
     </div>
   );
 }
@@ -170,53 +96,7 @@ export default async function ExplorePage() {
                 <h2 className="max-w-xl font-cinzel text-2xl text-ivory sm:text-3xl">
                   Stories written, drawn and lettered by African creators
                 </h2>
-                <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {africanOriginals.map((work) => (
-                    <Link
-                      key={work.id}
-                      href={seriesHref(work)}
-                      className="group overflow-hidden rounded-2xl border border-ivory/15 bg-bg/70 backdrop-blur transition-colors hover:border-gold"
-                    >
-                      <div className="aspect-[16/9] overflow-hidden bg-bg3">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          loading="lazy"
-                          src={proxyImg(work.coverImage)}
-                          alt={work.title}
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        />
-                      </div>
-                      <div className="p-4">
-                        <span className="badge-plat mb-2 inline-flex items-center gap-1 whitespace-nowrap">
-                          African Original 🌍
-                        </span>
-                        <p className="truncate font-syne text-base font-semibold text-ivory">
-                          {work.title}
-                        </p>
-                        <p className="mt-0.5 flex items-center gap-1 truncate font-noto text-xs text-ivory/70">
-                          {work.authorName}
-                          {/* Beta feedback (STEP 5): this raw checkmark used to show for every verified creator
-                  regardless of tier — VerificationBadge + tierToBadgeUser render the real
-                  founder/admin/publisher/creator/general badge from the denormalized
-                  authorVerifiedType instead. */}
-              <VerificationBadge user={tierToBadgeUser(work.authorVerifiedType as VerificationTier | null | undefined)} size={12} />
-                        </p>
-                        {work.genres.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {work.genres.slice(0, 3).map((g) => (
-                              <span
-                                key={g}
-                                className="rounded-full bg-ivory/10 px-2 py-0.5 font-noto text-[10px] text-ivory/80"
-                              >
-                                {g}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </Link>
-                  ))}
-                </div>
+                <AfricanOriginalsGrid works={africanOriginals} />
               </>
             )}
           </div>
@@ -227,7 +107,7 @@ export default async function ExplorePage() {
       <Reveal>
         <section className="mb-16">
           <SectionHeader eyebrow="⭐ Featured Creator Works" title="Hand-picked by our editors" viewAllHref="/search" />
-          <WorkCardGrid works={featuredWorks} emptyText="No featured works yet — check back soon." showCta />
+          <AgeFilteredWorkGrid works={featuredWorks} emptyText="No featured works yet — check back soon." showCta />
         </section>
       </Reveal>
 
@@ -243,7 +123,7 @@ export default async function ExplorePage() {
       <Reveal>
         <section className="mb-16">
           <SectionHeader eyebrow="📖 Latest Prose Stories" title="Text-first tales, chapter by chapter" viewAllHref="/search?tab=works&format=prose" />
-          <WorkCardGrid works={latestProse} emptyText="No prose stories published yet — be the first creator to publish one!" accent="plat" showCta />
+          <AgeFilteredWorkGrid works={latestProse} emptyText="No prose stories published yet — be the first creator to publish one!" accent="plat" showCta />
         </section>
       </Reveal>
 
@@ -258,7 +138,7 @@ export default async function ExplorePage() {
       <Reveal>
         <section className="mb-16">
           <SectionHeader eyebrow="🏆 Top Rated" title="Readers' favorites" viewAllHref="/search?sort=highest-rated" />
-          <WorkCardGrid works={topRated} emptyText="No ratings yet — be the first to rate a series." />
+          <AgeFilteredWorkGrid works={topRated} emptyText="No ratings yet — be the first to rate a series." />
         </section>
       </Reveal>
 

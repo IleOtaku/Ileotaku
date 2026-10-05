@@ -58,8 +58,8 @@ export default function AdminChallengesTab() {
         <div className="mb-4 rounded-xl border border-gold/30 bg-gold/10 p-3">
           <p className="font-syne text-sm font-semibold text-gold">{current.title}</p>
           <p className="font-noto text-xs text-muted">
-            Running until {new Date(current.endsAt).toLocaleDateString()} — creating a new one replaces it as "active" once its
-            own end date is reached.
+            Running until {new Date(current.endsAt).toLocaleDateString()} — creating a new one replaces it as &quot;active&quot; once
+            its own end date is reached.
           </p>
         </div>
       )}

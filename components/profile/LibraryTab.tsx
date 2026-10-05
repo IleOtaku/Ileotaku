@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { BookOpen, Bookmark, Check, CheckSquare, Loader2, Trash2, X } from "lucide-react";
+import { getCompletedSeriesIds } from "@/lib/seriesProgress";
 import DownloadsSection from "@/components/profile/DownloadsSection";
 import RecommendedForYouSection from "@/components/home/RecommendedForYouSection";
 import { EmptyState, Modal, SectionEyebrow, Skeleton } from "@/components/ui";
@@ -25,6 +26,7 @@ export default function LibraryTab() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [clearOpen, setClearOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
 
   function toggle(id: string) {
     setPicked((prev) => {
@@ -64,6 +66,15 @@ export default function LibraryTab() {
   const { items: bookmarked, loading } = useMangaSummaries(readingList);
   const libraryIds = Array.from(new Set([...currentlyReading.map(([id]) => id), ...readingList]));
 
+  useEffect(() => {
+    if (!user || libraryIds.length === 0) {
+      setCompletedIds(new Set());
+      return;
+    }
+    getCompletedSeriesIds(user.uid, libraryIds).then(setCompletedIds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, libraryIds.join(",")]);
+
   async function handleRemoveSelected() {
     if (!user || picked.size === 0) return;
     setBusy(true);
@@ -92,6 +103,13 @@ export default function LibraryTab() {
       setBusy(false);
     }
   }
+
+  const completedBadge = (id: string) =>
+    completedIds.has(id) ? (
+      <span className="absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1 rounded-full bg-green/90 px-2 py-0.5 font-syne text-[10px] font-bold text-ivory">
+        <Check className="h-3 w-3" /> Completed
+      </span>
+    ) : null;
 
   const tick = (id: string) =>
     selectMode ? (
@@ -225,7 +243,8 @@ export default function LibraryTab() {
             {bookmarked.map((item) => (
               <Link key={item.id} href={`/manga/${encodeURIComponent(item.id)}`} className="group relative" onClick={(e) => cardClick(e, item.id)}>
                 {tick(item.id)}
-                <div className="aspect-[3/4] overflow-hidden rounded-xl border border-bg4 bg-bg2">
+                <div className="relative aspect-[3/4] overflow-hidden rounded-xl border border-bg4 bg-bg2">
+                  {completedBadge(item.id)}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
             loading="lazy"

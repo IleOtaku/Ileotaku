@@ -550,7 +550,12 @@ export async function adminDeleteSeries(series: PublishedSeries): Promise<void> 
  *   3. Generates a copyright certificate (see /creator/certificate/[certId]) and stores it on
  *      both documents.
  */
-export async function approveWork(workId: string, creatorId: string, title: string): Promise<void> {
+export async function approveWork(
+  workId: string,
+  creatorId: string,
+  title: string,
+  ageRating: "G" | "PG" | "PG-13" | "R" = "PG-13"
+): Promise<void> {
   try {
     const [workSnap, creator] = await Promise.all([
       getDoc(doc(db, CREATOR_WORKS, workId)),
@@ -601,6 +606,7 @@ export async function approveWork(workId: string, creatorId: string, title: stri
       certId,
       issuedAt: now,
       registrationNumber,
+      ageRating,
     };
 
     // A single batch, not two sequential awaits — the creatorWorks promotion and the public
@@ -637,6 +643,7 @@ export async function approveWork(workId: string, creatorId: string, title: stri
       certId,
       issuedAt: now,
       registrationNumber,
+      ageRating,
     });
     await batch.commit();
 

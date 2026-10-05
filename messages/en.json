@@ -1,0 +1,59 @@
+{
+  "nav": {
+    "browse": "Browse",
+    "explore": "Explore",
+    "feed": "Feed",
+    "pricing": "Pricing",
+    "creators": "Creators"
+  },
+  "actions": {
+    "follow": "Follow",
+    "unfollow": "Unfollow",
+    "message": "Message",
+    "read": "Read",
+    "like": "Like",
+    "comment": "Comment",
+    "share": "Share",
+    "bookmark": "Bookmark"
+  },
+  "empty": {
+    "noResults": "No results found.",
+    "noPosts": "No posts yet.",
+    "noNotifications": "No new notifications.",
+    "nothingHere": "Nothing here yet."
+  },
+  "auth": {
+    "signIn": "Sign In",
+    "signUp": "Sign Up",
+    "createAccount": "Create Account",
+    "email": "Email",
+    "password": "Password",
+    "forgotPassword": "Forgot Password",
+    "firstName": "First name",
+    "lastName": "Last name",
+    "yearOfBirth": "Year of birth"
+  },
+  "common": {
+    "loading": "Loading",
+    "error": "Something went wrong",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "confirm": "Confirm"
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "english": "English",
+    "french": "Français",
+    "updateAge": "Update age"
+  },
+  "footer": {
+    "about": "About",
+    "contact": "Contact",
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "help": "Help",
+    "rights": "All rights reserved."
+  }
+}

@@ -17,14 +17,19 @@ import { logError } from "./errorLogger";
 import { getUserProfile, updateLastActive, updateUserPrefs, upsertUserProfile } from "./firestore";
 import { setOffline } from "./onlineStatus";
 
-/** Creates an email/password account, sets the Auth display name, and seeds the Firestore profile. */
+/** Creates an email/password account, sets the Auth display name, and seeds the Firestore profile.
+ * `birthYear` (Missing Features sprint, Part 18's age gate) is optional only so every OTHER
+ * existing caller of this function keeps compiling unchanged — SignupForm, the one real signup
+ * surface, always passes it. */
 export async function signUpEmail(
   name: string,
   email: string,
-  password: string
+  password: string,
+  birthYear?: number
 ): Promise<UserCredential> {
   const cred = await createUserWithEmailAndPassword(auth, email, password);
   await updateProfile(cred.user, { displayName: name });
+  const isAdult = birthYear !== undefined ? new Date().getFullYear() - birthYear >= 18 : undefined;
   await upsertUserProfile(cred.user.uid, {
     uid: cred.user.uid,
     displayName: name,
@@ -39,6 +44,8 @@ export async function signUpEmail(
     isCreator: false,
     isAdmin: false,
     isPlatinum: false,
+    ...(birthYear !== undefined ? { birthYear, isAdult } : {}),
+    referralStats: { referred: [], totalCoins: 0 },
   });
   return cred;
 }

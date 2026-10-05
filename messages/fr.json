@@ -1,0 +1,59 @@
+{
+  "nav": {
+    "browse": "Parcourir",
+    "explore": "Explorer",
+    "feed": "Fil d'actualité",
+    "pricing": "Tarifs",
+    "creators": "Créateurs"
+  },
+  "actions": {
+    "follow": "Suivre",
+    "unfollow": "Ne plus suivre",
+    "message": "Message",
+    "read": "Lire",
+    "like": "J'aime",
+    "comment": "Commenter",
+    "share": "Partager",
+    "bookmark": "Enregistrer"
+  },
+  "empty": {
+    "noResults": "Aucun résultat trouvé.",
+    "noPosts": "Aucune publication pour le moment.",
+    "noNotifications": "Aucune nouvelle notification.",
+    "nothingHere": "Rien ici pour le moment."
+  },
+  "auth": {
+    "signIn": "Se connecter",
+    "signUp": "S'inscrire",
+    "createAccount": "Créer un compte",
+    "email": "E-mail",
+    "password": "Mot de passe",
+    "forgotPassword": "Mot de passe oublié",
+    "firstName": "Prénom",
+    "lastName": "Nom",
+    "yearOfBirth": "Année de naissance"
+  },
+  "common": {
+    "loading": "Chargement",
+    "error": "Une erreur s'est produite",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "delete": "Supprimer",
+    "confirm": "Confirmer"
+  },
+  "settings": {
+    "title": "Paramètres",
+    "language": "Langue",
+    "english": "English",
+    "french": "Français",
+    "updateAge": "Mettre à jour l'âge"
+  },
+  "footer": {
+    "about": "À propos",
+    "contact": "Contact",
+    "terms": "Conditions",
+    "privacy": "Confidentialité",
+    "help": "Aide",
+    "rights": "Tous droits réservés."
+  }
+}
