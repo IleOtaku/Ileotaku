@@ -56,6 +56,40 @@ service cloud.firestore {
     // independently too — every other allow-create rule that calls it should get a real
     // false/true answer instead of an opaque permission error, regardless of what state a
     // profile document happens to be in.
+    /**
+     * Master sprint Part D (audit fix): the fields a user must never be able to grant themselves.
+     *
+     * Every card payment used to credit the browser-side, and this file let `isOwner(uid)` write
+     * ANY field on their own profile — so Platinum and verification could simply be switched on
+     * with a raw updateDoc, no payment involved. Granting them is now server-only
+     * (app/api/paystack/settle after verifying the charge with Paystack's secret key, and
+     * app/api/entitlements/coins for coin purchases), both of which use the Admin SDK and bypass
+     * these rules entirely.
+     *
+     * A client may still DOWNGRADE itself, because two legitimate client paths do exactly that:
+     * enforcePlatinumExpiry() and enforceVerificationExpiry() (lib/verification.ts) flip
+     * `isPlatinum`/`isVerified` to false once a window lapses. Hence "unchanged, or false" for the
+     * booleans and "unchanged" for everything that carries the entitlement's terms.
+     *
+     * NOT covered here: `coins`. Coin balances are still client-written by roulette, streaks,
+     * challenge milestones, chapter unlocks, ad rewards and more — locking the field means moving
+     * all of those server-side first. That migration is listed as outstanding work rather than
+     * half-done here, because a partial lock would break earning coins without actually securing
+     * them.
+     */
+    function noSelfGrantedEntitlements() {
+      let next = request.resource.data;
+      let prev = resource.data;
+      return (next.get('isPlatinum', false) == prev.get('isPlatinum', false)
+          || next.get('isPlatinum', false) == false)
+        && (next.get('isVerified', false) == prev.get('isVerified', false)
+          || next.get('isVerified', false) == false)
+        && next.get('platinumTier', null) == prev.get('platinumTier', null)
+        && next.get('platinumUntil', null) == prev.get('platinumUntil', null)
+        && next.get('verifiedType', null) == prev.get('verifiedType', null)
+        && next.get('verificationExpiresAt', null) == prev.get('verificationExpiresAt', null);
+    }
+
     function computedForYouEligible() {
       // Everyone may post now ("everyone can post on feed"); only a banned account is kept out of the For You pool.
       // Who actually SEES a post is decided by the reach algorithm (lib/feedAlgorithm.ts), not by this flag.
@@ -116,6 +150,10 @@ service cloud.firestore {
       // satisfies the first branch below and is completely unaffected by this.
       allow update: if (isOwner(uid) || isAdmin() ||
         (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followers', 'following'])))
+        // Master sprint Part D: an admin may still grant a badge (that's the whole approval flow),
+        // but a plain owner-write can never switch on Platinum or verification for itself — see
+        // noSelfGrantedEntitlements' own doc comment for why downgrades stay allowed.
+        && (isAdmin() || noSelfGrantedEntitlements())
         && (request.resource.data.get('handle', null) == resource.data.get('handle', null)
           // existsAfter/getAfter, not exists/get: claimHandle() (lib/handles.ts) reserves the new handle and updates
           // this profile in ONE transaction, and exists()/get() only see the database as it was BEFORE that commit —
@@ -735,9 +773,12 @@ service cloud.firestore {
     // the previous doc rather than piling up one per attempt). Only a Platinum member may create
     // their own application — checked server-side here, not just client-side in
     // SettingsTab.tsx, so a crafted client call can't bypass the Platinum requirement.
+    // Master sprint Part A: applying for Creator/Publisher verification is FREE — the
+    // `isPlatinum == true` gate that used to sit on create is gone, along with the automatic
+    // eligibility requirements. Anyone signed in may apply for their own uid; only an admin can
+    // approve, reject, or delete. (The white badge is bought instantly and has no application.)
     match /verificationApplications/{uid} {
-      allow create: if isSignedIn() && request.auth.uid == uid
-        && get(/databases/$(database)/documents/users/$(uid)).data.isPlatinum == true;
+      allow create: if isSignedIn() && request.auth.uid == uid;
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
       allow update: if isAdmin();
       allow delete: if isAdmin();
@@ -1121,6 +1162,15 @@ service cloud.firestore {
     match /bookmarks/{workId}/users/{uid} {
       allow read: if true;
       allow write: if isOwner(uid);
+    }
+
+    // Master sprint Part D: paystackCharges/{reference} is the consumed-reference ledger that
+    // makes settling a card payment idempotent (app/api/paystack/settle creates it inside the same
+    // transaction as the credit, so a replayed reference can't pay out twice). Written only by the
+    // Admin SDK, which bypasses rules — no client may read or write it, and a client that COULD
+    // create one could pre-burn a reference to block a legitimate payment.
+    match /paystackCharges/{reference} {
+      allow read, write: if false;
     }
 
     // ---------------------------- Missing Features sprint ----------------------------

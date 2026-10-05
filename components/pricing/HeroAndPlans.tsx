@@ -79,7 +79,7 @@ export default function HeroAndPlans() {
     }
     setPayingWithCoins(true);
     try {
-      const result = await purchasePlatinumWithCoins(user.uid, billing);
+      const result = await purchasePlatinumWithCoins(user, billing);
       if (result.success) {
         toast.success("Welcome to Platinum! 💎");
         const fresh = await getUserProfile(user.uid);

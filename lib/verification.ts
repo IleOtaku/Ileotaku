@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, orderBy, query, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "./firebase";
 import { logError } from "./errorLogger";
 import { updateUserPrefs } from "./firestore";
@@ -54,9 +54,16 @@ function getBadgeForTier(tier: VerificationTier | null | undefined): Verificatio
   return info ? { ...info, tier } : null;
 }
 
-/** True when a paid "white" verification has lapsed: verified with no creator/publisher type, not
- * Platinum, and a `verificationExpiresAt` in the past. Accounts with no expiry stored (Platinum,
- * Creator, Publisher, or verified before expiry existed) are permanent and never expire. */
+/**
+ * True when a paid "white" verification has lapsed.
+ *
+ * Master sprint Part A: ONLY the white badge can expire. It's the one that's sold (₦1,000 or 100
+ * coins for 30 days), so it's the one that needs renewing. Creator and Publisher badges are now
+ * free and admin-granted, and therefore permanent — the previous version expired those too (they
+ * used to be ₦1,500/₦2,000 monthly subscriptions), which is exactly the billing this sprint
+ * removes. Founder/Admin badges are intrinsic and never lapse; Platinum members hold the white
+ * badge for as long as they're Platinum, with no expiry of its own.
+ */
 export function isWhiteVerificationExpired(user: {
   verifiedType?: string | null;
   isPlatinum?: boolean;
@@ -67,10 +74,10 @@ export function isWhiteVerificationExpired(user: {
 }): boolean {
   if (!user.verificationExpiresAt) return false;
   if (user.isFounder || user.isAdmin) return false;
-  // Beta feedback: creator ₦1,500 / publisher ₦2,000 per month — a Creator or Publisher badge that carries an
-  // expiry lapses like the white one does. (One granted before monthly billing has no expiry, so it's untouched.)
-  const typed = user.verifiedType === "creator" || user.verifiedType === "publisher";
-  if (!typed && (user.isPlatinum || user.isPublisher)) return false;
+  // A creator/publisher badge is permanent now — never lapse one, even if a stale
+  // verificationExpiresAt is still sitting on the profile from the old monthly-billing model.
+  if (user.verifiedType === "creator" || user.verifiedType === "publisher") return false;
+  if (user.isPlatinum || user.isPublisher) return false;
   const expires = new Date(user.verificationExpiresAt).getTime();
   return Number.isFinite(expires) && expires <= Date.now();
 }
@@ -93,55 +100,14 @@ export async function enforceVerificationExpiry(
   }
 }
 
-/* ---------------------------- Creator/Publisher requirements ---------------------------- */
+/* ---------------------------- Creator/Publisher eligibility ---------------------------- */
 
-/** Beta feedback: "make the verification requirements simple but difficult." Four plain, checkable rules —
- * easy to understand, hard to fake, and only met by someone who has actually been building an audience.
- * The numbers live here so they can be tuned in one place. */
-export const VERIFICATION_REQUIREMENTS = {
-  minAccountDays: 30,
-  minFollowers: 500,
-  minPosts: 25,
-  /** Posted in at least `minActiveWeeks` of the last `weeks` weeks. */
-  weeks: 4,
-  minActiveWeeks: 3,
-} as const;
-
-export interface RequirementCheck {
-  id: "age" | "followers" | "posts" | "consistency";
-  label: string;
-  current: number;
-  target: number;
-  met: boolean;
-}
-
-/** Evaluates the four requirements for an account, given the ISO dates of everything it has posted. */
-export function evaluateVerificationRequirements(
-  profile: { createdAt?: string; followers?: string[] },
-  postDates: string[],
-  now = Date.now()
-): RequirementCheck[] {
-  const R = VERIFICATION_REQUIREMENTS;
-  const ageDays = profile.createdAt ? Math.floor((now - new Date(profile.createdAt).getTime()) / 86_400_000) : 0;
-  const followers = profile.followers?.length ?? 0;
-  const activeWeeks = new Set(
-    postDates
-      .map((d) => Math.floor((now - new Date(d).getTime()) / (7 * 86_400_000)))
-      .filter((w) => w >= 0 && w < R.weeks)
-  ).size;
-  return [
-    { id: "age", label: `Account is at least ${R.minAccountDays} days old`, current: Math.max(0, ageDays), target: R.minAccountDays, met: ageDays >= R.minAccountDays },
-    { id: "followers", label: `${R.minFollowers} followers`, current: followers, target: R.minFollowers, met: followers >= R.minFollowers },
-    { id: "posts", label: `${R.minPosts} posts`, current: postDates.length, target: R.minPosts, met: postDates.length >= R.minPosts },
-    {
-      id: "consistency",
-      label: `Posted in ${R.minActiveWeeks} of the last ${R.weeks} weeks`,
-      current: activeWeeks,
-      target: R.minActiveWeeks,
-      met: activeWeeks >= R.minActiveWeeks,
-    },
-  ];
-}
+// Master sprint Part A: the automatic eligibility gates are GONE. There used to be four hard
+// requirements an account had to clear before it could even submit an application —
+// VERIFICATION_REQUIREMENTS (30 days old, 500 followers, 25 posts, posted in 3 of the last 4
+// weeks) plus evaluateVerificationRequirements() to score them and a checklist UI to display
+// them. Admins now decide manually from the application itself, so anyone may apply and the
+// decision is entirely a human one.
 
 /** Hourly Platinum (lib/payments.ts) is the one Platinum that ends on its own: when its window has
  * run out, the owner's own load flips isPlatinum back off. Monthly/annual plans, admins and
@@ -238,13 +204,20 @@ export interface SubmitVerificationInput {
   category: VerificationCategory;
 }
 
-/** Only ever called after the caller has confirmed `isPlatinum` client-side — also enforced
- * server-side by firestore.rules' own check on the signed-in user's profile, so a crafted client
- * call can't bypass the Platinum requirement either. Overwrites any previous application (e.g. a
- * reapply after rejection) with a fresh "pending" one, same uid-keyed document. */
+/**
+ * Submits (or re-submits) a free Creator/Publisher verification application.
+ *
+ * Master sprint Part A: applying is no longer Platinum-gated and no longer costs anything — the
+ * old version could only be called by a Platinum member, enforced both here and in
+ * firestore.rules. `isPlatinum` is still recorded on the application, but now purely as context
+ * for the reviewing admin rather than as an entry requirement.
+ *
+ * Overwrites any previous application (e.g. a reapply after rejection) with a fresh "pending" one,
+ * same uid-keyed document.
+ */
 export async function submitVerificationApplication(
   uid: string,
-  data: SubmitVerificationInput
+  data: SubmitVerificationInput & { isPlatinum?: boolean }
 ): Promise<void> {
   try {
     const application: VerificationApplication = {
@@ -257,7 +230,7 @@ export async function submitVerificationApplication(
       category: data.category,
       status: "pending",
       submittedAt: new Date().toISOString(),
-      isPlatinum: true,
+      isPlatinum: data.isPlatinum === true,
     };
     await setDoc(applicationRef(uid), application);
   } catch (error) {
@@ -271,6 +244,52 @@ export async function getVerificationApplication(uid: string): Promise<Verificat
   return snap.exists() ? (snap.data() as VerificationApplication) : null;
 }
 
+export interface PaidVerificationRow {
+  uid: string;
+  displayName: string;
+  handle?: string;
+  expiresAt: string;
+}
+
+/**
+ * Master sprint Part A: the admin Verification tab also shows a READ-ONLY list of active paid
+ * white verifications with their expiry dates (there's nothing to approve — buying it is instant).
+ *
+ * Queried as a single-field range on `verificationExpiresAt` deliberately: adding
+ * `where("isVerified","==",true)` would turn this into a composite query needing an index that
+ * isn't provisioned, and would fail silently. The white-badge filter is applied client-side
+ * instead — a creator/publisher badge is permanent now, so any row still carrying a future expiry
+ * is the paid white kind.
+ */
+export async function getActivePaidVerifications(): Promise<PaidVerificationRow[]> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, "users"), where("verificationExpiresAt", ">", new Date().toISOString()), limit(200))
+    );
+    const rows: PaidVerificationRow[] = [];
+    snap.docs.forEach((d) => {
+      const u = d.data() as {
+        isVerified?: boolean;
+        verifiedType?: string | null;
+        displayName?: string;
+        handle?: string;
+        verificationExpiresAt?: string;
+      };
+      if (u.isVerified !== true || u.verifiedType || !u.verificationExpiresAt) return;
+      rows.push({
+        uid: d.id,
+        displayName: u.displayName ?? "Reader",
+        ...(u.handle ? { handle: u.handle } : {}),
+        expiresAt: u.verificationExpiresAt,
+      });
+    });
+    return rows.sort((a, b) => a.expiresAt.localeCompare(b.expiresAt));
+  } catch (error) {
+    await logError(error, { operation: "verification.getActivePaidVerifications" });
+    return [];
+  }
+}
+
 /** Admin-only (enforced by firestore.rules) — every application, newest submission first, for
  * the Verification Applications tab's Pending/Approved/Rejected filter to slice locally. */
 export async function getAllApplications(): Promise<VerificationApplication[]> {
@@ -278,38 +297,83 @@ export async function getAllApplications(): Promise<VerificationApplication[]> {
   return snap.docs.map((d) => d.data() as VerificationApplication);
 }
 
-/** Approves `uid`'s application, setting the actual badge fields on their profile — `verifiedType`
- * left undefined (→ null) gives the white "General" badge, matching the admin dashboard's
- * "Approve (General)" action. Notifies the applicant either way. */
+/**
+ * Re-stamps a badge change onto every denormalized copy of it.
+ *
+ * Audit finding (master sprint Part E): approveApplication only ever wrote the live profile, and
+ * propagateProfileChange() accepts `{displayName, photoURL}` ONLY — it structurally cannot carry
+ * badge fields. So a freshly approved creator's badge was missing from their existing feed posts
+ * and from `publishedSeries.authorVerified/authorVerifiedType`, which is what series cards, the
+ * Explore rails and search results all render from. Run by the approving admin, whose isAdmin()
+ * rights cover both collections.
+ *
+ * Best-effort: a partially-propagated badge is a cosmetic staleness, and must never fail the
+ * approval itself (the live profile is already correct at that point).
+ */
+export async function propagateVerificationBadge(uid: string): Promise<void> {
+  try {
+    const profileSnap = await getDoc(doc(db, "users", uid));
+    if (!profileSnap.exists()) return;
+    const tier = computeVerifiedType(profileSnap.data() as Parameters<typeof computeVerifiedType>[0]);
+    const isVerified = tier !== null;
+
+    const [postsSnap, seriesSnap] = await Promise.all([
+      getDocs(query(collection(db, "creatorFeed"), where("uid", "==", uid), limit(500))),
+      getDocs(query(collection(db, "publishedSeries"), where("authorId", "==", uid), limit(500))),
+    ]);
+
+    if (!postsSnap.empty) {
+      const batch = writeBatch(db);
+      postsSnap.docs.forEach((d) =>
+        batch.update(d.ref, { isVerified, verifiedType: tier === "creator" || tier === "publisher" ? tier : null })
+      );
+      await batch.commit();
+    }
+    if (!seriesSnap.empty) {
+      const batch = writeBatch(db);
+      seriesSnap.docs.forEach((d) => batch.update(d.ref, { authorVerified: isVerified, authorVerifiedType: tier }));
+      await batch.commit();
+    }
+  } catch (error) {
+    await logError(error, { operation: "verification.propagateVerificationBadge", uid });
+  }
+}
+
+/**
+ * Approves `uid`'s application as a Creator or Publisher.
+ *
+ * Master sprint Part A: these two badges are FREE and PERMANENT — no expiry is written, and there
+ * is no renewal. (Previously an approval started a 30-day window because creator/publisher
+ * verification was a ₦1,500/₦2,000 monthly subscription; that billing is gone.) `verifiedType` is
+ * required rather than optional: the white badge is bought, never applied for, so an application
+ * can only ever resolve to creator or publisher.
+ */
 export async function approveApplication(
   uid: string,
   adminUid: string,
-  verifiedType?: "creator" | "publisher"
+  verifiedType: "creator" | "publisher"
 ): Promise<void> {
   try {
-    // A "white" (no creator/publisher type) approval for an account that isn't Platinum is paid,
-    // recurring verification — it starts with 30 days, then needs a coin renewal. Platinum,
-    // Creator and Publisher verification stays permanent (no expiry stored).
-    // Creator and Publisher verification is now a monthly paid status too (₦1,500 / ₦2,000 — see
-    // VERIFICATION_PRICES in lib/payments.ts): approval starts a 30-day window, then it needs renewing.
-    const applicantIsPlatinum = (await getDoc(doc(db, "users", uid))).data()?.isPlatinum === true;
-    const expiresAt =
-      verifiedType || !applicantIsPlatinum ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString() : null;
     await updateUserPrefs(uid, {
       isVerified: true,
-      verifiedType: verifiedType ?? null,
-      verificationExpiresAt: expiresAt,
+      verifiedType,
+      // Explicitly cleared, not just omitted: an applicant may be carrying a stale expiry from a
+      // lapsed white badge, and leaving it behind would make a permanent badge look temporary.
+      verificationExpiresAt: null,
     });
     await updateDoc(applicationRef(uid), {
       status: "approved",
       reviewedAt: new Date().toISOString(),
       reviewedBy: adminUid,
     });
+    await propagateVerificationBadge(uid);
     await createNotification(
       uid,
       NotificationType.BADGE_APPROVED,
       "You're verified!",
-      "🎉 Congratulations! Your verification application was approved. You're now a verified member of ÍléOtaku!",
+      verifiedType === "publisher"
+        ? "🎉 Your application was approved — you're now a Verified Publisher. You can also set chapter prices now."
+        : "🎉 Your application was approved — you're now a Verified Creator. You can also set chapter prices now.",
       "/profile"
     );
   } catch (error) {

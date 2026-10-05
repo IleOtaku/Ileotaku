@@ -748,7 +748,10 @@ export interface VerificationApplication {
   submittedAt: string;
   reviewedAt?: string;
   reviewedBy?: string;
-  isPlatinum: true;
+  /** Master sprint Part A: applying is free and no longer Platinum-gated, so this was widened
+   * from the literal `true` it used to be — it's now recorded purely as context for the reviewing
+   * admin rather than as proof the applicant was eligible to apply at all. */
+  isPlatinum: boolean;
 }
 
 /* ---------------------------- Admin: maintenance mode ---------------------------- */

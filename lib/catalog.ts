@@ -1,0 +1,85 @@
+/**
+ * Canonical prices for everything that can be bought — and the ONLY copy of them.
+ *
+ * This module is deliberately pure (no firebase, no client-only imports) so the server-side
+ * payment routes can import the same numbers the UI quotes. That matters for more than tidiness:
+ * app/api/paystack/settle validates the amount Paystack actually charged against the price of the
+ * thing being claimed, so if the server read prices from a second, drifting copy, a stale number
+ * would either reject legitimate payments or accept underpayments.
+ *
+ * lib/payments.ts re-exports these so existing importers keep working unchanged.
+ */
+import type { PlatinumTier } from "@/types";
+
+export interface CoinPack {
+  id: string;
+  coins: number;
+  bonus: number;
+  /** Actual charge amount and currency — Paystack settles in NGN. */
+  priceNGN: number;
+  /** Display-only approximate USD equivalent, shown alongside the NGN price. */
+  priceUSD: number;
+  label: string;
+  bestValue?: boolean;
+}
+
+/** NGN is the real charge currency; USD is an approximate equivalent for display only (~₦1,500/$1). */
+export const COIN_PACKS: CoinPack[] = [
+  { id: "pack-50", coins: 50, bonus: 0, priceNGN: 300, priceUSD: 0.2, label: "50 coins" },
+  { id: "pack-130", coins: 130, bonus: 0, priceNGN: 700, priceUSD: 0.47, label: "130 coins" },
+  {
+    id: "pack-300",
+    coins: 300,
+    bonus: 30,
+    priceNGN: 1500,
+    priceUSD: 1,
+    label: "300 + 30 coins",
+    bestValue: true,
+  },
+  { id: "pack-800", coins: 800, bonus: 80, priceNGN: 3500, priceUSD: 2.33, label: "800 + 80 coins" },
+];
+
+export interface PlatinumPlan {
+  tier: PlatinumTier;
+  label: string;
+  /** Actual charge amount and currency — Paystack settles in NGN. */
+  priceNGN: number;
+  /** Display-only approximate USD equivalent, shown alongside the NGN price. */
+  priceUSD: number;
+  months: number;
+}
+
+/**
+ * NGN is the real charge currency; USD is an approximate equivalent for display only.
+ *
+ * Master sprint Part A: /pricing offers only Monthly and Annual. `student` and `family` are kept
+ * here (not deleted) ONLY so an account already on one of those tiers still resolves its plan
+ * label and renewal length — nothing sells them any more.
+ */
+export const PLATINUM_PLANS: PlatinumPlan[] = [
+  { tier: "monthly", label: "Monthly", priceNGN: 2000, priceUSD: 1.33, months: 1 },
+  { tier: "annual", label: "Annual", priceNGN: 20000, priceUSD: 13.33, months: 12 },
+  { tier: "student", label: "Student", priceNGN: 1000, priceUSD: 0.67, months: 1 },
+  { tier: "family", label: "Family", priceNGN: 4500, priceUSD: 3, months: 1 },
+];
+
+/** The two tiers /pricing actually sells. */
+export const PLATINUM_SELLABLE_TIERS: PlatinumTier[] = ["monthly", "annual"];
+
+/** Coin price of each Platinum tier purchasable with coins. Annual is 25% off 12× the monthly
+ * rate (200 × 12 = 2400; 1800 is 25% off that). */
+export const PLATINUM_COIN_PRICES: Record<"monthly" | "annual", number> = {
+  monthly: 200,
+  annual: 1800,
+};
+
+/* ---------------------------- Verification ---------------------------- */
+
+/**
+ * Master sprint Part A: only the white ("general") badge is ever sold — ₦1,000 or 100 coins buys
+ * 30 days, granted instantly with no application. Creator and Publisher verification is FREE and
+ * granted only by admin approval of an application, so neither has a price here at all.
+ */
+export const WHITE_VERIFICATION_PRICE_COINS = 100;
+export const WHITE_VERIFICATION_PRICE_NGN = 1000;
+export const WHITE_VERIFICATION_DAYS = 30;

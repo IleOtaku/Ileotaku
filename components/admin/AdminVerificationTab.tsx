@@ -8,7 +8,13 @@ import { Avatar } from "@/components/ui/Avatar";
 import { PlatinumBadge } from "@/components/ui/Badges";
 import { formatTime } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
-import { approveApplication, getAllApplications, rejectApplication } from "@/lib/verification";
+import {
+  approveApplication,
+  getActivePaidVerifications,
+  getAllApplications,
+  rejectApplication,
+  type PaidVerificationRow,
+} from "@/lib/verification";
 import AdminGroupVerificationSection from "./AdminGroupVerificationSection";
 import type { VerificationApplication, VerificationApplicationStatus } from "@/types";
 
@@ -32,18 +38,22 @@ export default function AdminVerificationTab() {
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<VerificationApplication | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [paidVerifications, setPaidVerifications] = useState<PaidVerificationRow[]>([]);
 
   useEffect(() => {
     getAllApplications()
       .then(setApplications)
       .catch(() => setApplications([]))
       .finally(() => setLoading(false));
+    // Master sprint Part A: paid white verifications are instant and need no review, so they're
+    // shown read-only alongside the applications purely for visibility.
+    getActivePaidVerifications().then(setPaidVerifications);
   }, []);
 
   const pendingCount = applications.filter((a) => a.status === "pending").length;
   const filtered = applications.filter((a) => a.status === filter);
 
-  async function handleApprove(app: VerificationApplication, verifiedType?: "creator" | "publisher") {
+  async function handleApprove(app: VerificationApplication, verifiedType: "creator" | "publisher") {
     if (!user) return;
     setBusyUid(app.uid);
     try {
@@ -193,14 +203,9 @@ export default function AdminVerificationTab() {
                   >
                     <ShieldCheck className="h-3.5 w-3.5" /> Approve as Publisher
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleApprove(app)}
-                    disabled={busyUid === app.uid}
-                    className="flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 font-noto text-xs font-semibold text-white hover:bg-white/25 disabled:opacity-50"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Approve (General)
-                  </button>
+                  {/* Master sprint Part A: "Approve (General)" is gone. The white badge is BOUGHT
+                      (instantly, ₦1,000 or 100 coins), never applied for, so an application can
+                      only ever resolve to Creator or Publisher. */}
                   <button
                     type="button"
                     onClick={() => {
@@ -223,6 +228,33 @@ export default function AdminVerificationTab() {
           ))}
         </div>
       )}
+
+      <div className="mt-6 rounded-2xl border border-bg4 bg-bg2 p-5">
+        <h3 className="font-syne text-sm font-semibold text-text">Active paid verifications</h3>
+        <p className="mt-1 font-noto text-[11px] text-muted">
+          White badges bought for ₦1,000 / 100 coins a month. Instant — nothing to approve here, shown read-only.
+        </p>
+        {paidVerifications.length === 0 ? (
+          <p className="mt-3 font-noto text-xs text-muted">No active paid verifications.</p>
+        ) : (
+          <div className="mt-3 flex flex-col gap-1.5">
+            {paidVerifications.map((row) => (
+              <div
+                key={row.uid}
+                className="flex items-center justify-between gap-3 rounded-lg border border-bg4 bg-bg px-3 py-2 font-noto text-xs"
+              >
+                <span className="truncate text-text">
+                  {row.displayName}
+                  {row.handle && <span className="text-muted"> @{row.handle}</span>}
+                </span>
+                <span className="shrink-0 text-muted">
+                  expires {new Date(row.expiresAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       <Modal open={!!rejectTarget} onClose={() => setRejectTarget(null)} title="Reject Application">
         <div className="flex flex-col gap-3">
