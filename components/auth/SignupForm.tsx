@@ -9,7 +9,7 @@ import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { friendlyError, signUpEmail } from "@/lib/auth";
 import { applyReferral, ensureReferralCode } from "@/lib/referrals";
-import { REFERRAL_STORAGE_KEY } from "./JoinRedirectClient";
+import { REFERRAL_STORAGE_KEY } from "@/lib/referrals";
 import SocialButtons from "./SocialButtons";
 
 const CURRENT_YEAR = new Date().getFullYear();

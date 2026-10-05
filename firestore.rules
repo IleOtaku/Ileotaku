@@ -465,7 +465,16 @@ service cloud.firestore {
         || (isSignedIn() && resource.data.authorId == request.auth.uid)
         || (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(["authorId", "authorName", "authorHandle", "authorPhotoURL"]))
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["totalReads"]);
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["totalReads"])
+        // Master sprint Part E (audit fix): submitRating/deleteRating recompute the series'
+        // rating rollup, and the rater is almost never the author. Without this, the rollup only
+        // ever landed on `series/{id}` and `publishedSeries.averageRating` stayed at the 0 that
+        // approveWork wrote — which is why Explore's "Top Rated" rail (it filters
+        // averageRating > 0) was permanently empty, search's highest-rated sort did nothing, and
+        // recommendations' rating term always contributed 0. Same "any signed-in user, these
+        // fields only" shape as the totalReads carve-out above.
+        || (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(["averageRating", "ratingCount"]));
       allow delete: if isAdmin() || (isSignedIn() && resource.data.authorId == request.auth.uid);
     }
 

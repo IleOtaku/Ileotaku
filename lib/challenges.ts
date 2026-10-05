@@ -42,17 +42,36 @@ function entryDoc(uid: string, challengeId: string) {
   return doc(db, CHALLENGES, uid, "entries", challengeId);
 }
 
-/** Idempotent — a no-op once this month's challenge already exists. Call whenever the profile
- * that needs it is loaded (home feed, profile Reading Goals section); cheap enough (one read, one
- * write only on the 1st) to not need a scheduled job. */
+/**
+ * Idempotent — a no-op once this month's challenge already exists at the right size. Call whenever
+ * the profile that needs it is loaded (home feed, profile Reading Goals section); cheap enough
+ * (one read, one write only on the 1st) to not need a scheduled job.
+ *
+ * Audit fix (master sprint Part E): this used to bail outright whenever the document existed. The
+ * caller (SiteChrome) fires it as soon as a uid is known, which is BEFORE the profile has loaded
+ * — so `isPlatinum` was false on that first pass and a Platinum member got silently locked into
+ * the free 20-chapter / 50-coin target for the rest of the month, with no way to correct it.
+ * An existing challenge is now upgraded in place once Platinum is actually known, preserving
+ * whatever progress has already been made.
+ */
 export async function ensureMonthlyChallenge(uid: string, isPlatinum: boolean): Promise<void> {
   const id = `monthly_${new Date().toISOString().slice(0, 7)}`;
   try {
     const ref = entryDoc(uid, id);
     const snap = await getDoc(ref);
-    if (snap.exists()) return;
     const target = isPlatinum ? 50 : 20;
     const reward = isPlatinum ? 200 : 50;
+
+    if (snap.exists()) {
+      const existing = snap.data() as ReadingChallenge;
+      // Only ever upgrade. Never shrink a target mid-month (a lapsed Platinum member keeps the
+      // bigger goal they've been working toward) and never touch a completed one.
+      if (!existing.completed && target > existing.target) {
+        await setDoc(ref, { target, reward }, { merge: true });
+      }
+      return;
+    }
+
     await setDoc(ref, {
       id,
       uid,
@@ -76,8 +95,17 @@ export async function recordChapterForChallenge(uid: string): Promise<void> {
   try {
     const id = `monthly_${new Date().toISOString().slice(0, 7)}`;
     const ref = entryDoc(uid, id);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
+    let snap = await getDoc(ref);
+    if (!snap.exists()) {
+      // Audit fix (master sprint Part E): this used to return silently, so a deep link straight
+      // into a reader — which can out-race SiteChrome's ensureMonthlyChallenge — dropped that
+      // chapter's progress on the floor. Create the challenge and carry on instead; the target is
+      // the free one here because this path has no profile to read, and ensureMonthlyChallenge
+      // upgrades it in place once Platinum is known.
+      await ensureMonthlyChallenge(uid, false);
+      snap = await getDoc(ref);
+      if (!snap.exists()) return;
+    }
     const challenge = snap.data() as ReadingChallenge;
     if (challenge.completed) return;
 

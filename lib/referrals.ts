@@ -9,6 +9,11 @@ import { auth, db } from "./firebase";
 import { logError } from "./errorLogger";
 import { getUserProfile, updateUserPrefs } from "./firestore";
 
+/** Where /join?ref=CODE parks the code until a brand-new account exists to credit it to. Lives
+ * here rather than in the React component that writes it, so non-component callers (lib/auth.ts's
+ * social-signup path) can read it without importing a client component. */
+export const REFERRAL_STORAGE_KEY = "ileotaku_referral_code";
+
 function randomCode(): string {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
 }

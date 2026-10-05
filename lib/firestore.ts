@@ -779,17 +779,36 @@ export async function submitRating(
       { merge: true }
     );
 
-    const all = await getRatings(seriesId);
-    const averageRating = all.reduce((sum, r) => sum + r.rating, 0) / all.length;
-    await setDoc(
-      doc(db, SERIES, seriesId),
-      { averageRating, ratingCount: all.length } satisfies SeriesMeta,
-      { merge: true }
-    );
+    await recomputeRatingRollup(seriesId);
   } catch (error) {
     await logError(error, { operation: "submitRating", seriesId, userId });
     throw error;
   }
+}
+
+/**
+ * Recomputes a series' rating rollup onto BOTH documents that hold a copy of it.
+ *
+ * Master sprint Part E (audit fix): this used to write `series/{id}` only. Nothing ever updated
+ * `publishedSeries/{id}.averageRating` after approveWork() initialised it to 0 — so every surface
+ * reading the denormalized field was inert: Explore's "Top Rated" rail filters `averageRating > 0`
+ * and was therefore always empty, search's highest-rated sort was a no-op, and
+ * lib/recommendations.ts's `averageRating * 20` term always contributed nothing. The detail pages
+ * looked fine throughout because they compute the average live from the ratings subcollection,
+ * which is what hid this.
+ *
+ * publishedSeries only exists once a work is approved, so that half is skipped (not an error) for
+ * anything still pending.
+ */
+async function recomputeRatingRollup(seriesId: string): Promise<void> {
+  const all = await getRatings(seriesId);
+  const averageRating = all.length > 0 ? all.reduce((sum, r) => sum + r.rating, 0) / all.length : 0;
+  const rollup: SeriesMeta = { averageRating, ratingCount: all.length };
+
+  await setDoc(doc(db, SERIES, seriesId), rollup, { merge: true });
+  await updateDoc(doc(db, "publishedSeries", seriesId), { ...rollup }).catch(() => {
+    // Not yet approved (no publishedSeries doc) — nothing to mirror onto.
+  });
 }
 
 /** Beta feedback (Missing Features sprint, Part 5): "Edit and Delete options" on your own review.
@@ -797,12 +816,7 @@ export async function submitRating(
 export async function deleteRating(seriesId: string, userId: string): Promise<void> {
   try {
     await deleteDoc(doc(ratingsCollection(seriesId), userId));
-    const all = await getRatings(seriesId);
-    await setDoc(
-      doc(db, SERIES, seriesId),
-      { averageRating: all.length > 0 ? all.reduce((sum, r) => sum + r.rating, 0) / all.length : 0, ratingCount: all.length } satisfies SeriesMeta,
-      { merge: true }
-    );
+    await recomputeRatingRollup(seriesId);
   } catch (error) {
     await logError(error, { operation: "deleteRating", seriesId, userId });
     throw error;

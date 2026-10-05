@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
-export const REFERRAL_STORAGE_KEY = "ileotaku_referral_code";
+import { REFERRAL_STORAGE_KEY } from "@/lib/referrals";
 
 /** Stashes `?ref=` into localStorage (surviving the redirect, and the signup form itself doesn't
  * need to be the page that first saw the query param) then sends the visitor straight to signup. */

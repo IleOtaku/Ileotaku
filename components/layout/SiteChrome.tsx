@@ -60,10 +60,13 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
 
   // Missing Features sprint, Part 7: auto-creates this month's reading challenge the first time
   // it's needed — a no-op every time after that (ensureMonthlyChallenge checks existence first).
+  // Waits for `profile` rather than firing on `user` alone: the Platinum flag decides the target,
+  // and on the first pass after sign-in the profile hasn't loaded yet. ensureMonthlyChallenge
+  // upgrades an already-created challenge too, so a stale free target still gets corrected.
   useEffect(() => {
-    if (!user) return;
-    ensureMonthlyChallenge(user.uid, profile?.isPlatinum === true);
-  }, [user, profile?.isPlatinum]);
+    if (!user || !profile) return;
+    ensureMonthlyChallenge(user.uid, profile.isPlatinum === true);
+  }, [user, profile]);
 
   const isImmersiveRoute =
     pathname?.startsWith("/auth") ||
