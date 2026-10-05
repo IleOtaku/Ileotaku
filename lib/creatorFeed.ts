@@ -130,78 +130,33 @@ export const BOOST_TIERS: Record<1 | 2 | 3, BoostTierConfig> = {
   3: { cost: 200, hours: 72, multiplier: 10, label: "Mega Boost" },
 };
 
-/* ---------------------------- Resolution-based monetization ---------------------------- */
+/* ---------------------------- Resolution tiers ---------------------------- */
 
-/** Coin cost to post at each image resolution — "standard" is always free, higher tiers cost
- * coins UNLESS the poster is Platinum, in which case every tier is free (see
- * resolutionCost() below). This is the resolution half of Sprint 9b's monetization model: coins
- * pay per-post for a resolution bump, Platinum pays once for unlimited high-res posting. */
-export const IMAGE_RESOLUTION_COSTS: Record<NonNullable<CreatorPost["imageResolution"]>, number> = {
-  standard: 0,
-  hd: 5,
-  "2k": 10,
-  "4k": 20,
-};
+/**
+ * Master sprint Part A: every resolution is FREE for everyone. These used to be
+ * IMAGE_RESOLUTION_COSTS/VIDEO_RESOLUTION_COSTS coin-price tables, charged per post by a
+ * chargeForResolution() the composer called right before createPost() — all of that is gone
+ * rather than zeroed out, so there's no dormant pricing path left to accidentally re-enable.
+ * What remains is purely the ordered tier list the picker renders.
+ *
+ * `TransactionCategory`'s "resolution" value is deliberately KEPT in types/index.ts: coin ledgers
+ * already contain historical entries under that category, and the Finance dashboard still has to
+ * be able to read them back.
+ */
+export const IMAGE_RESOLUTION_TIERS: NonNullable<CreatorPost["imageResolution"]>[] = [
+  "standard",
+  "hd",
+  "2k",
+  "4k",
+];
 
-export const VIDEO_RESOLUTION_COSTS: Record<NonNullable<CreatorPost["videoResolution"]>, number> = {
-  "480p": 0,
-  "720p": 15,
-  "1080p": 30,
-  "2k": 60,
-  "4k": 120,
-};
-
-/** The coin cost a specific poster actually pays for a resolution — zero for Platinum members
- * (a perk) and for anyone choosing the free base tier, otherwise the flat cost above. */
-export function resolutionCost(
-  kind: "image" | "video",
-  resolution: string | undefined,
-  isPlatinum: boolean
-): number {
-  if (!resolution || isPlatinum) return 0;
-  const table = kind === "image" ? IMAGE_RESOLUTION_COSTS : VIDEO_RESOLUTION_COSTS;
-  return (table as Record<string, number>)[resolution] ?? 0;
-}
-
-export interface ResolutionChargeResult {
-  success: boolean;
-  message?: string;
-}
-
-/** Deducts the coin cost of a chosen resolution tier before a post/draft-publish goes out —
- * called by the composer immediately before createPost(). No-ops (and succeeds) when the cost is
- * zero, so callers can always call this unconditionally rather than branching on whether a
- * charge is actually needed. */
-export async function chargeForResolution(
-  uid: string,
-  kind: "image" | "video",
-  resolution: string | undefined,
-  isPlatinum: boolean
-): Promise<ResolutionChargeResult> {
-  const cost = resolutionCost(kind, resolution, isPlatinum);
-  if (cost <= 0) return { success: true };
-  try {
-    const profile = await getUserProfile(uid);
-    if (!profile || (profile.coins ?? 0) < cost) {
-      return { success: false, message: `Not enough coins — posting at ${resolution} costs ${cost} coins.` };
-    }
-    const newBalance = profile.coins - cost;
-    await updateUserPrefs(uid, { coins: newBalance });
-    await addDoc(collection(db, "users", uid, "transactions"), {
-      userId: uid,
-      type: "spend",
-      amount: -cost,
-      balanceAfter: newBalance,
-      description: `Posted ${kind} at ${resolution}`,
-      category: "resolution",
-      createdAt: new Date().toISOString(),
-    });
-    return { success: true };
-  } catch (error) {
-    await logError(error, { operation: "creatorFeed.chargeForResolution", uid, kind, resolution });
-    return { success: false, message: "Couldn't charge coins for this resolution. Please try again." };
-  }
-}
+export const VIDEO_RESOLUTION_TIERS: NonNullable<CreatorPost["videoResolution"]>[] = [
+  "480p",
+  "720p",
+  "1080p",
+  "2k",
+  "4k",
+];
 
 /* ---------------------------- For You scoring ---------------------------- */
 

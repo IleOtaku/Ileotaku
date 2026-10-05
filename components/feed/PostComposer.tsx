@@ -30,7 +30,6 @@ import SoundPicker from "./SoundPicker";
 import VideoUploader from "./VideoUploader";
 import { isSuspended, suspensionMessage } from "@/lib/suspension";
 import {
-  chargeForResolution,
   createPost,
   deleteDraft,
   getDrafts,
@@ -340,22 +339,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     try {
       const attachments = mediaKind === "photo" ? await uploadPendingImages() : [];
 
-      if (mediaKind === "photo" && imageResolution && imageResolution !== "standard") {
-        const charge = await chargeForResolution(user.uid, "image", imageResolution, isPlatinum);
-        if (!charge.success) {
-          toast.error(charge.message ?? "Couldn't charge coins for this resolution.");
-          setPosting(false);
-          return;
-        }
-      }
-      if (mediaKind === "video" && videoResolution && videoResolution !== "480p") {
-        const charge = await chargeForResolution(user.uid, "video", videoResolution, isPlatinum);
-        if (!charge.success) {
-          toast.error(charge.message ?? "Couldn't charge coins for this resolution.");
-          setPosting(false);
-          return;
-        }
-      }
+      // Master sprint Part A: every resolution is free — the two chargeForResolution() gates that
+      // used to sit here (and could fail the post outright on an insufficient balance) are gone.
 
       const input: CreatePostInput = {
         uid: user.uid,
@@ -759,14 +744,14 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                         )}
                       </div>
                     )}
-                    <ResolutionPicker kind="image" value={imageResolution} onChange={setImageResolution} isPlatinum={isPlatinum} />
+                    <ResolutionPicker kind="image" value={imageResolution} onChange={setImageResolution} />
                   </div>
                 )}
 
                 {mediaKind === "video" && (
                   <div className="mt-3 flex flex-col gap-2">
                     <VideoUploader value={video} onChange={setVideo} />
-                    <ResolutionPicker kind="video" value={videoResolution} onChange={setVideoResolution} isPlatinum={isPlatinum} />
+                    <ResolutionPicker kind="video" value={videoResolution} onChange={setVideoResolution} />
                     <div className="flex items-center gap-2">
                       <span className="font-noto text-xs font-semibold text-muted">Edited with</span>
                       <select
