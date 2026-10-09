@@ -32,7 +32,7 @@ import { NotificationType, type CreatorPost, type CreatorPostType, type EditingA
 
 import { isConsistentPoster, reachTierOf, viewerSees } from "./feedAlgorithm";
 import { BOOST_TIERS } from "./boostConfig";
-import { calculateForYouScore, type ForYouUserContext } from "./forYouScore";
+import { calculateForYouScore, type ForYouUserContext, type ScoreInput } from "./forYouScore";
 
 const FEED = "creatorFeed";
 
