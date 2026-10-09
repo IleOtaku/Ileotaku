@@ -83,3 +83,6 @@ export const PLATINUM_COIN_PRICES: Record<"monthly" | "annual", number> = {
 export const WHITE_VERIFICATION_PRICE_COINS = 100;
 export const WHITE_VERIFICATION_PRICE_NGN = 1000;
 export const WHITE_VERIFICATION_DAYS = 30;
+
+/** Five coins per hour of ad-free reading; verified server-side. */
+export const ADS_FREE_HOUR_PRICE = 5;

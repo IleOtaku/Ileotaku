@@ -123,6 +123,7 @@ service cloud.firestore {
         && next.get('suspendedUntil', null) == prev.get('suspendedUntil', null)
         && next.get('strikeCount', 0) == prev.get('strikeCount', 0)
         && next.get('tier', 'free') == prev.get('tier', 'free')
+        && next.get('adsFreeUntil', null) == prev.get('adsFreeUntil', null)
         && next.get('role', 'reader') != 'admin'
         && (next.get('isPlatinum', false) == prev.get('isPlatinum', false)
           || next.get('isPlatinum', false) == false)

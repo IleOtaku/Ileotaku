@@ -16,6 +16,7 @@ import { initializePaystackPayment } from "./paystack";
 import { PLATINUM_PLANS, WHITE_VERIFICATION_PRICE_NGN, type CoinPack } from "./catalog";
 
 export {
+  ADS_FREE_HOUR_PRICE,
   COIN_PACKS,
   PLATINUM_COIN_PRICES,
   PLATINUM_PLANS,
@@ -62,7 +63,7 @@ async function settlePaystackCharge(user: User, reference: string): Promise<Paym
  * the entitlement fields can stay unwritable from the client). */
 async function purchaseWithCoins(
   user: User,
-  body: { item: "platinum"; tier: "monthly" | "annual" } | { item: "verification" }
+  body: { item: "platinum"; tier: "monthly" | "annual" } | { item: "verification" } | { item: "ads_free_hour" }
 ): Promise<PaymentResult> {
   try {
     const idToken = await user.getIdToken();
@@ -420,34 +421,8 @@ export async function purchaseChapterWithCoins(
  * ads-free window rather than always restarting it from now — buying another hour while one is
  * already running should stack, not waste the remainder. See lib/ads.ts's isAdsFree, which every
  * ad component checks instead of `isPlatinum` directly so this actually suppresses ads. */
-export const ADS_FREE_HOUR_PRICE = 5;
-
 export async function purchaseAdsFreeHour(user: User): Promise<PaymentResult> {
-  const profile = await getUserProfile(user.uid);
-  if (!profile || (profile.coins ?? 0) < ADS_FREE_HOUR_PRICE) {
-    return { success: false, message: `Not enough coins — you need ${ADS_FREE_HOUR_PRICE}.` };
-  }
-  if (profile.isPlatinum) {
-    return { success: false, message: "You're Platinum — you already never see ads." };
-  }
-
-  const now = Date.now();
-  const currentUntil = profile.adsFreeUntil ? new Date(profile.adsFreeUntil).getTime() : 0;
-  const newUntil = new Date(Math.max(now, currentUntil) + 60 * 60 * 1000).toISOString();
-  const newBalance = profile.coins - ADS_FREE_HOUR_PRICE;
-
-  try {
-    await updateUserPrefs(user.uid, { coins: newBalance, adsFreeUntil: newUntil });
-    await addTransaction(user.uid, {
-      type: "spend",
-      amount: -ADS_FREE_HOUR_PRICE,
-      balanceAfter: newBalance,
-      description: "Bought 1 hour ad-free",
-      category: "ads_free",
-    });
-    return { success: true };
-  } catch (error) {
-    await logError(error, { operation: "purchaseAdsFreeHour", uid: user.uid });
-    return { success: false, message: "Couldn't complete that purchase. Please try again." };
-  }
+  // The server owns the coin deduction and adsFreeUntil grant. A plain browser
+  // update could previously make this entitlement last forever without paying.
+  return purchaseWithCoins(user, { item: "ads_free_hour" });
 }

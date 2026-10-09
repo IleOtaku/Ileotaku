@@ -2,6 +2,7 @@ import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import {
+  ADS_FREE_HOUR_PRICE,
   PLATINUM_COIN_PRICES,
   PLATINUM_PLANS,
   WHITE_VERIFICATION_DAYS,
@@ -27,7 +28,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const { idToken, item, tier } = await request.json();
 
-  if (!idToken || (item !== "platinum" && item !== "verification")) {
+  if (!idToken || (item !== "platinum" && item !== "verification" && item !== "ads_free_hour")) {
     return Response.json({ success: false, message: "Invalid purchase request." }, { status: 400 });
   }
   if (item === "platinum" && tier !== "monthly" && tier !== "annual") {
@@ -50,7 +51,9 @@ export async function POST(request: Request) {
   }
 
   const price =
-    item === "platinum" ? PLATINUM_COIN_PRICES[tier as "monthly" | "annual"] : WHITE_VERIFICATION_PRICE_COINS;
+    item === "platinum" ? PLATINUM_COIN_PRICES[tier as "monthly" | "annual"]
+      : item === "verification" ? WHITE_VERIFICATION_PRICE_COINS
+      : ADS_FREE_HOUR_PRICE;
 
   const db = getFirestore();
   const userRef = db.collection("users").doc(uid);
@@ -81,7 +84,7 @@ export async function POST(request: Request) {
         patch.platinumUntil = until.toISOString();
         description = `Platinum (${plan.label}) — paid with coins`;
         category = "platinum";
-      } else {
+      } else if (item === "verification") {
         // Creator/Publisher badges are free and admin-granted (Part A), so a coin purchase can
         // only ever buy the white badge — `verifiedType: null` is what makes it white.
         const current = user.verificationExpiresAt ? new Date(user.verificationExpiresAt).getTime() : NaN;
@@ -91,6 +94,19 @@ export async function POST(request: Request) {
         patch.verificationExpiresAt = new Date(base + WHITE_VERIFICATION_DAYS * 86_400_000).toISOString();
         description = `Verification (${WHITE_VERIFICATION_DAYS} days) — paid with coins`;
         category = "verification";
+      } else {
+        const expiry = typeof user.adsFreeUntil === "string"
+          ? new Date(user.adsFreeUntil).getTime() : 0;
+        const currentPlatinumExpiry = typeof user.platinumUntil === "string"
+          ? new Date(user.platinumUntil).getTime() : 0;
+        if (user.isPlatinum === true && (user.isAdmin === true || user.isFounder === true ||
+          currentPlatinumExpiry > now.getTime())) {
+          throw new Error("ALREADY_ADS_FREE");
+        }
+        const start = Number.isFinite(expiry) ? Math.max(now.getTime(), expiry) : now.getTime();
+        patch.adsFreeUntil = new Date(start + 60 * 60 * 1000).toISOString();
+        description = "Bought one hour ad-free";
+        category = "ads_free";
       }
 
       tx.update(userRef, patch);
@@ -112,6 +128,8 @@ export async function POST(request: Request) {
     const friendly =
       message === "INSUFFICIENT_COINS"
         ? "You don't have enough coins for this."
+        : message === "ALREADY_ADS_FREE"
+          ? "Your Platinum membership already removes ads."
         : message === "NO_PROFILE"
           ? "Couldn't find your account."
           : "Couldn't complete that purchase. Please try again.";
