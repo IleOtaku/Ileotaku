@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import { ArrowRight, X } from "lucide-react";
 import AdSlot from "@/components/ads/AdSlot";
 import { useAuth } from "@/hooks/useAuth";
 import { isAdsFree } from "@/lib/ads";
+import { purchaseAdsFreeHour, ADS_FREE_HOUR_PRICE } from "@/lib/payments";
+import { getUserProfile } from "@/lib/firestore";
 
 export interface NextChapterCardProps {
   onNext: () => void;
@@ -17,11 +20,31 @@ export interface NextChapterCardProps {
  * them) see the "Next Chapter" button immediately, with no delay at all.
  */
 export default function NextChapterCard({ onNext }: NextChapterCardProps) {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
+  const [purchasingAdsFree, setPurchasingAdsFree] = useState(false);
   // Beta feedback: "Allow free users to buy 1hr ads free with coins" — during a purchased
   // ads-free window this card should behave exactly like it does for a real Platinum reader.
   const isPlatinum = isAdsFree(profile);
   const [secondsLeft, setSecondsLeft] = useState(isPlatinum ? 0 : 5);
+
+  async function handleAdFreePurchase() {
+    if (!user) return;
+    setPurchasingAdsFree(true);
+    try {
+      const result = await purchaseAdsFreeHour(user);
+      if (!result.success) {
+        toast.error(result.message ?? "Could not buy ad-free time.");
+      } else {
+        const updated = await getUserProfile(user.uid);
+        useAuth.getState().setProfile(updated);
+        toast.success("Ads removed for the next hour!");
+      }
+    } catch {
+      toast.error("Could not buy ad-free time.");
+    } finally {
+      setPurchasingAdsFree(false);
+    }
+  }
 
   useEffect(() => {
     if (isPlatinum || secondsLeft <= 0) return;
@@ -58,6 +81,12 @@ export default function NextChapterCard({ onNext }: NextChapterCardProps) {
                 </button>
               )}
             </div>
+            {user && (
+              <button type="button" onClick={handleAdFreePurchase} disabled={purchasingAdsFree}
+                className="mb-3 w-full text-center font-noto text-xs text-gold hover:underline disabled:opacity-50">
+                {purchasingAdsFree ? "Applying…" : `Remove ads for one hour · ${ADS_FREE_HOUR_PRICE} 🪙`}
+              </button>
+            )}
           </>
         )}
         <button type="button" onClick={onNext} className="btn-primary w-full">
