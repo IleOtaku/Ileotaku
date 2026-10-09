@@ -951,7 +951,9 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isSignedIn()
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.forYouEligible == computedForYouEligible();
+        && request.resource.data.forYouEligible == computedForYouEligible()
+        && request.resource.data.get('boostLevel', 0) == 0
+        && request.resource.data.get('boostExpiresAt', null) == null;
       // Beyond the post's own author (full edit rights) and an admin (moderation), narrow
       // any-signed-in-user carve-outs mirror what the client actually writes without its own
       // uid: liking someone else's post (`likes` — also touching `forYouScore` in the same call,
@@ -964,6 +966,12 @@ service cloud.firestore {
       // plus the forYouScore each recomputes in the same call; and addFeedComment()/
       // deleteFeedComment() bumping `commentCount` (also alongside forYouScore).
       allow update: if isSignedIn()
+        // Author edits can never forge a paid boost; the only client-side boost
+        // change permitted is clearing an existing boost on expiry.
+        && (isAdmin()
+          || !request.resource.data.diff(resource.data).affectedKeys().hasAny(["boostLevel", "boostExpiresAt"])
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["boostLevel", "boostExpiresAt", "forYouScore"])
+            && request.resource.data.boostLevel == 0 && request.resource.data.boostExpiresAt == null))
         && (resource.data.uid == request.auth.uid
           || isAdmin()
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["likes", "forYouScore"])
