@@ -24,15 +24,14 @@ import {
 import { getVideoThumbnail, uploadVideo } from "./cloudinary";
 import { logError } from "./errorLogger";
 import { auth, db } from "./firebase";
-import { getUserProfile, updateLastActive, updateUserPrefs } from "./firestore";
+import { getUserProfile, updateLastActive } from "./firestore";
 import { createNotification } from "./notifications";
 import { audioUrlFromVideo, incrementSoundUsage, saveSoundFromVideo } from "./sounds";
 import { bumpTagPostCounts } from "./tags";
 import { NotificationType, type CreatorPost, type CreatorPostType, type EditingApp, type FeedComment, type Sound, type UserProfile } from "@/types";
 
 import { isConsistentPoster, reachTierOf, viewerSees } from "./feedAlgorithm";
-import { BOOST_TIERS } from "./boostConfig";
-import { calculateForYouScore, type ForYouUserContext, type ScoreInput } from "./forYouScore";
+import { calculateForYouScore, type ScoreInput } from "./forYouScore";
 
 const FEED = "creatorFeed";
 
