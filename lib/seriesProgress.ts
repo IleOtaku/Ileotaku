@@ -58,7 +58,9 @@ export async function recordSeriesChapterProgress(
     };
     await setDoc(progressDoc(uid, workId), progress, { merge: true });
 
-    if (justCompleted) {
+    // Repeat the idempotent server settlement on future reads, so a transient
+    // network failure on the completion day does not permanently lose the bonus.
+    if (progress.completed) {
       const current = auth.currentUser;
       if (current?.uid === uid) {
         const token = await current.getIdToken();
