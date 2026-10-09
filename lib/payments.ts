@@ -1,5 +1,5 @@
 import type { User } from "firebase/auth";
-import { addDoc, collection, doc, getDoc, setDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc } from "firebase/firestore";
 import type { CoinTransaction, PlatinumTier } from "@/types";
 import { checkAndAwardAchievements } from "./achievements";
 import { bumpChapterUnlockCount } from "./analytics";

@@ -1,5 +1,4 @@
 import {
-  addDoc,
   collection,
   doc,
   getDoc,
@@ -7,7 +6,6 @@ import {
   increment,
   limit,
   query,
-  serverTimestamp,
   setDoc,
   updateDoc,
   where,
@@ -15,7 +13,7 @@ import {
 import { bumpChapterUnlockCount } from "./analytics";
 import { logError } from "./errorLogger";
 import { auth, db } from "./firebase";
-import { getUserProfile, updateUserPrefs } from "./firestore";
+import { getUserProfile } from "./firestore";
 import { getPublishedSeries } from "./publishedSeries";
 import { effectiveCreatorChapterPrice } from "./chapterPricing";
 import type { UserProfile } from "@/types";
