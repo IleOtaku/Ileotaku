@@ -7,7 +7,6 @@
  * reads the same doc; only admins write it) never shares a security rule with personal challenges.
  */
 import {
-  addDoc,
   collection,
   doc,
   getDoc,
@@ -21,7 +20,6 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { logError } from "./errorLogger";
-import { getUserProfile } from "./firestore";
 import { auth } from "./firebase";
 import type { ReadingChallenge } from "@/types";
 
