@@ -1,0 +1,99 @@
+import { FieldValue } from "firebase-admin/firestore";
+import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+
+export const dynamic = "force-dynamic";
+
+/** Coin purchases require server-checked prices, balance and atomic ownership grants. */
+export async function POST(request: Request) {
+  return handle(async () => {
+    const caller = await authenticate(request, "user");
+    const body = (await request.json().catch(() => ({}))) as {
+      item?: "sticker_pack" | "visitor_reveal"; packId?: string;
+    };
+    if (body.item !== "sticker_pack" && body.item !== "visitor_reveal") {
+      throw new HttpError(400, "Invalid purchase.");
+    }
+    if (body.item === "sticker_pack" &&
+      (typeof body.packId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(body.packId))) {
+      throw new HttpError(400, "Invalid sticker pack.");
+    }
+    const db = adminDb();
+    const userRef = db.collection("users").doc(caller.uid);
+    const packRef = body.item === "sticker_pack" ? db.collection("stickerPacks").doc(body.packId!) : null;
+    const purchasedRef = packRef ? userRef.collection("stickerPacks").doc(packRef.id) : null;
+    const visitorRef = userRef.collection("revealedVisitors").doc(caller.uid);
+
+    const result = await db.runTransaction(async (tx) => {
+      // Firestore transaction reads MUST precede all writes, including creator credits.
+      const [userSnap, packSnap, purchasedSnap, visitorSnap] = await Promise.all([
+        tx.get(userRef),
+        packRef ? tx.get(packRef) : Promise.resolve(null),
+        purchasedRef ? tx.get(purchasedRef) : Promise.resolve(null),
+        body.item === "visitor_reveal" ? tx.get(visitorRef) : Promise.resolve(null),
+      ]);
+      if (!userSnap.exists) throw new HttpError(403, "Account not found.");
+      const user = userSnap.data()!;
+      if (user.isBanned === true) throw new HttpError(403, "Account cannot purchase items.");
+      const now = Date.now();
+
+      let cost: number, description: string, category: string;
+      let creatorRef = null;
+      let creatorCredit = 0;
+      if (body.item === "sticker_pack") {
+        if (!packSnap?.exists || !packRef || !purchasedRef) throw new HttpError(404, "Pack not found.");
+        const pack = packSnap.data()!;
+        if (!(pack.isOfficial === true || pack.status === "approved")) throw new HttpError(404, "Pack unavailable.");
+        if (purchasedSnap?.exists) return { success: true, alreadyOwned: true };
+        cost = pack.price;
+        if (!Number.isSafeInteger(cost) || cost <= 0 || cost > 100000) throw new HttpError(400, "Invalid pack price.");
+        if (pack.creatorUid && !pack.isOfficial && pack.creatorUid !== caller.uid) {
+          creatorRef = db.collection("users").doc(pack.creatorUid);
+          creatorCredit = Math.round(cost * 0.7 * 10) / 10;
+        }
+        description = "Sticker pack: " + (typeof pack.name === "string" ? pack.name : packRef.id);
+        category = "sticker_pack";
+      } else {
+        const until = typeof visitorSnap?.data()?.expiresAt === "string"
+          ? new Date(visitorSnap.data()!.expiresAt).getTime() : 0;
+        if (Number.isFinite(until) && until > now) return { success: true, alreadyOwned: true };
+        cost = 10;
+        description = "Reveal profile visitors for 24 hours";
+        category = "profile_visitor_reveal";
+      }
+      const creatorSnap = creatorRef ? await tx.get(creatorRef) : null;
+      const balance = user.coins;
+      if (typeof balance !== "number" || !Number.isFinite(balance) || balance < cost) {
+        throw new HttpError(402, "Not enough coins for this purchase.");
+      }
+      const nextBalance = Math.round((balance - cost) * 10) / 10;
+      const nowIso = new Date(now).toISOString();
+      tx.update(userRef, { coins: nextBalance });
+      if (body.item === "sticker_pack" && purchasedRef && packRef) {
+        tx.create(purchasedRef, { addedAt: nowIso, purchasedWithCoins: cost });
+        tx.update(packRef, { downloads: FieldValue.increment(1) });
+      } else {
+        tx.set(visitorRef, {
+          revealedAt: nowIso,
+          expiresAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
+        });
+      }
+      tx.create(userRef.collection("transactions").doc(), {
+        userId: caller.uid, type: "spend", amount: -cost, balanceAfter: nextBalance,
+        description, category, serverVerified: true, createdAt: nowIso,
+      });
+      if (creatorRef && creatorSnap?.exists && creatorCredit > 0) {
+        const creatorBalance = Number(creatorSnap.data()?.coins ?? 0);
+        if (!Number.isFinite(creatorBalance)) throw new HttpError(409, "Invalid creator balance.");
+        const credited = Math.round((creatorBalance + creatorCredit) * 10) / 10;
+        tx.update(creatorRef, { coins: credited });
+        tx.create(creatorRef.collection("transactions").doc(), {
+          userId: creatorRef.id, type: "reward", amount: creatorCredit,
+          balanceAfter: credited, description: "Sticker pack sale",
+          category: "sticker_sale", serverVerified: true, createdAt: nowIso,
+        });
+      }
+      return { success: true, balance: nextBalance };
+    });
+    return Response.json(result);
+  });
+}

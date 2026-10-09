@@ -251,7 +251,16 @@ service cloud.firestore {
       // PART 6: which sticker packs `uid` owns (addFreePackToUser/purchasePack), and stickers
       // they've individually saved (long-press "Save Sticker") — both private to the owner.
       match /stickerPacks/{packId} {
-        allow read, write: if isOwner(uid);
+        allow read: if isOwner(uid);
+        // Free public packs can be added directly. Purchased packs can ONLY be
+        // granted by the Admin SDK after the transactional coin deduction.
+        allow create: if isOwner(uid)
+          && exists(/databases/$(database)/documents/stickerPacks/$(packId))
+          && get(/databases/$(database)/documents/stickerPacks/$(packId)).data.get('price', -1) == 0
+          && (get(/databases/$(database)/documents/stickerPacks/$(packId)).data.get('isOfficial', false) == true
+            || get(/databases/$(database)/documents/stickerPacks/$(packId)).data.get('status', '') == 'approved');
+        allow update: if false;
+        allow delete: if isOwner(uid) || isAdmin();
       }
       match /savedStickers/{stickerId} {
         allow read, write: if isOwner(uid);
@@ -331,7 +340,9 @@ service cloud.firestore {
       // account that bought it (whose profile it unlocks other visitors' identities on), same
       // shape as `drafts`/`savedPosts` above.
       match /revealedVisitors/{profileUid} {
-        allow read, write: if isOwner(uid);
+        allow read: if isOwner(uid);
+        allow create, update: if false;
+        allow delete: if isOwner(uid) || isAdmin();
       }
 
       // Missing Features sprint, Part 1 — hashtags this account follows, for the +15

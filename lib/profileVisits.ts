@@ -14,8 +14,8 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { logError } from "./errorLogger";
-import { db } from "./firebase";
-import { getUserProfile, updateUserPrefs } from "./firestore";
+import { auth, db } from "./firebase";
+import { getUserProfile } from "./firestore";
 import { createNotification } from "./notifications";
 import { NotificationType } from "@/types";
 
@@ -25,8 +25,6 @@ const VISITORS = "visitors";
  * notification purposes — it still refreshes `visitedAt` (so the visitor stays "most recent"),
  * just without re-notifying the owner on every page reload/re-render. */
 const RENOTIFY_AFTER_MS = 60 * 60 * 1000;
-const REVEAL_COST = 10;
-const REVEAL_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export interface ProfileVisitor {
   visitorUid: string;
@@ -145,24 +143,20 @@ export interface RevealResult {
   message?: string;
 }
 
-/** Spends REVEAL_COST coins to unmask the 3 most recent anonymous visitors on `profileUid` for
- * REVEAL_WINDOW_MS — writes users/{uid}/revealedVisitors/{profileUid} with an expiry, which
- * isVisitorRevealActive() below checks. */
+/** Paid visitor reveal is issued by the authenticated server, never minted by the client. */
 export async function purchaseVisitorReveal(uid: string, profileUid: string): Promise<RevealResult> {
+  if (uid !== profileUid) return { success: false, message: "Only your own visitor list can be revealed." };
   try {
-    const profile = await getUserProfile(uid);
-    if (!profile || (profile.coins ?? 0) < REVEAL_COST) {
-      return { success: false, message: `Not enough coins — revealing visitors costs ${REVEAL_COST} coins.` };
-    }
-    const newBalance = profile.coins - REVEAL_COST;
-    await updateUserPrefs(uid, { coins: newBalance });
-    const revealedAt = new Date();
-    const expiresAt = new Date(revealedAt.getTime() + REVEAL_WINDOW_MS);
-    await setDoc(doc(db, "users", uid, "revealedVisitors", profileUid), {
-      revealedAt: revealedAt.toISOString(),
-      expiresAt: expiresAt.toISOString(),
+    const current = auth.currentUser;
+    if (!current || current.uid !== uid) return { success: false, message: "Sign in to continue." };
+    const token = await current.getIdToken();
+    const response = await fetch("/api/coins/store", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ item: "visitor_reveal" }),
     });
-    return { success: true };
+    const result = await response.json() as RevealResult;
+    return response.ok ? result : { success: false, message: result.message ?? "Could not reveal visitors." };
   } catch (error) {
     await logError(error, { operation: "profileVisits.purchaseVisitorReveal", uid, profileUid });
     return { success: false, message: "Couldn't reveal your visitors right now. Please try again." };

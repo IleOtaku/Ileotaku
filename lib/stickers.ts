@@ -18,17 +18,14 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
 import { logError } from "./errorLogger";
-import { getUserProfile, updateUserPrefs } from "./firestore";
 import type { StickerItem, StickerPack } from "@/types";
 
 const PACKS = "stickerPacks";
 const STICKERS = "stickers";
 const USER_PACKS = "stickerPacks";
 const SAVED_STICKERS = "savedStickers";
-/** Beta feedback: "Creator earns 70% of coin purchases of their pack." */
-const CREATOR_SHARE = 0.7;
 
 function toPack(id: string, data: Record<string, unknown>): StickerPack {
   return { id, ...data } as StickerPack;
@@ -105,54 +102,19 @@ export interface PurchasePackResult {
   message?: string;
 }
 
-/** Deducts `pack.price` coins from `uid`, adds the pack to their collection, and — for a
- * creator (non-official) pack — credits the creator CREATOR_SHARE of the price. Best-effort on
- * the creator-credit half: a failure there is logged but never blocks the buyer's own purchase
- * from completing, since they already paid and own the pack either way. */
+/** Server-side pack purchase: verified user, authoritative price, atomic debit and credit. */
 export async function purchasePack(uid: string, packId: string): Promise<PurchasePackResult> {
   try {
-    const [packSnap, profile] = await Promise.all([getDoc(doc(db, PACKS, packId)), getUserProfile(uid)]);
-    if (!packSnap.exists()) return { success: false, message: "This pack no longer exists." };
-    const pack = toPack(packSnap.id, packSnap.data());
-    if (pack.price <= 0) return { success: false, message: "This pack is free — use Add instead." };
-    if (!profile || (profile.coins ?? 0) < pack.price) {
-      return { success: false, message: `Not enough coins — this pack costs ${pack.price}.` };
-    }
-
-    const newBalance = profile.coins - pack.price;
-    await updateUserPrefs(uid, { coins: newBalance });
-    await addDoc(collection(db, "users", uid, "transactions"), {
-      userId: uid,
-      type: "purchase",
-      amount: -pack.price,
-      balanceAfter: newBalance,
-      description: `Sticker pack: ${pack.name}`,
-      createdAt: new Date().toISOString(),
+    const current = auth.currentUser;
+    if (!current || current.uid !== uid) return { success: false, message: "Please sign in." };
+    const token = await current.getIdToken();
+    const response = await fetch("/api/coins/store", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ item: "sticker_pack", packId }),
     });
-    await addFreePackToUser(uid, packId);
-
-    if (pack.creatorUid && !pack.isOfficial) {
-      try {
-        const creatorProfile = await getUserProfile(pack.creatorUid);
-        if (creatorProfile) {
-          const creatorEarnings = Math.round(pack.price * CREATOR_SHARE * 10) / 10;
-          const creatorBalance = (creatorProfile.coins ?? 0) + creatorEarnings;
-          await updateUserPrefs(pack.creatorUid, { coins: creatorBalance });
-          await addDoc(collection(db, "users", pack.creatorUid, "transactions"), {
-            userId: pack.creatorUid,
-            type: "reward",
-            amount: creatorEarnings,
-            balanceAfter: creatorBalance,
-            description: `Sticker pack sale: ${pack.name}`,
-            createdAt: new Date().toISOString(),
-          });
-        }
-      } catch (error) {
-        await logError(error, { operation: "stickers.purchasePack.creatorCredit", packId });
-      }
-    }
-
-    return { success: true };
+    const result = await response.json() as PurchasePackResult;
+    return response.ok ? result : { success: false, message: result.message ?? "Could not buy this pack." };
   } catch (error) {
     await logError(error, { operation: "stickers.purchasePack", uid, packId });
     return { success: false, message: "Couldn't complete this purchase. Please try again." };
