@@ -101,6 +101,8 @@ service cloud.firestore {
         && p.get('tier', 'free') == 'free'
         && p.get('role', 'reader') == 'reader'
         && p.get('coins', 0) == 0
+        && p.get('lastRouletteSpin', null) == null
+        && p.get('streakDays', []).size() == 0
         && p.get('strikeCount', 0) == 0
         && p.get('suspendedUntil', null) == null
         && p.get('isBanned', false) == false
@@ -124,6 +126,8 @@ service cloud.firestore {
         && next.get('strikeCount', 0) == prev.get('strikeCount', 0)
         && next.get('tier', 'free') == prev.get('tier', 'free')
         && next.get('adsFreeUntil', null) == prev.get('adsFreeUntil', null)
+        && next.get('lastRouletteSpin', null) == prev.get('lastRouletteSpin', null)
+        && next.get('streakDays', []) == prev.get('streakDays', [])
         && next.get('role', 'reader') != 'admin'
         && (next.get('isPlatinum', false) == prev.get('isPlatinum', false)
           || next.get('isPlatinum', false) == false)

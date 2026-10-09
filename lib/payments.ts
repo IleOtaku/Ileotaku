@@ -1,11 +1,11 @@
 import type { User } from "firebase/auth";
-import { addDoc, collection, doc, getDoc } from "firebase/firestore";
-import type { CoinTransaction, PlatinumTier } from "@/types";
+import { doc, getDoc } from "firebase/firestore";
+import type { PlatinumTier } from "@/types";
 import { checkAndAwardAchievements } from "./achievements";
 import { bumpChapterUnlockCount } from "./analytics";
 import { logError } from "./errorLogger";
 import { db } from "./firebase";
-import { getUserProfile, updateUserPrefs } from "./firestore";
+import { getUserProfile } from "./firestore";
 import { initializePaystackPayment } from "./paystack";
 
 /* ---------------------------- Coin packs & Platinum plans ---------------------------- */
@@ -86,21 +86,6 @@ async function purchaseWithCoins(
 export interface PaymentResult {
   success: boolean;
   message?: string;
-}
-
-async function addTransaction(
-  uid: string,
-  tx: Omit<CoinTransaction, "id" | "userId" | "createdAt">
-): Promise<void> {
-  await addDoc(collection(db, "users", uid, "transactions"), {
-    ...tx,
-    userId: uid,
-    createdAt: new Date().toISOString(),
-  });
-}
-
-function todayKey(date: Date = new Date()): string {
-  return date.toISOString().slice(0, 10);
 }
 
 /* ---------------------------- Coins ---------------------------- */
@@ -293,7 +278,7 @@ export async function tipCreator(
  * SEGMENT_COLORS — shared here (rather than only in the component) so the backend award and the
  * wheel's visual landing spot can never drift apart: spinRoulette() below picks a segment INDEX,
  * not a free-floating amount, and the component animates to that exact index. */
-export const ROULETTE_SEGMENT_VALUES = [0.5, 1, 0.5, 2, 0.5, 4, 1, 2] as const;
+export { ROULETTE_SEGMENT_VALUES } from "./catalog";
 
 export interface RouletteResult {
   status: "spun" | "already_spun";
@@ -307,27 +292,21 @@ export interface RouletteResult {
  * 4-coin one 7:1 simply because there are more of them, matching this feature's original
  * "mostly 0.5-2, rarely up to 4" weighting without needing a separate probability table that
  * could fall out of sync with the segments actually drawn on the wheel). */
-export async function spinRoulette(user: User): Promise<RouletteResult> {
-  const profile = await getUserProfile(user.uid);
-  const today = todayKey();
-
-  if (profile?.lastRouletteSpin === today) {
-    return { status: "already_spun" };
-  }
-
-  const segmentIndex = Math.floor(Math.random() * ROULETTE_SEGMENT_VALUES.length);
-  const coinsWon = ROULETTE_SEGMENT_VALUES[segmentIndex];
-  const newBalance = Math.round(((profile?.coins ?? 0) + coinsWon) * 10) / 10;
-
-  await updateUserPrefs(user.uid, { coins: newBalance, lastRouletteSpin: today });
-  await addTransaction(user.uid, {
-    type: "reward",
-    amount: coinsWon,
-    balanceAfter: newBalance,
-    description: "Daily roulette spin",
+async function claimDailyReward<T>(user: User, action: "roulette" | "streak"): Promise<T> {
+  const token = await user.getIdToken();
+  const response = await fetch("/api/coins/daily", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ action }),
   });
+  const result = await response.json() as T & { message?: string };
+  if (!response.ok) throw new Error(result.message || "Couldn't claim this reward.");
+  return result;
+}
 
-  return { status: "spun", coins: coinsWon, balance: newBalance, segmentIndex };
+/** Winning segment and coin credit now come from a single server transaction. */
+export async function spinRoulette(user: User): Promise<RouletteResult> {
+  return claimDailyReward<RouletteResult>(user, "roulette");
 }
 
 /* ---------------------------- Reading streak ---------------------------- */
@@ -338,46 +317,17 @@ export interface StreakResult {
   alreadyClaimedToday: boolean;
 }
 
-/** Marks today as read; extends the streak if yesterday was also read, else restarts it at 1. */
 export async function claimStreak(user: User): Promise<StreakResult> {
+  const result = await claimDailyReward<StreakResult>(user, "streak");
   const profile = await getUserProfile(user.uid);
-  const today = todayKey();
-  const streakDays = profile?.streakDays ?? [];
-
-  if (streakDays.includes(today)) {
-    return { streakCount: streakDays.length, bonusAwarded: 0, alreadyClaimedToday: true };
-  }
-
-  const yesterday = todayKey(new Date(Date.now() - 24 * 60 * 60 * 1000));
-  const wasConsecutive = streakDays.includes(yesterday);
-  const updatedDays = wasConsecutive ? [...streakDays, today] : [today];
-  const streakCount = updatedDays.length;
-
-  let bonusAwarded = 0;
-  if (streakCount === 7) bonusAwarded = 10;
-  else if (streakCount === 30) bonusAwarded = 50;
-
-  const newBalance = (profile?.coins ?? 0) + bonusAwarded;
-
-  await updateUserPrefs(user.uid, {
-    streakDays: updatedDays,
-    ...(bonusAwarded > 0 ? { coins: newBalance } : {}),
-  });
-
-  if (bonusAwarded > 0) {
-    await addTransaction(user.uid, {
-      type: "reward",
-      amount: bonusAwarded,
-      balanceAfter: newBalance,
-      description: `${streakCount}-day streak bonus`,
-    });
-  }
-
   if (profile) {
-    await checkAndAwardAchievements(user.uid, { ...profile, streakDays: updatedDays });
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const updatedDays = result.alreadyClaimedToday ? (profile.streakDays ?? []) :
+      (profile.streakDays ?? []).includes(yesterday) ? [...(profile.streakDays ?? []), today] : [today];
+    await checkAndAwardAchievements(user.uid, { ...profile, streakDays: updatedDays }).catch(() => {});
   }
-
-  return { streakCount, bonusAwarded, alreadyClaimedToday: false };
+  return result;
 }
 
 /* ---------------------------- Coin-gated chapters ---------------------------- */

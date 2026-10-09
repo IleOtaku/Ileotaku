@@ -86,3 +86,6 @@ export const WHITE_VERIFICATION_DAYS = 30;
 
 /** Five coins per hour of ad-free reading; verified server-side. */
 export const ADS_FREE_HOUR_PRICE = 5;
+
+/** Shared eight-segment prize wheel, with authoritative server-side random selection. */
+export const ROULETTE_SEGMENT_VALUES = [0.5, 1, 0.5, 2, 0.5, 4, 1, 2] as const;
