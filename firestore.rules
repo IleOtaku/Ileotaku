@@ -441,6 +441,26 @@ service cloud.firestore {
       allow delete: if isSignedIn() && (resource.data.creatorId == request.auth.uid || isAdmin());
     }
 
+    // Chapter pricing is enforced against the author's CURRENT badge, never the
+    // denormalized publishedSeries.authorVerifiedType (which may be stale).
+    function authorCanPriceChapters(seriesId) {
+      let series = get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data;
+      let authorId = series.authorId;
+      return series.get('isClassic', false) != true &&
+        exists(/databases/$(database)/documents/users/$(authorId)) &&
+        (get(/databases/$(database)/documents/users/$(authorId)).data.get('isFounder', false) == true ||
+         get(/databases/$(database)/documents/users/$(authorId)).data.get('isAdmin', false) == true ||
+         (get(/databases/$(database)/documents/users/$(authorId)).data.get('isVerified', false) == true &&
+          get(/databases/$(database)/documents/users/$(authorId)).data.get('verifiedType', null) in ['creator', 'publisher']));
+    }
+
+    function validChapterPricing(seriesId, chapter) {
+      let price = chapter.get('coinPrice', -1);
+      let number = chapter.get('chapterNumber', 0);
+      return price is int && number is int && number >= 1 && price >= 0 && price <= 15 &&
+        (price == 0 || (number > 5 && authorCanPriceChapters(seriesId)));
+    }
+
     // ---------------------------- published series (Sprint 9f) ----------------------------
     // Public-facing summary of an approved creatorWorks doc — Explore's African Originals rail,
     // /manga/[id], and /creator/[handle]'s Works tab all read from here (never from creatorWorks
@@ -536,10 +556,13 @@ service cloud.firestore {
         // incrementChapterReads() is called with no `if (user)` gate). readCount-only writes no
         // longer require signing in at all; the author/admin branches still do.
         allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(["readCount"])
-          || (isSignedIn()
+          || (isSignedIn() && validChapterPricing(seriesId, request.resource.data)
             && (isAdmin()
               || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid));
-        allow create, delete: if isSignedIn()
+        allow create: if isSignedIn() && validChapterPricing(seriesId, request.resource.data)
+          && (isAdmin()
+            || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid);
+        allow delete: if isSignedIn()
           && (isAdmin()
             || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid);
       }
@@ -551,7 +574,15 @@ service cloud.firestore {
       // publishedSeries summary doesn't exist yet — get() on a missing doc throws outright
       // (unlike a plain missing FIELD on an existing doc), same reasoning as isAdmin()'s guard.
       match /draftChapters/{draftId} {
-        allow read, create, update, delete: if isSignedIn()
+        // Drafts cannot stash an out-of-policy paid price for later publishing.
+        allow read, delete: if isSignedIn()
+          && (isAdmin()
+            || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
+              && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
+            || (exists(/databases/$(database)/documents/creatorWorks/$(seriesId))
+              && get(/databases/$(database)/documents/creatorWorks/$(seriesId)).data.creatorId == request.auth.uid));
+        allow create, update: if request.resource.data.get('coinPrice', -1) == 0
+          && isSignedIn()
           && (isAdmin()
             || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
               && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)

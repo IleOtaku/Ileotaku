@@ -19,7 +19,8 @@ import { db } from "./firebase";
 import { bumpDailyReads } from "./analytics";
 import { logError } from "./errorLogger";
 import { createNotification, notifySeriesSubscribers } from "./notifications";
-import { getUserByHandle } from "./firestore";
+import { getUserByHandle, getUserProfile } from "./firestore";
+import { effectiveCreatorChapterPrice } from "./chapterPricing";
 import {
   NotificationType,
   type ChapterDraft,
@@ -447,12 +448,16 @@ export async function addChapter(workId: string, chapter: NewChapterInput): Prom
   const isProse = chapter.content !== undefined;
   const wordCount = isProse ? countWords(chapter.content!) : undefined;
   const estimatedReadTime = wordCount !== undefined ? estimateReadMinutes(wordCount) : undefined;
+  const series = await getPublishedSeries(workId);
+  if (!series) throw new Error("Cannot price a chapter for an unpublished series");
+  const author = await getUserProfile(series.authorId);
+  const safeCoinPrice = effectiveCreatorChapterPrice(chapter.chapterNumber, chapter.coinPrice, author);
 
   const ref = await addDoc(collection(db, SERIES, workId, "chapters"), {
     chapterNumber: chapter.chapterNumber,
     title: chapter.title,
     images: chapter.images ?? [],
-    coinPrice: chapter.coinPrice,
+    coinPrice: safeCoinPrice,
     status: "published",
     publishedAt: new Date().toISOString(),
     ...(isProse ? { content: chapter.content, wordCount, estimatedReadTime } : {}),
@@ -592,6 +597,16 @@ export interface ChapterPatch {
  * (which changes its sort position in the chapter list). Changes are visible on the public
  * manga page and in the reader immediately since both read this same doc live. */
 export async function updateChapter(workId: string, chapterId: string, patch: ChapterPatch): Promise<void> {
+  if (patch.coinPrice !== undefined || patch.chapterNumber !== undefined) {
+    const series = await getPublishedSeries(workId);
+    if (!series) throw new Error("Cannot edit chapter pricing for an unpublished series");
+    const chapterSnap = await getDoc(doc(db, SERIES, workId, "chapters", chapterId));
+    if (!chapterSnap.exists()) throw new Error("Chapter not found");
+    const author = await getUserProfile(series.authorId);
+    patch = { ...patch, coinPrice: effectiveCreatorChapterPrice(
+      patch.chapterNumber ?? (chapterSnap.data() as PublishedChapter).chapterNumber,
+      patch.coinPrice ?? (chapterSnap.data() as PublishedChapter).coinPrice, author) };
+  }
   try {
     await updateDoc(doc(db, SERIES, workId, "chapters", chapterId), { ...patch });
   } catch (error) {
@@ -707,6 +722,9 @@ export async function getChapterDrafts(workId: string): Promise<ChapterDraft[]> 
 }
 
 export async function saveChapterDraft(workId: string, draft: NewChapterInput): Promise<string> {
+  const series = await getPublishedSeries(workId);
+  const author = series ? await getUserProfile(series.authorId) : null;
+  const safeCoinPrice = effectiveCreatorChapterPrice(draft.chapterNumber, draft.coinPrice, author);
   const isProse = draft.content !== undefined;
   const wordCount = isProse ? countWords(draft.content!) : undefined;
   const estimatedReadTime = wordCount !== undefined ? estimateReadMinutes(wordCount) : undefined;
@@ -715,7 +733,7 @@ export async function saveChapterDraft(workId: string, draft: NewChapterInput): 
     chapterNumber: draft.chapterNumber,
     title: draft.title,
     images: draft.images ?? [],
-    coinPrice: draft.coinPrice,
+    coinPrice: safeCoinPrice,
     ...(isProse ? { content: draft.content, wordCount, estimatedReadTime } : {}),
     savedAt: new Date().toISOString(),
   });

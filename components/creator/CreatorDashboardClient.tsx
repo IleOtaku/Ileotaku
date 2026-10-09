@@ -227,7 +227,7 @@ export default function CreatorDashboardClient() {
           <p className="mt-2 max-w-xl font-noto text-sm text-muted">
             {isCreator
               ? "Track every series, its earnings and where it stands in review."
-              : "Reach readers across 54 countries and earn directly from every chapter they read."}
+              : "Publish chapters for free. Approved Creator/Publisher verification lets you price chapters 6+ at 1–15 coins; tips and ad earnings remain available to unverified creators."}
           </p>
         </div>
 

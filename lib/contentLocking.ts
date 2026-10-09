@@ -16,6 +16,8 @@ import { bumpChapterUnlockCount } from "./analytics";
 import { logError } from "./errorLogger";
 import { db } from "./firebase";
 import { getUserProfile, updateUserPrefs } from "./firestore";
+import { getPublishedSeries } from "./publishedSeries";
+import { effectiveCreatorChapterPrice } from "./chapterPricing";
 import type { UserProfile } from "@/types";
 
 const MANGA_STATS = "mangaStats";
@@ -142,10 +144,14 @@ export async function getLockConfig(
 ): Promise<LockConfig> {
   if (userProfile?.isPlatinum) return { locked: false, reason: "platinum" };
   if (source === "creator" || source === "african") {
-    if (creatorChapterCoinPrice && creatorChapterCoinPrice > 0) {
-      return { locked: true, reason: "coins", coinPrice: creatorChapterCoinPrice };
-    }
-    return { locked: false, reason: "creator" };
+    // Chapter prices are NOT authoritative: author verification can be revoked
+    // after a chapter is published. Always check the live user document.
+    if (chapterIndex < 5) return { locked: false, reason: "creator" };
+    const series = await getPublishedSeries(mangaId);
+    if (!series || series.isClassic || !series.authorId) return { locked: false, reason: "creator" };
+    const author = await getUserProfile(series.authorId);
+    const price = effectiveCreatorChapterPrice(chapterIndex + 1, creatorChapterCoinPrice ?? 0, author);
+    return price > 0 ? { locked: true, reason: "coins", coinPrice: price } : { locked: false, reason: "creator" };
   }
   if (chapterIndex < FREE_CHAPTER_COUNT) return { locked: false, reason: "free" };
 
