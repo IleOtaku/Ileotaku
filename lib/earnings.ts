@@ -123,6 +123,10 @@ export async function loadPeriodData(periodStart: Date, periodEnd: Date, db: Fir
   let platinumRevenueNGN = 0;
   txSnap.forEach((d: QueryDocumentSnapshot) => {
     const tx = d.data();
+    // Only Admin SDK transactions carry the serverVerified flag. Legacy
+    // client-writeable entries cannot be accepted as payout evidence: users
+    // previously could invent tips, Platinum purchases, and chapter unlocks.
+    if (tx.serverVerified !== true) return;
     if (tx.category === "chapter_unlock") {
       const creator = seriesAuthor.get(tx.relatedMangaId as string);
       // A creator unlocking their own chapter is coins moving between their own pockets, not income.

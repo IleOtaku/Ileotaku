@@ -272,7 +272,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
       const unlockKey = `creator:${workId}:${currentChapter.id}`;
       const result = await unlockChapterWithCoins(profile.uid, workId, unlockKey, gate.config.coinPrice ?? 0);
       if (result.success) {
-        setBalance((b) => b - (gate.config?.coinPrice ?? 0));
+        setBalance(result.balance ?? balance);
         setGate({ status: "open" });
       } else {
         toast.error(result.message ?? "Couldn't unlock this chapter.");

@@ -128,7 +128,7 @@ export default function ImportedContentGate({
             toast.error(result.message ?? "Couldn't unlock this chapter.");
             return false;
           }
-          setBalance((b) => b - price);
+          setBalance(result.balance ?? balance);
           setState({ status: "open" });
           return true;
         }}
@@ -152,7 +152,7 @@ export default function ImportedContentGate({
         if (!userProfile?.uid) return { success: false, message: "Sign in to unlock this chapter." };
         const result = await unlockChapterWithCoins(userProfile.uid, mangaId, chapterId, state.config.coinPrice ?? 0);
         if (result.success) {
-          setBalance((b) => b - (state.config.coinPrice ?? 0));
+          setBalance(result.balance ?? balance);
           setState({ status: "open" });
         }
         return result;

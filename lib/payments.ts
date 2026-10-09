@@ -386,41 +386,30 @@ export async function isChapterUnlocked(uid: string, chapterId: string): Promise
   return snap.exists();
 }
 
-/** Deducts `price` coins and records the chapter as unlocked for this user. */
+/** Legacy CoinGate adapter: same authenticated server settlement as the prose reader.
+ * The displayed price is advisory; the server derives the actual price from Firestore.
+ */
 export async function purchaseChapterWithCoins(
   user: User,
   mangaId: string,
   chapterId: string,
   price: number
 ): Promise<PaymentResult> {
-  const profile = await getUserProfile(user.uid);
-  if (!profile || (profile.coins ?? 0) < price) {
-    return { success: false, message: "Not enough coins to unlock this chapter." };
-  }
-
-  const newBalance = profile.coins - price;
   try {
-    await updateUserPrefs(user.uid, { coins: newBalance });
-    await setDoc(doc(db, "users", user.uid, "unlocked", chapterId), {
-      mangaId,
-      chapterId,
-      unlockedAt: new Date().toISOString(),
+    const token = await user.getIdToken();
+    const response = await fetch("/api/chapters/unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ workId: mangaId, chapterId }),
     });
-
-    await addTransaction(user.uid, {
-      type: "spend",
-      amount: -price,
-      balanceAfter: newBalance,
-      description: "Unlocked a chapter with coins",
-      category: "chapter_unlock",
-      relatedMangaId: mangaId,
-      relatedChapterId: chapterId,
-    });
-    bumpChapterUnlockCount(mangaId, chapterId);
-
+    const result = await response.json() as { success?: boolean; message?: string; paidCoins?: number; alreadyUnlocked?: boolean };
+    if (!response.ok || !result.success) {
+      return { success: false, message: result.message ?? "Couldn't unlock this chapter." };
+    }
+    if (!result.alreadyUnlocked && result.paidCoins) bumpChapterUnlockCount(mangaId, chapterId);
     return { success: true };
   } catch (error) {
-    await logError(error, { operation: "purchaseChapterWithCoins", uid: user.uid, mangaId, chapterId });
+    await logError(error, { operation: "purchaseChapterWithCoins", uid: user.uid, mangaId, chapterId, price });
     return { success: false, message: "Couldn't unlock this chapter. Please try again." };
   }
 }

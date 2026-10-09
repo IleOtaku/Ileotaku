@@ -96,6 +96,7 @@ export async function POST(request: Request) {
         balanceAfter: senderBalance,
         description: `Tipped ${creator.displayName ?? "a creator"}`,
         category: "tip",
+        serverVerified: true,
         ...(mangaId ? { relatedMangaId: mangaId } : {}),
         createdAt: now,
       });
@@ -106,6 +107,7 @@ export async function POST(request: Request) {
         balanceAfter: creatorBalance,
         description: `Tip received from ${sender.displayName ?? "a reader"}`,
         category: "tip",
+        serverVerified: true,
         ...(mangaId ? { relatedMangaId: mangaId } : {}),
         createdAt: now,
       });

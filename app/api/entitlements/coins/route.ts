@@ -101,6 +101,7 @@ export async function POST(request: Request) {
         balanceAfter,
         description,
         category,
+        serverVerified: true,
         createdAt: now.toISOString(),
       });
     });
