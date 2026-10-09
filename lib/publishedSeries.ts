@@ -47,7 +47,7 @@ const SERIES = "series";
 export async function getAfricanOriginals(take = 12): Promise<PublishedSeries[]> {
   try {
     const all = await getAllPublishedSeries(take * 3);
-    return all.filter((s) => (s.format ?? "").toLowerCase() !== "prose").slice(0, take);
+    return all.filter((s) => !s.isClassic && (s.format ?? "").toLowerCase() !== "prose").slice(0, take);
   } catch (error) {
     await logError(error, { operation: "getAfricanOriginals" });
     return [];
@@ -140,7 +140,7 @@ export async function searchCreatorMangaWorks(keyword: string): Promise<MangaLis
 /** Explore's "Latest Prose Stories" rail. */
 export async function listCreatorProseWorks(take = 24): Promise<PublishedSeries[]> {
   const all = await getAllPublishedSeries();
-  return all.filter(isProseSeries).slice(0, take);
+  return all.filter((s) => !s.isClassic && isProseSeries(s)).slice(0, take);
 }
 
 /** Browse's Prose Stories tab — same prose-only filter as listCreatorProseWorks, shaped as a
@@ -198,17 +198,23 @@ export async function incrementSeriesReads(workId: string): Promise<void> {
   }
 }
 
+/** Classics are browsable/searchable but not eligible for creator rankings. */
+export async function getClassicsShelf(take = 12): Promise<PublishedSeries[]> {
+  const all = await getAllPublishedSeries(1000);
+  return all.filter((s) => s.isClassic === true && s.source === "public_domain").slice(0, take);
+}
+
 /** Explore's "Trending" rail — highest totalReads across every format. */
 export async function getTrendingPublishedSeries(take = 12): Promise<PublishedSeries[]> {
   const all = await getAllPublishedSeries();
-  return [...all].sort((a, b) => (b.totalReads ?? 0) - (a.totalReads ?? 0)).slice(0, take);
+  return [...all].filter((s) => !s.isClassic).sort((a, b) => (b.totalReads ?? 0) - (a.totalReads ?? 0)).slice(0, take);
 }
 
 /** Explore's "Top Rated" rail — only works with at least one real rating. */
 export async function getTopRatedPublishedSeries(take = 12): Promise<PublishedSeries[]> {
   const all = await getAllPublishedSeries();
   return [...all]
-    .filter((s) => (s.averageRating ?? 0) > 0)
+    .filter((s) => !s.isClassic && (s.averageRating ?? 0) > 0)
     .sort((a, b) => (b.averageRating ?? 0) - (a.averageRating ?? 0))
     .slice(0, take);
 }
@@ -228,7 +234,7 @@ export async function getLatestFromFollowing(followingUids: string[], take = 12)
  * (lib/admin.ts's toggleWorkFlags, mirrored here onto publishedSeries.isFeatured). */
 export async function getFeaturedPublishedSeries(take = 6): Promise<PublishedSeries[]> {
   const all = await getAllPublishedSeries();
-  return all.filter((s) => s.isFeatured === true).slice(0, take);
+  return all.filter((s) => !s.isClassic && s.isFeatured === true).slice(0, take);
 }
 
 /** Looks up a published work by its copyright certificate id — powers the printable

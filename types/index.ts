@@ -468,7 +468,12 @@ export interface PublishedSeries {
   description: string;
   coverImage: string;
   genres: string[];
-  source: "creator";
+  source: "creator" | "public_domain";
+  isClassic?: boolean;
+  isPublicDomain?: boolean;
+  creatorPayoutsEnabled?: boolean;
+  publicDomainAuthorDeathYear?: number;
+  gutendexId?: number;
   /** See WorkFormat — a prose work is browsed/read at /story/[id] instead of /manga/[id]. */
   format: string;
   language: string;
