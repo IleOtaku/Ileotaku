@@ -1,11 +1,9 @@
 name: Master sprint CI
 on:
-  push:
-    branches:
-      - codex/master-sprint-continuation
   pull_request:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -31,6 +29,10 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Validate migration and import scripts
+        run: |
+          node --check scripts/import-classics.js
+          node --check scripts/backfill-chapter-pricing.js
       - name: TypeScript
         run: npx tsc --noEmit
       - name: Next.js production build
