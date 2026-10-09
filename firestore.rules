@@ -1090,8 +1090,19 @@ service cloud.firestore {
       // Any signed-in user may bump `downloads` (addFreePackToUser/purchasePack) — same narrow
       // one-field carve-out shape used throughout this file for that kind of counter.
       allow update: if isAdmin()
-        || (isSignedIn() && resource.data.creatorUid == request.auth.uid)
-        || (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["downloads"]));
+        // Creators may edit their own PENDING submission, but must never approve
+        // themselves or make a reviewed pack "official" or change its owner.
+        || (isSignedIn() && resource.data.creatorUid == request.auth.uid
+          && resource.data.get('status', '') == 'pending'
+          && request.resource.data.get('status', '') == 'pending'
+          && resource.data.get('isOfficial', false) == false
+          && request.resource.data.get('isOfficial', false) == false
+          && request.resource.data.get('creatorUid', null) == resource.data.get('creatorUid', null)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+            ["name", "description", "artist", "coverStickerUrl", "previewUrls", "stickerCount", "price"]))
+        || (isSignedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["downloads"])
+          && request.resource.data.downloads == resource.data.downloads + 1);
       allow delete: if isAdmin() || (isSignedIn() && resource.data.creatorUid == request.auth.uid);
 
       match /stickers/{stickerId} {
