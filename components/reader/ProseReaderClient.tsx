@@ -642,7 +642,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
               } else {
                 goToChapter(chapterIndex + 1);
               }
-            }
+            }}
             disabled={isLastChapter}
             className="btn-primary disabled:opacity-40"
           >
