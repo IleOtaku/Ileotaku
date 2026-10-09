@@ -2,7 +2,7 @@
 import type { CreatorPost } from "@/types";
 import { BOOST_TIERS } from "./boostConfig";
 
-type ScoreInput = Pick<
+export type ScoreInput = Pick<
   CreatorPost,
   | "uid"
   | "likes"
