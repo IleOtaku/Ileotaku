@@ -132,3 +132,63 @@ law. **The import has not been executed; the shelves remain empty until data exi
    paywall. A server-authorized delivery and migration is required.
 4. Never deploy schema/rules changes in isolation. Use a staging Firebase
    project for rule tests; then deploy migration, endpoints and rules together.
+
+## Security continuation: client-coin-write migration (2026-10-09)
+
+Additional branch commits:
+- `ac781fa`: server-authoritative roulette and once-daily reading streak, with transactional coin rewards. Streak claims check the user's same-day chapter-history entry.
+- `1ed88e4`: authenticated sticker purchases (including creator sale share) and 24-hour visitor reveal, all charged atomically. Clients can only add genuinely free sticker packs.
+- `f3c8e04`, `6230da9`, `afd2c39`: authenticated server-side feed boosting with shared, pure ranking score and boost tiers; fix CI integration.
+- `dd0dfa7`: after buying reveal, load the newest three anonymous visitor profiles (previous UI never fetched them).
+- `ec8ff20`: block creator self-approval of pending sticker packs in Firestore rules.
+- `009e153`: server-issued, idempotent challenge milestones and series-completion rewards; users can no longer directly alter `users/{uid}.coins` in revised rules.
+- `1e8c639`: retry one-time series bonus settlement on later reads if its first request fails.
+
+### Important security and business limitations
+
+**Coin balances are protected by the proposed rules only.** These changes must be deployed
+atomically with ALL new API routes. Deploying the rules without these routes would break
+coin rewards and purchases; deploying the routes without the rules leaves balance tampering possible.
+
+**Challenge activity isn't cryptographically verified.** Its progress document is still client-
+writable, and reading history can be fabricated by a malicious client. This release restricts
+awards to a finite set of monthly milestones, caps their amounts server-side and enforces
+one-time claim markers. That mitigates unlimited reward replay but not fraudulent reading.
+Move reading checkpoints and challenge progress to a server-attested event pipeline before
+considering challenge rewards abuse-proof.
+
+**Series completion** is awarded once per published work using server-verified collection
+existence, published chapter count, completed progress and an immutable payout claim marker.
+The reader progress itself remains client-written, so a malicious client may claim a one-time
+bonus per valid work without actually reading. Back-end chapter-delivery/reading receipts are
+a longer-term requirement.
+
+**Paid chapter data remains readable from public Firestore rules.** The UI paywall alone
+does not protect paid prose text or image URLs from direct API access.
+
+**Visitor anonymity is not confidential.** The owner can still read visitor UID records
+from the Firestore collection even before purchasing the reveal. A truly anonymous/revealable
+visitor feature needs server-held identity records and a paid, server-authorized lookup.
+
+**Production has NOT been touched by this branch.** Firebase rules, database migrations,
+Classics import and five-book content validation require project-specific credentials.
+This is a draft PR, not a deployed or security-certified release.
+
+**Historical payout records are excluded** from new verified payout calculations.
+An accountant must reconcile legitimate older records before paying creators; never
+blindly mark legacy browser-created transactions as server-verified.
+
+### Suggested staging verification matrix
+
+1. A normal user cannot set `isAdmin`, `isFounder`, `coins`, `adsFreeUntil`,
+   `lastRouletteSpin`, `streakDays` or `verifiedType` through Firestore.
+2. Two concurrent roulette calls credit once; streak rewards credit once; rejection
+   on no reading history does not credit.
+3. Concurrent purchases of the same sticker pack charge once and credit the artist once.
+   No creator can approve their own sticker pack. Free packs remain claimable.
+4. Concurrent unlock calls charge once and grant one chapter unlock record.
+5. Post boosting verifies ownership and price; unauthorized clients cannot set boost level.
+6. Series and challenge coin rewards are idempotent on repeated requests.
+7. After a white verification expiration or creator badge revocation, existing paid
+   chapters resolve as free to read while old unlock records stay valid.
+8. All new API routes return 401 for missing/invalid ID token, and credit no coins.
