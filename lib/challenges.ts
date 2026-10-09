@@ -21,7 +21,8 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { logError } from "./errorLogger";
-import { getUserProfile, updateUserPrefs } from "./firestore";
+import { getUserProfile } from "./firestore";
+import { auth } from "./firebase";
 import type { ReadingChallenge } from "@/types";
 
 const CHALLENGES = "challenges";
@@ -30,13 +31,6 @@ const COMMUNITY = "communityChallenges";
 function periodKey(d = new Date()): string {
   return d.toLocaleString("en-US", { month: "long", year: "numeric" });
 }
-
-const MILESTONES = [
-  { at: 5, reward: 5 },
-  { at: 10, reward: 10 },
-  { at: 20, reward: 50 },
-  { at: 50, reward: 200 },
-];
 
 function entryDoc(uid: string, challengeId: string) {
   return doc(db, CHALLENGES, uid, "entries", challengeId);
@@ -107,10 +101,20 @@ export async function recordChapterForChallenge(uid: string): Promise<void> {
       if (!snap.exists()) return;
     }
     const challenge = snap.data() as ReadingChallenge;
-    if (challenge.completed) return;
+    if (challenge.completed) {
+      const current = auth.currentUser;
+      if (current?.uid === uid) {
+        const token = await current.getIdToken();
+        await fetch("/api/coins/reading-reward", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ action: "monthly_challenge" }),
+        }).catch(() => {});
+      }
+      return;
+    }
 
     const next = challenge.current + 1;
-    const justHitMilestone = MILESTONES.find((m) => m.at === next && next < challenge.target);
     const justCompleted = next >= challenge.target;
 
     await setDoc(
@@ -122,20 +126,17 @@ export async function recordChapterForChallenge(uid: string): Promise<void> {
       { merge: true }
     );
 
-    const coinsToAward = justCompleted ? challenge.reward : justHitMilestone?.reward ?? 0;
-    if (coinsToAward > 0) {
-      const profile = await getUserProfile(uid);
-      const balanceAfter = (profile?.coins ?? 0) + coinsToAward;
-      await updateUserPrefs(uid, { coins: balanceAfter });
-      await addDoc(collection(db, "users", uid, "transactions"), {
-        userId: uid,
-        type: "reward",
-        amount: coinsToAward,
-        balanceAfter,
-        description: justCompleted ? "Monthly reading challenge completed!" : `Reading challenge milestone: ${next} chapters`,
-        category: "streak",
-        createdAt: new Date().toISOString(),
-      });
+    // Monetary rewards are settled idempotently on the server. Even if a network
+    // error interrupts this request, a later reading event retries outstanding
+    // milestones rather than silently losing the user's earned coins.
+    const current = auth.currentUser;
+    if (current?.uid === uid) {
+      const token = await current.getIdToken();
+      await fetch("/api/coins/reading-reward", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: "monthly_challenge" }),
+      }).catch(() => {});
     }
   } catch (error) {
     await logError(error, { operation: "challenges.recordChapterForChallenge", uid });

@@ -126,6 +126,9 @@ service cloud.firestore {
         && next.get('strikeCount', 0) == prev.get('strikeCount', 0)
         && next.get('tier', 'free') == prev.get('tier', 'free')
         && next.get('adsFreeUntil', null) == prev.get('adsFreeUntil', null)
+        // Direct user coin writes are prohibited; every credit and spend has
+        // moved to authenticated Admin SDK transactions.
+        && next.get('coins', 0) == prev.get('coins', 0)
         && next.get('lastRouletteSpin', null) == prev.get('lastRouletteSpin', null)
         && next.get('streakDays', []) == prev.get('streakDays', [])
         && next.get('role', 'reader') != 'admin'
@@ -364,6 +367,11 @@ service cloud.firestore {
       // lib/seriesProgress.ts). Private to the owner, same shape as history/readingProgress.
       match /seriesProgress/{workId} {
         allow read, write: if isOwner(uid);
+      }
+      // Once-only monetary claims are minted by the reading reward API.
+      match /rewardClaims/{claimId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
       }
 
       // Missing Features sprint, Part 3 — an append-only log of who followed this account and

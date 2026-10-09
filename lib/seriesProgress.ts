@@ -3,10 +3,10 @@
  * `users/{uid}/seriesProgress/{workId}`. Separate from the flat `chaptersRead` lifetime counter
  * (that one is cross-series, this one is "how far into THIS series specifically").
  */
-import { addDoc, collection, doc, getDoc, setDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "./firebase";
 import { logError } from "./errorLogger";
-import { getUserProfile, updateUserPrefs } from "./firestore";
+import { auth } from "./firebase";
 import type { SeriesProgress } from "@/types";
 
 function progressDoc(uid: string, workId: string) {
@@ -32,8 +32,6 @@ export async function getCompletedSeriesIds(uid: string, workIds: string[]): Pro
   );
   return new Set(results.filter((id): id is string => id !== null));
 }
-
-const COMPLETION_BONUS = 10;
 
 /**
  * Call after every chapter a reader opens for `workId`. Bumps this series' own chaptersRead
@@ -61,19 +59,15 @@ export async function recordSeriesChapterProgress(
     await setDoc(progressDoc(uid, workId), progress, { merge: true });
 
     if (justCompleted) {
-      const profile = await getUserProfile(uid);
-      const balanceAfter = (profile?.coins ?? 0) + COMPLETION_BONUS;
-      await updateUserPrefs(uid, { coins: balanceAfter });
-      await addDoc(collection(db, "users", uid, "transactions"), {
-        userId: uid,
-        type: "reward",
-        amount: COMPLETION_BONUS,
-        balanceAfter,
-        description: "Completed a series",
-        category: "streak",
-        relatedMangaId: workId,
-        createdAt: new Date().toISOString(),
-      });
+      const current = auth.currentUser;
+      if (current?.uid === uid) {
+        const token = await current.getIdToken();
+        await fetch("/api/coins/reading-reward", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ action: "series_completion", workId }),
+        }).catch(() => {});
+      }
     }
 
     return { progress, justCompleted };
