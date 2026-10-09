@@ -79,11 +79,13 @@ law. **The import has not been executed; the shelves remain empty until data exi
    and image URLs. Client paywalls only protect normal UI. Move protected
    payloads behind server-authorized reads/short-lived URLs before promising
    paid content security.
-3. **Client transaction records may distort payout accounting.** Rules allow
-   signed-in users to create transaction ledger documents. The payout engine
-   reads categories such as `chapter_unlock` and `tip` from that data.
-   Require trusted server receipts and prohibit forging payout-related
-   transaction categories in Firestore rules before production finance launch.
+3. **Historical payout data needs reconciliation.** The continuation now
+   rejects browser-created payout-related transaction categories and calculates
+   creator payout inputs only from `serverVerified: true` receipts written by
+   authenticated server routes. This closes the new-entry spoofing path ONLY
+   after deploying revised rules. Legitimate historical receipts without this
+   flag are deliberately excluded until reconciled by a trusted migration;
+   do NOT release payouts against unverified historical ledger entries.
 4. **Privileged profile self-writes are blocked in the NEW rules only.**
    Earlier rules permitted new self-created `isAdmin:true` and updates to
    `isAdmin`, `isFounder`, `adminType`, and sanction fields.
@@ -105,3 +107,28 @@ law. **The import has not been executed; the shelves remain empty until data exi
 - Smoke-test all Part E personas. Avoid live Paystack payouts during testing.
 - Only then merge the PR and deploy to production. Do not mark release
   "all done" with the above critical financial risks unresolved.
+
+## Continuation after PR opened (2026-10-09)
+
+- `52ef1d3`: Authenticated `/api/chapters/unlock` calculates the real chapter
+  price from Firestore, confirms current author badge and chapter status, and
+  writes the deduction, unlock and `serverVerified` receipt atomically.
+  Firestore rules stop client creation of unlock docs and monetary ledger
+  categories, and `lib/earnings.ts` ignores unverified legacy receipts.
+  Existing client UI still uses the same unlock buttons and reading paths.
+- `651d0ce`: Ad-free hour now uses the server coin entitlements transaction,
+  and client writes to `adsFreeUntil` are prohibited.
+- `802f1a0`: Removed obsolete client-payment imports identified by CI lint.
+
+**Required follow-ups:**
+1. Migrate ALL remaining client coin mutations (roulette, streaks, reading
+   challenges, series completion, sticker packs, boosts and visitor reveal)
+   into authenticated server transactions. Only then forbid ALL direct
+   browser writes to `users/{uid}.coins`.
+2. Audit/reconcile earlier transaction ledgers before any payout calculations.
+   `serverVerified: true` is a new provenance marker, not a retroactive proof
+   of historical charges or creator payouts.
+3. Data access to priced chapter image/text payloads still bypasses the UI
+   paywall. A server-authorized delivery and migration is required.
+4. Never deploy schema/rules changes in isolation. Use a staging Firebase
+   project for rule tests; then deploy migration, endpoints and rules together.
