@@ -200,8 +200,19 @@ export async function incrementSeriesReads(workId: string): Promise<void> {
 
 /** Classics are browsable/searchable but not eligible for creator rankings. */
 export async function getClassicsShelf(take = 12): Promise<PublishedSeries[]> {
-  const all = await getAllPublishedSeries(1000);
-  return all.filter((s) => s.isClassic === true && s.source === "public_domain").slice(0, take);
+  try {
+    // Query the classics directly: limiting the whole catalog by publishedAt
+    // would silently hide older classics once there are >1,000 newer works.
+    const snapshot = await getDocs(query(
+      collection(db, PUBLISHED_SERIES), where("isClassic", "==", true), limit(take)
+    ));
+    return snapshot.docs
+      .map((d) => ({ id: d.id, ...d.data() }) as PublishedSeries)
+      .filter((s) => !s.isHidden && s.source === "public_domain");
+  } catch (error) {
+    await logError(error, { operation: "getClassicsShelf" });
+    return [];
+  }
 }
 
 /** Explore's "Trending" rail — highest totalReads across every format. */

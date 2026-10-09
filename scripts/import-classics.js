@@ -8,6 +8,7 @@ const { initializeApp, applicationDefault } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
 const APPLY = process.argv.includes("--apply");
 const TARGET = 50;
+const MAX_CANDIDATES = 150;
 const BRAND = /project\s+gutenberg|gutenberg\.org|gutenberg\s+(ebook|license|trademark)/i;
 const START = /\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*\*\*\*/i;
 const END = /\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*\*\*\*/i;
@@ -51,7 +52,7 @@ function split(body) {
 async function getCandidates() {
   let next = "https://gutendex.com/books?languages=en%2Cfr&copyright=false&sort=popular";
   const result = [], seen = new Set();
-  for(let page=0; next && page<30 && result.length<TARGET; page++){
+  for(let page=0; next && page<60 && result.length<MAX_CANDIDATES; page++){
     const url = new URL(next);
     if (url.protocol!=="https:" || url.hostname!=="gutendex.com") throw new Error("Unsafe API URL");
     const resp = await fetch(url, {signal:AbortSignal.timeout(30000)});
@@ -60,7 +61,7 @@ async function getCandidates() {
     for (const b of json.results) {
       if (eligible(b) && textUrl(b) && b.formats?.["image/jpeg"] && !seen.has(b.id)) {
         result.push(b); seen.add(b.id);
-        if(result.length>=TARGET) break;
+        if(result.length>=MAX_CANDIDATES) break;
       }
     }
     next = json.next;
@@ -105,6 +106,7 @@ async function upload(db,b,chapters){
   const db=app?getFirestore(app):null;
   const audited=[];
   for(const b of candidates){
+    if (audited.length >= TARGET) break;
     try {
       const u=new URL(textUrl(b).replace(/^http:/,"https:"));
       if (!u.hostname.endsWith("gutenberg.org")) throw new Error("Unsafe text host");
