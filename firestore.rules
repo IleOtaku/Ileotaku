@@ -71,16 +71,60 @@ service cloud.firestore {
      * `isPlatinum`/`isVerified` to false once a window lapses. Hence "unchanged, or false" for the
      * booleans and "unchanged" for everything that carries the entitlement's terms.
      *
+     * SECURITY FIX: owner writes also cannot grant admin/founder/publisher role, undo
+     * a moderation sanction, claim founding cohort, or forge a paid role/tier.
+     * All new user docs must pass safeNewProfile(), not only updates.
+     *
      * NOT covered here: `coins`. Coin balances are still client-written by roulette, streaks,
      * challenge milestones, chapter unlocks, ad rewards and more — locking the field means moving
      * all of those server-side first. That migration is listed as outstanding work rather than
      * half-done here, because a partial lock would break earning coins without actually securing
      * them.
      */
+    // A new Firebase Auth user is NOT an administrator, publisher, founder,
+    // verified account or paying subscriber. Privileged fields are granted only
+    // by a trusted admin or verified payment handler using the Admin SDK.
+    function safeNewProfile() {
+      let p = request.resource.data;
+      return p.get('isAdmin', false) == false
+        && p.get('adminType', null) == null
+        && p.get('isFounder', false) == false
+        && p.get('isPublisher', false) == false
+        && p.get('foundingCreator', false) == false
+        && p.get('verified', false) == false
+        && p.get('isVerified', false) == false
+        && p.get('verifiedType', null) == null
+        && p.get('verificationExpiresAt', null) == null
+        && p.get('isPlatinum', false) == false
+        && p.get('platinumTier', null) == null
+        && p.get('platinumUntil', null) == null
+        && p.get('tier', 'free') == 'free'
+        && p.get('role', 'reader') == 'reader'
+        && p.get('coins', 0) == 0
+        && p.get('strikeCount', 0) == 0
+        && p.get('suspendedUntil', null) == null
+        && p.get('isBanned', false) == false
+        && p.get('bannedAt', null) == null
+        && p.get('bannedReason', null) == null;
+    }
+
     function noSelfGrantedEntitlements() {
       let next = request.resource.data;
       let prev = resource.data;
-      return (next.get('isPlatinum', false) == prev.get('isPlatinum', false)
+      return next.get('isAdmin', false) == prev.get('isAdmin', false)
+        && next.get('adminType', null) == prev.get('adminType', null)
+        && next.get('isFounder', false) == prev.get('isFounder', false)
+        && next.get('isPublisher', false) == prev.get('isPublisher', false)
+        && next.get('foundingCreator', false) == prev.get('foundingCreator', false)
+        && next.get('verified', false) == prev.get('verified', false)
+        && next.get('isBanned', false) == prev.get('isBanned', false)
+        && next.get('bannedAt', null) == prev.get('bannedAt', null)
+        && next.get('bannedReason', null) == prev.get('bannedReason', null)
+        && next.get('suspendedUntil', null) == prev.get('suspendedUntil', null)
+        && next.get('strikeCount', 0) == prev.get('strikeCount', 0)
+        && next.get('tier', 'free') == prev.get('tier', 'free')
+        && next.get('role', 'reader') != 'admin'
+        && (next.get('isPlatinum', false) == prev.get('isPlatinum', false)
           || next.get('isPlatinum', false) == false)
         && (next.get('isVerified', false) == prev.get('isVerified', false)
           || next.get('isVerified', false) == false)
@@ -123,7 +167,7 @@ service cloud.firestore {
       // Edit Profile form's first save), but a crafted create() call could otherwise set one
       // straight into the document with no reservation to back it, same loophole as bypassing
       // `update` this way would.
-      allow create: if isOwner(uid)
+      allow create: if isOwner(uid) && safeNewProfile()
         && (request.resource.data.get('handle', null) == null
           || (exists(/databases/$(database)/documents/handles/$(request.resource.data.handle.lower()))
             && get(/databases/$(database)/documents/handles/$(request.resource.data.handle.lower())).data.uid == uid));
