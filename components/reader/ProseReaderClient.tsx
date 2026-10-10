@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Coins, Lock, Loader2, Moon, Settings2, Sun, X } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Coins, Lock, Loader2, Moon, Settings2, Sun, X } from "lucide-react";
 import AdSlot from "@/components/ads/AdSlot";
 import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
 import NextChapterCard from "@/components/reader/NextChapterCard";
