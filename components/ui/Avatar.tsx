@@ -58,7 +58,7 @@ export function Avatar({ uid, photoURL, displayName, size = 36, className, story
   const actions = typeof document !== "undefined" && (showActions || showPhoto) ? createPortal(
     <div className="fixed inset-0 z-[1250] flex items-center justify-center bg-black/80 px-4 backdrop-blur-md"
       role="dialog" aria-modal="true" aria-label={showPhoto ? "Profile photo" : "Choose profile action"}
-      onClick={() => { setShowActions(false); setShowPhoto(false); }}>
+      onClick={(event) => { event.stopPropagation(); setShowActions(false); setShowPhoto(false); }}>
       {showPhoto && photoURL ? (
         <div className="relative max-w-full" onClick={e => e.stopPropagation()}>
           <button type="button" aria-label="Close profile photo" onClick={() => { setShowPhoto(false); setShowActions(false); }}
