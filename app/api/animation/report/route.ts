@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request);
     if (caller.profile.isAdmin !== true) throw new HttpError(403, "Admins only.");
-    const snap = await adminDb().collection("animationReports").where("status", "==", "pending").limit(100).get();
+    const snap = await adminDb().collection("animationReports").where("status", "==", "pending").get();
     return Response.json({ reports: snap.docs.map(d=>({ ...d.data(), id:d.id })) },
       { headers: { "Cache-Control": "private, no-store" } });
   });
