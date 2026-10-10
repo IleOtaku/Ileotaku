@@ -1,0 +1,71 @@
+/* Security regression tests run only against demo-project Firestore emulator. */
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const { initializeTestEnvironment, assertSucceeds, assertFails } = require("@firebase/rules-unit-testing");
+const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = require("firebase/firestore");
+
+(async () => {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-ileotaku",
+    firestore: { rules: fs.readFileSync("firestore.rules", "utf8") },
+  });
+  try {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db,"users","creator"), {
+        isVerified: true, verifiedType: "creator", isAdmin: false, isFounder: false,
+        coins: 0, role: "reader", tier: "free", streakDays: [],
+      });
+      await setDoc(doc(db,"users","reader"), {
+        isVerified: false, isAdmin: false, isFounder: false,
+        coins: 10, role: "reader", tier: "free", streakDays: [],
+      });
+      await setDoc(doc(db,"users","admin"), { isAdmin: true, adminType: "super", coins: 0 });
+      await setDoc(doc(db,"creatorWorks","work"), { creatorId: "creator", status: "published", title: "Demo" });
+      await setDoc(doc(db,"publishedSeries","work"), {
+        authorId: "creator", isClassic: false, source: "creator", chapterCount: 6,
+      });
+      await setDoc(doc(db,"series","work","chapters","first"), {
+        chapterNumber: 1, status: "published", coinPrice: 0, content: "free story", images: [],
+      });
+      await setDoc(doc(db,"series","work","chapters","paid"), {
+        chapterNumber: 6, status: "published", coinPrice: 10, content: "paid secret", images: [],
+      });
+      await setDoc(doc(db,"stickerPacks","free"), { price: 0, isOfficial: true, downloads: 0 });
+      await setDoc(doc(db,"stickerPacks","paid"), { price: 10, isOfficial: true, downloads: 0 });
+    });
+    const anon = env.unauthenticatedContext().firestore();
+    const reader = env.authenticatedContext("reader").firestore();
+    const creator = env.authenticatedContext("creator").firestore();
+    const admin = env.authenticatedContext("admin").firestore();
+
+    await assertSucceeds(getDoc(doc(anon,"series","work","chapters","first")));
+    await assertFails(getDoc(doc(anon,"series","work","chapters","paid")));
+    await assertFails(getDoc(doc(reader,"series","work","chapters","paid")));
+    await assertSucceeds(getDoc(doc(creator,"series","work","chapters","paid")));
+    await assertFails(getDocs(query(collection(reader,"series","work","chapters"),orderBy("chapterNumber"))));
+
+    await assertFails(updateDoc(doc(reader,"users","reader"), { coins: 99999 }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { isAdmin: true }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { isFounder: true }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { lastRouletteSpin: "2099-01-01" }));
+    await assertFails(setDoc(doc(reader,"users","reader","unlocked","paid"), { unlockedVia:"coins" }));
+    await assertFails(setDoc(doc(reader,"users","reader","transactions","fake"), {
+      category: "chapter_unlock", serverVerified: true, amount: 500,
+    }));
+    await assertFails(updateDoc(doc(reader,"publishedSeries","work"), { authorId: "reader" }));
+    await assertFails(updateDoc(doc(reader,"creatorWorks","work"), { creatorId: "reader" }));
+    await assertFails(updateDoc(doc(creator,"creatorWorks","work"), { status: "published", creatorId: "reader" }));
+    await assertFails(setDoc(doc(reader,"users","reader","stickerPacks","paid"), { addedAt: "today" }));
+    await assertSucceeds(setDoc(doc(reader,"users","reader","stickerPacks","free"), { addedAt: "today" }));
+
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"users","reader","unlocked","creator:work:paid"), { unlockedVia: "coins" });
+    });
+    await assertSucceeds(getDoc(doc(reader,"series","work","chapters","paid")));
+    await assertSucceeds(updateDoc(doc(admin,"users","reader"), { isVerified: true, verifiedType: "creator" }));
+    process.stdout.write("Firestore security tests passed.\n");
+  } finally {
+    await env.cleanup();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
