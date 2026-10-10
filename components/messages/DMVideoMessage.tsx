@@ -38,6 +38,8 @@ export function DMVideoMessage({ url, posterUrl, duration, width, height, captio
   const controlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
+  const [speed, setSpeed] = useState(1);
+  const [buffered, setBuffered] = useState(0);
   const [current, setCurrent] = useState(0);
   const [total, setTotal] = useState(duration ?? 0);
   const [showControls, setShowControls] = useState(false);
@@ -72,12 +74,17 @@ export function DMVideoMessage({ url, posterUrl, duration, width, height, captio
     showControlsTemporarily();
   }
 
-  function seek(e: React.MouseEvent<HTMLDivElement>) {
-    e.stopPropagation();
+  function seekTo(seconds: number) {
     const v = videoRef.current;
-    if (!v || !total) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    v.currentTime = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * total;
+    if (!v || !Number.isFinite(seconds) || !total) return;
+    v.currentTime = Math.max(0, Math.min(total, seconds));
+    setCurrent(v.currentTime);
+    showControlsTemporarily();
+  }
+
+  function changeSpeed(next: number) {
+    setSpeed(next);
+    if (videoRef.current) videoRef.current.playbackRate = next;
     showControlsTemporarily();
   }
 
@@ -93,7 +100,7 @@ export function DMVideoMessage({ url, posterUrl, duration, width, height, captio
 
   return (
     <div
-      className={cn("relative mb-1 overflow-hidden rounded-2xl bg-black", isOwn ? "rounded-tr-sm" : "rounded-tl-sm")}
+      className={cn("group/video relative mb-1 overflow-hidden rounded-[22px] border border-white/10 bg-[#080909] shadow-[0_15px_35px_rgba(0,0,0,.25)]", isOwn ? "rounded-tr-sm" : "rounded-tl-sm")}
       style={{ width: CARD_WIDTH, maxWidth: "100%" }}
       onMouseMove={showControlsTemporarily}
       data-testid="dm-video-card"
@@ -124,6 +131,15 @@ export function DMVideoMessage({ url, posterUrl, duration, width, height, captio
             if (v.videoWidth > 0 && v.videoHeight > 0) setNaturalRatio(v.videoWidth / v.videoHeight);
           }}
           onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
+          onProgress={e => {
+            const v = e.currentTarget;
+            if (v.buffered.length && v.duration > 0)
+              setBuffered((v.buffered.end(v.buffered.length - 1) / v.duration) * 100);
+          }}
+          onVolumeChange={e => {
+            setMuted(e.currentTarget.muted);
+          }}
+          onRateChange={e => setSpeed(e.currentTarget.playbackRate)}
           onError={() => setPosterFailed(true)}
           className="absolute inset-0 h-full w-full bg-black object-contain"
           data-testid="dm-video"
@@ -145,37 +161,44 @@ export function DMVideoMessage({ url, posterUrl, duration, width, height, captio
 
         <div
           className={cn(
-            "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-3 pt-8 transition-opacity",
+            "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-3 pt-12 transition-opacity duration-200",
             controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"
           )}
           onClick={(e) => e.stopPropagation()}
           data-testid="dm-video-controls"
         >
-          <div onClick={seek} className="mb-2 cursor-pointer py-1" role="progressbar" aria-label="Seek" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
-            <div className="h-1 w-full rounded-full bg-white/30">
-              <div className="h-full rounded-full bg-clay" style={{ width: `${progress}%` }} />
-            </div>
+          <div className="relative mb-2 flex items-center" onClick={e => e.stopPropagation()}>
+            <input type="range" min={0} max={total || 1} step={0.1} value={Math.min(current, total || 1)}
+              onChange={e => seekTo(Number(e.target.value))}
+              aria-label="Seek video" data-testid="dm-video-seek"
+              className="relative z-10 h-2 w-full cursor-pointer accent-clay outline-none focus-visible:ring-2 focus-visible:ring-gold"
+              style={{ background: `linear-gradient(to right, #c4622d 0%, #c4622d ${progress}%, rgba(255,255,255,.28) ${progress}%, rgba(255,255,255,.28) 100%)` }}
+            />
+            <span className="pointer-events-none absolute bottom-0 left-0 h-1 rounded-full bg-white/30" style={{ width: `${buffered}%` }} />
           </div>
           <div className="flex items-center justify-between text-white">
             <div className="flex items-center gap-2.5">
               <button type="button" onClick={(e) => { e.stopPropagation(); togglePlay(); }} aria-label={playing ? "Pause" : "Play"}>
                 {playing ? <Pause className="h-4 w-4" fill="currentColor" /> : <Play className="h-4 w-4" fill="currentColor" />}
               </button>
-              <button type="button" onClick={(e) => { e.stopPropagation(); setMuted((m) => !m); showControlsTemporarily(); }} aria-label={muted ? "Unmute" : "Mute"}>
+              <button type="button" className="rounded-full p-1.5 transition-colors hover:bg-white/15" onClick={(e) => { e.stopPropagation(); setMuted((m) => !m); showControlsTemporarily(); }} aria-label={muted ? "Unmute" : "Mute"}>
                 {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
               </button>
-              <span className="font-mono text-xs tabular-nums">
+              <span className="font-mono text-[10px] tabular-nums sm:text-xs">
                 {formatDuration(current)} / {formatDuration(total)}
               </span>
             </div>
-            <div className="flex items-center gap-2.5">
-              {allowDownload && (
-                <button type="button" onClick={fullscreen} aria-label="Fullscreen">
+            <div className="flex items-center gap-1">
+              <select aria-label="Playback speed" value={speed} data-testid="dm-video-speed"
+                onClick={e => e.stopPropagation()} onChange={e => changeSpeed(Number(e.target.value))}
+                className="max-w-[62px] cursor-pointer rounded-md bg-black/40 px-1 py-1 font-mono text-[10px] text-white outline-none focus-visible:ring-2 focus-visible:ring-gold">
+                {[0.5, 0.75, 1, 1.25, 1.5, 2].map(rate => <option key={rate} value={rate}>{rate}×</option>)}
+              </select>
+              <button type="button" onClick={fullscreen} aria-label="Fullscreen" className="rounded-full p-1.5 transition-colors hover:bg-white/15">
                   <Maximize2 className="h-4 w-4" />
                 </button>
-              )}
               {allowDownload && (
-                <button type="button" onClick={(e) => { e.stopPropagation(); void downloadMediaDirect(url, "video.mp4"); }} aria-label="Download video">
+                <button type="button" className="rounded-full p-1.5 transition-colors hover:bg-white/15" onClick={(e) => { e.stopPropagation(); void downloadMediaDirect(url, "video.mp4"); }} aria-label="Download video">
                   <Download className="h-4 w-4" />
                 </button>
               )}
