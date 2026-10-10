@@ -58,8 +58,8 @@ function HeaderRatingRow({ seriesId }: { seriesId: string }) {
   );
 }
 
-function ChapterRow({ workId, chapter, index, canCharge }: { workId: string; chapter: PublishedChapter; index: number; canCharge: boolean }) {
-  const locked = canCharge && index >= 5 && chapter.coinPrice > 0 && chapter.coinPrice <= 15;
+function ChapterRow({ workId, chapter, canCharge }: { workId: string; chapter: PublishedChapter; canCharge: boolean }) {
+  const locked = canCharge && chapter.chapterNumber > 5 && chapter.coinPrice > 0 && chapter.coinPrice <= 15;
   return (
     <Link
       href={`/story/${workId}/read/${chapter.chapterNumber}`}
@@ -284,8 +284,8 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
               <p className="font-noto text-sm text-muted">No chapters published yet.</p>
             ) : (
               <div className="flex flex-col gap-2">
-                {chapters.map((c, i) => (
-                  <ChapterRow key={c.id} workId={workId} chapter={c} index={i} canCharge={canCharge && !series.isClassic} />
+                {chapters.map((c) => (
+                  <ChapterRow key={c.id} workId={workId} chapter={c} canCharge={canCharge && !series.isClassic} />
                 ))}
               </div>
             )}

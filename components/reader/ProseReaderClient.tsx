@@ -246,7 +246,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
     let cancelled = false;
     setGate({ status: "checking" });
     (async () => {
-      const config = await getLockConfig(workId, chapterIndex, "creator", profile, currentChapter.coinPrice);
+      const config = await getLockConfig(workId, currentChapter.chapterNumber - 1, "creator", profile, currentChapter.coinPrice);
       if (cancelled) return;
       if (!config.locked) {
         setGate({ status: "open" });
