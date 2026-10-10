@@ -64,7 +64,8 @@ export async function POST(request: Request) {
       throw new HttpError(404, "Private media unavailable.");
 
     const assets = message.privateMedia as PrivateAsset[];
-    if (!assets.every(a => a.publicId.startsWith(`secure-dms/${body.conversationId}/${message.senderId}/`)))
+    const senderKey = createHash("sha256").update(String(message.senderId)).digest("hex").slice(0, 32);
+    if (!assets.every(a => a.publicId.startsWith(`secure-dms/${body.conversationId}/${senderKey}/`)))
       throw new HttpError(403, "Media ownership verification failed.");
 
     const credentials = cloudConfig();
