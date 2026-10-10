@@ -24,6 +24,14 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       await setDoc(doc(db,"creatorWorks","work"), { creatorId: "creator", status: "published", title: "Demo" });
       await setDoc(doc(db,"creatorWorks","pending-work"), { creatorId: "creator", status: "pending", title: "Private" });
       await setDoc(doc(db,"series","pending-work","draftChapters","sample"), { chapterNumber:1, title:"Review draft", images:[], content:"Draft", coinPrice:0, savedAt:"2026-10-10" });
+      await setDoc(doc(db,"conversations","group"), {
+        type:"group", creatorUid:"creator", participants:["creator","reader"],
+        adminUids:["creator"], participantNames:{creator:"Creator",reader:"Reader"},
+        memberTags:{}, lastMessage:"", unreadCounts:{reader:0,creator:0}
+      });
+      await setDoc(doc(db,"conversations","private"), {
+        type:"direct", participants:["creator","reader"], lastMessage:""
+      });
       await setDoc(doc(db,"publishedSeries","work"), {
         authorId: "creator", isClassic: false, source: "creator", chapterCount: 6,
       });
@@ -110,6 +118,17 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     }));
     await assertSucceeds(setDoc(doc(creator,"creatorWorks","legit"), {
       creatorId:"creator",status:"pending",earnings:0,views:0
+    }));
+    await assertFails(updateDoc(doc(reader,"conversations","group"), { adminUids:["creator","reader"] }));
+    await assertFails(updateDoc(doc(reader,"conversations","group"), { participants:["reader"] }));
+    await assertFails(updateDoc(doc(reader,"conversations","group"), { name:"Pwned" }));
+    await assertSucceeds(updateDoc(doc(creator,"conversations","group"), { name:"New group name" }));
+    await assertSucceeds(updateDoc(doc(reader,"conversations","group"), { lastMessage:"A legitimate chat preview" }));
+    await assertFails(setDoc(doc(admin,"conversations","private","messages","spoof"), {
+      senderId:"system",isSystem:true,text:"Pretend system"
+    }));
+    await assertSucceeds(setDoc(doc(reader,"conversations","private","messages","legit"), {
+      senderId:"reader",text:"Hello"
     }));
     await assertFails(updateDoc(doc(reader,"creatorWorks","work"), { creatorId: "reader" }));
     await assertFails(updateDoc(doc(creator,"creatorWorks","work"), { status: "published", creatorId: "reader" }));
