@@ -31,7 +31,7 @@ function chapterIsFree(
   chapter: FirebaseFirestore.DocumentData,
   author: FirebaseFirestore.DocumentData | undefined,
 ): boolean {
-  return work.isClassic === true || work.source === "public_domain" ||
+  return work.isClassic === true || work.source === "public_domain" || work.source === "open_license" ||
     chapter.chapterNumber <= 5 || !canCharge(author) ||
     !Number.isInteger(chapter.coinPrice) || chapter.coinPrice < 1 || chapter.coinPrice > 15;
 }

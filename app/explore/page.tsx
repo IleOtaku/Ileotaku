@@ -12,6 +12,7 @@ import { SectionEyebrow } from "@/components/ui";
 import {
   getAfricanOriginals,
   getClassicsShelf,
+  getOpenLicensedComicsShelf,
   getFeaturedPublishedSeries,
   getTopRatedPublishedSeries,
   listCreatorProseWorks,
@@ -55,6 +56,7 @@ export default async function ExplorePage() {
   const latestProse = await listCreatorProseWorks(6);
   const topRated = await getTopRatedPublishedSeries(6);
   const classics = await getClassicsShelf(12);
+  const openComics = await getOpenLicensedComicsShelf(12);
 
   const trendingSounds = await getTrendingSounds(6);
 
@@ -135,6 +137,16 @@ export default async function ExplorePage() {
           <SectionHeader eyebrow="📚 Classics — free forever" title="Timeless stories, freely available" viewAllHref="/classics" />
           <AgeFilteredWorkGrid works={classics} emptyText="The Classics shelf is being prepared." accent="plat" />
           <p className="mt-3 font-noto text-xs text-muted">Public domain text. Every chapter free.</p>
+        </section>
+      </Reveal>
+
+      <Reveal>
+        <section id="open-comics" className="mb-16 scroll-mt-24">
+          <SectionHeader eyebrow="📖 Open-licensed comics" title="Free comics, properly credited" />
+          <AgeFilteredWorkGrid works={openComics} emptyText="Our licensed comic collection is being prepared." />
+          <p className="mt-3 font-noto text-xs text-muted">
+            Openly licensed artwork remains free to read, with creator and translation attribution.
+          </p>
         </section>
       </Reveal>
 

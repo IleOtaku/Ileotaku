@@ -216,6 +216,7 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
   }
 
   const isCreatorWork = detail.source === "creator";
+  const isOpenLicensed = typeof detail.license === "string" && !!detail.licenseURL;
 
   const chapters = detail.chapterList ?? [];
   const genres = detail.genres ?? [];
@@ -260,13 +261,21 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
           <div className="flex-1 pt-2 sm:pt-8">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-cinzel text-2xl text-text sm:text-3xl">{detail.title}</h1>
-              {isCreatorWork && (
+              {isCreatorWork && !isOpenLicensed && (
                 <span className="badge-plat inline-flex items-center gap-1 whitespace-nowrap">
                   African Original 🌍
                 </span>
               )}
             </div>
             {detail.author && <p className="mt-1 font-noto text-sm text-muted">by {detail.author}</p>}
+            {isOpenLicensed && (
+              <div className="mt-4 rounded-xl border border-gold/30 bg-gold/10 p-3">
+                <p className="font-syne text-xs font-semibold text-gold">Open-licensed comic · Free to read</p>
+                <p className="mt-1 font-noto text-xs leading-relaxed text-text">{String(detail.attribution ?? "")}</p>
+                <a href={String(detail.licenseURL)} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block font-noto text-xs text-clay2 underline">View license: {detail.license}</a>
+                {typeof detail.originalSourceURL === "string" && <a href={detail.originalSourceURL} target="_blank" rel="noopener noreferrer" className="ml-3 font-noto text-xs text-clay2 underline">Original creator website</a>}
+              </div>
+            )}
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {detail.status && (

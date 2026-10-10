@@ -12,6 +12,8 @@ on:
           - audit-chapter-prices
           - backfill-chapter-prices
           - classics-dry-run
+          - open-comic-dry-run
+          - import-open-comic
           - audit-classics
           - import-classics
           - deploy-firestore-rules
@@ -50,7 +52,7 @@ jobs:
             echo "::error::Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT"
             exit 1
           fi
-          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "deploy-firestore-rules" ]]; then
+          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "deploy-firestore-rules" ]]; then
             if [[ "$CONFIRMATION" != "CONFIRM-ILEOTAKU-PRODUCTION" ]]; then
               echo "::error::Write operations require explicit production confirmation."
               exit 1
@@ -63,6 +65,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/firebase-credentials.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-credentials.json" >> "$GITHUB_ENV"
           node --check scripts/import-classics.js
+          node --check scripts/import-open-comic.js
           node --check scripts/audit-classics.js
           node --check scripts/backfill-chapter-pricing.js
       - name: Run selected operation
@@ -76,6 +79,10 @@ jobs:
               node scripts/backfill-chapter-pricing.js --apply ;;
             classics-dry-run)
               node scripts/import-classics.js ;;
+            open-comic-dry-run)
+              node scripts/import-open-comic.js --limit=3 ;;
+            import-open-comic)
+              node scripts/import-open-comic.js --apply --confirm-open-comic-import ;;
             audit-classics)
               node scripts/audit-classics.js ;;
             import-classics)
