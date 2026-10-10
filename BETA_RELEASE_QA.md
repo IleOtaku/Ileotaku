@@ -1,87 +1,68 @@
-# ÍléOtaku beta release QA: creator reviews, finance, messaging and open comics
+# ÍléOtaku beta regression acceptance test
 
-**Scope:** code fixes + GitHub CI + Firestore emulator. **Not equivalent to a full
-live manual pass.** Production credentials, live Paystack charge verification,
-moderator personas and deployed Firebase access are not available to this PR.
-The code remains on a draft PR until accepted.
+This is a **release checklist**, not proof that browser/user-identity tests have
+already been performed. GitHub CI checks TypeScript, lint, Next.js build,
+Firestore emulator access policies, Revenue math, Gutenberg and open-comic
+read-only importer smoke tests. A signed-in staging run is still required.
 
-## Before deployment
+## Creator submission → admin review
+- Creator A creates manga with valid cover/metadata; submits for review.
+- While status is **pending**, uploads two chapter drafts through Writing Room:
+  reorder images, reopen saved draft, overwrite existing draft (no duplicates).
+- Creator B cannot read A's pending chapters, add chapters to A's work, or see
+  sample image URLs through the public chapter API.
+- Creator A creates a pending **prose** work, adds and re-edits a sample chapter.
+- Admin reviewer opens each pending work and reads the sample before selecting
+  a content rating and approving, rejecting or requesting changes.
+- Verify approval creates the public summary *without auto-publishing* review
+  samples; author can publish the approved chapters afterwards.
+- Verify empty sample submissions cannot pass the ordinary moderation UI.
+- Rejected work remains editable by its owner but never appears in Explore.
+- Existing published creator works remain editable and chapter pricing still
+  respects first five chapters free and revoked verification.
 
-- Rotate the legacy exposed admin password and invalidate old login sessions.
-  Changing source files cannot erase Git history.
-- Deploy the **matching Firestore rules and app code together**. Do not publish
-  new rules ahead of the matching Vercel backend.
-- Confirm `FIREBASE_SERVICE_ACCOUNT` exists and belongs to the real project.
-- Back up Firestore before any data write operations. Never run a beta data wipe.
+## Reader and catalog
+- Test prose detail and actual chapter URLs using chapter numbers with gaps,
+  mobile view, free and paid unlock, adult age gate, signed-out reader.
+- Confirm manga pages render in correct order after image uploads.
+- Classics import is **separate** from app deployment. After explicit approval,
+  import 50 Gutenberg titles, run `audit-classics`, then open five title pages,
+  first and last chapters; no author payouts.
+- The openly licensed Pepper&Carrot import is separate, also **create-only**
+  and requires explicit release approval. Verify episode 1, middle, and last
+  episode plus CC BY 4.0 attribution on title and reader views.
+- Do not mirror commercial scanlations or MangaDex's API on the monetized
+  site without the necessary distribution rights.
 
-## Moderation and upload manual matrix
+## Admin finances
+- Authenticate as super-admin, sub-admin, and accountant and confirm only
+  intended roles can access `/api/admin/revenue` and admin screens.
+- Test 7-day display with Paystack test settlements issued by the test flow.
+  Check refunds, duplicates, browser-spoofed entries, and non-payment coin
+  rewards do not inflate the revenue chart.
+- Validate admin overview's same-day revenue against Paystack dashboard and
+  trace any historical payments absent from the verified ledger separately.
+- If no real verified payments happened in the selected period, a truthful
+  zero/empty-state is correct, not broken.
+- Verify payout ledger and transfer guards, especially older unverified payouts.
 
-- [ ] Creator submits new prose work with title, cover and genre. Status pending.
-- [ ] While pending, creator opens **Add Review Chapter**, saves prose, reloads
-      and edits the same draft without creating duplicates.
-- [ ] While pending, creator uploads comic art, rearranges and saves a draft.
-- [ ] Unrelated reader / signed-out visitor cannot read pending submission
-      details or sample prose/images from Firestore.
-- [ ] Admin opens pending work and previews actual prose and comic pages.
-- [ ] Without a sample/age rating, approval remains blocked.
-- [ ] Admin requests changes: creator can edit/re-upload sample while pending.
-- [ ] Admin rejects work: creator can continue editing private samples.
-- [ ] Admin approves: series catalog becomes public but drafts stay private
-      until creator explicitly publishes. Confirm publication increments count.
-- [ ] Existing published work can still add, edit, delete and price chapters.
-- [ ] A creator cannot self-grant featured status or forge revenue/view counts.
+## Accounts, DMs and uploads
+- Sign in/out using email and Google; test restricted admin access; rotate old
+  seeded admin password because it existed in Git history.
+- Test DM private/group membership, attachments, voice messages, read/typing
+  receipts, block/unblock, archive/unarchive, and notifications. A nonparticipant
+  must never be able to read or mutate a private conversation.
+- Test group invite invalidation and restricted notification sender APIs.
+- Test new creator work upload, missing or corrupt cover, interrupted chapter
+  upload, retry, draft persistence, and cancellation.
+- Test 2-account referral one-time bonus (30/10 coins) and verify repeat
+  redemption yields zero additional coins.
+- Test paid chapter access as owner, free reader, coin purchaser, Platinum user
+  and unauthorized viewer. Content URLs must not leak before unlock.
 
-## Admin and finance
-
-- [ ] Super Admin and Sub-Admin overview loads with Revenue (7 UTC days).
-- [ ] Accountant finance totals match settled Paystack transaction references.
-- [ ] Verified test charge appears once in correct month/category/day.
-- [ ] Duplicate settlement reference never doubles reported gross revenue.
-- [ ] Gifted coins, tips, roulette and self-written ledger receipts do not
-      count as Paystack sales.
-- [ ] Missing/invalid service credentials show an error, **not** ₦0 revenue.
-- [ ] Finance transaction table, recent signups, pending works and reports.
-- [ ] Admin role changes, moderation, appeal and payout permission isolation.
-
-## Messaging and notifications
-
-- [ ] Normal 1:1 DM sent/received, unread badge, read state, reply, emoji,
-      reactions, photo/voice/file upload and link previews.
-- [ ] Offline push fires only for the actual registered recipient token.
-- [ ] Unauthorized request to /api/notifications/send returns 401/403.
-- [ ] Group admin edits info, invites members, promotes members.
-- [ ] Non-admin member cannot change adminUids or remove other users.
-- [ ] Member can leave own group; system activity notices still work.
-- [ ] Nonparticipant cannot forge conversation message/system message.
-- [ ] Mute, archive, deletion and disappearing message flows still function.
-
-## Readers, catalog and payments
-
-- [ ] Prose page, chapter deep link and previous/next navigation work (Next16
-      async route params hotfix from prior PR).
-- [ ] Public chapter 1-5 free, verified creator chapters 6+ price 0-15 coins.
-- [ ] Paid chapter prose and image URLs do not leak via chapter-index API.
-- [ ] Existing unlocked buyers, Platinum, adult-age gate and author previews.
-- [ ] Classic prose chapter reader and catalog after separate 50-book import.
-- [ ] Verify `/explore#open-comics` shelf and license/creator credits after
-      explicitly confirmed open-comic import.
-- [ ] Open comic is free and has no creator payout or African Original badge.
-
-## CI (required)
-
-`Master sprint CI` must pass: TypeScript, ESLint 9, Next.js build,
-Firestore rules emulator (privacy/group/admin/referral policies), dependency
-audit, 50-book Gutenberg dry run, 39-episode open-comic art dry run.
-All import jobs are **read-only** in CI.
-
-## Production writes (manual only)
-
-`Firebase release operations` workflow exposes:
-`classics-dry-run`, `import-classics`,
-`open-comic-dry-run`, `import-open-comic`, etc. Production writes require
-`CONFIRM-ILEOTAKU-PRODUCTION`, GitHub environment approval if configured,
-and a correctly scoped Firebase service account.
-
-No imported books, comics, payouts or production rules deployments are
-performed by opening or merging this PR. Merge deploys app code only
-if Vercel tracks main; Firestore rules and data imports are separate.
+## Release boundary
+- Do not run `wipe-beta-data` on the existing beta.
+- Never expose Firebase service-account JSON or Paystack secrets in PR comments.
+- PR remains draft while production credentials, deployed rules and end-to-end
+  staging remain unverified. Production data imports and password resets must
+  be explicitly authorized and coordinated.
