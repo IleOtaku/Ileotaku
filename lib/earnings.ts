@@ -90,12 +90,13 @@ export async function loadPeriodData(periodStart: Date, periodEnd: Date, db: Fir
   const endISO = periodEnd.toISOString();
   const period = periodKeyOf(periodStart);
 
-  const [usersSnap, seriesSnap, txSnap, historySnap, adSnap] = await Promise.all([
+  const [usersSnap, seriesSnap, txSnap, historySnap, adSnap, animationSnap] = await Promise.all([
     db.collection("users").get(),
     db.collection("publishedSeries").get(),
     db.collectionGroup("transactions").where("createdAt", ">=", startISO).where("createdAt", "<", endISO).get(),
     db.collectionGroup("history").where("readAt", ">=", startISO).where("readAt", "<", endISO).get(),
     db.collection("creatorAdRevenue").where("period", "==", period).get(),
+    db.collection("animationWatchReceipts").where("period", "==", period).get(),
   ]);
 
   const users = new Map<string, UserLite>();
@@ -151,6 +152,20 @@ export async function loadPeriodData(periodStart: Date, periodEnd: Date, db: Fir
     if (!creator || creator === readerUid) return;
     platinumReadsTotal += 1;
     if (creator) platinumReadsByCreator.set(creator, (platinumReadsByCreator.get(creator) ?? 0) + 1);
+  });
+
+  // Verified animation watch completions share the same Platinum pool as
+  // reading history. Imported open-license movies earn no creator payouts.
+  // A watch is capped at one per viewer/episode/month by the server.
+  animationSnap.forEach((doc) => {
+    const receipt = doc.data();
+    if (receipt.serverVerified !== true || receipt.isPlatinum !== true) return;
+    const readerUid = receipt.viewerUid;
+    const creatorUid = receipt.creatorUid;
+    if (typeof readerUid !== "string" || typeof creatorUid !== "string" ||
+        readerUid === creatorUid || !users.get(creatorUid)?.earnsMoney) return;
+    platinumReadsTotal++;
+    platinumReadsByCreator.set(creatorUid, (platinumReadsByCreator.get(creatorUid) ?? 0) + 1);
   });
 
   const adRevenueByCreator = new Map<string, number>();
