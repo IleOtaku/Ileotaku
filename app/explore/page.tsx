@@ -50,6 +50,9 @@ function SectionHeader({
   );
 }
 
+// This page queries the live catalog. Never try Firestore during CI prerendering.
+export const dynamic = "force-dynamic";
+
 export default async function ExplorePage() {
   const africanOriginals = await getAfricanOriginals(12);
   const featuredWorks = await getFeaturedPublishedSeries(6);
