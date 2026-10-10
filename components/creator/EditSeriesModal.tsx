@@ -311,7 +311,7 @@ export default function EditSeriesModal({ open, onClose, work, onSaved }: EditSe
           </label>
         </div>
 
-        {work.status === "approved" && (
+        {work?.status === "approved" && (
           <section className="rounded-xl border border-gold/25 p-4">
             <h3 className="mb-2 font-syne text-sm font-semibold text-text">Book chapter pricing</h3>
             {pricingLocked ? (
