@@ -504,11 +504,14 @@ service cloud.firestore {
       // document paths, not run a query, and the request doc's id is a random auto-id with no
       // deterministic path to look up. Same trust-the-app-layer precedent already used for the
       // `conversations` group-admin fields above.
-      allow update: if isSignedIn()
-        && (resource.data.creatorId == request.auth.uid
-          || isAdmin()
-          || request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(["creatorId", "authorId", "authorName", "authorHandle", "authorPhotoURL"]));
+      allow update: if isAdmin()
+        || (isSignedIn() && resource.data.creatorId == request.auth.uid
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
+            ["creatorId", "authorId", "isFeatured", "isHidden", "certId",
+             "issuedAt", "registrationNumber", "authorVerified", "authorVerifiedType"])
+          && (request.resource.data.get('status', 'draft') == resource.data.get('status', 'draft')
+            || (resource.data.get('status', 'draft') in ['draft', 'rejected']
+              && request.resource.data.get('status', 'draft') == 'pending')));
       allow delete: if isSignedIn() && (resource.data.creatorId == request.auth.uid || isAdmin());
     }
 
@@ -553,9 +556,14 @@ service cloud.firestore {
       // actually counted. Dropped that requirement for this one narrow field, same as the public
       // creatorFeed read rule already trusts anyone (signed in or not) to view/count.
       allow update: if isAdmin()
-        || (isSignedIn() && resource.data.authorId == request.auth.uid)
-        || (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(["authorId", "authorName", "authorHandle", "authorPhotoURL"]))
+        || (isSignedIn() && resource.data.authorId == request.auth.uid
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
+            ["authorId", "source", "isClassic", "isPublicDomain", "creatorPayoutsEnabled",
+             "isFeatured", "isHidden", "certId", "issuedAt", "registrationNumber",
+             "authorVerified", "authorVerifiedType"]))
+        || (isSignedIn() && resource.data.authorId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(["authorName", "authorHandle", "authorPhotoURL"]))
         || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["totalReads"])
         // Master sprint Part E (audit fix): submitRating/deleteRating recompute the series'
         // rating rollup, and the rater is almost never the author. Without this, the rollup only
@@ -576,8 +584,19 @@ service cloud.firestore {
     match /ownershipTransfers/{requestId} {
       allow read: if isSignedIn()
         && (request.auth.uid == resource.data.fromUid || request.auth.uid == resource.data.toUid || isAdmin());
-      allow create: if isSignedIn() && request.resource.data.fromUid == request.auth.uid;
-      allow update: if isSignedIn() && (request.auth.uid == resource.data.toUid || isAdmin());
+      allow create: if isSignedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && exists(/databases/$(database)/documents/creatorWorks/$(request.resource.data.workId))
+        && get(/databases/$(database)/documents/creatorWorks/$(request.resource.data.workId)).data.creatorId == request.auth.uid;
+      // Only the server may ACCEPT a transfer. Recipient may decline, but
+      // may never rewrite its from/to users or author status.
+      allow update: if isAdmin()
+        || (isSignedIn() && request.auth.uid == resource.data.toUid
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'declined'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'respondedAt']));
     }
 
     // ---------------------------- series (comments & ratings) ----------------------------

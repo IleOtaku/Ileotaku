@@ -870,43 +870,24 @@ export async function respondToOwnershipTransfer(
   accept: boolean
 ): Promise<void> {
   try {
-    const reqSnap = await getDoc(doc(db, OWNERSHIP_TRANSFERS, requestId));
-    if (!reqSnap.exists()) throw new Error("This request no longer exists.");
-    const request = reqSnap.data() as OwnershipTransferRequest;
-
-    await updateDoc(doc(db, OWNERSHIP_TRANSFERS, requestId), {
-      status: accept ? "accepted" : "declined",
-      respondedAt: new Date().toISOString(),
+    const current = auth.currentUser;
+    if (!current) throw new Error("Sign in to respond to this transfer.");
+    const token = await current.getIdToken();
+    const response = await fetch("/api/transfers/respond", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ requestId, accept }),
     });
-
-    if (!accept) return;
-
-    const recipient = await getDoc(doc(db, "users", request.toUid));
-    const recipientProfile = recipient.exists() ? recipient.data() : null;
-    const authorPatch = {
-      authorId: request.toUid,
-      authorName: recipientProfile?.displayName ?? request.toHandle,
-      authorHandle: recipientProfile?.handle ?? request.toHandle,
-      authorPhotoURL: recipientProfile?.photoURL,
-    };
-
-    await updateDoc(doc(db, "creatorWorks", request.workId), {
-      creatorId: request.toUid,
-      ...authorPatch,
-    });
-    const publishedSnap = await getDoc(doc(db, PUBLISHED_SERIES, request.workId));
-    if (publishedSnap.exists()) {
-      await updateDoc(doc(db, PUBLISHED_SERIES, request.workId), authorPatch);
+    const data = await response.json() as { success?: boolean; accepted?: boolean; fromUid?: string; toHandle?: string; workTitle?: string; message?: string };
+    if (!response.ok || !data.success) throw new Error(data.message ?? "Could not respond to this transfer.");
+    if (data.accepted && data.fromUid) {
+      await createNotification(
+        data.fromUid, NotificationType.OWNERSHIP_TRANSFER_ACCEPTED,
+        "Transfer accepted",
+        `@${data.toHandle ?? "A creator"} accepted ownership of "${data.workTitle ?? "your series"}".`,
+        "/creator", undefined,
+      ).catch(() => {});
     }
-
-    await createNotification(
-      request.fromUid,
-      NotificationType.OWNERSHIP_TRANSFER_ACCEPTED,
-      "Transfer accepted",
-      `@${request.toHandle} accepted ownership of "${request.workTitle}".`,
-      "/creator",
-      undefined
-    );
   } catch (error) {
     await logError(error, { operation: "respondToOwnershipTransfer", requestId, accept });
     throw error;
