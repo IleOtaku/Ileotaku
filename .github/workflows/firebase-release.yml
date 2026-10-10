@@ -18,9 +18,18 @@ on:
           - import-classics
           - deploy-firestore-rules
           - library-status
+          - inspect-book-chapters
           - seed-admin
       confirmation:
         description: "For a write operation, enter CONFIRM-ILEOTAKU-PRODUCTION"
+        required: false
+        type: string
+      work_id:
+        description: "Book ID for read-only inspect-book-chapters"
+        required: false
+        type: string
+      admin_uid:
+        description: "Existing Firebase Auth UID to verify before seed-admin"
         required: false
         type: string
 
@@ -39,6 +48,8 @@ jobs:
       GUTENDEX_API_ORIGIN: ${{ vars.GUTENDEX_API_ORIGIN }}
       OPERATION: ${{ inputs.operation }}
       CONFIRMATION: ${{ inputs.confirmation }}
+      BOOK_ID: ${{ inputs.work_id }}
+      EXPECTED_ADMIN_UID: ${{ inputs.admin_uid }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -71,6 +82,7 @@ jobs:
           node --check scripts/import-open-comic.js
           node --check scripts/seed-admin.js
           node --check scripts/audit-library.js
+          node --check scripts/diagnose-book-chapters.js
           node --check scripts/audit-classics.js
           node --check scripts/backfill-chapter-pricing.js
       - name: Run selected operation
@@ -92,6 +104,8 @@ jobs:
               node scripts/audit-classics.js ;;
             library-status)
               node scripts/audit-library.js ;;
+            inspect-book-chapters)
+              node scripts/diagnose-book-chapters.js ;;
             seed-admin)
               node scripts/seed-admin.js ;;
             import-classics)
