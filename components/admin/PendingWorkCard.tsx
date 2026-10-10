@@ -123,7 +123,7 @@ export default function PendingWorkCard({ work, authorName, onResolved }: Pendin
         )}
         <p className="mt-2 font-noto text-[11px] text-muted">Submitted {formatTime(work.createdAt)}</p>
         <div className="mt-4 overflow-hidden rounded-xl border border-bg4 bg-bg3">
-          <button type="button" onClick={() => { setReviewOpen(v => !v); setHasReviewedSample(true); }}
+          <button type="button" onClick={() => setReviewOpen(v => !v)}
             className="flex w-full items-center justify-between gap-3 p-3 text-left font-syne text-sm text-text">
             <span className="flex items-center gap-2"><BookOpen className="h-4 w-4 text-gold" />
               {chaptersLoading ? "Loading review chapters..." : chapterError ?? (chapters.length ? chapters.length + " private review chapter(s)" : "No review chapters submitted")}
@@ -140,7 +140,7 @@ export default function PendingWorkCard({ work, authorName, onResolved }: Pendin
                       {ch.chapterNumber}. {ch.title || "Untitled"}
                     </button>)}
                   </div>
-                  {selected && <div className="max-h-[420px] overflow-y-auto rounded-xl border border-bg4 bg-bg2 p-4">
+                  {selected && <div className="max-h-[420px] overflow-y-auto rounded-xl border border-bg4 bg-bg2 p-4" onScroll={() => setHasReviewedSample(true)}>
                     <h4 className="mb-4 font-cinzel text-lg text-text">Chapter {selected.chapterNumber}: {selected.title}</h4>
                     {typeof selected.content === "string"
                       ? <article className="whitespace-pre-wrap break-words font-serif text-base leading-relaxed text-text">{selected.content}</article>
