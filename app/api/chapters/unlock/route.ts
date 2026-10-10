@@ -57,11 +57,13 @@ export async function POST(request: Request) {
           (author.isVerified === true &&
             (author.verifiedType === "creator" || author.verifiedType === "publisher")));
       const chapterNumber = chapter.chapterNumber;
-      const price = chapter.coinPrice;
+      const price = work.pricingMode === "free" ? 0 :
+        work.pricingMode === "fixed" ? work.fixedChapterPrice : chapter.coinPrice;
       const validPaidPrice = Number.isInteger(price) && price >= 1 && price <= 15;
       const isFree = work.isClassic === true || work.source === "public_domain" ||
         !Number.isInteger(chapterNumber) || chapterNumber <= 5 ||
-        !canPrice || !validPaidPrice || work.authorId === caller.uid;
+        (work.pricingMode !== "fixed" && !canPrice) || work.pricingMode === "free" ||
+        !validPaidPrice || work.authorId === caller.uid;
 
       const until = typeof reader.platinumUntil === "string"
         ? new Date(reader.platinumUntil).getTime() : 0;
