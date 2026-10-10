@@ -813,8 +813,6 @@ export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
   ]);
 
   const today = dayKey();
-  const thisMonth = monthKey();
-
   const revenueThisMonthNGN = revenue.thisMonthNGN;
 
   return {
