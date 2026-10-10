@@ -28,7 +28,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Install upgraded packages in ephemeral runner
-        run: npm install --no-save --package-lock=false next@16.4.0 eslint-config-next@16.4.0 react@19.2.0 react-dom@19.2.0 @types/react@19 @types/react-dom@19 sharp@0.35.5
+        run: npm install --no-save --package-lock=false next@16.4.0 eslint@9 eslint-config-next@16.4.0 react@19.2.6 react-dom@19.2.6 @types/react@19 @types/react-dom@19 sharp@0.35.5
       - run: npx tsc --noEmit
       - run: npm run build
       - name: Summarize remaining production advisories
