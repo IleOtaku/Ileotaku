@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import toast from "react-hot-toast";
 import { Loader2, MoreVertical, TriangleAlert } from "lucide-react";
 import { Modal, Skeleton, Tabs } from "@/components/ui";
@@ -29,7 +30,7 @@ interface ChapterRowProps {
   busy: boolean;
 }
 
-function ChapterRow({ chapter, onEdit, onToggleStatus, onDelete, busy }: ChapterRowProps) {
+function ChapterRow({ chapter, onEdit, onToggleStatus, onDelete, busy, workId }: ChapterRowProps & { workId: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const isDraft = chapter.status === "draft";
 
@@ -55,6 +56,7 @@ function ChapterRow({ chapter, onEdit, onToggleStatus, onDelete, busy }: Chapter
         </p>
       </div>
 
+      <Link href={"/creator/studio/" + encodeURIComponent(workId) + "?chapter=" + encodeURIComponent(chapter.id)} className="rounded-xl border border-bg4 px-3 py-2 font-syne text-xs text-text hover:border-clay/60">Edit in Studio</Link>
       <div className="relative shrink-0">
         <button
           type="button"
@@ -199,6 +201,7 @@ export default function ManageChaptersModal({ open, onClose, workId, onChanged }
                 <ChapterRow
                   key={c.id}
                   chapter={c}
+                  workId={workId!}
                   busy={busyId === c.id}
                   onEdit={() => setEditingChapter(c)}
                   onToggleStatus={() => handleToggleStatus(c)}

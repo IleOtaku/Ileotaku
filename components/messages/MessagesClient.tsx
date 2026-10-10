@@ -168,6 +168,8 @@ export default function MessagesClient() {
     };
   }, [conversations, user]);
   const [sidebarQuery, setSidebarQuery] = useState("");
+  const [inboxFilter, setInboxFilter] = useState<"all" | "unread" | "groups">("all");
+  const sidebarInputRef = useRef<HTMLInputElement>(null);
   // DM Feature Overhaul (Part I): collapsed by default, per the feature spec.
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -205,6 +207,10 @@ export default function MessagesClient() {
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const [text, setText] = useState("");
+  // Remember unsent text per thread while the inbox is mounted. Keeping it in
+  // memory (rather than persistent localStorage) avoids leaving private chat
+  // contents on a shared device after the user closes the tab.
+  const conversationDraftsRef = useRef<Map<string, string>>(new Map());
   const [sending, setSending] = useState(false);
   // Beta feedback bug: "The emoji button doesn't work" — it rendered with no onClick at all,
   // just a "coming soon" tooltip. Same QUICK_EMOJIS-grid pattern FeedCommentSheet's own (already
@@ -931,6 +937,7 @@ export default function MessagesClient() {
     setSending(true);
     const value = text;
     const replyTo = replyingTo ?? undefined;
+    conversationDraftsRef.current.delete(selectedId);
     setText("");
     setReplyingTo(null);
     if (textareaRef.current) textareaRef.current.style.height = "auto";
@@ -959,6 +966,7 @@ export default function MessagesClient() {
       // read only if that ever needs a manual nudge.
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't send your message.");
+      conversationDraftsRef.current.set(selectedId, value);
       setText(value);
       setReplyingTo(replyTo ?? null);
       setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
@@ -1240,6 +1248,10 @@ export default function MessagesClient() {
   function handleTextareaInput(e: React.ChangeEvent<HTMLTextAreaElement>) {
     const value = e.target.value;
     setText(value);
+    if (selectedId) {
+      if (value) conversationDraftsRef.current.set(selectedId, value);
+      else conversationDraftsRef.current.delete(selectedId);
+    }
     const el = e.target;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`;
@@ -1275,6 +1287,7 @@ export default function MessagesClient() {
     const replaced = upToCaret.replace(/(?:^|\s)@(\w*)$/, (m) => `${m[0] === "@" ? "" : " "}@${token} `);
     const newText = replaced + text.slice(caret);
     setText(newText);
+    if (selectedId) conversationDraftsRef.current.set(selectedId, newText);
     setMentionQuery(null);
     // Refocus so the user can keep typing right after the inserted mention.
     requestAnimationFrame(() => {
@@ -1470,6 +1483,32 @@ export default function MessagesClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSearchOpen]);
 
+  useEffect(() => {
+    setText(selectedId ? (conversationDraftsRef.current.get(selectedId) ?? "") : "");
+    setMentionQuery(null);
+    setReplyingTo(null);
+    requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        textareaRef.current.style.height = "auto";
+        textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, MAX_TEXTAREA_HEIGHT) + "px";
+      }
+    });
+  }, [selectedId]);
+
+  // Inbox search shortcut, without hijacking shortcuts while typing in a
+  // message or any other field. Escape clears the global inbox search.
+  useEffect(() => {
+    function inboxShortcuts(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        sidebarInputRef.current?.focus();
+        sidebarInputRef.current?.select();
+      }
+    }
+    window.addEventListener("keydown", inboxShortcuts);
+    return () => window.removeEventListener("keydown", inboxShortcuts);
+  }, []);
+
   // Switching threads with search open would otherwise search the NEW thread's messages under a
   // stale query, or land a highlight/scroll from the old one — closing it is the simplest correct
   // reset, same as most chat apps do on thread switch.
@@ -1534,7 +1573,15 @@ export default function MessagesClient() {
   // rather than the main list — getConversations/subscribeToConversations don't filter archivedBy
   // out (unlike hiddenFor, which really does hide), since "archived" is a display bucket, not a
   // removal.
-  const filteredConversations = searchFiltered.filter((c) => !c.archivedBy?.[user.uid]);
+  const filteredConversations = searchFiltered.filter((c) =>
+    !c.archivedBy?.[user.uid] &&
+    (inboxFilter === "all" ||
+      (inboxFilter === "unread" && (c.unreadCounts?.[user.uid] ?? 0) > 0) ||
+      (inboxFilter === "groups" && c.type === "group"))
+  );
+  const totalUnreadThreads = conversations.filter(c =>
+    !c.archivedBy?.[user.uid] && (c.unreadCounts?.[user.uid] ?? 0) > 0
+  ).length;
   const archivedConversations = searchFiltered.filter((c) => !!c.archivedBy?.[user.uid]);
 
   // Date-separated message groups: an entry is either a message or a "day changed" marker.
@@ -1575,11 +1622,30 @@ export default function MessagesClient() {
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input
+                ref={sidebarInputRef}
                 value={sidebarQuery}
                 onChange={(e) => setSidebarQuery(e.target.value)}
-                placeholder="Search conversations..."
+                placeholder="Search conversations...  ⌘K"
                 className="input-base w-full pl-9 text-sm"
               />
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2" aria-label="Inbox filters">
+              {([
+                { key: "all", label: "All" },
+                { key: "unread", label: "Unread" },
+                { key: "groups", label: "Groups" },
+              ] as const).map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  aria-pressed={inboxFilter === item.key}
+                  onClick={() => setInboxFilter(item.key)}
+                  className={"rounded-full border px-3 py-1.5 font-syne text-xs transition-colors " +
+                    (inboxFilter === item.key ? "border-clay bg-clay text-ivory" : "border-bg4 bg-bg3 text-muted hover:border-clay/60 hover:text-text")}
+                >
+                  {item.label}{item.key === "unread" && totalUnreadThreads > 0 ? " (" + totalUnreadThreads + ")" : ""}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -1599,7 +1665,13 @@ export default function MessagesClient() {
               </Link>
             </div>
           ) : filteredConversations.length === 0 ? (
-            <p className="p-6 text-center font-noto text-xs text-muted">No conversations match &ldquo;{sidebarQuery}&rdquo;.</p>
+            <div className="flex flex-col items-center gap-3 p-7 text-center">
+              <p className="font-syne text-sm font-semibold text-text">
+                {inboxFilter === "unread" ? "You're all caught up" : inboxFilter === "groups" ? "No groups here" : "No matching conversations"}
+              </p>
+              <p className="font-noto text-xs text-muted">{inboxFilter === "unread" ? "New messages will appear here." : "Try another search or filter."}</p>
+              <button type="button" onClick={() => { setInboxFilter("all"); setSidebarQuery(""); }} className="btn-ghost text-xs">Show all chats</button>
+            </div>
           ) : (
             filteredConversations.map((c) => {
               const isGroup = c.type === "group";
@@ -2700,7 +2772,11 @@ export default function MessagesClient() {
                   <div className="border-t border-bg4 bg-bg2 p-2">
                     <EmojiPicker
                       onPick={(emoji) => {
-                        setText((t) => t + emoji);
+                        setText((t) => {
+                          const next = t + emoji;
+                          if (selectedId) conversationDraftsRef.current.set(selectedId, next);
+                          return next;
+                        });
                         // Match handleTextareaInput's auto-grow so the textarea doesn't stay a
                         // stale height after an emoji-only insert (which skips that handler,
                         // since it's triggered by a button click, not a real input event).
