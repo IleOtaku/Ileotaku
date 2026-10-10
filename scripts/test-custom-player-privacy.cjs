@@ -1,0 +1,42 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+
+const player = fs.readFileSync("components/animation/CinematicPlayer.tsx", "utf8");
+const animation = fs.readFileSync("components/animation/AnimationDetailClient.tsx", "utf8");
+assert.match(animation, /<CinematicPlayer key=\{episode\.id\}/, "animation player must be custom");
+assert.match(animation, /onTimeUpdate=\{\(seconds\) => onProgressWatch/, "paid-pool receipt callback must survive");
+assert.match(player, /controlsList="nodownload noplaybackrate noremoteplayback"/);
+assert.match(player, /disablePictureInPicture/);
+assert.match(player, /disableRemotePlayback/);
+assert.doesNotMatch(player, /<video[^>]* controls(?:\s|=|>)/, "no native playback controls");
+for (const label of ["Seek video", "Back 10 seconds", "Forward 10 seconds", "Playback speed", "Fullscreen", "Volume"])
+  assert.ok(player.includes(label), "missing custom control: " + label);
+assert.match(player, /handleKeys\(event: React\.KeyboardEvent/);
+assert.match(player, /const SPEEDS = \[/);
+
+const globalMenu = fs.readFileSync("components/layout/SiteContextMenu.tsx", "utf8");
+const dm = fs.readFileSync("components/messages/MessagesClient.tsx", "utf8");
+assert.match(globalMenu, /event\.preventDefault\(\);/);
+assert.match(globalMenu, /addEventListener\("contextmenu", onContextMenu, true\)/);
+assert.match(globalMenu, /data-ileotaku-dm-area/);
+assert.match(globalMenu, /data-ileotaku-private-media/);
+assert.match(globalMenu, /data-ileotaku-no-media-menu/);
+assert.match(dm, /data-ileotaku-dm-area/);
+assert.match(dm, /data-ileotaku-dm-bubble/);
+assert.match(dm, /onContextMenu=\{\(e\) => handleContextMenu\(e, m\.id\)\}/);
+
+const privateMedia = fs.readFileSync("components/messages/ViewControlledMedia.tsx", "utf8");
+const viewer = fs.readFileSync("components/messages/ImageViewer.tsx", "utf8");
+const dmVideo = fs.readFileSync("components/messages/DMVideoMessage.tsx", "utf8");
+assert.doesNotMatch(privateMedia, /<img loading="lazy" src=\{m\.mediaUrls/, "no private preview before opening");
+assert.match(privateMedia, /await recordMessageView/, "must record view before rendering");
+assert.match(privateMedia, /addEventListener\("blur", hide\)/);
+assert.match(privateMedia, /addEventListener\("visibilitychange", check\)/);
+assert.match(privateMedia, /privacyViewerUid=\{isViewOnce \? viewerUid/);
+assert.match(privateMedia, /PRIVATE · \{viewerUid/);
+assert.match(viewer, /privacyViewerUid && privateHidden/);
+assert.match(viewer, /data-ileotaku-private-media/);
+assert.match(dmVideo, /\{allowDownload && \(\s*<button type="button" onClick=\{fullscreen\}/);
+assert.match(dm, /!m\.isSystem && !m\.viewSettings\?\.mode/);
+console.log("Custom anime player, context routing, and view-once UI/privacy contracts verified. Browser screenshot prevention is not possible.");
