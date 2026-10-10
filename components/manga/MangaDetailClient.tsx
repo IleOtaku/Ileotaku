@@ -385,7 +385,7 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
                 <div className="mt-4 flex flex-wrap gap-2">
                   {detail.authorId && <FollowButton targetUid={detail.authorId} hideCount />}
                   <TipCreatorButton
-                    creatorId={isCreatorWork ? (detail.authorId ?? null) : null}
+                    creatorId={isCreatorWork && !isOpenLicensed && detail.authorId ? detail.authorId : null}
                     creatorName={detail.author}
                     mangaId={id}
                   />
