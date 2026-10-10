@@ -13,7 +13,9 @@ on:
           - backfill-chapter-prices
           - classics-dry-run
           - open-comic-dry-run
+          - open-animation-dry-run
           - import-open-comic
+          - import-open-animation
           - audit-classics
           - import-classics
           - deploy-firestore-rules
@@ -68,7 +70,7 @@ jobs:
             echo "::error::Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT"
             exit 1
           fi
-          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
+          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
             if [[ "$CONFIRMATION" != "CONFIRM-ILEOTAKU-PRODUCTION" ]]; then
               echo "::error::Write operations require explicit production confirmation."
               exit 1
@@ -82,6 +84,7 @@ jobs:
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-credentials.json" >> "$GITHUB_ENV"
           node --check scripts/import-classics.js
           node --check scripts/import-open-comic.js
+          node --check scripts/import-open-animation.js
           node --check scripts/seed-admin.js
           node --check scripts/audit-library.js
           node --check scripts/diagnose-book-chapters.js
@@ -103,6 +106,10 @@ jobs:
               node scripts/import-open-comic.js --limit=3 ;;
             import-open-comic)
               node scripts/import-open-comic.js --apply --confirm-open-comic-import ;;
+            open-animation-dry-run)
+              node scripts/import-open-animation.js ;;
+            import-open-animation)
+              node scripts/import-open-animation.js --apply --confirm-open-animation-import ;;
             audit-classics)
               node scripts/audit-classics.js ;;
             library-status)
