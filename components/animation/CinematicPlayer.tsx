@@ -109,7 +109,6 @@ export default function CinematicPlayer({ src, poster, title, onPlay, onTimeUpda
       reveal();
     }
   }
-  const percent = duration > 0 ? Math.min(100, (current / duration) * 100) : 0;
   const bufferPercent = duration > 0 ? Math.min(100, buffered / duration * 100) : 0;
   return (
     <div
