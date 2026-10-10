@@ -63,11 +63,11 @@ export default function NotificationPrompt() {
       const status = await requestNotificationPermission(user.uid);
       if (status === "granted") toast.success("Notifications enabled!");
       else if (status === "denied") toast.error("Notifications were blocked.");
-    } catch {
-      toast.error("Couldn't enable notifications. Please try again.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't enable notifications.");
     } finally {
       setRequesting(false);
-      setVisible(false);
+      setVisible(getNotificationPermissionStatus() === "default");
     }
   }
 
