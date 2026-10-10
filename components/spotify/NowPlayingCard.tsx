@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ExternalLink, Headphones, Link2, Pause, Radio, RefreshCw } from "lucide-react";
 import ListenAlongPanel from "./ListenAlongPanel";
 import { useAuth } from "@/hooks/useAuth";
@@ -101,7 +102,7 @@ export default function NowPlayingCard({ uid, compact = false }: NowPlayingCardP
       document.removeEventListener("visibilitychange", onFocus);
       window.removeEventListener("focus", onFocus);
     };
-  }, [viewer?.uid, uid, targetProfile?.spotifyConnected, targetProfile?.showNowPlaying]);
+  }, [viewer, uid, targetProfile?.spotifyConnected, targetProfile?.showNowPlaying]);
 
   useEffect(() => {
     const interval = setInterval(() => setClock(Date.now()), 750);
@@ -246,9 +247,9 @@ function FullCardBody({
             </a>
           )}
           {isOwnProfile && !jamUrl && (
-            <a href="/profile?tab=settings" className="inline-flex items-center gap-1 font-noto text-xs text-green-400 hover:underline">
+            <Link href="/profile?tab=settings" className="inline-flex items-center gap-1 font-noto text-xs text-green-400 hover:underline">
               <Link2 className="h-3.5 w-3.5" /> Add Jam invite
-            </a>
+            </Link>
           )}
         </div>
       </div>
