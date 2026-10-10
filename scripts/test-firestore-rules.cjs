@@ -141,7 +141,8 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       privateMedia: [{ publicId: "secure-dms/private/creator/0123456789abcdef0123456789abcdef", resourceType: "image", format: "jpg" }],
     };
     await assertFails(setDoc(doc(creator,"conversations","private","messages","leaked-once"), {
-      ...privatePhoto, privateMedia: undefined, mediaUrl: "https://example.com/leak.jpg",
+      senderId: "creator", text: "", mediaType: "image",
+      viewSettings: privatePhoto.viewSettings, mediaUrl: "https://example.com/leak.jpg",
     }));
     await assertFails(setDoc(doc(creator,"conversations","private","messages","leaked-multi"), {
       ...privatePhoto, mediaUrls: ["https://example.com/leak.jpg"],
