@@ -144,7 +144,7 @@ export default function ViewControlledMedia({
       onContextMenu={(e) => { if (isViewOnce) e.preventDefault(); }}
       data-view-once={isViewOnce ? "true" : undefined}
     >
-      <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} allowDownload={false} />
+      <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} allowDownload={false} privacyViewerUid={isViewOnce ? viewerUid : undefined} />
       {isViewOnce && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 flex select-none flex-col justify-around overflow-hidden text-center font-noto text-[10px] font-semibold tracking-widest text-white/35 [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">
           <span className="-rotate-12">VIEW ONCE · {viewerUid.slice(0, 10)} · ÍLÉOTAKU</span>
