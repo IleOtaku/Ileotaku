@@ -197,7 +197,24 @@ export class WebRTCCall {
       throw error;
     }
     this.localStream = stream;
-    stream.getTracks().forEach((track) => this.pc.addTrack(track, stream));
+    for (const track of stream.getAudioTracks()) {
+      track.contentHint = "speech";
+      const sender = this.pc.addTrack(track, stream);
+      // SDP only advertises a preferred codec bitrate. This also requests
+      // sufficient sender bandwidth on implementations supporting setParameters.
+      try {
+        const params = sender.getParameters();
+        if (params.encodings?.length) {
+          params.encodings = params.encodings.map(encoding => ({
+            ...encoding, maxBitrate: 128000,
+          }));
+          await sender.setParameters(params);
+        }
+      } catch {
+        // Some Safari/WebRTC versions reject encoding overrides. SDP/Opus
+        // preference below stays in effect; calls must never fail for this.
+      }
+    }
     this.micReady = true;
     this.micReadyCallback?.();
     return stream;
