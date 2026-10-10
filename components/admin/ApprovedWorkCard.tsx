@@ -92,7 +92,7 @@ export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: Appro
 
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-bg4 bg-bg2 p-4 sm:p-5">
-      <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 sm:grid-cols-[4rem_minmax(0,1fr)] xl:grid-cols-[4rem_minmax(0,1fr)_auto]">
         <div className="h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-bg3">
         {series.coverImage ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -135,7 +135,7 @@ export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: Appro
         </p>
       </div>
 
-      <div className="flex flex-wrap items-start gap-2 sm:w-full sm:justify-start lg:w-auto lg:max-w-[310px] lg:justify-end">
+      <div className="flex flex-wrap items-start gap-2 sm:col-span-2 xl:col-span-1 xl:max-w-[330px] xl:justify-end">
         <button
           type="button"
           onClick={() => toggle("isFeatured", "featured")}
