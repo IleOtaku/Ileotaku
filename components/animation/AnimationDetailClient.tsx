@@ -81,25 +81,33 @@ export default function AnimationDetailClient({ id }: { id: string }) {
       onTimeUpdate={(e) => onProgressWatch(episode.id, e.currentTarget.currentTime)}
       controlsList="nodownload" className="aspect-video w-full rounded-2xl bg-black" />
       : episode?.officialUrl ? <div className="flex aspect-video flex-col items-center justify-center gap-4 rounded-2xl border border-bg4 bg-bg2 p-5 text-center">
-        <p className="max-w-lg font-noto text-sm text-muted">This open-source anime episode is available on its creator&apos;s official website. ÍléOtaku links to the authorized original rather than rehosting its soundtrack or release.</p>
-        <a className="btn-primary" href={episode.officialUrl} target="_blank" rel="noopener noreferrer">Watch on creator&apos;s site ↗</a>
+        <p className="max-w-lg font-noto text-sm text-muted">
+          {series.source === "official_external"
+            ? "Watch the full episodes on the rightsholder\'s official YouTube channel. Availability depends on YouTube and your region. No episodes are hosted or charged for by ÍléOtaku."
+            : "Watch this open-source anime on its creator\'s official site. ÍléOtaku links to the release rather than copying its original soundtrack."}
+        </p>
+        <a className="btn-primary" href={episode.officialUrl} target="_blank" rel="noopener noreferrer">
+          {series.source === "official_external" ? "Open official YouTube playlist ↗" : "Watch on creator&apos;s site ↗"}
+        </a>
       </div>
       : <div className="flex aspect-video items-center justify-center rounded-2xl border border-bg4 bg-bg2 font-noto text-muted">No approved episodes yet</div>}
     <p className="font-noto text-sm text-muted">{series.synopsis}</p>
-    {episode && <h2 className="font-syne text-xl text-text">Ep {episode.episodeNumber}: {episode.title}</h2>}
+    {episode && <h2 className="font-syne text-xl text-text">
+      {episode.externalPlaylist ? episode.title : episode.episodeNumber === 0 ? episode.title : `Ep ${episode.episodeNumber}: ${episode.title}`}
+    </h2>}
     <div className="grid gap-5 lg:grid-cols-[1fr_280px]">
       <section className="space-y-2">
-        <h3 className="font-syne font-semibold text-text">Episodes ({episodes.length})</h3>
+        <h3 className="font-syne font-semibold text-text">{series.source === "official_external" ? "Official watch links" : `Episodes (${episodes.length})`}</h3>
         {episodes.map(item => <button key={item.id} type="button" onClick={() => setSelected(item.id)}
           className={`block w-full rounded-xl border p-4 text-left font-noto text-sm ${item.id===selected?"border-gold bg-gold/10 text-text":"border-bg4 bg-bg2 text-muted hover:border-gold"}`}>
-          {item.episodeNumber}. {item.title} <span className="float-right text-xs text-gold">Free</span>
+          {item.externalPlaylist || item.episodeNumber === 0 ? "" : item.episodeNumber + ". "}{item.title} <span className="float-right text-xs text-gold">{item.externalPlaylist ? "YouTube ↗" : "Free"}</span>
         </button>)}
       </section>
       <aside className="space-y-3 rounded-2xl border border-bg4 bg-bg2 p-4">
         <h3 className="font-syne text-sm font-semibold text-text">Rights & credits</h3>
         <p className="font-noto text-xs text-muted">By {series.creatorName}</p>
         <p className="font-noto text-xs text-muted">{series.attribution || "Original creator-owned animation"}</p>
-        <p className="font-noto text-xs text-muted">Rights: {series.rightsBasis}{series.license ? " · "+series.license : ""}</p>
+        <p className="font-noto text-xs text-muted">Rights: {series.source === "official_external" ? "External official stream" : series.rightsBasis}{series.license ? " · "+series.license : ""}</p>
         {series.licenseUrl && <a href={series.licenseUrl} className="block text-xs text-gold underline" target="_blank" rel="noopener noreferrer">View license terms</a>}
         {series.rightsEvidenceUrl && <a href={series.rightsEvidenceUrl} className="block text-xs text-gold underline" target="_blank" rel="noopener noreferrer">Original source / permission evidence</a>}
         <button type="button" onClick={() => void reportCopyright()} disabled={reporting} className="rounded-xl border border-clay/30 p-2 text-left font-noto text-xs text-clay2">

@@ -14,8 +14,10 @@ on:
           - classics-dry-run
           - open-comic-dry-run
           - open-animation-dry-run
+          - official-anime-dry-run
           - import-open-comic
           - import-open-animation
+          - import-official-anime
           - audit-classics
           - import-classics
           - deploy-firestore-rules
@@ -70,7 +72,7 @@ jobs:
             echo "::error::Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT"
             exit 1
           fi
-          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
+          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "import-official-anime" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
             if [[ "$CONFIRMATION" != "CONFIRM-ILEOTAKU-PRODUCTION" ]]; then
               echo "::error::Write operations require explicit production confirmation."
               exit 1
@@ -85,6 +87,7 @@ jobs:
           node --check scripts/import-classics.js
           node --check scripts/import-open-comic.js
           node --check scripts/import-open-animation.js
+          node --check scripts/import-official-free-anime.js
           node --check scripts/seed-admin.js
           node --check scripts/audit-library.js
           node --check scripts/diagnose-book-chapters.js
@@ -110,6 +113,10 @@ jobs:
               node scripts/import-open-animation.js ;;
             import-open-animation)
               node scripts/import-open-animation.js --apply --confirm-open-animation-import ;;
+            official-anime-dry-run)
+              node scripts/import-official-free-anime.js ;;
+            import-official-anime)
+              node scripts/import-official-free-anime.js --apply --confirm-official-anime-import ;;
             audit-classics)
               node scripts/audit-classics.js ;;
             library-status)

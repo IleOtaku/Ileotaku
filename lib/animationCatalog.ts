@@ -9,14 +9,14 @@ export interface AnimationSeries {
   authorId: string;
   creatorName: string;
   status: AnimationStatus;
-  rightsBasis: RightsBasis;
+  rightsBasis: RightsBasis | "official-link";
   rightsEvidenceUrl: string;
   license: string;
   licenseUrl: string;
   attribution: string;
   createdAt: string;
   updatedAt: string;
-  source: "creator" | "open_license";
+  source: "creator" | "open_license" | "official_external";
   reviewNote?: string;
 }
 export interface AnimationEpisode {
@@ -27,6 +27,7 @@ export interface AnimationEpisode {
   episodeNumber: number;
   videoUrl: string;
   officialUrl?: string;
+  externalPlaylist?: boolean;
   posterUrl: string;
   durationSeconds: number;
   status: AnimationStatus;

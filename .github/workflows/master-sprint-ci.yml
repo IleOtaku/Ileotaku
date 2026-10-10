@@ -42,6 +42,7 @@ jobs:
           node scripts/test-reader-routes.cjs
           node scripts/test-chapter-index-auth.cjs
           node scripts/test-animation-licensing.cjs
+          node scripts/test-official-free-anime.cjs
           node scripts/import-open-animation.js
           node --check scripts/import-open-animation.js
           node scripts/test-admin-review-revenue.cjs
