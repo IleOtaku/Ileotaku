@@ -315,15 +315,12 @@ async function fetchPublicChapters(workId: string): Promise<PublishedChapter[]> 
 }
 
 export function subscribeToChapterCount(workId: string, callback: (count: number) => void): Unsubscribe {
-  let active = true;
-  const load = () => {
-    fetchPublicChapters(workId)
-      .then(items => { if (active) callback(items.length); })
-      .catch(() => { if (active) callback(0); });
-  };
-  load();
-  const poll = setInterval(load, 12000);
-  return () => { active = false; clearInterval(poll); };
+  // A series' chapterCount updates in the same writes that publish or
+  // unpublish chapters, so this public summary is real-time without leaking
+  // any private chapter payload.
+  return onSnapshot(doc(db, PUBLISHED_SERIES, workId),
+    (snapshot) => callback(snapshot.exists() ? Number(snapshot.data().chapterCount ?? 0) : 0),
+    () => callback(0));
 }
 
 export function subscribeToSeriesChapters(
@@ -332,21 +329,34 @@ export function subscribeToSeriesChapters(
   opts?: { includeDrafts?: boolean }
 ): Unsubscribe {
   if (opts?.includeDrafts) {
-    // Author's editor remains a real-time Firestore snapshot, authorized by rules.
     const q = query(collection(db, SERIES, workId, "chapters"), orderBy("chapterNumber", "asc"));
-    return onSnapshot(q, (snap) =>
+    return onSnapshot(q, snap =>
       callback(snap.docs.map(d => ({ id: d.id, ...d.data() }) as PublishedChapter)),
       () => callback([]));
   }
   let active = true;
-  const load = () => {
-    fetchPublicChapters(workId)
-      .then(items => { if (active) callback(items); })
-      .catch(() => { if (active) callback([]); });
+  let last = "";
+  let pending = false;
+  const load = async () => {
+    if (!active || pending) return;
+    pending = true;
+    try {
+      const chapters = await fetchPublicChapters(workId);
+      const signature = JSON.stringify(chapters);
+      if (active && signature !== last) {
+        last = signature;
+        callback(chapters);
+      }
+    } catch {
+      // A temporary server failure should not blank the current chapter list.
+    } finally { pending = false; }
   };
   load();
+  // A published chapter count changes instantly. Polling also picks up edits
+  // to individual chapter names/prices that don't touch the series summary.
+  const unsub = onSnapshot(doc(db, PUBLISHED_SERIES, workId), () => { void load(); });
   const poll = setInterval(load, 12000);
-  return () => { active = false; clearInterval(poll); };
+  return () => { active = false; unsub(); clearInterval(poll); };
 }
 
 /** /creator/[handle]'s Works tab: every published work by one author, newest first. Falls back
