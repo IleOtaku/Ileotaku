@@ -329,13 +329,19 @@ export function subscribeToPublishedSeries(
  * A short poll keeps published lists fresh without exposing drafts or raw pages.
  */
 async function fetchPublicChapters(workId: string): Promise<PublishedChapter[]> {
-  // The chapter index enforces the adult-content gate. A signed-in adult must
-  // send their Firebase ID token even when loading metadata-only chapter lists.
-  const token = await auth.currentUser?.getIdToken();
-  const response = await fetch(`/api/chapters/content?workId=${encodeURIComponent(workId)}`, {
-    cache: "no-store",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  // Public, metadata-only chapter indexes do not require a Firebase session.
+  // Fetch anonymously first, so a stale/invalid sign-in token cannot hide the
+  // chapters from readers. R-rated books return HTTP 403 to anonymous readers;
+  // retry those requests with a verified Firebase ID token to enforce the age gate.
+  const url = `/api/chapters/content?workId=${encodeURIComponent(workId)}`;
+  let response = await fetch(url, { cache: "no-store" });
+  if (response.status === 403 && auth.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    response = await fetch(url, {
+      cache: "no-store",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  }
   if (!response.ok) {
     const details = await response.json().catch(() => ({})) as { message?: string; error?: string };
     throw new Error(details.message || details.error || `Chapter index unavailable (HTTP ${response.status}).`);
