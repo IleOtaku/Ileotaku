@@ -97,8 +97,8 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - name: Verify three official comic episodes without Firestore writes
-        run: node scripts/import-open-comic.js --limit=3
+      - name: Validate the full openly licensed comic catalog and real artwork without Firestore writes
+        run: node scripts/import-open-comic.js --limit=39
 
   dependency-audit:
     runs-on: ubuntu-latest
