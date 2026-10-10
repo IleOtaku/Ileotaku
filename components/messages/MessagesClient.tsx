@@ -1707,8 +1707,8 @@ export default function MessagesClient() {
                 <button
                   type="button"
                   onClick={() => setSelectedId(c.id)}
-                  className={`flex w-full items-center gap-3 border-b border-bg4 py-3 pl-4 pr-10 text-left transition-colors hover:bg-bg3 ${
-                    selectedId === c.id ? "bg-clay/10" : ""
+                  className={`flex w-full min-w-0 items-center gap-3 border-b border-gold/5 py-3 pl-4 pr-10 text-left transition-[background-color,box-shadow] hover:bg-gold/5 ${
+                    selectedId === c.id ? "bg-gradient-to-r from-clay/20 via-gold/5 to-transparent shadow-[inset_3px_0_0_#c4622d]" : ""
                   }`}
                 >
                   <div
@@ -1930,7 +1930,7 @@ export default function MessagesClient() {
                       type="button"
                       onClick={() => setIsSearchOpen((s) => !s)}
                       aria-label="Search messages"
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-transparent text-muted transition-colors hover:border-gold/20 hover:bg-gold/10 hover:text-gold"
                     >
                       <Search className="h-4 w-4" />
                     </button>
@@ -2342,12 +2342,12 @@ export default function MessagesClient() {
                       <div
                         key={m.id}
                         id={`message-${m.id}`}
-                        className={`group relative flex items-end gap-2 ${isOwn ? "justify-end" : "justify-start"} ${highlightedMessageId === m.id ? "message-highlight" : ""}`}
+                        className={`group relative flex min-w-0 items-end gap-2 ${isOwn ? "justify-end" : "justify-start"} ${highlightedMessageId === m.id ? "message-highlight" : ""}`}
                       >
                         {isGroupThread && !isOwn && (
                           <Avatar uid={m.senderId} photoURL={senderPhoto} displayName={senderName} size={32} className="mb-1" />
                         )}
-                        <div className="flex max-w-[75%] flex-col" style={{ alignItems: isOwn ? "flex-end" : "flex-start" }}>
+                        <div className="flex min-w-0 max-w-[min(82%,38rem)] flex-col sm:max-w-[75%]" style={{ alignItems: isOwn ? "flex-end" : "flex-start" }}>
                           {isGroupThread && !isOwn && (
                             <span className="mb-0.5 ml-1 flex items-center gap-1 font-noto text-[11px] font-semibold text-muted">
                               {senderName}
