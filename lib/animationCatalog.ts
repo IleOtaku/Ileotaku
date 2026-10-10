@@ -22,6 +22,8 @@ export interface AnimationSeries {
 export interface AnimationEpisode {
   id: string;
   seriesId: string;
+  /** Enriched for admin review so episodes can be searched by their series title. */
+  seriesTitle?: string;
   authorId: string;
   title: string;
   episodeNumber: number;
