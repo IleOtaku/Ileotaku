@@ -1,3 +1,4 @@
+import { shouldCheckViewerToken } from "@/lib/chapterIndexAccess";
 import { createHash } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
@@ -50,7 +51,13 @@ export async function GET(request: Request) {
     const workSnap = await db.collection("publishedSeries").doc(workId).get();
     if (!workSnap.exists || workSnap.data()?.isHidden === true) throw new HttpError(404, "Work not found.");
     const work = workSnap.data()!;
-    const uid = await optionalUid(request);
+    // The published chapter index contains metadata only, with no text or paid
+    // page URLs. Public, non-R-rated indexes must not depend on a signed-in
+    // session: browsers may send an expired Firebase token, and validating it
+    // previously turned an otherwise public listing into HTTP 401.
+    // Full chapter content and R-rated indexes still authenticate normally.
+    const uid = shouldCheckViewerToken(chapterId, work.ageRating)
+      ? await optionalUid(request) : null;
     // UI age filters are not an access-control boundary. Apply the same
     // explicit adult gate before returning either metadata or full text.
     if (work.ageRating === "R") {
@@ -68,8 +75,12 @@ export async function GET(request: Request) {
           const c = d.data();
           return {
             id: d.id, chapterNumber: c.chapterNumber, title: c.title ?? "",
-            coinPrice: work.pricingMode === "free" ? 0 : work.pricingMode === "fixed"
-              ? (c.chapterNumber <= 5 ? 0 : work.fixedChapterPrice)
+            // The first five chapters are free under every chapter-pricing
+            // mode, and public-domain/open-license works are always free.
+            coinPrice: c.chapterNumber <= 5 || work.isClassic === true ||
+              work.source === "public_domain" || work.source === "open_license" ||
+              work.pricingMode === "free" ? 0 : work.pricingMode === "fixed"
+              ? work.fixedChapterPrice
               : (Number.isInteger(c.coinPrice) ? c.coinPrice : 0),
             status: "published", publishedAt: c.publishedAt ?? "",
             wordCount: c.wordCount ?? 0, estimatedReadTime: c.estimatedReadTime ?? 0,
