@@ -15,12 +15,21 @@ export default function SuperRoleManager({
   const { user, profile } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
   const [selected, setSelected] = useState("");
-  const isPrimary = profile?.isFounder === true || (profile?.isAdmin === true && profile?.adminType === undefined);
+  // Authenticated super-admin privileges are required even for Founder-badged users.
+  // A Founder who is a sub-admin is an appointment candidate, not a primary manager.
+  const isPrimary = profile?.isAdmin === true &&
+    (profile.adminType === undefined || (profile.isFounder === true && profile.adminType === "super"));
   if (!isPrimary) return null;
-  const candidates = users.filter((u) => u.isAdmin && u.adminType === "sub");
-  const appointed = users.filter((u) => u.isAdmin && u.adminType === "super" && !u.isFounder);
+  const candidates = users.filter((u) => u.isAdmin === true && u.adminType === "sub" && u.uid !== user?.uid);
+  const appointed = users.filter((u) => u.isAdmin === true && u.adminType === "super");
   async function changeRole(uid: string, action: "promote" | "demote") {
-    if (!user || !window.confirm(`Are you sure you want to ${action} this administrator?`)) return;
+    if (!user) return;
+    const target = action === "promote" ? candidates.find((u) => u.uid === uid) : appointed.find((u) => u.uid === uid);
+    if (!target) {
+      toast.error("This account is no longer eligible for the selected role change.");
+      return;
+    }
+    if (!window.confirm(`Are you sure you want to ${action} ${target.displayName || target.email || target.uid}?`)) return;
     setBusy(uid);
     try {
       const token = await user.getIdToken();
@@ -49,12 +58,13 @@ export default function SuperRoleManager({
         <select aria-label="Select sub-admin to promote" value={selected} onChange={(e) => setSelected(e.target.value)}
           className="min-w-0 flex-1 rounded-xl border border-gold/25 bg-background p-3 text-text">
           <option value="">Choose a sub-admin</option>
-          {candidates.map((u) => <option key={u.uid} value={u.uid}>{u.displayName || u.email || u.uid}</option>)}
+          {candidates.map((u) => <option key={u.uid} value={u.uid}>{u.displayName || u.email || u.uid}{u.isFounder ? " (Founder)" : ""}</option>)}
         </select>
-        <button type="button" disabled={!selected || appointed.length >= 2 || busy !== null}
+        <button type="button" disabled={!candidates.some((u) => u.uid === selected) || appointed.length >= 2 || busy !== null}
           onClick={() => changeRole(selected, "promote")}
           className="rounded-xl bg-gold px-4 py-2 font-semibold text-background disabled:opacity-50">Promote</button>
       </div>
+      {candidates.length === 0 && <p className="mt-2 font-noto text-xs text-muted">No eligible sub-admins are available. Assign the sub-admin role to a user before making an appointment.</p>}
       <div className="mt-4 space-y-2">
         {appointed.map((u) => (
           <div key={u.uid} className="flex items-center justify-between gap-3 rounded-xl border border-gold/15 p-3">
