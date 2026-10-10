@@ -34,8 +34,11 @@ jobs:
           node --check scripts/import-classics.js
           node --check scripts/classics-catalog.cjs
           node --check scripts/test-classics-catalog.cjs
+          node --check scripts/audit-classics.js
+          node --check scripts/test-reader-routes.cjs
           node --check scripts/backfill-chapter-pricing.js
           node scripts/test-classics-catalog.cjs
+          node scripts/test-reader-routes.cjs
       - name: ESLint 9 compatibility
         run: npm run lint
       - name: TypeScript
