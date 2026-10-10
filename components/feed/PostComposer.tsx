@@ -223,6 +223,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   const forYouEligible = getForYouEligibility(profile);
 
   function resetComposer() {
+    setDiscardConfirm(false);
+    setPreviewMode(false);
     setContent("");
     setType("update");
     setMediaKind("none");
@@ -238,6 +240,15 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     setDraftId(null);
     setEmojiOpen(false);
     setExpanded(false);
+  }
+
+  function requestClose() {
+    if (posting || savingDraft) return;
+    if (content.trim() || images.length || video || pollOptions.some((option) => option.trim())) {
+      setDiscardConfirm(true);
+      return;
+    }
+    resetComposer();
   }
 
   function insertAtCursor(snippet: string) {
@@ -503,14 +514,14 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 30, stiffness: 300 }}
               onClick={(e) => e.stopPropagation()}
-              className="flex h-[92vh] w-full flex-col rounded-t-3xl bg-bg sm:h-auto sm:max-h-[85vh] sm:max-w-lg sm:rounded-3xl"
+              className="flex h-[100dvh] w-full flex-col bg-bg sm:h-[92dvh] sm:max-h-[92dvh] sm:max-w-4xl sm:rounded-2xl"
             >
               {/* ---- Top row ---- */}
               <div className="flex shrink-0 items-center justify-between border-b border-bg4 px-4 py-3">
-                <button type="button" onClick={resetComposer} aria-label="Close" className="text-text hover:text-clay2">
+                <button type="button" onClick={requestClose} aria-label="Close" className="text-text hover:text-clay2">
                   <X className="h-5 w-5" />
                 </button>
-                <p className="font-cinzel text-sm text-text">New Post</p>
+                <div className="flex items-center gap-3"><p className="font-cinzel text-sm text-text">Create post</p><button type="button" onClick={() => setPreviewMode((current) => !current)} className="rounded-full border border-bg4 px-3 py-1 font-noto text-xs text-muted hover:text-text">{previewMode ? "Edit" : "Preview"}</button></div>
                 <button
                   type="button"
                   onClick={handlePost}
