@@ -22,6 +22,8 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       });
       await setDoc(doc(db,"users","admin"), { isAdmin: true, adminType: "super", coins: 0 });
       await setDoc(doc(db,"creatorWorks","work"), { creatorId: "creator", status: "published", title: "Demo" });
+      await setDoc(doc(db,"creatorWorks","pending-work"), { creatorId: "creator", status: "pending", title: "Private" });
+      await setDoc(doc(db,"series","pending-work","draftChapters","sample"), { chapterNumber:1, title:"Review draft", images:[], content:"Draft", coinPrice:0, savedAt:"2026-10-10" });
       await setDoc(doc(db,"publishedSeries","work"), {
         authorId: "creator", isClassic: false, source: "creator", chapterCount: 6,
       });
@@ -49,6 +51,21 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     const creator = env.authenticatedContext("creator").firestore();
     const admin = env.authenticatedContext("admin").firestore();
 
+    // No public access to pending submissions or review chapters.
+    await assertFails(getDoc(doc(anon,"creatorWorks","pending-work")));
+    await assertFails(getDoc(doc(reader,"creatorWorks","pending-work")));
+    await assertSucceeds(getDoc(doc(creator,"creatorWorks","pending-work")));
+    await assertSucceeds(getDoc(doc(admin,"creatorWorks","pending-work")));
+    await assertSucceeds(getDoc(doc(anon,"creatorWorks","work")));
+    await assertSucceeds(getDoc(doc(creator,"series","pending-work","draftChapters","sample")));
+    await assertSucceeds(getDoc(doc(admin,"series","pending-work","draftChapters","sample")));
+    await assertFails(getDoc(doc(reader,"series","pending-work","draftChapters","sample")));
+    await assertSucceeds(setDoc(doc(creator,"series","pending-work","draftChapters","second"), {
+      chapterNumber:2,title:"More to review",coinPrice:0,images:[],content:"Sample",savedAt:"2026-10-10"
+    }));
+    await assertFails(setDoc(doc(reader,"series","pending-work","draftChapters","forged"), {
+      chapterNumber:2,title:"Forged",coinPrice:0,images:[]
+    }));
     await assertSucceeds(getDoc(doc(anon,"series","work","chapters","first")));
     await assertFails(getDoc(doc(anon,"series","mature","chapters","first")));
     await assertFails(getDoc(doc(reader,"series","mature","chapters","first")));

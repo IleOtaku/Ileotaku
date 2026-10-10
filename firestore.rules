@@ -522,7 +522,15 @@ service cloud.firestore {
 
     // Actual runtime collection used by the app.
     match /creatorWorks/{workId} {
-      allow read: if true;
+      // Review submissions are private to their creator and moderators.
+      // Published catalog cards use publishedSeries; do not expose
+      // unpublished synopses/metadata to arbitrary visitors.
+      allow get: if isAdmin()
+        || (resource != null && (resource.data.get('status', '') == 'published'
+          || (isSignedIn() && resource.data.creatorId == request.auth.uid)));
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.creatorId == request.auth.uid)
+        || resource.data.get('status', '') == 'published';
       allow create: if isSignedIn() && request.resource.data.creatorId == request.auth.uid;
       // The current owner may change anything on their own work (Part 12's edit-series-details,
       // add/delete chapter counters, etc). A DIFFERENT signed-in user may ONLY ever rewrite the
