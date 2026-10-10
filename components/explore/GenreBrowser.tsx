@@ -9,6 +9,7 @@ import type { MangaListItem } from "@/lib/apis/types";
 import { Skeleton } from "@/components/ui";
 
 const GENRE_EMOJIS: Record<string, string> = {
+  Classics: "📜",
   Action: "⚔️",
   Adventure: "🗺️",
   Comedy: "😂",
@@ -64,7 +65,7 @@ export default function GenreBrowser() {
   return (
     <div>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-9">
-        {GENRES.map((genre) => {
+        {[...GENRES, "Classics"].map((genre) => {
           const active = activeGenre === genre;
           return (
             <button
@@ -89,7 +90,7 @@ export default function GenreBrowser() {
           Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="aspect-[3/4] rounded-xl" />)
         ) : items.length === 0 ? (
           <p className="col-span-full font-noto text-sm text-muted">
-            No titles in this genre yet — check back soon.
+            {activeGenre ? `No available titles tagged ${activeGenre} yet.` : "No titles available yet."}
           </p>
         ) : (
           items.slice(0, 12).map((item) => (
