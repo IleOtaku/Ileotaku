@@ -57,7 +57,7 @@ NEXT_PUBLIC_FIREBASE_APP_ID=...
 
 ## 7. Run the admin seed script
 
-The seed script creates the ÍléOtaku admin account in both Firebase Auth and Firestore.
+The seed script creates the ÍléOtaku admin account in both Firebase Auth and Firestore. For a **new** admin account only, provide a unique 16+ character `ILEOTAKU_ADMIN_INITIAL_PASSWORD` through a local environment variable. Never commit it. The script does not overwrite passwords of existing accounts.
 
 1. In the Firebase Console, go to **Project Settings → Service Accounts → Generate new
    private key**. Save the downloaded file as `serviceAccountKey.json` in the project root
@@ -71,8 +71,7 @@ The seed script creates the ÍléOtaku admin account in both Firebase Auth and F
 3. The script prints the admin credentials to the console when it finishes:
 
    ```
-   Email:    admin@ileotaku.com
-   Password: IleOtaku@Admin2025!
+   Email:    admin@ileotaku.com\n    Password: set privately via ILEOTAKU_ADMIN_INITIAL_PASSWORD on first creation only
    ```
 
    Sign in with these at `/auth/login` to reach the admin console. **Change this password**
@@ -140,7 +139,11 @@ own header comment for exactly what it does and doesn't touch — it needs `serv
 | Field    | Value                     |
 | -------- | ------------------------- |
 | Email    | `admin@ileotaku.com`      |
-| Password | `IleOtaku@Admin2025!`     |
+| Password | Set privately during initial seeding. Never committed. |
 
 These are seeded by `npm run seed:admin` (step 7) — they don't exist until you run it against
 your own Firebase project.
+
+## Security note
+
+The original seed script and previous documentation included an old plaintext credential. It must be considered compromised, including in Git history. Rotate the account password through Firebase Authentication and do not reuse the former value. Existing credentials are never reset by the repaired seeder.

@@ -22,7 +22,7 @@ const { getAuth } = require("firebase-admin/auth");
 const { getFirestore } = require("firebase-admin/firestore");
 
 const ADMIN_EMAIL = "admin@ileotaku.com";
-const ADMIN_PASSWORD = "IleOtaku@Admin2025!";
+const ADMIN_PASSWORD = process.env.ILEOTAKU_ADMIN_INITIAL_PASSWORD;
 const ADMIN_DISPLAY_NAME = "ÍléOtaku Admin";
 
 function initAdminApp() {
@@ -64,14 +64,16 @@ async function seedAdmin() {
   let userRecord;
   try {
     userRecord = await auth.getUserByEmail(ADMIN_EMAIL);
-    console.log(`ℹ️  Admin auth user already exists (${userRecord.uid}) — updating password + profile.`);
+    console.log(`ℹ️  Admin auth user already exists (${userRecord.uid}); preserving its existing password.`);
+    // Never reset a live admin's password when re-seeding account metadata.
     await auth.updateUser(userRecord.uid, {
-      password: ADMIN_PASSWORD,
       displayName: ADMIN_DISPLAY_NAME,
-      emailVerified: true,
     });
   } catch (error) {
     if (error.code !== "auth/user-not-found") throw error;
+    if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < 16) {
+      throw new Error("Set ILEOTAKU_ADMIN_INITIAL_PASSWORD (16+ characters) only when creating a brand-new admin.");
+    }
     userRecord = await auth.createUser({
       email: ADMIN_EMAIL,
       password: ADMIN_PASSWORD,

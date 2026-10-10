@@ -246,7 +246,7 @@ export async function sendDM(
       if ((convo.unreadCounts?.[uid] ?? 0) > 0) continue;
       const mute = convo.mutedBy?.[uid];
       if (mute && (mute.until === "forever" || new Date(mute.until).getTime() > Date.now())) continue;
-      sendPushToUser(uid, NotificationType.NEW_MESSAGE, pushTitle, pushBody, "/messages").catch(() => {});
+      sendPushToUser(uid, NotificationType.NEW_MESSAGE, pushTitle, pushBody, "/messages", { conversationId }).catch(() => {});
     }
 
     // Group @mentions — best-effort, never let a notification failure fail the send itself.

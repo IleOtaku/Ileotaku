@@ -522,8 +522,20 @@ service cloud.firestore {
 
     // Actual runtime collection used by the app.
     match /creatorWorks/{workId} {
-      allow read: if true;
-      allow create: if isSignedIn() && request.resource.data.creatorId == request.auth.uid;
+      // Review submissions are private to their creator and moderators.
+      // Published catalog cards use publishedSeries; do not expose
+      // unpublished synopses/metadata to arbitrary visitors.
+      allow get: if isAdmin()
+        || (resource != null && (resource.data.get('status', '') == 'published'
+          || (isSignedIn() && resource.data.creatorId == request.auth.uid)));
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.creatorId == request.auth.uid)
+        || resource.data.get('status', '') == 'published';
+      allow create: if isSignedIn() && request.resource.data.creatorId == request.auth.uid
+        && request.resource.data.get("status", "") == "pending"
+        && request.resource.data.get("earnings", 0) == 0
+        && request.resource.data.get("views", 0) == 0
+        && request.resource.data.get("isFeatured", false) == false;
       // The current owner may change anything on their own work (Part 12's edit-series-details,
       // add/delete chapter counters, etc). A DIFFERENT signed-in user may ONLY ever rewrite the
       // 5 ownership fields — never anything else — which is exactly and only what
@@ -537,7 +549,7 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (isSignedIn() && resource.data.creatorId == request.auth.uid
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
-            ["creatorId", "authorId", "isFeatured", "isHidden", "certId",
+            ["creatorId", "authorId", "isFeatured", "isHidden", "earnings", "views", "certId",
              "issuedAt", "registrationNumber", "authorVerified", "authorVerifiedType"])
           && (request.resource.data.get('status', 'draft') == resource.data.get('status', 'draft')
             || (resource.data.get('status', 'draft') in ['draft', 'rejected']
@@ -808,13 +820,39 @@ service cloud.firestore {
         && (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(
             ["lastMessage", "lastMessageAt", "lastSenderId", "lastMessageSeenBy", "unreadCounts",
-             "name", "description", "photoURL", "participants", "participantNames",
-             "participantPhotos", "adminUids", "hiddenFor", "inviteCode", "memberTags",
+             "hiddenFor",
              // sendDM() clears archivedBy in the SAME write that bumps lastMessage/unreadCounts (a new message
              // brings an archived chat back). `archivedBy` was only ever allowed on its own (branch below), so once
              // ANY member had archived a chat, every message sent in it saved fine but its follow-up conversation
              // update was refused — stale preview, no unread badges, the chat never un-archived.
              "archivedBy"])
+          // Membership, admin privileges, and group metadata are privileged.
+          // A member must not self-promote through a crafted SDK request.
+          || (resource.data.get("type", "") == "group"
+            && resource.data.get("adminUids", []).hasAny([request.auth.uid])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "name", "description", "photoURL", "participants",
+              "participantNames", "participantPhotos", "adminUids",
+              "inviteCode", "memberTags"
+            ])
+            && request.auth.uid in request.resource.data.participants
+            && request.resource.data.get("adminUids", []).hasAll([resource.data.creatorUid]))
+          // Non-admins may leave ONLY themselves, not kick somebody else.
+          || (resource.data.get("type", "") == "group"
+            && resource.data.get("creatorUid", "") != request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "participants", "adminUids", "memberTags"
+            ])
+            && request.resource.data.participants.size() == resource.data.participants.size() - 1
+            && resource.data.participants.hasAll(request.resource.data.participants)
+            && !(request.auth.uid in request.resource.data.participants)
+            && (request.resource.data.get("adminUids", []) == resource.data.get("adminUids", [])
+              || (resource.data.get("adminUids", []).hasAny([request.auth.uid])
+                && request.resource.data.get("adminUids", []).size() == resource.data.get("adminUids", []).size() - 1
+                && resource.data.get("adminUids", []).hasAll(request.resource.data.get("adminUids", []))
+                && !(request.auth.uid in request.resource.data.get("adminUids", []))))
+            && request.resource.data.get("memberTags", {}).diff(resource.data.get("memberTags", {}))
+              .affectedKeys().hasOnly([request.auth.uid]))
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["archivedBy"])
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["nicknames"])
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["mutedBy"])
@@ -859,6 +897,7 @@ service cloud.firestore {
         // branch above (no participant check here either), just for this one narrow, cosmetic-
         // only message shape.
         allow create: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
           && (request.resource.data.senderId == request.auth.uid
             || (request.resource.data.senderId == "system" && request.resource.data.isSystem == true));
 

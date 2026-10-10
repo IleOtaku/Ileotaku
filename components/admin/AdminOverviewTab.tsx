@@ -62,6 +62,7 @@ export default function AdminOverviewTab({
 }: AdminOverviewTabProps) {
   const [stats, setStats] = useState<AdminOverviewStats | null>(null);
   const [revenue, setRevenue] = useState<DailyRevenuePoint[]>([]);
+  const [revenueError, setRevenueError] = useState<string | null>(null);
   const [topSeries, setTopSeries] = useState<TopSeriesEntry[]>([]);
   const [topCreators, setTopCreators] = useState<TopCreatorEntry[]>([]);
   const [recentSignups, setRecentSignups] = useState<UserProfile[]>([]);
@@ -94,25 +95,32 @@ export default function AdminOverviewTab({
 
   async function load(setBusy: (v: boolean) => void, controller?: { cancelled: boolean }) {
     setBusy(true);
-    try {
-      const [s, r, ts, tc, rs] = await Promise.all([
-        getAdminOverviewStats(),
-        getRevenueLast7Days(),
-        getTopSeriesByReadsThisWeek(),
-        getTopCreatorsByEarningsThisMonth(),
-        getRecentSignups(10),
-      ]);
-      if (controller?.cancelled) return;
-      setStats(s);
-      setRevenue(r);
-      setTopSeries(ts);
-      setTopCreators(tc);
-      setRecentSignups(rs);
-    } catch {
-      if (!controller?.cancelled) toast.error("Some overview data couldn't load.");
-    } finally {
-      if (!controller?.cancelled) setBusy(false);
+    const [s, r, ts, tc, rs] = await Promise.allSettled([
+      getAdminOverviewStats(),
+      getRevenueLast7Days(),
+      getTopSeriesByReadsThisWeek(),
+      getTopCreatorsByEarningsThisMonth(),
+      getRecentSignups(10),
+    ] as const);
+    if (controller?.cancelled) return;
+    if (s.status === "fulfilled") setStats(s.value);
+    else {
+      setStats(prev => prev ?? {
+        totalUsers: 0, platinumUsers: 0, activeCreators: 0, publishers: 0,
+        pendingReviews: 0, openReports: 0, revenueThisMonthNGN: 0, todaySignups: 0,
+      });
+      toast.error("Admin overview stats could not load. Use Refresh to retry.");
     }
+    if (r.status === "fulfilled") {
+      setRevenue(r.value);
+      setRevenueError(null);
+    } else {
+      setRevenueError(r.reason instanceof Error ? r.reason.message : "Revenue unavailable.");
+    }
+    if (ts.status === "fulfilled") setTopSeries(ts.value);
+    if (tc.status === "fulfilled") setTopCreators(tc.value);
+    if (rs.status === "fulfilled") setRecentSignups(rs.value);
+    setBusy(false);
   }
 
   async function handleRefresh() {
@@ -156,7 +164,13 @@ export default function AdminOverviewTab({
             <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} /> Refresh
           </button>
         </div>
-        <RevenueBarChart data={revenue} />
+        {revenueError ? (
+          <div role="alert" className="rounded-xl border border-clay/40 bg-clay/10 p-5 font-noto text-sm text-text">
+            <p className="font-syne font-semibold">Revenue data unavailable</p>
+            <p className="mt-2 text-xs text-muted">{revenueError}</p>
+            <p className="mt-2 text-xs text-muted">Check Firebase Admin service credentials or use Refresh. Zero revenue is not assumed when a query fails.</p>
+          </div>
+        ) : <RevenueBarChart data={revenue} />}
       </section>
 
       <section className="grid gap-6 sm:grid-cols-2">

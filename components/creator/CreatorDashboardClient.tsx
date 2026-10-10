@@ -492,6 +492,7 @@ export default function CreatorDashboardClient() {
         open={draftsWorkId !== null}
         onClose={() => setDraftsWorkId(null)}
         workId={draftsWorkId}
+        canPublish={works.some(w => w.id === draftsWorkId && w.status === "published")}
         onPublished={refreshWorks}
       />
 

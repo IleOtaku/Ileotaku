@@ -14,10 +14,11 @@ export interface ChapterDraftsModalProps {
   workId: string | null;
   /** Bumps the parent's chapterCount display after a draft is published. */
   onPublished: () => void;
+  canPublish?: boolean;
 }
 
 /** Lists a work's saved-but-unpublished chapter drafts, each with Publish/Delete. */
-export default function ChapterDraftsModal({ open, onClose, workId, onPublished }: ChapterDraftsModalProps) {
+export default function ChapterDraftsModal({ open, onClose, workId, onPublished, canPublish = false }: ChapterDraftsModalProps) {
   const [drafts, setDrafts] = useState<ChapterDraft[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -100,14 +101,14 @@ export default function ChapterDraftsModal({ open, onClose, workId, onPublished 
               >
                 <Trash2 className="h-4 w-4" />
               </button>
-              <button
+              {canPublish && <button
                 type="button"
                 onClick={() => handlePublish(d)}
                 disabled={busyId === d.id}
                 className="btn-primary shrink-0 px-3 py-1.5 text-xs disabled:opacity-50"
               >
                 {busyId === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Publish"}
-              </button>
+              </button>}
             </div>
           ))}
         </div>

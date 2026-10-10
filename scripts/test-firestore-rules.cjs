@@ -22,6 +22,16 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       });
       await setDoc(doc(db,"users","admin"), { isAdmin: true, adminType: "super", coins: 0 });
       await setDoc(doc(db,"creatorWorks","work"), { creatorId: "creator", status: "published", title: "Demo" });
+      await setDoc(doc(db,"creatorWorks","pending-work"), { creatorId: "creator", status: "pending", title: "Private" });
+      await setDoc(doc(db,"series","pending-work","draftChapters","sample"), { chapterNumber:1, title:"Review draft", images:[], content:"Draft", coinPrice:0, savedAt:"2026-10-10" });
+      await setDoc(doc(db,"conversations","group"), {
+        type:"group", creatorUid:"creator", participants:["creator","reader"],
+        adminUids:["creator"], participantNames:{creator:"Creator",reader:"Reader"},
+        memberTags:{}, lastMessage:"", unreadCounts:{reader:0,creator:0}
+      });
+      await setDoc(doc(db,"conversations","private"), {
+        type:"direct", participants:["creator","reader"], lastMessage:""
+      });
       await setDoc(doc(db,"publishedSeries","work"), {
         authorId: "creator", isClassic: false, source: "creator", chapterCount: 6,
       });
@@ -49,6 +59,21 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     const creator = env.authenticatedContext("creator").firestore();
     const admin = env.authenticatedContext("admin").firestore();
 
+    // No public access to pending submissions or review chapters.
+    await assertFails(getDoc(doc(anon,"creatorWorks","pending-work")));
+    await assertFails(getDoc(doc(reader,"creatorWorks","pending-work")));
+    await assertSucceeds(getDoc(doc(creator,"creatorWorks","pending-work")));
+    await assertSucceeds(getDoc(doc(admin,"creatorWorks","pending-work")));
+    await assertSucceeds(getDoc(doc(anon,"creatorWorks","work")));
+    await assertSucceeds(getDoc(doc(creator,"series","pending-work","draftChapters","sample")));
+    await assertSucceeds(getDoc(doc(admin,"series","pending-work","draftChapters","sample")));
+    await assertFails(getDoc(doc(reader,"series","pending-work","draftChapters","sample")));
+    await assertSucceeds(setDoc(doc(creator,"series","pending-work","draftChapters","second"), {
+      chapterNumber:2,title:"More to review",coinPrice:0,images:[],content:"Sample",savedAt:"2026-10-10"
+    }));
+    await assertFails(setDoc(doc(reader,"series","pending-work","draftChapters","forged"), {
+      chapterNumber:2,title:"Forged",coinPrice:0,images:[]
+    }));
     await assertSucceeds(getDoc(doc(anon,"series","work","chapters","first")));
     await assertFails(getDoc(doc(anon,"series","mature","chapters","first")));
     await assertFails(getDoc(doc(reader,"series","mature","chapters","first")));
@@ -85,6 +110,27 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     }));
     await assertFails(setDoc(doc(reader,"ownershipTransfers","fake"), {
       workId:"work",fromUid:"reader",toUid:"admin",status:"pending",
+    }));
+    await assertFails(updateDoc(doc(creator,"creatorWorks","work"), { earnings: 999999 }));
+    await assertFails(updateDoc(doc(creator,"creatorWorks","work"), { views: 999999 }));
+    await assertFails(setDoc(doc(creator,"creatorWorks","inflated"), {
+      creatorId:"creator",status:"pending",earnings:100000,views:0
+    }));
+    await assertFails(setDoc(doc(creator,"creatorWorks","fake-published"), { creatorId:"creator",status:"published",views:0,earnings:0 }));
+    await assertFails(setDoc(doc(creator,"creatorWorks","fake-featured"), { creatorId:"creator",status:"pending",isFeatured:true,views:0,earnings:0 }));
+    await assertSucceeds(setDoc(doc(creator,"creatorWorks","legit"), {
+      creatorId:"creator",status:"pending",earnings:0,views:0
+    }));
+    await assertFails(updateDoc(doc(reader,"conversations","group"), { adminUids:["creator","reader"] }));
+    await assertFails(updateDoc(doc(reader,"conversations","group"), { participants:["reader"] }));
+    await assertFails(updateDoc(doc(reader,"conversations","group"), { name:"Pwned" }));
+    await assertSucceeds(updateDoc(doc(creator,"conversations","group"), { name:"New group name" }));
+    await assertSucceeds(updateDoc(doc(reader,"conversations","group"), { lastMessage:"A legitimate chat preview" }));
+    await assertFails(setDoc(doc(admin,"conversations","private","messages","spoof"), {
+      senderId:"system",isSystem:true,text:"Pretend system"
+    }));
+    await assertSucceeds(setDoc(doc(reader,"conversations","private","messages","legit"), {
+      senderId:"reader",text:"Hello"
     }));
     await assertFails(updateDoc(doc(reader,"creatorWorks","work"), { creatorId: "reader" }));
     await assertFails(updateDoc(doc(creator,"creatorWorks","work"), { status: "published", creatorId: "reader" }));

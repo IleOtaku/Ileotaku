@@ -32,6 +32,7 @@ jobs:
       - name: Validate migration and import scripts
         run: |
           node --check scripts/import-classics.js
+          node --check scripts/import-open-comic.js
           node --check scripts/classics-catalog.cjs
           node --check scripts/test-classics-catalog.cjs
           node --check scripts/audit-classics.js
@@ -39,6 +40,7 @@ jobs:
           node --check scripts/backfill-chapter-pricing.js
           node scripts/test-classics-catalog.cjs
           node scripts/test-reader-routes.cjs
+          node scripts/test-admin-review-revenue.cjs
       - name: ESLint 9 compatibility
         run: npm run lint
       - name: TypeScript
@@ -85,6 +87,18 @@ jobs:
       - name: Validate 50 full Gutenberg imports without Firestore writes
         continue-on-error: true
         run: node scripts/import-classics.js --source=catalog --limit=50
+
+  open-comic-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Validate the full openly licensed comic catalog and real artwork without Firestore writes
+        run: node scripts/import-open-comic.js --limit=39
 
   dependency-audit:
     runs-on: ubuntu-latest

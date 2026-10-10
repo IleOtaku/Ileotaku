@@ -47,7 +47,7 @@ const SERIES = "series";
 export async function getAfricanOriginals(take = 12): Promise<PublishedSeries[]> {
   try {
     const all = await getAllPublishedSeries(take * 3);
-    return all.filter((s) => !s.isClassic && (s.format ?? "").toLowerCase() !== "prose").slice(0, take);
+    return all.filter((s) => s.source === "creator" && !s.isClassic && (s.format ?? "").toLowerCase() !== "prose").slice(0, take);
   } catch (error) {
     await logError(error, { operation: "getAfricanOriginals" });
     return [];
@@ -211,6 +211,20 @@ export async function getClassicsShelf(take = 12): Promise<PublishedSeries[]> {
       .filter((s) => !s.isHidden && s.source === "public_domain");
   } catch (error) {
     await logError(error, { operation: "getClassicsShelf" });
+    return [];
+  }
+}
+
+/** Curated licensed comics are separate from author-submitted African originals. */
+export async function getOpenLicensedComicsShelf(take = 12): Promise<PublishedSeries[]> {
+  try {
+    const snap = await getDocs(query(
+      collection(db, PUBLISHED_SERIES), where("source", "==", "open_license"), limit(take)
+    ));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }) as PublishedSeries)
+      .filter(s => !s.isHidden && !!s.licenseURL && !!s.attribution);
+  } catch (error) {
+    await logError(error, { operation: "getOpenLicensedComicsShelf" });
     return [];
   }
 }
@@ -447,6 +461,10 @@ export async function getPublishedSeriesDetail(workId: string): Promise<MangaDet
     contentWarnings: series.contentWarnings,
     trailerUrl: series.trailerUrl,
     ageRating: series.ageRating,
+    license: series.license,
+    licenseURL: series.licenseURL,
+    originalSourceURL: series.originalSourceURL,
+    attribution: series.attribution,
   };
 }
 
@@ -768,7 +786,7 @@ export async function incrementChapterReads(workId: string, chapterId: string): 
 
 /* ============================== Chapter drafts (Part 12) ============================== */
 
-export async function getChapterDrafts(workId: string): Promise<ChapterDraft[]> {
+export async function getChapterDrafts(workId: string, opts?: { strict?: boolean }): Promise<ChapterDraft[]> {
   try {
     const snap = await getDocs(collection(db, SERIES, workId, "draftChapters"));
     return snap.docs
@@ -776,6 +794,7 @@ export async function getChapterDrafts(workId: string): Promise<ChapterDraft[]> 
       .sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1));
   } catch (error) {
     await logError(error, { operation: "getChapterDrafts", workId });
+    if (opts?.strict) throw error;
     return [];
   }
 }
@@ -804,9 +823,8 @@ export async function saveChapterDraft(workId: string, draft: NewChapterInput): 
  */
 export async function updateChapterDraft(workId: string, draftId: string, draft: NewChapterInput): Promise<void> {
   const series = await getPublishedSeries(workId);
-  if (!series) throw new Error("This work is not published.");
-  const author = await getUserProfile(series.authorId);
-  const safePrice = effectiveCreatorChapterPrice(draft.chapterNumber, draft.coinPrice, author);
+  const author = series ? await getUserProfile(series.authorId) : null;
+  const safePrice = series ? effectiveCreatorChapterPrice(draft.chapterNumber, draft.coinPrice, author) : 0;
   const wordCount = draft.content === undefined ? undefined : countWords(draft.content);
   await updateDoc(doc(db, SERIES, workId, "draftChapters", draftId), {
     chapterNumber: draft.chapterNumber,

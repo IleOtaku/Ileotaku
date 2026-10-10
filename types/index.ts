@@ -470,7 +470,11 @@ export interface PublishedSeries {
   description: string;
   coverImage: string;
   genres: string[];
-  source: "creator" | "public_domain";
+  source: "creator" | "public_domain" | "open_license";
+  license?: string;
+  licenseURL?: string;
+  originalSourceURL?: string;
+  attribution?: string;
   isClassic?: boolean;
   isPublicDomain?: boolean;
   creatorPayoutsEnabled?: boolean;

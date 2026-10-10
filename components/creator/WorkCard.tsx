@@ -115,7 +115,7 @@ export default function WorkCard({
                       <FileEdit className="h-3.5 w-3.5" /> Edit Series
                     </button>
                   )}
-                  {work.status === "published" && onViewDrafts && (
+                  {onViewDrafts && (
                     <button
                       type="button"
                       onClick={() => {
@@ -195,7 +195,7 @@ export default function WorkCard({
           <span className="text-gold2">${work.earnings.toFixed(2)}</span>
         </div>
 
-        {work.status === "published" && (
+        {["published", "pending", "rejected"].includes(work.status) && (
           <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-bg4 pt-3">
             {onAddChapter && (
               <button
@@ -203,10 +203,10 @@ export default function WorkCard({
                 onClick={onAddChapter}
                 className="flex items-center gap-1.5 rounded-full bg-clay/15 px-3 py-1.5 font-noto text-xs font-semibold text-clay2 hover:bg-clay/25"
               >
-                <BookPlus className="h-3.5 w-3.5" /> Add Chapter
+                <BookPlus className="h-3.5 w-3.5" /> {work.status === "published" ? "Add Chapter" : "Add Review Chapter"}
               </button>
             )}
-            {onManageChapters && (
+            {work.status === "published" && onManageChapters && (
               <button
                 type="button"
                 onClick={onManageChapters}
@@ -215,7 +215,7 @@ export default function WorkCard({
                 <ListChecks className="h-3.5 w-3.5" /> Manage Chapters
               </button>
             )}
-            {work.certId && (
+            {work.status === "published" && work.certId && (
               <Link
                 href={`/creator/certificate/${work.certId}`}
                 className="flex items-center gap-1.5 rounded-full bg-gold/15 px-3 py-1.5 font-noto text-xs font-semibold text-gold2 hover:bg-gold/25"

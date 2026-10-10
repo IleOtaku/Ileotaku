@@ -17,7 +17,7 @@ import {
   writeBatch,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
 import { logError } from "./errorLogger";
 import { NotificationType, type AppNotification, type NotificationCategoryPreferences } from "@/types";
 
@@ -57,7 +57,7 @@ function isPushEnabled(type: NotificationType, prefs: NotificationCategoryPrefer
  * that route's own comment for why). Best-effort: a delivery failure never blocks the in-app
  * notification this always accompanies. A token the API reports as no-longer-registered is
  * pruned from the profile so it isn't retried on the next notification. */
-export async function sendPushToUser(uid: string, type: NotificationType, title: string, body: string, url: string): Promise<void> {
+export async function sendPushToUser(uid: string, type: NotificationType, title: string, body: string, url: string, proof?: { notificationId?: string; conversationId?: string }): Promise<void> {
   try {
     const snap = await getDoc(doc(db, "users", uid));
     if (!snap.exists()) return;
@@ -65,13 +65,16 @@ export async function sendPushToUser(uid: string, type: NotificationType, title:
     const tokens: string[] = snap.data().fcmTokens ?? [];
     if (tokens.length === 0) return;
 
+    const sender = auth.currentUser;
+    if (!sender) return;
+    const bearer = await sender.getIdToken();
     const results = await Promise.all(
       tokens.map(async (token) => {
         try {
           const res = await fetch("/api/notifications/send", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ token, title, body, url, type }),
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${bearer}` },
+            body: JSON.stringify({ targetUid: uid, token, title, body, url, type, ...proof }),
           });
           const data = await res.json().catch(() => ({}));
           return { token, notRegistered: data?.notRegistered === true };
@@ -103,7 +106,7 @@ export async function createNotification(
   actionURL: string,
   imageURL?: string
 ): Promise<void> {
-  await addDoc(notificationsCollection(uid), {
+  const notification = await addDoc(notificationsCollection(uid), {
     type,
     title,
     body,
@@ -112,7 +115,7 @@ export async function createNotification(
     isRead: false,
     createdAt: new Date().toISOString(),
   });
-  await sendPushToUser(uid, type, title, body, actionURL);
+  await sendPushToUser(uid, type, title, body, actionURL, { notificationId: notification.id });
 }
 
 export async function markAsRead(uid: string, notifId: string): Promise<void> {
