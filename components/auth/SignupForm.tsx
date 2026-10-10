@@ -8,6 +8,8 @@ import toast from "react-hot-toast";
 import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { friendlyError, signUpEmail } from "@/lib/auth";
+import { HandleTakenError, isValidHandleFormat } from "@/lib/handles";
+import { getUserProfile } from "@/lib/firestore";
 import { redeemPendingReferral, ensureReferralCode } from "@/lib/referrals";
 import SocialButtons from "./SocialButtons";
 
@@ -39,6 +41,7 @@ export default function SignupForm() {
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [birthYear, setBirthYear] = useState("");
@@ -51,8 +54,12 @@ export default function SignupForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!firstName.trim() || !email.trim() || !password || !birthYear) {
+    if (!firstName.trim() || !username.trim() || !email.trim() || !password || !birthYear) {
       toast.error("Please fill in every field.");
+      return;
+    }
+    if (!isValidHandleFormat(username)) {
+      toast.error("Username must be 3-20 letters, numbers or underscores.");
       return;
     }
     if (password.length < 6) {
@@ -61,7 +68,9 @@ export default function SignupForm() {
     }
     setSubmitting(true);
     try {
-      const cred = await signUpEmail(`${firstName.trim()} ${lastName.trim()}`.trim(), email.trim(), password, Number(birthYear));
+      const cred = await signUpEmail(`${firstName.trim()} ${lastName.trim()}`.trim(), email.trim(), password, Number(birthYear), username.trim());
+      const savedProfile = await getUserProfile(cred.user.uid).catch(() => null);
+      if (!savedProfile?.handle) toast.error("Account created, but your username could not be reserved. Choose another when prompted.");
 
       // Create a unique server-reserved code and settle a pending invite exactly
       // once. Failed settlements retain the referral for retry after sign-in.
@@ -73,7 +82,7 @@ export default function SignupForm() {
       setSuccess(true);
       setTimeout(() => router.push("/reader"), 1800);
     } catch (err) {
-      toast.error(friendlyError(err));
+      toast.error(err instanceof HandleTakenError ? "That username is already taken. Please try another." : friendlyError(err));
     } finally {
       setSubmitting(false);
     }
@@ -156,6 +165,26 @@ export default function SignupForm() {
               placeholder="Lovelace"
             />
           </div>
+        </div>
+
+        <div>
+          <label htmlFor="signup-username" className="mb-1.5 block font-syne text-xs font-semibold text-muted">Username</label>
+          <div className="relative">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-syne text-muted">@</span>
+            <input
+              id="signup-username"
+              className="input-base pl-8"
+              value={username}
+              onChange={(e) => setUsername(e.target.value.replace(/^@/, ""))}
+              placeholder="yourusername"
+              autoComplete="username"
+              minLength={3}
+              maxLength={20}
+              pattern="[A-Za-z0-9_]{3,20}"
+              required
+            />
+          </div>
+          <p className="mt-1 font-noto text-[11px] text-muted">Unique, 3–20 characters. Letters, numbers and underscores only.</p>
         </div>
 
         <div>

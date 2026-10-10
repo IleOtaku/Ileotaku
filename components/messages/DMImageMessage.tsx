@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ImageOff } from "lucide-react";
 import MentionText from "@/components/ui/MentionText";
 import { cn } from "@/lib/utils";
+import { getOptimizedImageUrl } from "@/lib/cloudinary";
 import ImageViewer from "./ImageViewer";
 
 export interface DMImageMessageProps {
@@ -36,6 +37,7 @@ export function DMImageMessage({ url, urls, caption, isOwn, width, height, allow
   const all = urls && urls.length > 0 ? urls : [url];
   const [loaded, setLoaded] = useState<Record<number, boolean>>({});
   const [failed, setFailed] = useState<Record<number, boolean>>({});
+  const [retry, setRetry] = useState<Record<number, boolean>>({});
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   const single = all.length === 1;
@@ -49,6 +51,12 @@ export function DMImageMessage({ url, urls, caption, isOwn, width, height, allow
   const cardRadius = cn("rounded-2xl", isOwn ? "rounded-tr-sm" : "rounded-tl-sm");
 
   function tile(src: string, i: number, extraStyle?: React.CSSProperties, imgClass = "h-full w-full object-cover") {
+    const secureSrc = src.replace(/^http:\/\/res\.cloudinary\.com\//i, "https://res.cloudinary.com/");
+    // Older Cloudinary deliveries can fail on their original format. Retry once with
+    // an alternate public transformation. Signed/private URLs must never be rewritten.
+    const alternative = allowDownload && secureSrc.includes("res.cloudinary.com")
+      ? getOptimizedImageUrl(secureSrc, 720, 90) : secureSrc;
+    const currentSrc = retry[i] ? alternative : secureSrc;
     return (
       <button
         key={src + i}
@@ -68,12 +76,15 @@ export function DMImageMessage({ url, urls, caption, isOwn, width, height, allow
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={src}
+            src={currentSrc}
             alt=""
             loading="lazy"
             draggable={allowDownload}
             onLoad={() => setLoaded((l) => ({ ...l, [i]: true }))}
-            onError={() => setFailed((f) => ({ ...f, [i]: true }))}
+            onError={() => {
+              if (!retry[i] && alternative !== secureSrc) setRetry((r) => ({ ...r, [i]: true }));
+              else setFailed((f) => ({ ...f, [i]: true }));
+            }}
             className={cn(imgClass, "transition-opacity", loaded[i] ? "opacity-100" : "opacity-0")}
           />
         )}

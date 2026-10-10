@@ -107,13 +107,40 @@ function toMangaListItem(series: PublishedSeries): MangaListItem {
   };
 }
 
+/** Older Gutenberg imports were seeded with genres:["Classics"] only. Classify recognizable
+ * works at read time so genre discovery includes existing imports without mutating production
+ * documents. Newer import metadata can contribute subjects; unrecognized classics remain in the
+ * explicit Classics filter rather than being mislabeled as another genre. */
+const CLASSIC_GENRE_HINTS: Array<[RegExp, string[]]> = [
+  [/sherlock|holmes|baskerville|study in scarlet|sign of the four/i, ["Mystery", "Thriller"]],
+  [/pride and prejudice|sense and sensibility|emma\b|persuasion|jane eyre|wuthering heights/i, ["Romance", "Drama"]],
+  [/frankenstein/i, ["Horror", "Sci-Fi"]],
+  [/dracula|carmilla|jekyll|hyde/i, ["Horror", "Supernatural"]],
+  [/alice.s adventures|wonderland|looking.glass|peter pan|wizard of oz/i, ["Fantasy", "Adventure"]],
+  [/time machine|war of the worlds|twenty thousand leagues/i, ["Sci-Fi", "Adventure"]],
+  [/treasure island|monte cristo|three musketeers|robinson crusoe|tom sawyer|huckleberry finn/i, ["Adventure", "Action"]],
+  [/moby.dick|call of the wild|white fang/i, ["Adventure", "Drama"]],
+  [/odyssey|iliad|greek myths|norse myths/i, ["Mythology", "Adventure"]],
+  [/dorian gray|crime and punishment/i, ["Psychological", "Drama"]],
+  [/little women|anne of green gables/i, ["Slice of Life", "Drama"]],
+  [/oliver twist|great expectations|tale of two cities/i, ["Drama", "Historical"]],
+];
+function browseGenres(series: PublishedSeries): string[] {
+  const genres = Array.isArray(series.genres) ? series.genres : [];
+  if (!series.isClassic) return genres;
+  const subjects = (series as PublishedSeries & { subjects?: string[] }).subjects ?? [];
+  const hints = CLASSIC_GENRE_HINTS.filter(([pattern]) =>
+    pattern.test(series.title) || subjects.some(subject => pattern.test(subject))).flatMap(([, result]) => result);
+  return [...new Set([...genres, "Classics", ...hints])];
+}
+
 /** Browse's "All Works" tab — every format together, so a prose result can be told apart
  * (via its `format`) and routed to /story/[id] instead of the manga reader. */
 export async function listAllCreatorWorks(genre?: string): Promise<MangaListItem[]> {
   const all = await getAllPublishedSeries();
   const filtered =
     genre && genre.toLowerCase() !== "all"
-      ? all.filter((s) => s.genres.some((g) => g.toLowerCase() === genre.toLowerCase()))
+      ? all.filter((s) => browseGenres(s).some((g) => g.toLowerCase() === genre.toLowerCase()))
       : all;
   return filtered.map(toMangaListItem);
 }

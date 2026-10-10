@@ -5,6 +5,7 @@ import {
   reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithCustomToken,
   signInWithPopup,
   signOut,
   updateProfile,
@@ -16,6 +17,7 @@ import { auth, db, googleProvider } from "./firebase";
 import { logError } from "./errorLogger";
 import { getUserProfile, updateLastActive, updateUserPrefs, upsertUserProfile } from "./firestore";
 import { setOffline } from "./onlineStatus";
+import { checkHandleAvailability, claimHandle, HandleTakenError, isValidHandleFormat } from "./handles";
 import { ensureReferralCode, redeemPendingReferral } from "./referrals";
 
 /** Creates an email/password account, sets the Auth display name, and seeds the Firestore profile.
@@ -26,8 +28,29 @@ export async function signUpEmail(
   name: string,
   email: string,
   password: string,
-  birthYear?: number
+  birthYear?: number,
+  username?: string
 ): Promise<UserCredential> {
+  const desiredHandle = username?.trim().replace(/^@/, "") ?? "";
+  if (username !== undefined) {
+    if (!isValidHandleFormat(desiredHandle)) throw new Error("Username must be 3-20 letters, numbers, or underscores.");
+    // Signup starts unauthenticated, so Firestore's handles collection cannot be queried
+    // directly here. The public endpoint returns ONLY availability, never profile or email.
+    // If that endpoint is unavailable, the existing atomic claim still enforces uniqueness.
+    let available = true;
+    try {
+      const response = await fetch("/api/auth/username-availability?username=" + encodeURIComponent(desiredHandle), { cache: "no-store" });
+      if (response.ok) {
+        const result = await response.json() as { available: boolean };
+        available = result.available;
+      } else {
+        available = (await checkHandleAvailability(desiredHandle)).available;
+      }
+    } catch {
+      available = (await checkHandleAvailability(desiredHandle)).available;
+    }
+    if (!available) throw new HandleTakenError();
+  }
   const cred = await createUserWithEmailAndPassword(auth, email, password);
   await updateProfile(cred.user, { displayName: name });
   const isAdult = birthYear !== undefined ? new Date().getFullYear() - birthYear >= 18 : undefined;
@@ -48,11 +71,37 @@ export async function signUpEmail(
     ...(birthYear !== undefined ? { birthYear, isAdult } : {}),
     referralStats: { referred: [], totalCoins: 0 },
   });
+  if (desiredHandle) {
+    // The account already exists at this point; if somebody claimed this handle in the
+    // signup race, preserve their new account and let the next-signin prompt finish it.
+    await claimHandle(cred.user.uid, desiredHandle).catch((error) => {
+      if (!(error instanceof HandleTakenError)) console.error("[signup] Username reservation failed", error);
+    });
+  }
   return cred;
 }
 
-export async function signInEmail(email: string, password: string): Promise<UserCredential> {
-  const cred = await signInWithEmailAndPassword(auth, email, password);
+export async function signInEmail(emailOrUsername: string, password: string): Promise<UserCredential> {
+  const identifier = emailOrUsername.trim();
+  let cred: UserCredential;
+  if (identifier.includes("@") && !identifier.startsWith("@")) {
+    cred = await signInWithEmailAndPassword(auth, identifier, password);
+  } else {
+    const username = identifier.replace(/^@/, "").toLowerCase();
+    if (!isValidHandleFormat(username)) throw new Error("Enter a valid username or email.");
+    const response = await fetch("/api/auth/username-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null) as { message?: string } | null;
+      throw new Error(payload?.message || "Invalid username or password.");
+    }
+    const payload = await response.json() as { token: string };
+    cred = await signInWithCustomToken(auth, payload.token);
+  }
 
   // Backfills a profile a previous signup never finished writing (the tab closing, or a
   // network drop, between createUserWithEmailAndPassword and upsertUserProfile leaves the
@@ -71,7 +120,7 @@ export async function signInEmail(email: string, password: string): Promise<User
     await upsertUserProfile(cred.user.uid, {
       uid: cred.user.uid,
       displayName: cred.user.displayName ?? "ÍléOtaku Fan",
-      email: cred.user.email ?? email,
+      email: cred.user.email ?? "",
       photoURL: cred.user.photoURL ?? "",
       role: "reader",
       tier: "free",

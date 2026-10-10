@@ -29,7 +29,7 @@ export default function LoginForm() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!email.trim() || !password) {
-      toast.error("Please enter your email and password.");
+      toast.error("Please enter your username or email and password.");
       return;
     }
     setSubmitting(true);
@@ -140,13 +140,14 @@ export default function LoginForm() {
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div>
-          <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">{t("email")}</label>
+          <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">Username or email</label>
           <input
-            type="email"
+            type="text"
             className="input-base"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
+            placeholder="@username or you@example.com"
+            autoComplete="username"
             required
           />
         </div>

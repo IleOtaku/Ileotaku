@@ -161,7 +161,7 @@ async function upload(db,b,chapters){
     await series.create({
       title:b.title,description:"Public domain text by "+b.authors.map(a=>a.name).join(", "),
       authorId:"",authorName:b.authors.map(a=>a.name).join(", "),coverImage:b.formats["image/jpeg"],
-      genres:["Classics"],source:"public_domain",format:"prose",
+      genres:["Classics"],subjects:Array.isArray(b.subjects)?b.subjects.slice(0,20):[],source:"public_domain",format:"prose",
       language:b.languages[0]==="fr"?"French":"English",contentRating:"General",ageRating:"G",
       updateSchedule:"Complete",totalReads:0,totalBookmarks:0,averageRating:0,
       chapterCount:chapters.length,totalWordCount:chapters.reduce((n,s)=>n+words(s.content).length,0),

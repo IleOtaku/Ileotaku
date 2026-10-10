@@ -1616,7 +1616,7 @@ export default function MessagesClient() {
   }
 
   return (
-    <div data-ileotaku-dm-area className="flex h-[100dvh] min-w-0 flex-col overflow-hidden bg-bg [padding-bottom:env(safe-area-inset-bottom)]">
+    <div data-ileotaku-dm-area className="flex h-[100dvh] min-w-0 flex-col overflow-hidden bg-[radial-gradient(circle_at_top_left,rgba(212,168,67,.06),transparent_45%)] [padding-bottom:env(safe-area-inset-bottom)]">
       {/* Beta feedback: "make the whole page the dm thing, redo the UI... make everything
           responsive too." A slim, borderless top bar — SiteChrome no longer renders the site
           Navbar on this route (same immersive treatment /feed and /reader already get), so this
@@ -1626,15 +1626,15 @@ export default function MessagesClient() {
           <Link href="/" aria-label="Back to home" className="text-muted hover:text-text">
             <ArrowLeft className="h-5 w-5" />
           </Link>
-          <h1 className="font-cinzel text-xl text-text">Messages</h1>
+          <div className="flex items-center gap-2"><h1 className="font-cinzel text-xl text-text">Messages</h1>{totalUnreadThreads > 0 && <span className="rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 font-syne text-[10px] font-bold text-gold">{totalUnreadThreads} new</span>}</div>
         </div>
         <button type="button" onClick={() => setComposeOpen(true)} className="btn-primary text-sm" aria-label="New message">
           <Plus className="h-4 w-4" /> New
         </button>
       </div>
-      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] sm:grid-cols-[minmax(230px,280px)_minmax(0,1fr)]">
-        <div className={`min-w-0 flex-col overflow-y-auto overscroll-contain border-r border-gold/10 bg-gradient-to-b from-bg2 via-bg to-bg ${selectedId ? "hidden sm:flex" : "flex"}`}>
-          <div className="sticky top-0 z-10 border-b border-gold/10 bg-bg2/95 p-3 shadow-sm backdrop-blur-md">
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] sm:grid-cols-[minmax(230px,280px)_minmax(0,1fr)] lg:grid-cols-[minmax(280px,320px)_minmax(0,1fr)]">
+        <div className={`min-w-0 flex-col overflow-y-auto overscroll-contain border-r border-gold/15 bg-gradient-to-b from-bg2 via-[#140f0d] to-bg ${selectedId ? "hidden sm:flex" : "flex"}`}>
+          <div className="sticky top-0 z-10 border-b border-gold/15 bg-bg2/95 p-4 shadow-[0_8px_28px_rgba(0,0,0,.18)] backdrop-blur-lg">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input
@@ -1642,7 +1642,7 @@ export default function MessagesClient() {
                 value={sidebarQuery}
                 onChange={(e) => setSidebarQuery(e.target.value)}
                 placeholder="Search chats, people and groups"
-                className="input-base w-full rounded-xl border-gold/10 bg-bg/70 pl-9 text-[16px] shadow-inner sm:text-sm"
+                className="input-base w-full rounded-2xl border-gold/20 bg-bg/75 pl-9 text-[16px] shadow-inner focus:border-gold/50 sm:text-sm"
               />
             </div>
             <div className="mt-3 flex flex-wrap gap-2" aria-label="Inbox filters">
@@ -1703,12 +1703,12 @@ export default function MessagesClient() {
                   : `${typingUids.length} people are typing...`
                 : `${name} is typing...`;
               return (
-                <div key={c.id} className="group relative">
+                <div key={c.id} className="group relative mx-2 my-1">
                 <button
                   type="button"
                   onClick={() => setSelectedId(c.id)}
-                  className={`flex w-full min-w-0 items-center gap-3 border-b border-gold/5 py-3 pl-4 pr-10 text-left transition-[background-color,box-shadow] hover:bg-gold/5 ${
-                    selectedId === c.id ? "bg-gradient-to-r from-clay/20 via-gold/5 to-transparent shadow-[inset_3px_0_0_#c4622d]" : ""
+                  className={`flex w-full min-w-0 items-center gap-3 rounded-2xl border border-transparent py-3 pl-3 pr-10 text-left transition-[background-color,border-color,box-shadow] hover:border-gold/10 hover:bg-gold/5 ${
+                    selectedId === c.id ? "border-gold/25 bg-gradient-to-r from-clay/20 via-gold/10 to-bg2/30 shadow-[inset_3px_0_0_#c4622d,0_5px_20px_rgba(0,0,0,.14)]" : ""
                   }`}
                 >
                   <div
@@ -1880,7 +1880,7 @@ export default function MessagesClient() {
             </div>
           ) : (
             <>
-              <div className="flex shrink-0 items-center gap-2 border-b border-bg4 px-2.5 py-2.5 sm:gap-3 sm:px-4 sm:py-3" data-testid="dm-header">
+              <div className="flex shrink-0 items-center gap-2 border-b border-gold/15 bg-gradient-to-r from-bg2 via-bg2/95 to-bg px-2.5 py-3 shadow-[0_4px_22px_rgba(0,0,0,.16)] sm:gap-3 sm:px-4 sm:py-3.5" data-testid="dm-header">
                 {/* Beta feedback: "Add a go back icon beside active chats profiles... before
                     their avatar." Was mobile-only (deselecting has nowhere else to go on desktop
                     since the sidebar's always visible there) — now shown whenever a conversation
@@ -2736,7 +2736,7 @@ export default function MessagesClient() {
                   )}
                 </div>
               ) : (
-                <div className="relative min-w-0 shrink-0 border-t border-gold/15 bg-gradient-to-r from-bg2/95 to-bg/95 shadow-[0_-8px_30px_rgba(0,0,0,.12)] backdrop-blur-md">
+                <div className="relative min-w-0 shrink-0 border-t border-gold/20 bg-gradient-to-r from-bg2/95 to-bg/95 shadow-[0_-8px_30px_rgba(0,0,0,.2)] backdrop-blur-xl">
                   {mentionQuery !== null && selectedGroup && (
                     <div className="absolute bottom-full left-3 z-10 mb-1 w-56 overflow-hidden rounded-xl border border-bg4 bg-bg2 shadow-lg">
                       {/* Beta feedback: "add an @all to tag everyone in a gc" */}

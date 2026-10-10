@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Play, X } from "lucide-react";
-import { getVideoThumbnail } from "@/lib/cloudinary";
+import SharedMediaThumbnail from "./SharedMediaThumbnail";
 import { getConversationMedia } from "@/lib/dms";
 import { DMVideoMessage } from "@/components/messages/DMVideoMessage";
 import ImageViewer from "@/components/messages/ImageViewer";
@@ -61,10 +61,7 @@ export default function ConversationMediaClient({ conversationId }: Conversation
             m.mediaType === "video" ? (
               // A poster tile with a play button — tapping opens our own player, never the browser's controls.
               <button key={m.id} type="button" onClick={() => setVideoViewer(m)} aria-label="Play video" className="relative aspect-square w-full overflow-hidden rounded-lg bg-bg3">
-                {m.mediaUrl && getVideoThumbnail(m.mediaUrl) !== m.mediaUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img loading="lazy" src={getVideoThumbnail(m.mediaUrl)} alt="" className="h-full w-full object-cover" />
-                )}
+                <SharedMediaThumbnail url={m.mediaUrl} isVideo />
                 <span className="absolute inset-0 flex items-center justify-center">
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white">
                     <Play className="ml-0.5 h-4 w-4" fill="currentColor" />
@@ -73,8 +70,7 @@ export default function ConversationMediaClient({ conversationId }: Conversation
               </button>
             ) : (
               <button key={m.id} type="button" onClick={() => setImageViewer(imageMessages.findIndex((x) => x.id === m.id))} aria-label="Open photo" className="block aspect-square w-full overflow-hidden rounded-lg bg-bg3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img loading="lazy" src={m.mediaUrl} alt="" className="h-full w-full object-cover" />
+                <SharedMediaThumbnail url={m.mediaUrl} />
               </button>
             )
           )}
