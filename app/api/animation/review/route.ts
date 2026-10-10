@@ -10,15 +10,23 @@ export async function GET(request: Request) {
     const caller = await authenticate(request);
     assertModerator(caller.profile);
     const db = adminDb();
-    const seriesSnap = await db.collection("animationSeries").where("status", "==", "pending").limit(100).get();
-    const episodeSnap = await db.collection("animationEpisodeReviewQueue").where("status", "==", "pending").limit(100).get();
+    const [seriesSnap, episodeSnap] = await Promise.all([
+      db.collection("animationSeries").where("status", "==", "pending").get(),
+      db.collection("animationEpisodeReviewQueue").where("status", "==", "pending").get(),
+    ]);
+    // Episodes may belong to an already-approved series, so the pending
+    // series list alone cannot supply a searchable parent title.
+    const episodeParents = Array.from(new Set(episodeSnap.docs.map(d => d.data().seriesId as string)))
+      .filter(idIsSafe);
+    const parentSnaps = await Promise.all(episodeParents.map(id => db.collection("animationSeries").doc(id).get()));
+    const parentTitles = new Map(parentSnaps.map(d => [d.id, String(d.data()?.title || "")]));
     return Response.json({
       series: seriesSnap.docs.map(doc => ({ ...doc.data(), id: doc.id })),
       episodes: episodeSnap.docs.map(doc => {
         const { videoUrl, ...rest } = doc.data();
         // Moderators can open controlled preview URL from a specifically authorized route;
         // keep the URL out of generic public indexes until approval.
-        return { ...rest, id: doc.data().episodeId, videoUrl };
+        return { ...rest, id: doc.data().episodeId, videoUrl, seriesTitle: parentTitles.get(String(doc.data().seriesId)) || "" };
       }),
     }, { headers: { "Cache-Control": "private, no-store" } });
   });
