@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import { ImagePlus, Loader2, Type, Video, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -45,7 +46,7 @@ export default function StoryCreateModal({ open, onClose }: StoryCreateModalProp
     // the story just added without a full modal remount.
   }, [open, user, mode]);
 
-  if (!open || !user) return null;
+  if (!open || !user || typeof document === "undefined") return null;
 
   function reset() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -123,9 +124,9 @@ export default function StoryCreateModal({ open, onClose }: StoryCreateModalProp
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-bg">
-      <div className="flex items-center justify-between p-4">
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="Create a story" className="fixed inset-0 z-[1000] flex h-[100dvh] min-w-0 flex-col overflow-hidden bg-bg">
+      <div className="flex shrink-0 items-center justify-between border-b border-bg4 bg-bg2 px-4 py-3">
         <button type="button" onClick={handleClose} aria-label="Close" className="text-text">
           <X className="h-6 w-6" />
         </button>
@@ -141,7 +142,8 @@ export default function StoryCreateModal({ open, onClose }: StoryCreateModalProp
         )}
       </div>
 
-      <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6">
+      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
+        <div className="mx-auto flex min-h-full w-full min-w-0 max-w-lg flex-col items-center justify-center gap-4 sm:gap-5">
         {mode === "picker" && (
           <div className="flex w-full max-w-xs flex-col gap-3">
             <button
@@ -209,7 +211,7 @@ export default function StoryCreateModal({ open, onClose }: StoryCreateModalProp
 
         {mode === "text" && (
           <div
-            className="flex aspect-[9/16] w-full max-w-xs flex-col items-center justify-center gap-6 rounded-2xl p-6"
+            className="flex h-[min(54dvh,510px)] w-full max-w-[min(320px,100%)] min-w-0 flex-col items-center justify-center gap-3 overflow-hidden rounded-2xl p-4 sm:p-6"
             style={{ background: backgroundColor }}
           >
             <textarea
@@ -218,9 +220,9 @@ export default function StoryCreateModal({ open, onClose }: StoryCreateModalProp
               onChange={(e) => setTextContent(e.target.value)}
               placeholder="Type your story..."
               rows={4}
-              className="w-full resize-none border-none bg-transparent text-center font-cinzel text-2xl text-white placeholder:text-white/50 focus:outline-none"
+              className="min-h-0 w-full flex-1 resize-none overflow-y-auto break-words border-none bg-transparent px-1 text-center font-cinzel text-lg leading-relaxed text-white placeholder:text-white/50 focus:outline-none [overflow-wrap:anywhere] sm:text-2xl"
             />
-            <div className="flex gap-2">
+            <div className="flex max-w-full shrink-0 flex-wrap justify-center gap-2">
               {BG_COLORS.map((c) => (
                 <button
                   key={c}
@@ -237,7 +239,7 @@ export default function StoryCreateModal({ open, onClose }: StoryCreateModalProp
 
         {mode === "preview" && previewUrl && (
           <>
-            <div className="flex aspect-[9/16] w-full max-w-xs items-center justify-center overflow-hidden rounded-2xl bg-black">
+            <div className="flex h-[min(54dvh,510px)] w-full max-w-[min(320px,100%)] items-center justify-center overflow-hidden rounded-2xl bg-black">
               {fileKind === "video" ? (
                 <video src={previewUrl} controls className="h-full w-full object-contain" />
               ) : (
@@ -259,7 +261,7 @@ export default function StoryCreateModal({ open, onClose }: StoryCreateModalProp
         )}
 
         {profile?.isPlatinum && (mode === "text" || mode === "preview") && (
-          <div className="w-full max-w-xs">
+          <div className="w-full min-w-0 max-w-xs shrink-0">
             <p className="mb-1.5 font-syne text-xs font-semibold text-muted">Story duration (Platinum)</p>
             <div className="flex flex-wrap gap-1.5">
               {PLATINUM_STORY_DURATIONS.map((d) => (
@@ -277,7 +279,9 @@ export default function StoryCreateModal({ open, onClose }: StoryCreateModalProp
             </div>
           </div>
         )}
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
