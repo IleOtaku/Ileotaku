@@ -70,7 +70,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GUTENDEX_API_ORIGIN: ${{ vars.GUTENDEX_API_ORIGIN }}
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -79,9 +79,9 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Live official-Gutenberg text and cover smoke test (no database writes)
+      - name: Validate 50 full Gutenberg imports without Firestore writes
         continue-on-error: true
-        run: node scripts/import-classics.js --source=catalog --limit=1
+        run: node scripts/import-classics.js --source=catalog --limit=50
 
   dependency-audit:
     runs-on: ubuntu-latest
