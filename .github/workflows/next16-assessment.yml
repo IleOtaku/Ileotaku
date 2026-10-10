@@ -1,0 +1,35 @@
+name: Next 16 compatibility assessment
+# This job deliberately does not alter source or lockfiles. It validates whether
+# the current app can move off the unsupported, vulnerable Next 14 release.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  next16-compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_FIREBASE_API_KEY: "build-only-placeholder"
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "build-only.firebaseapp.com"
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: "build-only"
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: "build-only.appspot.com"
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "1234567890"
+      NEXT_PUBLIC_FIREBASE_APP_ID: "1:1234567890:web:buildonly"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Install upgraded packages in ephemeral runner
+        run: npm install --no-save --package-lock=false next@16.4.0 eslint-config-next@16.4.0 react@19.2.0 react-dom@19.2.0 @types/react@19 @types/react-dom@19 sharp@0.35.5
+      - run: npx tsc --noEmit
+      - run: npm run build
+      - name: Summarize remaining production advisories
+        run: npm audit --omit=dev || true
