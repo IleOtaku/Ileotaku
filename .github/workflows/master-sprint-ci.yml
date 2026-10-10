@@ -57,3 +57,17 @@ jobs:
           npm install --no-save --package-lock=false @firebase/rules-unit-testing@5.0.2
       - name: Execute Firestore emulator security tests
         run: npx --yes firebase-tools@14.23.0 emulators:exec --only firestore --project demo-ileotaku "node scripts/test-firestore-rules.cjs"
+
+  classics-spotcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Validate 5 randomly-selected popular eligible classics, without Firestore writes
+        run: node scripts/import-classics.js --limit=5
