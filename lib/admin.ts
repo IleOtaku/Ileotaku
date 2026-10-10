@@ -13,6 +13,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  documentId,
   getDoc,
   getDocs,
   limit,
@@ -519,13 +520,15 @@ export async function getApprovedSeriesForAdmin(): Promise<PublishedSeries[]> {
   const pageSize = 250;
   let cursor: import("firebase/firestore").QueryDocumentSnapshot<DocumentData> | undefined;
   do {
-    const constraints = [orderBy("publishedAt", "desc"), ...(cursor ? [startAfter(cursor)] : []), limit(pageSize)];
+    const constraints = [orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(pageSize)];
     const snapshot = await getDocs(query(collection(db, "publishedSeries"), ...constraints));
     rows.push(...snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }) as PublishedSeries));
     if (snapshot.size < pageSize) break;
     cursor = snapshot.docs[snapshot.docs.length - 1];
   } while (cursor);
-  return rows;
+  // Keep the familiar newest-first moderation order after a document-ID
+  // pagination pass that does not exclude older imports lacking publishedAt.
+  return rows.sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
 }
 
 /** Suspend/Restore (Part 2's Review Series panel) — `isHidden` is checked by every reader-facing
