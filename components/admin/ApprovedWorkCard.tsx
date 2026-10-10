@@ -91,8 +91,9 @@ export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: Appro
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-bg4 bg-bg2 p-4 sm:flex-row sm:items-center">
-      <div className="h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-bg3">
+    <div className="flex flex-col gap-4 rounded-2xl border border-bg4 bg-bg2 p-4 sm:p-5">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 sm:grid-cols-[4rem_minmax(0,1fr)] xl:grid-cols-[4rem_minmax(0,1fr)_auto]">
+        <div className="h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-bg3">
         {series.coverImage ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img loading="lazy" src={getOptimizedImageUrl(series.coverImage, 200)} alt={series.title} className="h-full w-full object-cover" />
@@ -103,9 +104,9 @@ export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: Appro
         )}
       </div>
 
-      <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-syne text-sm font-semibold text-text">{series.title}</h3>
+          <h3 className="break-words font-syne text-sm font-semibold leading-relaxed text-text">{series.title}</h3>
           {series.isHidden && (
             <span className="rounded-full bg-clay/15 px-2 py-0.5 font-syne text-[10px] font-semibold text-clay2">
               Suspended
@@ -134,7 +135,7 @@ export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: Appro
         </p>
       </div>
 
-      <div className="flex shrink-0 flex-wrap gap-2">
+      <div className="flex flex-wrap items-start gap-2 sm:col-span-2 xl:col-span-1 xl:max-w-[330px] xl:justify-end">
         <button
           type="button"
           onClick={() => toggle("isFeatured", "featured")}
@@ -173,7 +174,9 @@ export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: Appro
         </button>
       </div>
 
-      <div className="w-full rounded-xl border border-gold/20 bg-bg3 p-3">
+      </div>
+
+      <div className="min-w-0 w-full rounded-xl border border-gold/20 bg-bg3 p-3">
         <p className="mb-2 font-syne text-xs font-semibold text-text">Chapter pricing policy</p>
         <div className="flex flex-wrap items-center gap-2">
           <select aria-label="Chapter pricing mode" className="input-base min-w-36" value={priceMode} onChange={(e) => setPriceMode(e.target.value as typeof priceMode)}>
