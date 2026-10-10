@@ -438,7 +438,7 @@ export default function SettingsTab() {
   async function handleShowNowPlayingToggle(v: boolean) {
     if (!user) return;
     try {
-      await updateUserPrefs(user.uid, { showNowPlaying: v });
+      await updateUserPrefs(user.uid, { showNowPlaying: v, ...(v ? {} : { spotifyJamInviteUrl: "" }) });
       await refreshProfile();
     } catch {
       toast.error("Couldn't save that setting.");
