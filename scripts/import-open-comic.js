@@ -13,8 +13,8 @@
  * License: https://creativecommons.org/licenses/by/4.0/
  * © David Revoy; translation contributors credited on each episode page.
  */
-const { initializeApp, cert } = require("firebase-admin/app");
-const { getFirestore } = require("firebase-admin/firestore");
+// Firebase Admin is loaded only for explicitly confirmed imports.
+// A dry run needs no credentials or installed Firebase dependencies.
 const APPLY = process.argv.includes("--apply");
 const CONFIRM = process.argv.includes("--confirm-open-comic-import");
 const LIMIT_ARG = process.argv.find(arg => arg.startsWith("--limit="));
@@ -73,6 +73,8 @@ async function main() {
   if (!secret) throw new Error("Missing FIREBASE_SERVICE_ACCOUNT.");
   const credential = JSON.parse(secret);
   if (credential.project_id !== "ileotaku-17a2d") throw new Error("Wrong Firebase project.");
+  const { initializeApp, cert } = require("firebase-admin/app");
+  const { getFirestore } = require("firebase-admin/firestore");
   const app = initializeApp({ credential: cert(credential) });
   try {
     const db = getFirestore(app);
