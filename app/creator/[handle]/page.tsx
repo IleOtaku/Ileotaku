@@ -117,15 +117,15 @@ export default async function CreatorProfilePage({ params }: CreatorProfilePageP
     <ProfileVisitRecorder profileUid={creator.uid} />
     <div className="relative">
       <div
-        className="relative aspect-[3/1] max-h-80 w-full overflow-hidden bg-bg2" data-testid="profile-cover"
+        className="relative h-44 w-full overflow-hidden bg-bg2 sm:h-auto sm:aspect-[3/1] sm:max-h-80" data-testid="profile-cover"
         style={getCoverBackgroundStyle(creator.coverStyle, creator.coverPhotoURL)}
       >
         <div className="kente-bar absolute inset-x-0 top-0" />
       </div>
 
-      <div className="mx-auto max-w-5xl px-4 pb-16 sm:px-6">
-        <div className="relative z-10 -mt-14 flex flex-col items-start gap-4 sm:-mt-16 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex items-end gap-4">
+      <div className="mx-auto w-full min-w-0 max-w-5xl px-3 pb-16 sm:px-6">
+        <div className="relative z-10 -mt-10 flex min-w-0 flex-col items-start gap-3 sm:-mt-16 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
+          <div className="flex min-w-0 items-end gap-3 sm:gap-4">
             <AvatarLightbox
               uid={creator.uid}
               photoURL={creator.photoURL}
@@ -135,7 +135,7 @@ export default async function CreatorProfilePage({ params }: CreatorProfilePageP
             />
 
             <div className="pb-2">
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <h1 className="font-cinzel text-2xl text-text">{creator.displayName}</h1>
                 <VerificationBadge user={creator} size={20} />
                 <PlatinumBadge isPlatinum={creator.isPlatinum} className="h-5 w-5" />
@@ -153,7 +153,7 @@ export default async function CreatorProfilePage({ params }: CreatorProfilePageP
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
             <FollowButton targetUid={creator.uid} initialFollowerCount={followerCount} />
             <MessageButton targetUid={creator.uid} />
             {creator.merchUrl && (
