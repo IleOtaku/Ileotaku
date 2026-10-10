@@ -133,7 +133,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+    <div className="mx-auto w-full min-w-0 max-w-6xl px-3 py-8 sm:px-6 sm:py-16">
       <div className="kente-bar mb-6 rounded-full" />
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gold/15 text-gold">
