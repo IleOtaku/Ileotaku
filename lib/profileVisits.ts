@@ -1,30 +1,6 @@
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  Timestamp,
-  where,
-  type Unsubscribe,
-} from "firebase/firestore";
+import { doc, getDoc, type Unsubscribe } from "firebase/firestore";
 import { logError } from "./errorLogger";
 import { auth, db } from "./firebase";
-import { getUserProfile } from "./firestore";
-import { createNotification } from "./notifications";
-import { NotificationType } from "@/types";
-
-const PROFILE_VISITS = "profileVisits";
-const VISITORS = "visitors";
-/** Below this gap, revisiting the same profile doesn't count as a fresh "new visitor" for
- * notification purposes — it still refreshes `visitedAt` (so the visitor stays "most recent"),
- * just without re-notifying the owner on every page reload/re-render. */
-const RENOTIFY_AFTER_MS = 60 * 60 * 1000;
 
 export interface ProfileVisitor {
   visitorUid: string;
@@ -32,110 +8,64 @@ export interface ProfileVisitor {
   isAnonymous: boolean;
 }
 
-function visitorDocRef(profileUid: string, visitorUid: string) {
-  return doc(db, PROFILE_VISITS, profileUid, VISITORS, visitorUid);
+async function authorizedVisitorRequest<T>(
+  method: "GET" | "POST",
+  profileUid?: string
+): Promise<T> {
+  const current = auth.currentUser;
+  if (!current) throw new Error("Sign in to view profile visitors.");
+  const token = await current.getIdToken();
+  const response = await fetch("/api/profile/visitors", {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    ...(method === "POST" ? { body: JSON.stringify({ profileUid }) } : {}),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Unable to load profile visitors.");
+  return response.json() as Promise<T>;
 }
 
-function toIso(value: unknown): string {
-  if (value && typeof value === "object" && "toDate" in (value as object)) {
-    return (value as { toDate: () => Date }).toDate().toISOString();
-  }
-  return typeof value === "string" ? value : new Date().toISOString();
+interface VisitorsResponse {
+  visitors: ProfileVisitor[];
+  weeklyCount: number;
+  revealActive: boolean;
 }
 
-/**
- * Records that `visitorUid` viewed `profileUid`'s profile. Never records a self-visit. A
- * Platinum visitor with `hideProfileVisits` enabled still gets recorded (the owner can always
- * tell *someone* visited, and can pay to reveal who) but flagged `isAnonymous: true` so the UI
- * withholds their identity until revealed — see purchaseVisitorReveal(). A free account's visits
- * are always attributed, matching the spec's "free users are always visible" rule.
- *
- * Best-effort: swallows its own errors rather than throwing into the profile page's render path,
- * since a missed visit record should never block someone from viewing a profile.
- */
+/** Server controls all visitor identity reads and writes; raw doc IDs are private. */
 export async function recordVisit(visitorUid: string, profileUid: string): Promise<void> {
-  if (visitorUid === profileUid) return;
+  if (visitorUid === profileUid || auth.currentUser?.uid !== visitorUid) return;
   try {
-    const ref = visitorDocRef(profileUid, visitorUid);
-    const [existing, visitorProfile] = await Promise.all([getDoc(ref), getUserProfile(visitorUid)]);
-    const isAnonymous = visitorProfile?.isPlatinum === true && visitorProfile?.hideProfileVisits === true;
-
-    await setDoc(ref, { visitorUid, visitedAt: serverTimestamp(), isAnonymous }, { merge: true });
-
-    const lastVisitedAt = existing.exists() ? toIso(existing.data()?.visitedAt) : null;
-    const isFreshEnough = !lastVisitedAt || Date.now() - new Date(lastVisitedAt).getTime() > RENOTIFY_AFTER_MS;
-    if (isFreshEnough) {
-      await createNotification(
-        profileUid,
-        NotificationType.PROFILE_VISIT,
-        "New profile visitor",
-        isAnonymous ? "Someone viewed your profile 👁" : `${visitorProfile?.displayName ?? "Someone"} viewed your profile`,
-        "/profile"
-      ).catch(() => {});
-    }
+    await authorizedVisitorRequest("POST", profileUid);
   } catch (error) {
     await logError(error, { operation: "profileVisits.recordVisit", visitorUid, profileUid });
   }
 }
 
-/** Last 10 visitors, newest first. `viewerUid` (the profile owner reading their own visitor
- * list) is used to check for an active purchaseVisitorReveal() window — while one is active,
- * this returns real identities for anonymous entries too (via the separate resolveRevealed flag
- * the caller checks with isVisitorRevealFresh, rather than mutating `isAnonymous` here, since the
- * raw record itself never actually stops being an anonymous visit). */
-export async function getRecentVisitors(profileUid: string, _viewerUid: string): Promise<ProfileVisitor[]> {
-  try {
-    const q = query(
-      collection(db, PROFILE_VISITS, profileUid, VISITORS),
-      orderBy("visitedAt", "desc"),
-      limit(10)
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      return { visitorUid: d.id, visitedAt: toIso(data.visitedAt), isAnonymous: data.isAnonymous === true };
-    });
-  } catch (error) {
-    await logError(error, { operation: "profileVisits.getRecentVisitors", profileUid });
-    return [];
-  }
+export async function getRecentVisitors(profileUid: string, viewerUid: string): Promise<ProfileVisitor[]> {
+  if (profileUid !== viewerUid) return [];
+  try { return (await authorizedVisitorRequest<VisitorsResponse>("GET")).visitors; }
+  catch { return []; }
 }
-
-/** Total distinct visitors in the last 7 days — the "👁 X people visited your profile this
- * week" figure. */
 export async function getVisitorCount(profileUid: string): Promise<number> {
-  try {
-    // visitedAt is written via serverTimestamp(), so it's stored as a real Firestore Timestamp —
-    // a range comparison against a plain ISO string here would silently match nothing (Firestore
-    // requires the query value's type to match the field's stored type).
-    const weekAgo = Timestamp.fromMillis(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const q = query(
-      collection(db, PROFILE_VISITS, profileUid, VISITORS),
-      where("visitedAt", ">=", weekAgo)
-    );
-    const snap = await getDocs(q);
-    return snap.size;
-  } catch (error) {
-    await logError(error, { operation: "profileVisits.getVisitorCount", profileUid });
-    return 0;
-  }
+  if (auth.currentUser?.uid !== profileUid) return 0;
+  try { return (await authorizedVisitorRequest<VisitorsResponse>("GET")).weeklyCount; }
+  catch { return 0; }
 }
 
-/** Real-time listener on a profile's visitors (newest 10), for the live "Who Viewed Your
- * Profile" section. */
+/** Poll the authenticated backend; no Firestore subscription can reveal raw anonymous IDs. */
 export function subscribeToVisitors(profileUid: string, callback: (visitors: ProfileVisitor[]) => void): Unsubscribe {
-  const q = query(collection(db, PROFILE_VISITS, profileUid, VISITORS), orderBy("visitedAt", "desc"), limit(10));
-  return onSnapshot(
-    q,
-    (snap) =>
-      callback(
-        snap.docs.map((d) => {
-          const data = d.data();
-          return { visitorUid: d.id, visitedAt: toIso(data.visitedAt), isAnonymous: data.isAnonymous === true };
-        })
-      ),
-    () => callback([])
-  );
+  let active = true, previous = "";
+  const load = async () => {
+    if (auth.currentUser?.uid !== profileUid) return;
+    try {
+      const visitors = (await authorizedVisitorRequest<VisitorsResponse>("GET")).visitors;
+      const hash = JSON.stringify(visitors);
+      if (active && hash !== previous) { previous = hash; callback(visitors); }
+    } catch { if (active && previous === "") callback([]); }
+  };
+  void load();
+  const poll = setInterval(() => { void load(); }, 10000);
+  return () => { active = false; clearInterval(poll); };
 }
 
 export interface RevealResult {

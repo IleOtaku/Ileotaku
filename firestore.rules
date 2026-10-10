@@ -404,8 +404,9 @@ service cloud.firestore {
     // are untouched) fixes this without loosening anything a visitor doesn't already know (that
     // they themselves visited, and when).
     match /profileVisits/{profileUid}/visitors/{visitorUid} {
-      allow read: if isSignedIn() && (request.auth.uid == profileUid || request.auth.uid == visitorUid || isAdmin());
-      allow write: if isSignedIn() && request.auth.uid == visitorUid;
+      // Raw visitor UIDs (including anonymous viewers) are server-private.
+      // Owners see a sanitized version from the authenticated API only.
+      allow read, write: if false;
     }
 
     // ---------------------------- Spotify Listen Along (Sprint 9d) ----------------------------
