@@ -272,7 +272,7 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
               <div className="mt-4 rounded-xl border border-gold/30 bg-gold/10 p-3">
                 <p className="font-syne text-xs font-semibold text-gold">Open-licensed comic · Free to read</p>
                 <p className="mt-1 font-noto text-xs leading-relaxed text-text">{String(detail.attribution ?? "")}</p>
-                <a href={String(detail.licenseURL)} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block font-noto text-xs text-clay2 underline">View license: {detail.license}</a>
+                <a href={String(detail.licenseURL)} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block font-noto text-xs text-clay2 underline">View license: {String(detail.license)}</a>
                 {typeof detail.originalSourceURL === "string" && <a href={detail.originalSourceURL} target="_blank" rel="noopener noreferrer" className="ml-3 font-noto text-xs text-clay2 underline">Original creator website</a>}
               </div>
             )}
