@@ -31,7 +31,7 @@ export default function AvatarLightbox(props: AvatarProps) {
         disabled={!canOpen}
         className="rounded-full disabled:cursor-default"
       >
-        <Avatar {...props} />
+        <Avatar {...props} storyInteraction="none" />
       </button>
 
       <AnimatePresence>
