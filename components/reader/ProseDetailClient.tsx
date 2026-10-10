@@ -317,6 +317,13 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
                   className="mt-3 rounded-full bg-clay px-4 py-2 font-noto text-xs font-semibold text-ivory">
                   Retry chapter list
                 </button>
+                {user?.uid === series.authorId && (
+                  <button type="button" onClick={() => void inspectChapters()} disabled={diagnosing}
+                    className="ml-2 mt-3 rounded-full border border-clay/40 px-3 py-2 font-noto text-xs text-clay2 disabled:opacity-50">
+                    {diagnosing ? "Inspecting…" : "Inspect chapter storage"}
+                  </button>
+                )}
+                {chapterDiagnostics && <p role="status" className="mt-3 font-noto text-xs text-muted">{chapterDiagnostics}</p>}
               </div>
             )}
             {chapterLoading && chapters.length === 0 ? (
