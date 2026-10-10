@@ -20,8 +20,14 @@ export default function AnimationLibraryClient() {
     <div className="mb-8 space-y-3">
       <p className="font-syne text-xs uppercase tracking-[.2em] text-clay2">ÍléOtaku Screen</p>
       <h1 className="font-cinzel text-3xl text-text sm:text-4xl">Animation Library</h1>
-      <p className="max-w-2xl font-noto text-sm text-muted">Independent animation, licensed open films and creator-made series. Every episode has been reviewed for publication rights.</p>
-      <Link href="/creator" className="btn-primary inline-flex">Publish your animation</Link>
+      <p className="max-w-2xl font-noto text-sm text-muted">Original animation, Creative Commons films and free official anime links. External anime stays on the rightsholder’s channel; availability varies by region.</p>
+      <div className="flex flex-wrap gap-3">
+        <Link href="/creator" className="btn-primary inline-flex">Publish your animation</Link>
+        <a href="https://tmsanime.com/anime-on-tms-official-channel" target="_blank" rel="noopener noreferrer"
+           className="rounded-full border border-gold/40 px-4 py-2 font-noto text-sm text-gold hover:bg-gold/10">
+          Browse more free anime on TMS ↗
+        </a>
+      </div>
     </div>
     {error && <p role="alert" className="rounded-xl border border-clay p-4 font-noto text-sm text-clay2">{error}</p>}
     {loading ? <p className="font-noto text-sm text-muted">Loading the Animation Library…</p>
@@ -34,7 +40,7 @@ export default function AnimationLibraryClient() {
           <div className="space-y-2 p-4">
             <h2 className="font-syne text-lg font-semibold text-text group-hover:text-gold">{item.title}</h2>
             <p className="line-clamp-2 font-noto text-xs text-muted">{item.synopsis}</p>
-            <p className="font-noto text-xs text-gold">{item.creatorName} · {item.source === "open_license" ? "Free licensed film" : "Independent creator"}</p>
+            <p className="font-noto text-xs text-gold">{item.creatorName} · {item.source === "official_external" ? "Official free anime · Watch on YouTube" : item.source === "open_license" ? "Creative Commons film / open anime" : "Independent creator"}</p>
           </div>
         </Link>)}
       </div>}
