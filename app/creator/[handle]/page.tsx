@@ -134,14 +134,14 @@ export default async function CreatorProfilePage({ params }: CreatorProfilePageP
               className="border-4 border-bg font-cinzel text-2xl"
             />
 
-            <div className="pb-2">
+            <div className="min-w-0 flex-1 pb-2">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h1 className="font-cinzel text-2xl text-text">{creator.displayName}</h1>
+                <h1 className="min-w-0 break-words font-cinzel text-xl leading-snug text-text sm:text-2xl">{creator.displayName}</h1>
                 <VerificationBadge user={creator} size={20} />
                 <PlatinumBadge isPlatinum={creator.isPlatinum} className="h-5 w-5" />
                 <BirthdayBadge birthday={creator.birthday} size={20} />
               </div>
-              {creator.handle && <p className="font-noto text-sm text-muted">@{creator.handle}</p>}
+              {creator.handle && <p className="break-all font-noto text-sm text-muted">@{creator.handle}</p>}
               {creator.isPlatinum && creator.platinumTagline && (
                 <p className="mt-0.5 font-noto text-xs font-semibold text-plat2">{creator.platinumTagline}</p>
               )}
