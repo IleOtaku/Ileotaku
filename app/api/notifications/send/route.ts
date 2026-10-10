@@ -100,6 +100,9 @@ export async function POST(request: Request) {
       });
       return Response.json({ success: true });
     } catch (error) {
+      // A rejected FCM send must not permanently suppress all retries for
+      // this notification. The marker is only durable after successful send.
+      await marker.delete().catch(() => {});
       const code = (error as { code?: string }).code;
       const notRegistered = code === "messaging/registration-token-not-registered" ||
         code === "messaging/invalid-registration-token" || code === "messaging/invalid-argument";
