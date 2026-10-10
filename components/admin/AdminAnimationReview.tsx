@@ -1,8 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import type { AnimationSeries, AnimationEpisode } from "@/lib/animationCatalog";
+import { matchesAdminSearch } from "@/lib/adminSearch";
+import AdminSearchField from "./AdminSearchField";
 
 export default function AdminAnimationReview() {
   const { user } = useAuth();
@@ -11,6 +13,7 @@ export default function AdminAnimationReview() {
   const [reports, setReports] = useState<Array<{id:string;seriesId:string;episodeId:string;reason:string;reporterUid:string}>>([]);
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
+  const [search, setSearch] = useState("");
   async function api<T>(path: string, init?: RequestInit) {
     if (!user) throw new Error("Admin sign-in required.");
     const token = await user.getIdToken();
@@ -49,6 +52,19 @@ export default function AdminAnimationReview() {
     } catch (error) { toast.error(String(error)); }
     finally { setBusy(""); }
   }
+  const filteredSeries = useMemo(() => series.filter(s =>
+    matchesAdminSearch(search, s.title, s.synopsis, s.creatorName, s.authorId,
+      s.id, s.rightsBasis, s.attribution),
+  ), [search, series]);
+  const filteredEpisodes = useMemo(() => episodes.filter(e =>
+    matchesAdminSearch(search, e.title, e.seriesTitle, e.seriesId, e.id,
+      e.authorId, e.episodeNumber, e.attribution),
+  ), [search, episodes]);
+  const filteredReports = useMemo(() => reports.filter(r =>
+    matchesAdminSearch(search, r.seriesId, r.episodeId, r.id, r.reason, r.reporterUid),
+  ), [search, reports]);
+  const total = series.length + episodes.length + reports.length;
+  const matching = filteredSeries.length + filteredEpisodes.length + filteredReports.length;
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-gold/20 bg-bg2 p-5">
@@ -59,10 +75,18 @@ export default function AdminAnimationReview() {
           <textarea className="input-base mt-2 min-h-20 w-full" value={note} onChange={e => setNote(e.target.value)} placeholder="Reason for rejection, or license checks completed…" />
         </label>
       </section>
+      <AdminSearchField label="Search animation moderation" placeholder="Search series, episode, creator, report or ID…"
+        value={search} onChange={setSearch} matches={matching} total={total} />
+      {search.trim() && matching === 0 && total > 0 && (
+        <div className="rounded-xl border border-bg4 bg-bg2 p-4 text-center">
+          <p className="font-noto text-sm text-muted">No animation submissions or reports match “{search.trim()}”.</p>
+          <button type="button" onClick={() => setSearch("")} className="btn-ghost mt-2 text-sm">Clear search</button>
+        </div>
+      )}
       <section className="space-y-3">
-        <h3 className="font-syne font-semibold text-text">Series awaiting approval ({series.length})</h3>
+        <h3 className="font-syne font-semibold text-text">Series awaiting approval ({search.trim() ? `${filteredSeries.length} of ${series.length}` : series.length})</h3>
         {series.length === 0 && <p className="text-sm text-muted">No pending series.</p>}
-        {series.map(s => <div key={s.id} className="rounded-xl border border-bg4 bg-bg2 p-4">
+        {filteredSeries.map(s => <div key={s.id} className="rounded-xl border border-bg4 bg-bg2 p-4">
           <h4 className="font-syne font-semibold text-text">{s.title}</h4>
           <p className="mt-2 whitespace-pre-wrap font-noto text-sm text-muted">{s.synopsis}</p>
           <p className="mt-2 text-xs text-gold">Creator: {s.creatorName} · Rights claim: {s.rightsBasis}</p>
@@ -75,11 +99,11 @@ export default function AdminAnimationReview() {
         </div>)}
       </section>
       <section className="space-y-3">
-        <h3 className="font-syne font-semibold text-text">Episodes awaiting approval ({episodes.length})</h3>
+        <h3 className="font-syne font-semibold text-text">Episodes awaiting approval ({search.trim() ? `${filteredEpisodes.length} of ${episodes.length}` : episodes.length})</h3>
         {episodes.length === 0 && <p className="text-sm text-muted">No pending episodes.</p>}
-        {episodes.map(e => <div key={e.id} className="rounded-xl border border-bg4 bg-bg2 p-4">
+        {filteredEpisodes.map(e => <div key={e.id} className="rounded-xl border border-bg4 bg-bg2 p-4">
           <h4 className="font-syne font-semibold text-text">Ep {e.episodeNumber} · {e.title}</h4>
-          <p className="my-2 font-noto text-xs text-muted">Series: {e.seriesId} · Submitted creator: {e.authorId}</p>
+          <p className="my-2 font-noto text-xs text-muted">Series: {e.seriesTitle || e.seriesId} · Submitted creator: {e.authorId}</p>
           <video src={e.videoUrl} className="aspect-video w-full max-w-2xl rounded-xl bg-black" controls preload="metadata" />
           {e.rightsEvidenceUrl && <a href={e.rightsEvidenceUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block text-xs text-clay2 underline">Rights evidence</a>}
           <div className="mt-4 flex flex-wrap gap-2">
@@ -91,9 +115,9 @@ export default function AdminAnimationReview() {
         </div>)}
       </section>
       <section className="space-y-3">
-        <h3 className="font-syne font-semibold text-text">Copyright complaints ({reports.length})</h3>
+        <h3 className="font-syne font-semibold text-text">Copyright complaints ({search.trim() ? `${filteredReports.length} of ${reports.length}` : reports.length})</h3>
         {reports.length === 0 && <p className="font-noto text-xs text-muted">No pending reports.</p>}
-        {reports.map(r => <div key={r.id} className="rounded-xl border border-clay/40 bg-bg2 p-4">
+        {filteredReports.map(r => <div key={r.id} className="rounded-xl border border-clay/40 bg-bg2 p-4">
           <p className="font-noto text-xs text-text">Series: {r.seriesId}{r.episodeId ? " · Episode " + r.episodeId : ""}</p>
           <p className="mt-2 whitespace-pre-wrap font-noto text-sm text-muted">{r.reason}</p>
           <p className="mt-1 font-noto text-xs text-muted">Reporter: {r.reporterUid}</p>
