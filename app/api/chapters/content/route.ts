@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 
@@ -90,7 +91,7 @@ export async function GET(request: Request) {
         !unlocked.some(s => s.exists)) throw new HttpError(402, "Unlock this chapter to continue.");
     }
     if (uid) {
-      const receiptId = `${workId}_${chapterId}`;
+      const receiptId = createHash("sha256").update(workId).update("\0").update(chapterId).digest("hex");
       const now = new Date();
       const receiptRef = db.collection("users").doc(uid).collection("chapterReceipts").doc(receiptId);
       try {
