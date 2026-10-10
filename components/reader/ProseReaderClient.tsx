@@ -136,6 +136,9 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [progress, setProgress] = useState(0);
   const [showClassicInterlude, setShowClassicInterlude] = useState(false);
+  const [chapterBody, setChapterBody] = useState("");
+  const [bodyLoading, setBodyLoading] = useState(false);
+  const [bodyError, setBodyError] = useState(false);
   const [completedSeries, setCompletedSeries] = useState<{ title: string; chapterCount: number; authorId?: string } | null>(null);
 
   const [gate, setGate] = useState<{ status: "checking" | "open" | "locked"; config?: LockConfig }>({
@@ -228,8 +231,8 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   const isFirstChapter = chapterIndex === 0;
   const isLastChapter = chapterIndex >= chapters.length - 1;
   const paragraphs = useMemo(
-    () => (currentChapter?.content ? currentChapter.content.split(/\n{2,}/).filter((p) => p.trim()) : []),
-    [currentChapter]
+    () => chapterBody.split(/\n{2,}/).filter((p) => p.trim()),
+    [chapterBody]
   );
 
   useEffect(() => {
@@ -264,6 +267,33 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
       cancelled = true;
     };
   }, [workId, chapterIndex, currentChapter, profile]);
+
+  // Full prose text is never in the public chapter index. The API only sends it
+  // after a fresh paid-access check. Clear the previous chapter immediately.
+  useEffect(() => {
+    let active = true;
+    setChapterBody("");
+    setBodyError(false);
+    if (!currentChapter || gate.status !== "open") return;
+    setBodyLoading(true);
+    (async () => {
+      try {
+        const token = await user?.getIdToken();
+        const response = await fetch(
+          `/api/chapters/content?workId=${encodeURIComponent(workId)}&chapterId=${encodeURIComponent(currentChapter.id)}`,
+          { cache: "no-store", headers: token ? { Authorization: `Bearer ${token}` } : {} },
+        );
+        if (!response.ok) throw new Error("Chapter access denied");
+        const data = await response.json() as { content: string };
+        if (active) setChapterBody(data.content ?? "");
+      } catch {
+        if (active) setBodyError(true);
+      } finally {
+        if (active) setBodyLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [workId, currentChapter?.id, gate.status, user]);
 
   async function handleUnlock() {
     if (!profile?.uid || !currentChapter || !gate.config) return;
@@ -613,6 +643,10 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
                   </Link>
                 </div>
               </div>
+            ) : bodyLoading ? (
+              <div className="flex items-center justify-center gap-2 py-20"><Loader2 className="h-5 w-5 animate-spin" /> Loading chapter…</div>
+            ) : bodyError ? (
+              <p className="py-20 text-center font-noto text-sm">This chapter could not be loaded. Refresh to retry.</p>
             ) : (
               <div
                 ref={contentRef}

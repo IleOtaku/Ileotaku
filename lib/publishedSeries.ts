@@ -15,7 +15,7 @@ import {
   writeBatch,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
 import { bumpDailyReads } from "./analytics";
 import { logError } from "./errorLogger";
 import { createNotification, notifySeriesSubscribers } from "./notifications";
@@ -301,32 +301,52 @@ export function subscribeToPublishedSeries(
  * published chapter shows up in "📖 N chapters" the instant the creator publishes it, and a
  * chapter the creator turns back to Draft (see setChapterStatus) drops back out immediately too —
  * a draft was never meant to be visible or counted publicly. */
-export function subscribeToChapterCount(workId: string, callback: (count: number) => void): Unsubscribe {
-  return onSnapshot(
-    collection(db, SERIES, workId, "chapters"),
-    (snap) => callback(snap.docs.filter((d) => d.data().status !== "draft").length),
-    () => callback(0)
-  );
+/** Public chapter lists are served as metadata-only JSON. Clients NEVER query
+ * full chapter docs as a collection: paid content must not leak in list results.
+ * A short poll keeps published lists fresh without exposing drafts or raw pages.
+ */
+async function fetchPublicChapters(workId: string): Promise<PublishedChapter[]> {
+  const response = await fetch(`/api/chapters/content?workId=${encodeURIComponent(workId)}`, {
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Chapter index unavailable");
+  const data = await response.json() as { chapters: PublishedChapter[] };
+  return data.chapters;
 }
 
-/** Real-time chapter list for a series. The creator's Manage Chapters panel passes
- * `includeDrafts: true` (it needs to show/manage both); every reader-facing surface uses the
- * default (published-only) so a chapter the creator turns to Draft or deletes disappears from the
- * public page/reader the instant that happens, with no manual refresh needed. */
+export function subscribeToChapterCount(workId: string, callback: (count: number) => void): Unsubscribe {
+  let active = true;
+  const load = () => {
+    fetchPublicChapters(workId)
+      .then(items => { if (active) callback(items.length); })
+      .catch(() => { if (active) callback(0); });
+  };
+  load();
+  const poll = setInterval(load, 12000);
+  return () => { active = false; clearInterval(poll); };
+}
+
 export function subscribeToSeriesChapters(
   workId: string,
   callback: (chapters: PublishedChapter[]) => void,
   opts?: { includeDrafts?: boolean }
 ): Unsubscribe {
-  const q = query(collection(db, SERIES, workId, "chapters"), orderBy("chapterNumber", "asc"));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const chapters = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as PublishedChapter);
-      callback(opts?.includeDrafts ? chapters : chapters.filter((c) => c.status !== "draft"));
-    },
-    () => callback([])
-  );
+  if (opts?.includeDrafts) {
+    // Author's editor remains a real-time Firestore snapshot, authorized by rules.
+    const q = query(collection(db, SERIES, workId, "chapters"), orderBy("chapterNumber", "asc"));
+    return onSnapshot(q, (snap) =>
+      callback(snap.docs.map(d => ({ id: d.id, ...d.data() }) as PublishedChapter)),
+      () => callback([]));
+  }
+  let active = true;
+  const load = () => {
+    fetchPublicChapters(workId)
+      .then(items => { if (active) callback(items); })
+      .catch(() => { if (active) callback([]); });
+  };
+  load();
+  const poll = setInterval(load, 12000);
+  return () => { active = false; clearInterval(poll); };
 }
 
 /** /creator/[handle]'s Works tab: every published work by one author, newest first. Falls back
@@ -357,14 +377,16 @@ export async function getSeriesChapters(
   workId: string,
   opts?: { includeDrafts?: boolean }
 ): Promise<PublishedChapter[]> {
+  if (!opts?.includeDrafts) {
+    try { return await fetchPublicChapters(workId); }
+    catch (error) { await logError(error, { operation: "getSeriesChapters", workId }); return []; }
+  }
   try {
     const q = query(collection(db, SERIES, workId, "chapters"), orderBy("chapterNumber", "asc"));
     const snap = await getDocs(q);
-    const chapters = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as PublishedChapter);
-    return opts?.includeDrafts ? chapters : chapters.filter((c) => c.status !== "draft");
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }) as PublishedChapter);
   } catch (error) {
-    await logError(error, { operation: "getSeriesChapters", workId });
-    return [];
+    await logError(error, { operation: "getSeriesChapters", workId }); return [];
   }
 }
 
@@ -416,14 +438,20 @@ export async function getPublishedSeriesDetail(workId: string): Promise<MangaDet
 
 /** Parses a `creator:{workId}:{chapterDocId}` composite chapter id and returns that chapter's
  * page images, or null if the id isn't a creator-chapter id or the chapter no longer exists. */
+/** The chapter API verifies paid access before revealing even a page URL. */
 export async function getCreatorChapterPages(compositeId: string): Promise<string[] | null> {
   if (!compositeId.startsWith("creator:")) return null;
   const [, workId, chapterId] = compositeId.split(":");
   if (!workId || !chapterId) return null;
   try {
-    const snap = await getDoc(doc(db, SERIES, workId, "chapters", chapterId));
-    if (!snap.exists()) return null;
-    return (snap.data() as PublishedChapter).images ?? [];
+    const token = await auth.currentUser?.getIdToken();
+    const response = await fetch(
+      `/api/chapters/content?workId=${encodeURIComponent(workId)}&chapterId=${encodeURIComponent(chapterId)}`,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: "no-store" },
+    );
+    if (!response.ok) return null;
+    const payload = await response.json() as { images: string[] };
+    return payload.images ?? [];
   } catch (error) {
     await logError(error, { operation: "getCreatorChapterPages", compositeId });
     return null;
