@@ -4,10 +4,11 @@
  * Dry-run by default. Run with --apply only with authorized Admin SDK credentials.
  * Skips unverified authors, missing covers, missing text boundaries, or possible license remnants.
  */
-const { initializeApp, applicationDefault } = require("firebase-admin/app");
+const { initializeApp, applicationDefault, cert } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
 const APPLY = process.argv.includes("--apply");
-const TARGET = 50;
+const requested = process.argv.find((arg) => arg.startsWith("--limit="));
+const TARGET = requested ? Math.min(50, Math.max(1, Number(requested.split("=")[1]) || 50)) : 50;
 const MAX_CANDIDATES = 150;
 const BRAND = /project\s+gutenberg|gutenberg\.org|gutenberg\s+(ebook|license|trademark)/i;
 const START = /\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*\*\*\*/i;
@@ -31,21 +32,48 @@ function clean(raw) {
   return body;
 }
 function split(body) {
-  const heading = /^\s*(?:(?:chapter|chapitre)\s+(?:\d+|[ivxlcdm]+)(?:[.:\s-].*)?|(?:part|livre)\s+(?:\d+|[ivxlcdm]+))\s*$/i;
-  let sections = [], block = [], count = 0, realHeadings = 0;
-  for (const line of body.split("\n")) {
-    if (heading.test(line) && line.length < 110 && count >= 150) {
-      sections.push(block.join("\n")); block=[]; count=0; realHeadings++;
+  // Gutenberg books may use either CHAPTER or CHAPITRE headings. Retain those
+  // heading labels as imported chapter titles, not just generic Chapter N.
+  const heading = /^\s*(?:(?:chapter|chapitre)\s+(?:\d+|[ivxlcdm]+)(?:[.:\s–-].*)?|(?:part|livre)\s+(?:\d+|[ivxlcdm]+))\s*$/i;
+  const sections = [];
+  let block=[], wordTotal=0, realHeadings=0, headingTitle=null;
+  for(const line of body.split("\n")) {
+    if(heading.test(line) && line.trim().length < 110 && wordTotal > 100) {
+      sections.push({ title: headingTitle, text: block.join("\n").trim() });
+      block=[]; wordTotal=0; realHeadings++;
+      headingTitle = line.trim();
     }
-    block.push(line); count += words(line).length;
+    if(!headingTitle && heading.test(line) && wordTotal === 0) headingTitle=line.trim();
+    block.push(line);
+    wordTotal += words(line).length;
   }
-  if (block.length) sections.push(block.join("\n"));
-  const chapters = sections.flatMap((s) => {
-    const w = words(s), chunks=[];
-    for(let i=0;i<w.length;i+=3000) chunks.push(w.slice(i,i+3000).join(" "));
-    return chunks;
-  }).filter(Boolean);
-  if (!chapters.length || chapters.some((s) => BRAND.test(s) || Buffer.byteLength(s, "utf8") >= 750000))
+  if(block.length) sections.push({ title: headingTitle, text: block.join("\n").trim() });
+  const chapters=[];
+  for(const section of sections) {
+    // Keep paragraph breaks where possible, rather than destroying all layout
+    // by concatenating each 3,000-word chunk into one long wall of text.
+    let accumulated=[], count=0, chunkIndex=0;
+    const append=()=>{
+      if(!count) return;
+      const title = section.title ? (chunkIndex ? section.title+" (Part "+(chunkIndex+1)+")" : section.title)
+        : "Chapter "+(chapters.length+1);
+      chapters.push({ title, content: accumulated.join("\n\n") });
+      accumulated=[];count=0;chunkIndex++;
+    };
+    for(const paragraph of section.text.split(/\n\s*\n/)) {
+      const tokens=words(paragraph);
+      for(let n=0;n<tokens.length;n+=3000) {
+        const portion=tokens.slice(n,n+3000);
+        if(count && count+portion.length>3000) append();
+        accumulated.push(portion.join(" "));
+        count+=portion.length;
+        if(count>=3000) append();
+      }
+    }
+    append();
+  }
+  if(!chapters.length || chapters.some((c) => BRAND.test(c.content) ||
+      Buffer.byteLength(c.content,"utf8") >= 750000 || !c.title))
     throw new Error("Invalid chapter text");
   return {chapters,realHeadings};
 }
@@ -76,9 +104,9 @@ async function upload(db,b,chapters){
     let batch=db.batch(), queued=0;
     for(let i=0;i<chapters.length;i++){
       batch.set(db.doc("series/"+id+"/chapters/chapter-"+String(i+1).padStart(4,"0")),{
-        chapterNumber:i+1,title:"Chapter "+(i+1),content:chapters[i],images:[],
-        coinPrice:0,status:"published",publishedAt:now,wordCount:words(chapters[i]).length,
-        estimatedReadTime:Math.max(1,Math.round(words(chapters[i]).length/200))
+        chapterNumber:i+1,title:chapters[i].title,content:chapters[i].content,images:[],
+        coinPrice:0,status:"published",publishedAt:now,wordCount:words(chapters[i].content).length,
+        estimatedReadTime:Math.max(1,Math.round(words(chapters[i].content).length/200))
       });
       if(++queued>=400){await batch.commit();batch=db.batch();queued=0;}
     }
@@ -89,7 +117,7 @@ async function upload(db,b,chapters){
       genres:["Classics"],source:"public_domain",format:"prose",
       language:b.languages[0]==="fr"?"French":"English",contentRating:"General",ageRating:"G",
       updateSchedule:"Complete",totalReads:0,totalBookmarks:0,averageRating:0,
-      chapterCount:chapters.length,totalWordCount:chapters.reduce((n,s)=>n+words(s).length,0),
+      chapterCount:chapters.length,totalWordCount:chapters.reduce((n,s)=>n+words(s.content).length,0),
       publishedAt:now,isClassic:true,isPublicDomain:true,creatorPayoutsEnabled:false,
       publicDomainAuthorDeathYear:Math.max(...b.authors.map(a=>a.death_year)),gutendexId:b.id
     });
@@ -102,7 +130,8 @@ async function upload(db,b,chapters){
 (async()=>{
   const candidates = await getCandidates();
   console.log("Eligible candidates:",candidates.length,"mode",APPLY?"APPLY":"DRY RUN");
-  const app=APPLY?initializeApp({credential:applicationDefault()}):null;
+  const credential = process.env.FIREBASE_SERVICE_ACCOUNT ? cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) : applicationDefault();
+  const app=APPLY?initializeApp({credential}):null;
   const db=app?getFirestore(app):null;
   const audited=[];
   for(const b of candidates){
