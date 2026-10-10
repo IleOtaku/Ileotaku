@@ -45,6 +45,13 @@ export default function UploadModal({ open, onClose, creatorId, onUploaded }: Up
   function handleCoverChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type) ||
+        file.size < 1 || file.size > 12 * 1024 * 1024) {
+      toast.error("Choose a JPG, PNG, WebP or AVIF cover under 12 MB.");
+      e.target.value = "";
+      return;
+    }
+    if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
     setCoverFile(file);
     setCoverPreviewUrl(URL.createObjectURL(file));
   }

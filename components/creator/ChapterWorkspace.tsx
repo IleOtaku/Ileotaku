@@ -235,6 +235,10 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
     if (!Number.isSafeInteger(chapterNumber) || chapterNumber < 1) { toast.error("Choose a valid chapter number."); return false; }
     if (occupiedNumbers.includes(chapterNumber)) { toast.error("That chapter number is already used. Choose another."); return false; }
     if (isProse && !content.trim()) { toast.error("Write something before saving this chapter."); return false; }
+    if (isProse && new Blob([content]).size > 750000) {
+      toast.error("This chapter is too large for cloud drafts. Split it into multiple chapters.");
+      return false;
+    }
     if (!isProse && pages.length === 0) { toast.error("Add at least one comic page."); return false; }
     return true;
   }

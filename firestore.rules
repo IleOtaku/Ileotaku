@@ -532,8 +532,10 @@ service cloud.firestore {
         || (isSignedIn() && resource.data.creatorId == request.auth.uid)
         || resource.data.get('status', '') == 'published';
       allow create: if isSignedIn() && request.resource.data.creatorId == request.auth.uid
+        && request.resource.data.get("status", "") == "pending"
         && request.resource.data.get("earnings", 0) == 0
-        && request.resource.data.get("views", 0) == 0;
+        && request.resource.data.get("views", 0) == 0
+        && request.resource.data.get("isFeatured", false) == false;
       // The current owner may change anything on their own work (Part 12's edit-series-details,
       // add/delete chapter counters, etc). A DIFFERENT signed-in user may ONLY ever rewrite the
       // 5 ownership fields — never anything else — which is exactly and only what

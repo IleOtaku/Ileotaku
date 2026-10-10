@@ -116,6 +116,8 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     await assertFails(setDoc(doc(creator,"creatorWorks","inflated"), {
       creatorId:"creator",status:"pending",earnings:100000,views:0
     }));
+    await assertFails(setDoc(doc(creator,"creatorWorks","fake-published"), { creatorId:"creator",status:"published",views:0,earnings:0 }));
+    await assertFails(setDoc(doc(creator,"creatorWorks","fake-featured"), { creatorId:"creator",status:"pending",isFeatured:true,views:0,earnings:0 }));
     await assertSucceeds(setDoc(doc(creator,"creatorWorks","legit"), {
       creatorId:"creator",status:"pending",earnings:0,views:0
     }));
