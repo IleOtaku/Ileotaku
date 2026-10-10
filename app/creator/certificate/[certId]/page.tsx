@@ -4,11 +4,12 @@ import { getPublishedSeriesByCertId } from "@/lib/publishedSeries";
 import PrintButton from "./PrintButton";
 
 interface CertificatePageProps {
-  params: { certId: string };
+  params: Promise<{ certId: string }>;
 }
 
 export async function generateMetadata({ params }: CertificatePageProps): Promise<Metadata> {
-  const series = await getPublishedSeriesByCertId(params.certId);
+  const { certId } = await params;
+  const series = await getPublishedSeriesByCertId(certId);
   return { title: series ? `Certificate — ${series.title}` : "Certificate" };
 }
 
@@ -20,7 +21,8 @@ export async function generateMetadata({ params }: CertificatePageProps): Promis
  * of having been handed the link.
  */
 export default async function CertificatePage({ params }: CertificatePageProps) {
-  const series = await getPublishedSeriesByCertId(params.certId);
+  const { certId } = await params;
+  const series = await getPublishedSeriesByCertId(certId);
   if (!series || !series.certId || !series.registrationNumber || !series.issuedAt) {
     notFound();
   }

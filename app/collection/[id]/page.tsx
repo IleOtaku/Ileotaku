@@ -1,5 +1,6 @@
 import CollectionDetailClient from "@/components/social/CollectionDetailClient";
 
-export default function CollectionPage({ params }: { params: { id: string } }) {
-  return <CollectionDetailClient collectionId={params.id} />;
+export default async function CollectionPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return <CollectionDetailClient collectionId={id} />;
 }

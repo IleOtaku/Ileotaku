@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "Shared Media",
 };
 
-export default function ConversationMediaPage({ params }: { params: { id: string } }) {
-  return <ConversationMediaClient conversationId={params.id} />;
+export default async function ConversationMediaPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return <ConversationMediaClient conversationId={id} />;
 }
