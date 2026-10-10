@@ -18,7 +18,7 @@ const app = read("components/layout/AuthProvider.tsx");
 assert.match(gallery, /goToMessage\(videoViewer\.id\)/);
 assert.match(gallery, /onViewInChat=/);
 assert.match(gallery, /encodeURIComponent\(messageId\)/);
-assert.match(imageViewer, /onViewInChat\?\(index: number\)/);
+assert.match(imageViewer, /onViewInChat\?: \(index: number\)/);
 assert.match(info, /message=\$\{encodeURIComponent\(m\.id\)\}/);
 assert.match(dms, /highlightedFromLinkRef/);
 assert.match(dms, /setHighlightedMessageId\(messageId\)/);
