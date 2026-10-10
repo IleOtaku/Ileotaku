@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { isAdsFree } from "@/lib/ads";
 
 export interface AdSlotProps {
-  placement: "between-chapters" | "profile-sidebar";
+  placement: "between-chapters" | "profile-sidebar" | "home-inline" | "feed-inline";
   className?: string;
 }
 
@@ -38,7 +38,11 @@ export default function AdSlot({ placement, className }: AdSlotProps) {
   const zoneId =
     placement === "between-chapters"
       ? process.env.NEXT_PUBLIC_PROPELLERADS_ZONE_BETWEEN_CHAPTERS
-      : process.env.NEXT_PUBLIC_PROPELLERADS_ZONE_PROFILE;
+      : placement === "home-inline"
+        ? process.env.NEXT_PUBLIC_PROPELLERADS_ZONE_HOME
+        : placement === "feed-inline"
+          ? process.env.NEXT_PUBLIC_PROPELLERADS_ZONE_FEED
+          : process.env.NEXT_PUBLIC_PROPELLERADS_ZONE_PROFILE;
   // publisherId gates whether PropellerAdsScript even loads ad-provider.js at all (see that
   // component) — without it there's no library to serve this <ins>, so still fall back to
   // HouseAd exactly like before rather than rendering a slot that can never fill.
