@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { ImagePlus, Loader2 } from "lucide-react";
 import { Modal } from "@/components/ui";
+import { useAuth } from "@/hooks/useAuth";
+import { db } from "@/lib/firebase";
+import { doc, getDoc } from "firebase/firestore";
 import { uploadImage } from "@/lib/cloudinary";
 import { updateSeriesDetails } from "@/lib/publishedSeries";
 import { GENRES } from "@/lib/utils";
@@ -49,6 +52,11 @@ function parseSchedule(text: string): { frequency: string; day: string } {
 }
 
 export default function EditSeriesModal({ open, onClose, work, onSaved }: EditSeriesModalProps) {
+  const { user } = useAuth();
+  const [pricingMode, setPricingMode] = useState<"creator" | "free" | "fixed">("creator");
+  const [fixedPrice, setFixedPrice] = useState(0);
+  const [pricingLocked, setPricingLocked] = useState(false);
+  const [savingPricing, setSavingPricing] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [genres, setGenres] = useState<string[]>([]);
@@ -78,6 +86,35 @@ export default function EditSeriesModal({ open, onClose, work, onSaved }: EditSe
     setCoverFile(null);
     setCoverPreviewUrl(null);
   }, [work]);
+
+  useEffect(() => {
+    if (!open || !work?.id) return;
+    let active = true;
+    getDoc(doc(db, "publishedSeries", work.id)).then((snap) => {
+      if (!active || !snap.exists()) return;
+      const p = snap.data();
+      setPricingMode(p.pricingMode ?? "creator");
+      setFixedPrice(p.fixedChapterPrice ?? 0);
+      setPricingLocked(p.pricingLockedByAdmin === true);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [open, work?.id]);
+
+  async function saveBookPricing() {
+    if (!work || !user || pricingLocked) return;
+    setSavingPricing(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch("/api/works/pricing", { method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ workId: work.id, mode: pricingMode, price: fixedPrice }) });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || "Could not change pricing.");
+      toast.success("Book pricing updated.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update pricing.");
+    } finally { setSavingPricing(false); }
+  }
 
   function toggleWarning(w: string) {
     setContentWarnings((current) => (current.includes(w) ? current.filter((x) => x !== w) : [...current, w]));
@@ -274,6 +311,30 @@ export default function EditSeriesModal({ open, onClose, work, onSaved }: EditSe
           </label>
         </div>
 
+        {work.status === "approved" && (
+          <section className="rounded-xl border border-gold/25 p-4">
+            <h3 className="mb-2 font-syne text-sm font-semibold text-text">Book chapter pricing</h3>
+            {pricingLocked ? (
+              <p className="text-xs text-clay2">An administrator has locked pricing for this work. Contact staff to request a change.</p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <select aria-label="Book pricing mode" className="input-base" value={pricingMode}
+                  onChange={(e) => setPricingMode(e.target.value as typeof pricingMode)}>
+                  <option value="creator">Individual chapter prices</option>
+                  <option value="free">Remove all prices</option>
+                  <option value="fixed">Set fixed chapter price</option>
+                </select>
+                {pricingMode === "fixed" && <input aria-label="Fixed chapter price" className="input-base w-24" type="number" min={0} max={15}
+                  value={fixedPrice} onChange={(e) => setFixedPrice(Number(e.target.value))} />}
+                <button type="button" onClick={saveBookPricing} disabled={savingPricing}
+                  className="rounded-lg bg-gold px-3 py-2 text-xs font-semibold text-bg disabled:opacity-50">
+                  {savingPricing ? "Saving…" : "Apply pricing"}
+                </button>
+              </div>
+            )}
+            <p className="mt-2 text-xs text-muted">The first five chapters stay free.</p>
+          </section>
+        )}
         <button type="submit" disabled={saving} className="btn-primary mt-2 w-full">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Changes"}
         </button>
