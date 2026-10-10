@@ -36,5 +36,5 @@ export function AvatarStoryViewer({ uid, onClose }: { uid: string; onClose: () =
   const all = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const stories = all.get(uid) ?? [];
   if (!stories.some((s) => Date.parse(s.expiresAt) > Date.now())) return null;
-  return <StoryViewer uids={[uid]} startUid={uid} storiesByUid={all} onClose={onClose} />;
+  return <StoryViewer uids={[uid]} startUid={uid} storiesByUid={all} onClose={onClose} onAddYourOwn={onClose} />;
 }
