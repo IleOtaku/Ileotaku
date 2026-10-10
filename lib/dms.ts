@@ -123,6 +123,8 @@ export interface SendDMOptions {
   replyTo?: MessageReplyTo;
   mediaType?: DMMediaType;
   mediaUrl?: string;
+  /** New view-once photos and videos use authenticated assets, never public secure_url fields. */
+  privateMedia?: DMMessage["privateMedia"];
   /** Several images in one message (mediaUrl is the first). */
   mediaUrls?: string[];
   /** Voice notes: loudness bars drawn by the bubble. */
