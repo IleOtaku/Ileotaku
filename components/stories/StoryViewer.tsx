@@ -324,7 +324,7 @@ export default function StoryViewer({ uids, startUid, storiesByUid, onClose, onA
         </div>
 
         <div className="absolute inset-x-0 top-6 z-10 flex items-center gap-2 px-3">
-          <Avatar uid={story.uid} photoURL={story.photoURL} displayName={story.displayName} size={32} />
+          <Avatar storyInteraction="none" uid={story.uid} photoURL={story.photoURL} displayName={story.displayName} size={32} />
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1 truncate font-syne text-sm font-semibold text-white">
               <span className="truncate">{story.displayName}</span>
