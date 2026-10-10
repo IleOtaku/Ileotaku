@@ -1,126 +1,55 @@
-import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore } from "firebase-admin/firestore";
+import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Server-side account deletion. The client Firebase SDK can only ever call deleteUser() on
- * whichever account is CURRENTLY signed into the browser — there's no client-side way to delete
- * a different uid's Auth record. This route runs with the Admin SDK (server-only credentials,
- * never exposed to the browser) so an admin can actually remove both the Auth account and its
- * Firestore data in one action, rather than the old client-only path that only ever erased
- * Firestore data and left the person able to sign back in.
- *
- * Requires FIREBASE_SERVICE_ACCOUNT (see app/api/notifications/send/route.ts for the same
- * pattern) in the server environment.
+/** The request body's IDs confer no privileges. Only the verified token and
+ * current server-side Super Admin record authorize permanent account deletion.
  */
 export async function POST(request: Request) {
-  const { targetUid, adminUid } = await request.json();
+  return handle(async () => {
+    const caller = await authenticate(request, "super");
+    const body = (await request.json().catch(() => ({}))) as { targetUid?: unknown };
+    const targetUid = body.targetUid;
+    if (typeof targetUid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(targetUid))
+      throw new HttpError(400, "Invalid account identifier.");
+    if (targetUid === caller.uid)
+      throw new HttpError(403, "You cannot delete your own administrator account.");
 
-  if (!targetUid || !adminUid) {
-    return Response.json({ error: "Missing targetUid or adminUid." }, { status: 400 });
-  }
-
-  const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (!serviceAccountJson) {
-    return Response.json({ error: "FIREBASE_SERVICE_ACCOUNT is not configured." }, { status: 500 });
-  }
-
-  // Beta feedback bug: "Delete account is not working." Every failure here (and in the two
-  // identical logged 500s: adminDeleteUserAccount always got back the generic "Couldn't delete
-  // this account." fallback, never a specific reason) came back with that same uninformative
-  // message — a strong signal this JSON.parse/cert() call was throwing UNCAUGHT (a malformed
-  // FIREBASE_SERVICE_ACCOUNT value — a common Vercel gotcha where the private key's embedded
-  // newlines get mangled on paste — throws here, not in the try/catch below it), which Next.js
-  // turns into a generic platform 500 HTML page. The client's `res.json()` then fails to parse
-  // that as JSON and silently falls back to `{}`, permanently hiding the real reason. Wrapping
-  // this in its own try/catch surfaces the actual error message instead.
-  if (!getApps().length) {
-    try {
-      initializeApp({ credential: cert(JSON.parse(serviceAccountJson)) });
-    } catch (error) {
-      return Response.json(
-        {
-          error: `Server credentials are misconfigured: ${error instanceof Error ? error.message : "invalid FIREBASE_SERVICE_ACCOUNT"}. Check the FIREBASE_SERVICE_ACCOUNT value in Vercel's environment variables.`,
-        },
-        { status: 500 }
-      );
-    }
-  }
-
-  const db = getFirestore();
-
-  try {
-    // Verify the caller is actually an admin before doing anything destructive — the client
-    // only ever shows this action to an admin, but the server can't trust that alone.
-    const adminDoc = await db.collection("users").doc(adminUid).get();
-    if (!adminDoc.exists || adminDoc.data()?.isAdmin !== true) {
-      return Response.json({ error: "Unauthorized." }, { status: 403 });
+    const db = adminDb();
+    const targetRef = db.collection("users").doc(targetUid);
+    const snap = await targetRef.get();
+    // Protect the founder and other Super Admins from accidental deletion,
+    // including when their adminType predates the current role model.
+    if (snap.exists) {
+      const target = snap.data()!;
+      const isProtected = target.isFounder === true ||
+        (target.isAdmin === true && (target.adminType === undefined || target.adminType === "super"));
+      if (isProtected) throw new HttpError(403, "A founder or Super Admin account cannot be deleted here.");
     }
 
-    // Beta feedback bug: "as the main admin everything ought to work, i should be able to delete
-    // all accounts except zamyilton's." The client already disables/hides the delete action for
-    // the founder account, but that's UI-only — a direct call to this route would bypass it, so
-    // the founder flag is re-checked here server-side as the real source of truth.
-    const targetDoc = await db.collection("users").doc(targetUid).get();
-    if (targetDoc.exists && targetDoc.data()?.isFounder === true) {
-      return Response.json({ error: "The founder account can't be deleted." }, { status: 403 });
-    }
-
-    // Delete the Firebase Auth account first — if this fails (e.g. the uid never had one, or
-    // was already removed), we still want the Firestore cleanup below to run so a partially-
-    // deleted account doesn't linger.
-    await getAuth()
-      .deleteUser(targetUid)
-      .catch((error) => {
-        if (error?.code !== "auth/user-not-found") throw error;
-      });
-
-    // Delete every known per-user subcollection.
-    const collections = [
-      "notifications",
-      "history",
-      "transactions",
-      "progress",
-      "unlocked",
-      "blocked",
-      "drafts",
-      "savedPosts",
-      "spotifyAuth",
-      "nowPlaying",
-      "readingActivity",
-    ];
-    for (const col of collections) {
-      const snap = await db.collection("users").doc(targetUid).collection(col).get();
-      if (snap.empty) continue;
-      const batch = db.batch();
-      snap.docs.forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-    }
-
-    // Delete their feed posts.
-    const postsSnap = await db.collection("creatorFeed").where("uid", "==", targetUid).get();
-    if (!postsSnap.empty) {
-      const batch = db.batch();
-      postsSnap.docs.forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-    }
-
-    await db.collection("users").doc(targetUid).delete();
-
-    await db.collection("deletedAccounts").add({
-      targetUid,
-      deletedBy: adminUid,
-      deletedAt: new Date().toISOString(),
-      reason: "admin_deletion",
+    // Record the authorized request before the irreversible Auth deletion.
+    const audit = db.collection("deletedAccounts").doc();
+    await audit.create({
+      targetUid, deletedBy: caller.uid, requestedAt: new Date().toISOString(),
+      status: "started", reason: "admin_deletion",
     });
 
+    try {
+      await getAuth().deleteUser(targetUid).catch((err: { code?: string }) => {
+        if (err.code !== "auth/user-not-found") throw err;
+      });
+      // recursiveDelete safely removes nested user data, including all new
+      // purchase, receipt, visitor-reveal, and notification subcollections.
+      await db.recursiveDelete(targetRef);
+      const posts = await db.collection("creatorFeed").where("uid", "==", targetUid).get();
+      for (const post of posts.docs) await db.recursiveDelete(post.ref);
+      await audit.update({ status: "completed", deletedAt: new Date().toISOString() });
+    } catch (error) {
+      // Keep the audit trail so interrupted deletions can be reconciled.
+      await audit.update({ status: "failed", failedAt: new Date().toISOString() }).catch(() => {});
+      throw error;
+    }
     return Response.json({ success: true });
-  } catch (error) {
-    return Response.json(
-      { error: error instanceof Error ? error.message : "Deletion failed." },
-      { status: 500 }
-    );
-  }
+  });
 }
