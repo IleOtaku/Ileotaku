@@ -54,6 +54,6 @@ jobs:
       - name: Install app and rules test dependencies
         run: |
           npm ci
-          npm install --no-save --package-lock=false @firebase/rules-unit-testing@4
+          npm install --no-save --package-lock=false @firebase/rules-unit-testing@5.0.2
       - name: Execute Firestore emulator security tests
         run: npx --yes firebase-tools@14.23.0 emulators:exec --only firestore --project demo-ileotaku "node scripts/test-firestore-rules.cjs"
