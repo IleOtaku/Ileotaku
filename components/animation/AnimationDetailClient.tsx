@@ -53,6 +53,10 @@ export default function AnimationDetailClient({ id }: { id: string }) {
     {episode?.videoUrl ? <video key={episode.id} src={episode.videoUrl}
       poster={episode.posterUrl || series.posterUrl || undefined} controls playsInline preload="metadata"
       controlsList="nodownload" className="aspect-video w-full rounded-2xl bg-black" />
+      : episode?.officialUrl ? <div className="flex aspect-video flex-col items-center justify-center gap-4 rounded-2xl border border-bg4 bg-bg2 p-5 text-center">
+        <p className="max-w-lg font-noto text-sm text-muted">This open-source anime episode is available on its creator's official website. ÍléOtaku links to the authorized original rather than rehosting its soundtrack or release.</p>
+        <a className="btn-primary" href={episode.officialUrl} target="_blank" rel="noopener noreferrer">Watch on creator's site ↗</a>
+      </div>
       : <div className="flex aspect-video items-center justify-center rounded-2xl border border-bg4 bg-bg2 font-noto text-muted">No approved episodes yet</div>}
     <p className="font-noto text-sm text-muted">{series.synopsis}</p>
     {episode && <h2 className="font-syne text-xl text-text">Ep {episode.episodeNumber}: {episode.title}</h2>}
