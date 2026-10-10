@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Play, X } from "lucide-react";
+import { ArrowLeft, Loader2, MessageSquareText, Play, X } from "lucide-react";
 import SharedMediaThumbnail from "./SharedMediaThumbnail";
 import { getConversationMedia } from "@/lib/dms";
 import { DMVideoMessage } from "@/components/messages/DMVideoMessage";
@@ -18,12 +19,16 @@ export interface ConversationMediaClientProps {
  * this conversation, not just the last 12 GroupInfoPanel's own strip shows. */
 export default function ConversationMediaClient({ conversationId }: ConversationMediaClientProps) {
   const { user } = useAuth();
+  const router = useRouter();
   const [media, setMedia] = useState<DMMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [mediaError, setMediaError] = useState(false);
   const [imageViewer, setImageViewer] = useState<number | null>(null);
   const [videoViewer, setVideoViewer] = useState<DMMessage | null>(null);
   const imageMessages = media.filter((m) => m.mediaType !== "video");
+  const goToMessage = (messageId: string) => {
+    router.push(`/messages?open=${encodeURIComponent(conversationId)}&message=${encodeURIComponent(messageId)}`);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -77,14 +82,15 @@ export default function ConversationMediaClient({ conversationId }: Conversation
         </div>
       )}
       {imageViewer !== null && (
-        <ImageViewer urls={imageMessages.map((m) => m.mediaUrl ?? "")} startIndex={Math.max(0, imageViewer)} onClose={() => setImageViewer(null)} />
+        <ImageViewer urls={imageMessages.map((m) => m.mediaUrl ?? "")} startIndex={Math.max(0, imageViewer)} onClose={() => setImageViewer(null)} onViewInChat={(index) => { const message = imageMessages[index]; if (message) goToMessage(message.id); }} />
       )}
       {videoViewer && (
         <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/90 p-4" onClick={() => setVideoViewer(null)}>
           <button type="button" onClick={() => setVideoViewer(null)} aria-label="Close" className="absolute right-4 top-4 text-white">
             <X className="h-6 w-6" />
           </button>
-          <div onClick={(e) => e.stopPropagation()}>
+          <div className="flex max-h-[90dvh] flex-col gap-3 overflow-auto" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={() => goToMessage(videoViewer.id)} className="inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm text-white hover:bg-white/20" data-testid="video-go-to-chat"><MessageSquareText className="h-4 w-4" /> View in chat</button>
             <DMVideoMessage url={videoViewer.mediaUrl ?? ""} duration={videoViewer.mediaDuration} width={videoViewer.mediaWidth} height={videoViewer.mediaHeight} isOwn={false} />
           </div>
         </div>
