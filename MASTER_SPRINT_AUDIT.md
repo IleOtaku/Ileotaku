@@ -1,3 +1,5 @@
+> **Historical work log, not the final release status.** Several findings below were fixed in later commits. For the current security state, verified checks and unresolved release blockers, read [MASTER_SPRINT_FINAL_REPORT.md](./MASTER_SPRINT_FINAL_REPORT.md). Do not interpret the old bullet points below as current.
+
 # ÍléOtaku Master Sprint: continuation and release audit
 
 Branch: `codex/master-sprint-continuation` (based on main `617b198`).
