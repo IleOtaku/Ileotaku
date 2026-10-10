@@ -75,8 +75,12 @@ export async function GET(request: Request) {
           const c = d.data();
           return {
             id: d.id, chapterNumber: c.chapterNumber, title: c.title ?? "",
-            coinPrice: work.pricingMode === "free" ? 0 : work.pricingMode === "fixed"
-              ? (c.chapterNumber <= 5 ? 0 : work.fixedChapterPrice)
+            // The first five chapters are free under every chapter-pricing
+            // mode, and public-domain/open-license works are always free.
+            coinPrice: c.chapterNumber <= 5 || work.isClassic === true ||
+              work.source === "public_domain" || work.source === "open_license" ||
+              work.pricingMode === "free" ? 0 : work.pricingMode === "fixed"
+              ? work.fixedChapterPrice
               : (Number.isInteger(c.coinPrice) ? c.coinPrice : 0),
             status: "published", publishedAt: c.publishedAt ?? "",
             wordCount: c.wordCount ?? 0, estimatedReadTime: c.estimatedReadTime ?? 0,
