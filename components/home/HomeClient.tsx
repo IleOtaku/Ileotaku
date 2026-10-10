@@ -96,7 +96,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
 
   return (
     <div className="relative mx-auto w-full min-w-0 max-w-7xl px-3 py-6 sm:px-6 sm:py-9">
-      <PropellerAdsScript />
+      <PropellerAdsScript placement="home" />
       <section className="mb-7 overflow-hidden rounded-3xl border border-gold/20 bg-bg2/50 px-3 py-4 sm:p-5" aria-label="Community stories">
         <div className="mb-3 flex items-center gap-2">
           <span className="h-1.5 w-1.5 rounded-full bg-clay" />
