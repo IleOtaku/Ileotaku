@@ -7,6 +7,13 @@ on the **main** branch, after the relevant changes are merged. They require
 the `production` environment secret `FIREBASE_SERVICE_ACCOUNT` for project
 `ileotaku-17a2d`.
 
+The GitHub Actions service account may need additional narrowly scoped IAM
+permissions: **Cloud Datastore User** (`roles/datastore.user`) to read/write
+library records, and **Firebase Authentication Admin**
+(`roles/firebaseauth.admin`) to create or look up the admin Auth user.
+Firestore Rules Admin alone does not grant these rights. For a read-only
+library audit, the narrower Datastore Viewer role is sufficient.
+
 ### Create the admin@ileotaku.com login
 
 1. In Firebase Console → Authentication → Users, choose **Add user**, enter
