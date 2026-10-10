@@ -221,7 +221,7 @@ export function Modal({ open, onClose, title, children, zIndex = 100, widthClass
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           style={{ zIndex }}
-          className={`fixed inset-0 flex justify-center bg-black/70 backdrop-blur-sm ${centered ? "items-center p-4" : "items-end sm:items-center sm:p-4"}`}
+          className={`fixed inset-0 flex min-w-0 justify-center bg-black/70 backdrop-blur-sm ${centered ? "items-center p-2 sm:p-4" : "items-end sm:items-center sm:p-4"}`}
           onClick={onClose}
         >
           <motion.div
@@ -229,9 +229,9 @@ export function Modal({ open, onClose, title, children, zIndex = 100, widthClass
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 40 }}
             onClick={(e) => e.stopPropagation()}
-            className={`glass flex max-h-[90vh] w-full flex-col ${centered ? "rounded-2xl" : "rounded-t-2xl sm:rounded-2xl"} ${widthClass}`}
+            className={`glass flex min-w-0 max-h-[min(92dvh,860px)] w-full max-w-[100vw] flex-col overflow-hidden ${centered ? "rounded-2xl" : "rounded-t-2xl sm:rounded-2xl"} ${widthClass}`}
           >
-            <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-4 rounded-t-2xl border-b border-white/[0.07] bg-bg2/95 p-6 pb-4 backdrop-blur">
+            <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-3 rounded-t-2xl border-b border-white/[0.07] bg-bg2/95 px-4 pb-3 pt-4 backdrop-blur sm:gap-4 sm:px-6 sm:pb-4 sm:pt-6">
               {title && <h2 className="font-cinzel text-lg text-gold">{title}</h2>}
               <button
                 type="button"
@@ -242,7 +242,7 @@ export function Modal({ open, onClose, title, children, zIndex = 100, widthClass
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-6 pt-4">{children}</div>
+            <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-6">{children}</div>
           </motion.div>
         </motion.div>
       )}
@@ -281,14 +281,14 @@ export interface TabsProps {
 
 export function Tabs({ tabs, value, onChange, className }: TabsProps) {
   return (
-    <div className={cn("inline-flex rounded-full border border-muted2 bg-bg3 p-1", className)}>
+    <div className={cn("flex w-full max-w-full snap-x overflow-x-auto overscroll-x-contain rounded-full border border-muted2 bg-bg3 p-1 scrollbar-hide sm:inline-flex sm:w-auto", className)}>
       {tabs.map((tab) => (
         <button
           key={tab.value}
           type="button"
           onClick={() => onChange(tab.value)}
           className={cn(
-            "rounded-full px-4 py-1.5 font-syne text-sm font-semibold transition-colors",
+            "shrink-0 snap-start whitespace-nowrap rounded-full px-4 py-1.5 font-syne text-sm font-semibold transition-colors",
             value === tab.value ? "bg-clay text-ivory" : "text-muted hover:text-text"
           )}
         >
