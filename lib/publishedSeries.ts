@@ -795,6 +795,29 @@ export async function saveChapterDraft(workId: string, draft: NewChapterInput): 
   return ref.id;
 }
 
+/** Updates a private draft in place, rather than generating one Firestore document
+ * every time the author presses Save in the full-page Writing Room.
+ */
+export async function updateChapterDraft(workId: string, draftId: string, draft: NewChapterInput): Promise<void> {
+  const series = await getPublishedSeries(workId);
+  if (!series) throw new Error("This work is not published.");
+  const author = await getUserProfile(series.authorId);
+  const safePrice = effectiveCreatorChapterPrice(draft.chapterNumber, draft.coinPrice, author);
+  const wordCount = draft.content === undefined ? undefined : countWords(draft.content);
+  await updateDoc(doc(db, SERIES, workId, "draftChapters", draftId), {
+    chapterNumber: draft.chapterNumber,
+    title: draft.title,
+    images: draft.images ?? [],
+    coinPrice: safePrice,
+    ...(draft.content !== undefined ? {
+      content: draft.content,
+      wordCount,
+      estimatedReadTime: estimateReadMinutes(wordCount!),
+    } : {}),
+    savedAt: new Date().toISOString(),
+  });
+}
+
 export async function deleteChapterDraft(workId: string, draftId: string): Promise<void> {
   await deleteDoc(doc(db, SERIES, workId, "draftChapters", draftId));
 }

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import toast from "react-hot-toast";
-import { Loader2, Trash2 } from "lucide-react";
+import { FilePenLine, Loader2, Trash2 } from "lucide-react";
 import { Modal, Skeleton } from "@/components/ui";
-import { deleteChapterDraft, getChapterDrafts, publishChapterDraft } from "@/lib/publishedSeries";
+import { countWords, deleteChapterDraft, getChapterDrafts, publishChapterDraft } from "@/lib/publishedSeries";
 import type { ChapterDraft } from "@/types";
 
 export interface ChapterDraftsModalProps {
@@ -86,9 +87,10 @@ export default function ChapterDraftsModal({ open, onClose, workId, onPublished 
                   {d.title ? ` — ${d.title}` : ""}
                 </p>
                 <p className="font-noto text-xs text-muted">
-                  {d.images.length} page{d.images.length === 1 ? "" : "s"} · {d.coinPrice === 0 ? "Free" : `${d.coinPrice} coins`}
+                  {d.content !== undefined ? countWords(d.content).toLocaleString() + " words" : d.images.length + " pages"} · {d.coinPrice === 0 ? "Free" : d.coinPrice + " coins"}
                 </p>
               </div>
+              <Link href={"/creator/studio/" + encodeURIComponent(workId) + "?draft=" + encodeURIComponent(d.id)} onClick={onClose} className="inline-flex items-center gap-1 rounded-xl border border-bg4 px-3 py-2 font-syne text-xs text-text hover:border-clay/60"><FilePenLine className="h-3.5 w-3.5" /> Edit</Link>
               <button
                 type="button"
                 onClick={() => handleDelete(d)}

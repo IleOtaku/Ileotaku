@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
   BadgeCheck,
@@ -22,8 +23,6 @@ import CreatorStickerPacksTab from "@/components/creator/CreatorStickerPacksTab"
 import CreatorStoriesTab from "@/components/creator/CreatorStoriesTab";
 import WorkCard from "@/components/creator/WorkCard";
 import UploadModal from "@/components/creator/UploadModal";
-import AddChapterModal from "@/components/creator/AddChapterModal";
-import AddProseChapterModal from "@/components/creator/AddProseChapterModal";
 import ChapterDraftsModal from "@/components/creator/ChapterDraftsModal";
 import DeleteWorkModal from "@/components/creator/DeleteWorkModal";
 import ManageChaptersModal from "@/components/creator/ManageChaptersModal";
@@ -97,11 +96,11 @@ function StatCard({ icon: Icon, label, value }: { icon: LucideIcon; label: strin
 
 export default function CreatorDashboardClient() {
   const { user, profile, loading } = useAuth();
+  const router = useRouter();
   const [activating, setActivating] = useState(false);
   const [works, setWorks] = useState<CreatorWork[]>([]);
   const [worksLoading, setWorksLoading] = useState(true);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [chapterWorkId, setChapterWorkId] = useState<string | null>(null);
   const [tab, setTab] = useState<TabValue>("works");
   const [editingWork, setEditingWork] = useState<CreatorWork | null>(null);
   const [deletingWork, setDeletingWork] = useState<CreatorWork | null>(null);
@@ -378,7 +377,7 @@ export default function CreatorDashboardClient() {
                       <WorkCard
                         key={work.id}
                         work={work}
-                        onAddChapter={() => openIfNotSuspended(() => setChapterWorkId(work.id))}
+                        onAddChapter={() => openIfNotSuspended(() => router.push("/creator/studio/" + encodeURIComponent(work.id)))}
                         onEditSeries={() => setEditingWork(work)}
                         onDeleteWork={() => setDeletingWork(work)}
                         onViewDrafts={() => setDraftsWorkId(work.id)}
@@ -472,25 +471,6 @@ export default function CreatorDashboardClient() {
         creatorId={user.uid}
         onUploaded={refreshWorks}
       />
-
-      {chapterWorkId &&
-        (works.find((w) => w.id === chapterWorkId)?.format?.toLowerCase() === "prose" ? (
-          <AddProseChapterModal
-            open={!!chapterWorkId}
-            onClose={() => setChapterWorkId(null)}
-            workId={chapterWorkId}
-            suggestedNumber={(works.find((w) => w.id === chapterWorkId)?.chapterCount ?? 0) + 1}
-            onAdded={refreshWorks}
-          />
-        ) : (
-          <AddChapterModal
-            open={!!chapterWorkId}
-            onClose={() => setChapterWorkId(null)}
-            workId={chapterWorkId}
-            suggestedNumber={(works.find((w) => w.id === chapterWorkId)?.chapterCount ?? 0) + 1}
-            onAdded={refreshWorks}
-          />
-        ))}
 
       <EditSeriesModal
         open={editingWork !== null}
