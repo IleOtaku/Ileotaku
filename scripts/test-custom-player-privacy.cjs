@@ -39,4 +39,7 @@ assert.match(viewer, /privacyViewerUid && privateHidden/);
 assert.match(viewer, /data-ileotaku-private-media/);
 assert.match(dmVideo, /\{allowDownload && \(\s*<button type="button" onClick=\{fullscreen\}/);
 assert.match(dm, /!m\.isSystem && !m\.viewSettings\?\.mode/);
+assert.match(dm, /!captionInMedia && \(!m\.viewSettings \|\| isOwn\)/, "locked text must not be rendered in message bubble");
+assert.match(dm, /!m\.viewSettings && m\.text\?/, "locked text must not enter DM search");
+assert.match(privateMedia, /m\.mediaType !== "image" && m\.mediaType !== "video"/, "locked text should show only after reveal");
 console.log("Custom anime player, context routing, and view-once UI/privacy contracts verified. Browser screenshot prevention is not possible.");
