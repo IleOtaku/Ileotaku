@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { Eye, Flame, Rocket, Trash2, Video, XCircle } from "lucide-react";
 import { Skeleton } from "@/components/ui";
+import { matchesAdminSearch } from "@/lib/adminSearch";
+import AdminSearchField from "./AdminSearchField";
 import AdminStickerPacksSection from "./AdminStickerPacksSection";
 import { adminClearBoost, deletePost, getAllPostsForAdmin } from "@/lib/creatorFeed";
 import { formatTime } from "@/lib/utils";
@@ -36,11 +38,13 @@ export default function AdminFeedTab() {
   const [loading, setLoading] = useState(true);
   const [mediaFilter, setMediaFilter] = useState<MediaFilter>("all");
   const [boostFilter, setBoostFilter] = useState<BoostFilter>("all");
+  const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    getAllPostsForAdmin()
+    getAllPostsForAdmin(0)
       .then(setPosts)
+      .catch(() => toast.error("Could not load the feed posts."))
       .finally(() => setLoading(false));
   }, []);
 
@@ -60,9 +64,10 @@ export default function AdminFeedTab() {
         if (mediaFilter !== "all" && (p.mediaType ?? "none") !== mediaFilter) return false;
         if (boostFilter === "boosted" && !isActivelyBoosted(p)) return false;
         if (boostFilter === "notBoosted" && isActivelyBoosted(p)) return false;
-        return true;
+        return matchesAdminSearch(search, p.id, p.uid, p.displayName, p.handle,
+          p.content, p.hashtags, p.soundTitle, p.soundArtist);
       }),
-    [posts, mediaFilter, boostFilter]
+    [posts, mediaFilter, boostFilter, search]
   );
 
   async function handleClearBoost(postId: string) {
@@ -131,6 +136,9 @@ export default function AdminFeedTab() {
         </div>
       </div>
 
+      <AdminSearchField label="Search feed posts" placeholder="Search creator, @handle, post text, hashtag or ID…"
+        value={search} onChange={setSearch} matches={filtered.length} total={posts.length} />
+
       <div className="flex flex-wrap gap-3">
         <select
           value={mediaFilter}
@@ -173,7 +181,8 @@ export default function AdminFeedTab() {
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-3 py-6 text-center text-muted">
-                  No posts match these filters.
+                  {search.trim() ? `No posts match “${search.trim()}” and the selected filters.` : "No posts match these filters."}
+                  {search.trim() && <button type="button" onClick={() => setSearch("")} className="ml-2 text-gold underline">Clear search</button>}
                 </td>
               </tr>
             ) : (
