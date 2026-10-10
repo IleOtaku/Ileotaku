@@ -26,6 +26,7 @@ export interface AnimationEpisode {
   title: string;
   episodeNumber: number;
   videoUrl: string;
+  officialUrl?: string;
   posterUrl: string;
   durationSeconds: number;
   status: AnimationStatus;
