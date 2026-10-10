@@ -26,6 +26,7 @@ const route = fs.readFileSync("app/api/chapters/content/route.ts", "utf8");
 assert.match(route, /shouldCheckViewerToken\(chapterId, work\.ageRating\)/);
 assert.match(route, /work\.ageRating === "R"/);
 assert.match(route, /if \(!isFree\)/);
+assert.match(route, /coinPrice: c\.chapterNumber <= 5/);
 assert.match(route, /if \(!uid\) throw new HttpError\(401/);
 const client = fs.readFileSync("lib/publishedSeries.ts", "utf8");
 assert.match(client, /let response = await fetch\(url, \{ cache: "no-store" \}\)/);
