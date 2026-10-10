@@ -228,6 +228,14 @@ service cloud.firestore {
         // but a plain owner-write can never switch on Platinum or verification for itself — see
         // noSelfGrantedEntitlements' own doc comment for why downgrades stay allowed.
         && (isAdmin() || noSelfGrantedEntitlements())
+        // Super-admin appointment/demotion is server-only. An admin client cannot
+        // rewrite a super role directly, bypassing the two-seat cap and audit.
+        && (request.resource.data.get('adminType', null) == resource.data.get('adminType', null)
+          || (isSuperAdmin()
+            && resource.data.get('adminType', null) != 'super'
+            && resource.data.get('adminType', null) != null
+            && request.resource.data.get('adminType', null) != 'super'
+            && request.resource.data.get('adminType', null) != null))
         && (request.resource.data.get('handle', null) == resource.data.get('handle', null)
           // existsAfter/getAfter, not exists/get: claimHandle() (lib/handles.ts) reserves the new handle and updates
           // this profile in ONE transaction, and exists()/get() only see the database as it was BEFORE that commit —
