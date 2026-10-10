@@ -26,6 +26,7 @@ export async function POST(request: Request) {
 
     const db = adminDb();
     const targetRef = db.collection("users").doc(targetUid);
+    const auditRef = db.collection("adminRoleAudit").doc();
     await db.runTransaction(async (tx) => {
       const adminQuery = db.collection("users").where("isAdmin", "==", true);
       const [admins, target] = await Promise.all([tx.get(adminQuery), tx.get(targetRef)]);
@@ -49,9 +50,10 @@ export async function POST(request: Request) {
           throw new HttpError(400, "This account is not an appointed super-admin.");
         tx.update(targetRef, { adminType: "sub", updatedAt: new Date().toISOString() });
       }
-    });
-    await db.collection("adminRoleAudit").add({
-      actorUid: caller.uid, targetUid, action, timestamp: new Date().toISOString(),
+      // Role change and its audit record must succeed or fail together.
+      tx.set(auditRef, {
+        actorUid: caller.uid, targetUid, action, timestamp: new Date().toISOString(),
+      });
     });
     return Response.json({ success: true, adminType: action === "promote" ? "super" : "sub" });
   });
