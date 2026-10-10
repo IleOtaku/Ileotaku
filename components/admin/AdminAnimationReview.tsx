@@ -8,6 +8,7 @@ export default function AdminAnimationReview() {
   const { user } = useAuth();
   const [series, setSeries] = useState<AnimationSeries[]>([]);
   const [episodes, setEpisodes] = useState<AnimationEpisode[]>([]);
+  const [reports, setReports] = useState<Array<{id:string;seriesId:string;episodeId:string;reason:string;reporterUid:string}>>([]);
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
   async function api<T>(path: string, init?: RequestInit) {
@@ -21,8 +22,8 @@ export default function AdminAnimationReview() {
   }
   async function refresh() {
     try {
-      const result = await api<{ series: AnimationSeries[]; episodes: AnimationEpisode[] }>("/api/animation/review");
-      setSeries(result.series); setEpisodes(result.episodes);
+      const [result, complaints] = await Promise.all([api<{ series: AnimationSeries[]; episodes: AnimationEpisode[] }>("/api/animation/review"), api<{ reports: Array<{id:string;seriesId:string;episodeId:string;reason:string;reporterUid:string}> }>("/api/animation/report")]);
+      setSeries(result.series); setEpisodes(result.episodes); setReports(complaints.reports);
     } catch (error) { toast.error(String(error)); }
   }
   useEffect(() => { if (user) void refresh(); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -75,6 +76,19 @@ export default function AdminAnimationReview() {
             <button type="button" className="btn-ghost" disabled={!!busy}
               onClick={() => void decide("episode", e.seriesId, "reject", e.id)}>Reject</button>
           </div>
+        </div>)}
+      </section>
+      <section className="space-y-3">
+        <h3 className="font-syne font-semibold text-text">Copyright complaints ({reports.length})</h3>
+        {reports.length === 0 && <p className="font-noto text-xs text-muted">No pending reports.</p>}
+        {reports.map(r => <div key={r.id} className="rounded-xl border border-clay/40 bg-bg2 p-4">
+          <p className="font-noto text-xs text-text">Series: {r.seriesId}{r.episodeId ? " · Episode " + r.episodeId : ""}</p>
+          <p className="mt-2 whitespace-pre-wrap font-noto text-sm text-muted">{r.reason}</p>
+          <p className="mt-1 font-noto text-xs text-muted">Reporter: {r.reporterUid}</p>
+          <button type="button" disabled={!!busy} className="mt-3 rounded-xl border border-clay/50 p-2 font-noto text-xs text-clay2"
+            onClick={() => void decide(r.episodeId ? "episode" : "series", r.seriesId, "remove", r.episodeId || undefined)}>
+            Take down reported {r.episodeId ? "episode" : "series"}
+          </button>
         </div>)}
       </section>
       <p className="font-noto text-xs text-muted">For suspected piracy: reject immediately, preserve audit evidence, and suspend repeat offenders through the Users/Reports tab. Video hosting is not DRM and cannot technically prevent screen recording.</p>
