@@ -103,6 +103,14 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     await assertFails(setDoc(doc(reader,"ownershipTransfers","fake"), {
       workId:"work",fromUid:"reader",toUid:"admin",status:"pending",
     }));
+    await assertFails(updateDoc(doc(creator,"creatorWorks","work"), { earnings: 999999 }));
+    await assertFails(updateDoc(doc(creator,"creatorWorks","work"), { views: 999999 }));
+    await assertFails(setDoc(doc(creator,"creatorWorks","inflated"), {
+      creatorId:"creator",status:"pending",earnings:100000,views:0
+    }));
+    await assertSucceeds(setDoc(doc(creator,"creatorWorks","legit"), {
+      creatorId:"creator",status:"pending",earnings:0,views:0
+    }));
     await assertFails(updateDoc(doc(reader,"creatorWorks","work"), { creatorId: "reader" }));
     await assertFails(updateDoc(doc(creator,"creatorWorks","work"), { status: "published", creatorId: "reader" }));
     await assertFails(setDoc(doc(reader,"users","reader","stickerPacks","paid"), { addedAt: "today" }));

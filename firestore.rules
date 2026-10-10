@@ -531,7 +531,9 @@ service cloud.firestore {
       allow list: if isAdmin()
         || (isSignedIn() && resource.data.creatorId == request.auth.uid)
         || resource.data.get('status', '') == 'published';
-      allow create: if isSignedIn() && request.resource.data.creatorId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.creatorId == request.auth.uid
+        && request.resource.data.get("earnings", 0) == 0
+        && request.resource.data.get("views", 0) == 0;
       // The current owner may change anything on their own work (Part 12's edit-series-details,
       // add/delete chapter counters, etc). A DIFFERENT signed-in user may ONLY ever rewrite the
       // 5 ownership fields — never anything else — which is exactly and only what
@@ -545,7 +547,7 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (isSignedIn() && resource.data.creatorId == request.auth.uid
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
-            ["creatorId", "authorId", "isFeatured", "isHidden", "certId",
+            ["creatorId", "authorId", "isFeatured", "isHidden", "earnings", "views", "certId",
              "issuedAt", "registrationNumber", "authorVerified", "authorVerifiedType"])
           && (request.resource.data.get('status', 'draft') == resource.data.get('status', 'draft')
             || (resource.data.get('status', 'draft') in ['draft', 'rejected']
