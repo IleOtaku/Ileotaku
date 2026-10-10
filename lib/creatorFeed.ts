@@ -808,9 +808,25 @@ export async function getPostsByHashtag(tag: string, cap = 60): Promise<CreatorP
  * needing true pagination the way the public feed does. */
 export async function getAllPostsForAdmin(cap = 300): Promise<CreatorPost[]> {
   try {
-    const q = query(collection(db, FEED), orderBy("createdAt", "desc"), limit(cap));
-    const snap = await getDocs(q);
-    return snap.docs.map(toPost);
+    if (cap > 0) {
+      const q = query(collection(db, FEED), orderBy("createdAt", "desc"), limit(cap));
+      const snap = await getDocs(q);
+      return snap.docs.map(toPost);
+    }
+    // Passing 0 is reserved for the admin's complete searchable Feed queue.
+    // Iterate bounded pages so older content is not silently omitted after
+    // the default 300 most recent posts.
+    const all: CreatorPost[] = [];
+    const pageSize = 250;
+    let cursor: QueryDocumentSnapshot<DocumentData> | undefined;
+    do {
+      const constraints = [orderBy("createdAt", "desc"), ...(cursor ? [startAfter(cursor)] : []), limit(pageSize)];
+      const snap = await getDocs(query(collection(db, FEED), ...constraints));
+      all.push(...snap.docs.map(toPost));
+      if (snap.size < pageSize) break;
+      cursor = snap.docs[snap.docs.length - 1];
+    } while (cursor);
+    return all;
   } catch (error) {
     await logError(error, { operation: "creatorFeed.getAllPostsForAdmin" });
     return [];

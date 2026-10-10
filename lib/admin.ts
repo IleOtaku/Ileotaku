@@ -13,6 +13,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  documentId,
   getDoc,
   getDocs,
   limit,
@@ -20,6 +21,7 @@ import {
   orderBy,
   query,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   writeBatch,
@@ -58,7 +60,7 @@ import { logError } from "./errorLogger";
 import { auth, db } from "./firebase";
 import { getAllUsers, getUserProfile } from "./firestore";
 import { createNotification, sendPushToUser } from "./notifications";
-import { deleteWork, getAllPublishedSeries } from "./publishedSeries";
+import { deleteWork } from "./publishedSeries";
 import { computeVerifiedType } from "./verification";
 
 const USERS = "users";
@@ -511,7 +513,22 @@ export async function getCreatorWorkById(workId: string): Promise<CreatorWork | 
  * this is the query the Approved tab should actually run.
  */
 export async function getApprovedSeriesForAdmin(): Promise<PublishedSeries[]> {
-  return getAllPublishedSeries(300, { includeHidden: true });
+  // Admin search must include older titles too, not merely the latest 300.
+  // Paginate in bounded Firestore batches; unlike the public shelf this also
+  // includes hidden/suspended works and every imported book.
+  const rows: PublishedSeries[] = [];
+  const pageSize = 250;
+  let cursor: import("firebase/firestore").QueryDocumentSnapshot<DocumentData> | undefined;
+  do {
+    const constraints = [orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(pageSize)];
+    const snapshot = await getDocs(query(collection(db, "publishedSeries"), ...constraints));
+    rows.push(...snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }) as PublishedSeries));
+    if (snapshot.size < pageSize) break;
+    cursor = snapshot.docs[snapshot.docs.length - 1];
+  } while (cursor);
+  // Keep the familiar newest-first moderation order after a document-ID
+  // pagination pass that does not exclude older imports lacking publishedAt.
+  return rows.sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
 }
 
 /** Suspend/Restore (Part 2's Review Series panel) — `isHidden` is checked by every reader-facing
