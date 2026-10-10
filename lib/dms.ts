@@ -654,7 +654,7 @@ export async function deleteGroup(conversationId: string, creatorUid: string): P
  * found. The previous implementation inspected only the latest 200 messages, which
  * returned an empty gallery in busy conversations even with hundreds of older
  * photos. Protected view-once media must never be revealed by this gallery. */
-export async function getConversationMedia(conversationId: string, take = 12): Promise<DMMessage[]> {
+export async function getConversationMedia(conversationId: string, take = 12, viewerUid?: string): Promise<DMMessage[]> {
   if (!conversationId || take < 1) return [];
   const media: DMMessage[] = [];
   const pageSize = 150;
@@ -666,9 +666,11 @@ export async function getConversationMedia(conversationId: string, take = 12): P
       if (snap.empty) break;
       for (const d of snap.docs) {
         const m = { ...d.data(), id: d.id } as DMMessage;
-        if (m.mediaType !== "image" && m.mediaType !== "video") continue;
+        if (m.mediaType !== "image" && m.mediaType !== "video" && m.mediaType !== "gif") continue;
         // Never include view-once, timed, expired, deleted or private media.
-        if (m.viewSettings?.mode || m.privateMedia?.length || m.isDeleted || m.expiresAt && !m.isKept && new Date(m.expiresAt).getTime() <= Date.now()) continue;
+        if (m.viewSettings?.mode || m.privateMedia?.length || m.isDeleted ||
+          viewerUid && m.deletedFor?.includes(viewerUid) ||
+          m.expiresAt && !m.isKept && new Date(m.expiresAt).getTime() <= Date.now()) continue;
         const urls = m.mediaType === "image" ? (m.mediaUrls?.length ? m.mediaUrls : [m.mediaUrl]) : [m.mediaUrl];
         for (const [i, url] of urls.entries()) {
           if (!url || !/^https:\/\//i.test(url)) continue;
