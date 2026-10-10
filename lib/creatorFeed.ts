@@ -30,7 +30,7 @@ import { audioUrlFromVideo, incrementSoundUsage, saveSoundFromVideo } from "./so
 import { bumpTagPostCounts } from "./tags";
 import { NotificationType, type CreatorPost, type CreatorPostType, type EditingApp, type FeedComment, type Sound, type UserProfile } from "@/types";
 
-import { isConsistentPoster, reachTierOf, viewerSees } from "./feedAlgorithm";
+import { interleaveFeedAuthors, isConsistentPoster, reachTierOf, viewerSees } from "./feedAlgorithm";
 import { calculateForYouScore, type ScoreInput } from "./forYouScore";
 
 const FEED = "creatorFeed";
@@ -545,7 +545,7 @@ export async function getForYouFeed(
       : posts;
 
     return {
-      posts: rescored,
+      posts: interleaveFeedAuthors(rescored),
       lastDoc: lastSnapDoc,
       // Exhausted only when the last batch ran dry AND nothing fetched is left unread.
       exhausted: exhausted && !leftover,
