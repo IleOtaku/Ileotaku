@@ -18,7 +18,7 @@ export async function GET(request: Request) {
         const { videoUrl, ...rest } = doc.data();
         // Moderators can open controlled preview URL from a specifically authorized route;
         // keep the URL out of generic public indexes until approval.
-        return { ...rest, id: doc.id, videoUrl };
+        return { ...rest, id: doc.data().episodeId, videoUrl };
       }),
     }, { headers: { "Cache-Control": "private, no-store" } });
   });
