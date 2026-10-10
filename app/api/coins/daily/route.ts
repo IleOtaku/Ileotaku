@@ -27,11 +27,10 @@ export async function POST(request: Request) {
     const yesterday = todayKey(new Date(now.getTime() - 86_400_000));
 
     if (body.action === "streak") {
-      // A streak must follow reading, not the homepage's claim button. This
-      // history currently originates from the reader client, so it is not yet
-      // cryptographically strong evidence of reading; see release audit.
-      const reading = await userRef.collection("history")
-        .where("readAt", ">=", today + "T00:00:00.000Z").limit(1).get();
+      // Reward claims require a distinct chapter-delivery receipt minted by
+      // the authenticated chapter-content API, never client-editable history.
+      const reading = await userRef.collection("chapterReceipts")
+        .where("deliveredAt", ">=", today + "T00:00:00.000Z").limit(1).get();
       if (reading.empty) throw new HttpError(403, "Read a chapter today before claiming your streak.");
     }
 
