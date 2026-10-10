@@ -106,6 +106,7 @@ export function DMVideoMessage({ url, posterUrl, duration, width, height, captio
           poster={poster}
           controls={false}
           disablePictureInPicture
+          disableRemotePlayback
           controlsList="nodownload noplaybackrate noremoteplayback"
           playsInline
           preload="metadata"
@@ -168,9 +169,11 @@ export function DMVideoMessage({ url, posterUrl, duration, width, height, captio
               </span>
             </div>
             <div className="flex items-center gap-2.5">
-              <button type="button" onClick={fullscreen} aria-label="Fullscreen">
-                <Maximize2 className="h-4 w-4" />
-              </button>
+              {allowDownload && (
+                <button type="button" onClick={fullscreen} aria-label="Fullscreen">
+                  <Maximize2 className="h-4 w-4" />
+                </button>
+              )}
               {allowDownload && (
                 <button type="button" onClick={(e) => { e.stopPropagation(); void downloadMediaDirect(url, "video.mp4"); }} aria-label="Download video">
                   <Download className="h-4 w-4" />
