@@ -1445,7 +1445,7 @@ export default function MessagesClient() {
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
-    return messages.filter((m) => !m.isSystem && !m.isDeleted && m.text?.toLowerCase().includes(q)).map((m) => m.id);
+    return messages.filter((m) => !m.isSystem && !m.isDeleted && !m.viewSettings && m.text?.toLowerCase().includes(q)).map((m) => m.id);
   }, [messages, searchQuery]);
 
   useEffect(() => {
@@ -2431,7 +2431,7 @@ export default function MessagesClient() {
                                   onForward={m.mediaType ? () => setForwardingMessage(m) : undefined}
                                   onRevealed={(messageId) => pendingViewOnceRef.current.add(messageId)}
                                 />
-                                {m.text && !captionInMedia && (
+                                {m.text && !captionInMedia && (!m.viewSettings || isOwn) && (
                                   isSearchOpen && searchQuery.trim() ? (
                                     <p className="whitespace-pre-wrap">{highlightText(m.text, searchQuery.trim())}</p>
                                   ) : (
@@ -2441,7 +2441,7 @@ export default function MessagesClient() {
                                 {/* Beta feedback: "Links should be clickable, show the preview
                                     and should be formatted to be shorter." Clickable+shortened is
                                     MentionText's own job above; this is the preview itself. */}
-                                {m.text && !captionInMedia && extractFirstUrl(m.text) && (
+                                {m.text && !captionInMedia && (!m.viewSettings || isOwn) && extractFirstUrl(m.text) && (
                                   <LinkPreviewCard url={extractFirstUrl(m.text)!} className="mt-1.5" />
                                 )}
                                 <span className={`flex items-center gap-1 text-[10px] ${isVisualMedia ? "px-3 pb-1.5 pt-0.5" : "mt-1"}`}>
