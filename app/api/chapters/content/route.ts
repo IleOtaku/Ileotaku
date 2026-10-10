@@ -104,12 +104,20 @@ export async function GET(request: Request) {
       try {
         await receiptRef.create({
           workId, chapterId, month: now.toISOString().slice(0, 7),
-          deliveredAt: now.toISOString(),
+          deliveredAt: now.toISOString(), lastDeliveredAt: now.toISOString(),
         });
       } catch (error) {
-        // Duplicate receipts are expected on rereads. Other recording failures
-        // are logged without blocking an otherwise-authorized chapter read.
-        if ((error as { code?: number }).code !== 6) console.error("[chapter receipt]", error);
+        if ((error as { code?: number }).code === 6) {
+          // Keep a single immutable *first* receipt for distinct-chapter
+          // milestones, but update the last *server-authorized* delivery.
+          // Otherwise rereading chapter 1 tomorrow never counts as reading
+          // today, and daily streaks quietly become impossible to maintain.
+          await receiptRef.update({ lastDeliveredAt: now.toISOString() }).catch(e =>
+            console.error("[chapter reread receipt]", e));
+        } else {
+          // Receipt bookkeeping must not block an authorized chapter read.
+          console.error("[chapter receipt]", error);
+        }
       }
     }
     return Response.json({

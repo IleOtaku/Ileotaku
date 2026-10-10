@@ -29,9 +29,13 @@ export async function POST(request: Request) {
     if (body.action === "streak") {
       // Reward claims require a distinct chapter-delivery receipt minted by
       // the authenticated chapter-content API, never client-editable history.
-      const reading = await userRef.collection("chapterReceipts")
-        .where("deliveredAt", ">=", today + "T00:00:00.000Z").limit(1).get();
-      if (reading.empty) throw new HttpError(403, "Read a chapter today before claiming your streak.");
+      const receipts = userRef.collection("chapterReceipts");
+      const [newToday, rereadToday] = await Promise.all([
+        receipts.where("deliveredAt", ">=", today + "T00:00:00.000Z").limit(1).get(),
+        receipts.where("lastDeliveredAt", ">=", today + "T00:00:00.000Z").limit(1).get(),
+      ]);
+      if (newToday.empty && rereadToday.empty)
+        throw new HttpError(403, "Read a chapter today before claiming your streak.");
     }
 
     const result = await db.runTransaction(async (tx) => {
