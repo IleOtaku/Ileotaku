@@ -132,6 +132,29 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     await assertSucceeds(setDoc(doc(reader,"conversations","private","messages","legit"), {
       senderId:"reader",text:"Hello"
     }));
+    // DM Privacy 2.0: new view-once photo/video must use authenticated
+    // private assets, and clients must never write server-only receipts
+    // or reset view counters after the Firebase Admin API spends a view.
+    const privatePhoto = {
+      senderId: "creator", text: "", mediaType: "image",
+      viewSettings: { mode: "view_once", viewCount: 0, viewedBy: [] },
+      privateMedia: [{ publicId: "secure-dms/private/creator/0123456789abcdef0123456789abcdef", resourceType: "image", format: "jpg" }],
+    };
+    await assertFails(setDoc(doc(creator,"conversations","private","messages","leaked-once"), {
+      ...privatePhoto, privateMedia: undefined, mediaUrl: "https://example.com/leak.jpg",
+    }));
+    await assertFails(setDoc(doc(creator,"conversations","private","messages","leaked-multi"), {
+      ...privatePhoto, mediaUrls: ["https://example.com/leak.jpg"],
+    }));
+    await assertSucceeds(setDoc(doc(creator,"conversations","private","messages","private-once"), privatePhoto));
+    await assertSucceeds(getDoc(doc(reader,"conversations","private","messages","private-once")));
+    await assertFails(getDoc(doc(reader,"conversations","private","messages","private-once","privateViewReceipts","reader")));
+    await assertFails(setDoc(doc(reader,"conversations","private","messages","private-once","privateViewReceipts","reader"), {
+      viewerUid: "reader", viewedAt: new Date().toISOString()
+    }));
+    await assertFails(updateDoc(doc(reader,"conversations","private","messages","private-once"), {
+      "viewSettings.viewCount": 1,
+    }));
     await assertFails(updateDoc(doc(reader,"creatorWorks","work"), { creatorId: "reader" }));
     await assertFails(updateDoc(doc(creator,"creatorWorks","work"), { status: "published", creatorId: "reader" }));
     await assertFails(setDoc(doc(reader,"users","reader","stickerPacks","paid"), { addedAt: "today" }));
