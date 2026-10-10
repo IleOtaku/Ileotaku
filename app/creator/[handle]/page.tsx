@@ -1,3 +1,4 @@
+import { SITE_URL } from "@/lib/server/publicSeo";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Sparkles } from "lucide-react";
@@ -56,8 +57,21 @@ export async function generateMetadata({
 }: CreatorProfilePageProps): Promise<Metadata> {
   const { handle } = await params;
   const creator = await safeGetUserByHandle(handle);
+  if (!creator) return { title: "Creator", robots: { index: false, follow: false } };
+  const penName = creator.displayName || creator.handle || "Creator";
+  const canonical = SITE_URL + "/creator/" + encodeURIComponent(creator.handle || handle);
+  const bio = String(creator.bio || "").slice(0, 300);
+  const description = bio || `Read original manga, comics and prose stories by ${penName} (@${creator.handle || handle}) on ÍléOtaku.`;
   return {
-    title: creator ? `${creator.displayName} (Creator)` : "Creator",
+    title: `${penName} (@${creator.handle || handle}) | Author & Stories`,
+    description,
+    keywords: [penName, creator.handle || handle, "ÍléOtaku", "author", "pen name"],
+    alternates: { canonical },
+    openGraph: { type: "profile", title: `${penName} on ÍléOtaku`, description, url: canonical,
+      images: creator.photoURL ? [creator.photoURL] : [] },
+    twitter: { card: "summary_large_image", title: penName, description,
+      images: creator.photoURL ? [creator.photoURL] : [] },
+    robots: { index: true, follow: true },
   };
 }
 
@@ -83,7 +97,22 @@ export default async function CreatorProfilePage({ params }: CreatorProfilePageP
       ? joinedDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })
       : "—";
 
+  const profileSchema = {
+    "@context": "https://schema.org", "@type": "ProfilePage",
+    mainEntity: {
+      "@type": "Person", name: creator.displayName, alternateName: creator.handle,
+      url: SITE_URL + "/creator/" + encodeURIComponent(creator.handle || handle),
+      description: String(creator.bio || "").slice(0, 300),
+      ...(creator.photoURL ? { image: creator.photoURL } : {}),
+      creator: works.slice(0, 40).map(w => ({
+        "@type": "CreativeWork", name: w.title,
+        url: SITE_URL + (w.format === "prose" ? "/story/" : "/manga/") + encodeURIComponent(w.id),
+      })),
+    },
+  };
   return (
+    <>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(profileSchema).replace(/</g, "\\u003c") }} />
     <BlockedContentGate targetUid={creator.uid} targetLabel={creator.handle ?? creator.displayName}>
     <ProfileVisitRecorder profileUid={creator.uid} />
     <div className="relative">
@@ -163,5 +192,6 @@ export default async function CreatorProfilePage({ params }: CreatorProfilePageP
       </div>
     </div>
     </BlockedContentGate>
+    </>
   );
 }

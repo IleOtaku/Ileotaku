@@ -73,8 +73,17 @@ export async function getAllPublishedSeries(
   try {
     const q = query(collection(db, PUBLISHED_SERIES), orderBy("publishedAt", "desc"), limit(take));
     const snap = await getDocs(q);
-    const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as PublishedSeries);
-    return opts?.includeHidden ? all : all.filter((s) => !s.isHidden);
+    const recent = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as PublishedSeries);
+    // Public-domain prose and openly licensed comics must remain discoverable
+    // even after the most recent creator works fill the general browse limit.
+    const [classics, openComics] = await Promise.all([
+      getClassicsShelf(100).catch(() => []),
+      getOpenLicensedComicsShelf(100).catch(() => []),
+    ]);
+    const unique = new Map<string, PublishedSeries>();
+    for (const item of [...recent, ...classics, ...openComics]) unique.set(item.id, item);
+    const all = [...unique.values()];
+    return opts?.includeHidden ? all : all.filter((item) => !item.isHidden);
   } catch (error) {
     await logError(error, { operation: "getAllPublishedSeries" });
     return [];

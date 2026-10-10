@@ -2394,15 +2394,23 @@ export default function MessagesClient() {
                             )}
 
                             {isEditing ? (
-                              <div className="flex flex-col gap-2">
+                              <div className="flex min-w-[min(78vw,32rem)] max-w-[90vw] flex-col gap-3 rounded-xl border border-white/15 bg-black/15 p-3">
+                                <label className="text-xs font-semibold opacity-80" htmlFor={`edit-message-${m.id}`}>Edit message</label>
                                 <textarea
+                                  id={`edit-message-${m.id}`}
                                   autoFocus
                                   value={editDraft}
                                   onChange={(e) => setEditDraft(e.target.value)}
-                                  rows={2}
-                                  className="w-full resize-none rounded-lg border border-white/20 bg-black/20 p-2 text-sm text-inherit outline-none"
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Escape") setEditingId(null);
+                                    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") void saveEdit(m.id);
+                                  }}
+                                  rows={6}
+                                  maxLength={10000}
+                                  className="min-h-36 w-full resize-y rounded-xl border border-white/25 bg-black/30 p-3 text-base leading-relaxed text-inherit outline-none focus:border-gold"
                                 />
-                                <div className="flex justify-end gap-2 text-xs">
+                                <div className="flex items-center justify-between gap-3 text-xs">
+                                  <span className="opacity-65">Ctrl/⌘ + Enter to save · Esc to cancel</span>
                                   <button type="button" onClick={() => setEditingId(null)} className="underline">
                                     Cancel
                                   </button>
@@ -2770,10 +2778,14 @@ export default function MessagesClient() {
                   )}
                 {emojiOpen && (
                   <div className="border-t border-bg4 bg-bg2 p-2">
-                    <EmojiPicker
+                    <div className="mx-auto mb-2 flex max-w-lg items-center justify-between"><span className="font-syne text-xs font-semibold text-text">Emojis · Search, categories and skin tones</span><button type="button" aria-label="Close emoji picker" onClick={() => setEmojiOpen(false)} className="rounded-lg px-2 py-1 text-xs text-muted hover:bg-bg4">Done</button></div>
+                    <EmojiPicker className="mx-auto max-w-lg sm:h-96"
                       onPick={(emoji) => {
+                        const input = textareaRef.current;
+                        const insertion = input?.selectionStart ?? text.length;
+                        const selectionEnd = input?.selectionEnd ?? insertion;
                         setText((t) => {
-                          const next = t + emoji;
+                          const next = t.slice(0, insertion) + emoji + t.slice(selectionEnd);
                           if (selectedId) conversationDraftsRef.current.set(selectedId, next);
                           return next;
                         });
@@ -2783,6 +2795,9 @@ export default function MessagesClient() {
                         requestAnimationFrame(() => {
                           const el = textareaRef.current;
                           if (!el) return;
+                          const position = insertion + emoji.length;
+                          el.focus();
+                          el.setSelectionRange(position, position);
                           el.style.height = "auto";
                           el.style.height = `${Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`;
                         });

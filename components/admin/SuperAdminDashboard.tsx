@@ -26,6 +26,7 @@ const AdminReportsTab = dynamic(() => import("./AdminReportsTab"), { ssr: false 
 const AdminWorksTab = dynamic(() => import("./AdminWorksTab"), { ssr: false });
 const AdminVerificationTab = dynamic(() => import("./AdminVerificationTab"), { ssr: false });
 const UsersTable = dynamic(() => import("./UsersTable"), { ssr: false });
+const SuperRoleManager = dynamic(() => import("./SuperRoleManager"), { ssr: false });
 const PendingPayoutCard = dynamic(() => import("./PendingPayoutCard"), { ssr: false });
 
 type SuperAdminTab =
@@ -156,6 +157,10 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
                 onNavigateToAnnouncements={() => setTab("announcements")}
               />
             </>
+          )}
+
+          {tab === "users" && isSuperAdmin && !usersLoading && (
+            <SuperRoleManager users={users} onChange={handleUserUpdated} />
           )}
 
           {tab === "users" &&

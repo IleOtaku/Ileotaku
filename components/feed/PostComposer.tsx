@@ -118,6 +118,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     if (!controlled) setInternalExpanded(next);
   }
   const [content, setContent] = useState("");
+  const [discardConfirm, setDiscardConfirm] = useState(false);
+  const [previewMode, setPreviewMode] = useState(false);
   const [type, setType] = useState<CreatorPostType>("update");
   const [mediaKind, setMediaKind] = useState<MediaKind>("none");
   const [images, setImages] = useState<LocalImage[]>([]);
@@ -223,6 +225,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   const forYouEligible = getForYouEligibility(profile);
 
   function resetComposer() {
+    setDiscardConfirm(false);
+    setPreviewMode(false);
     setContent("");
     setType("update");
     setMediaKind("none");
@@ -238,6 +242,15 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     setDraftId(null);
     setEmojiOpen(false);
     setExpanded(false);
+  }
+
+  function requestClose() {
+    if (posting || savingDraft) return;
+    if (content.trim() || images.length || video || pollOptions.some((option) => option.trim())) {
+      setDiscardConfirm(true);
+      return;
+    }
+    resetComposer();
   }
 
   function insertAtCursor(snippet: string) {
@@ -495,7 +508,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-[210] flex items-end justify-center bg-black/80 sm:items-center"
-            onClick={resetComposer}
+            onClick={requestClose}
           >
             <motion.div
               initial={{ y: "100%" }}
@@ -503,14 +516,14 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 30, stiffness: 300 }}
               onClick={(e) => e.stopPropagation()}
-              className="flex h-[92vh] w-full flex-col rounded-t-3xl bg-bg sm:h-auto sm:max-h-[85vh] sm:max-w-lg sm:rounded-3xl"
+              className="flex h-[100dvh] w-full flex-col bg-bg sm:h-[92dvh] sm:max-h-[92dvh] sm:max-w-4xl sm:rounded-2xl"
             >
               {/* ---- Top row ---- */}
               <div className="flex shrink-0 items-center justify-between border-b border-bg4 px-4 py-3">
-                <button type="button" onClick={resetComposer} aria-label="Close" className="text-text hover:text-clay2">
+                <button type="button" onClick={requestClose} aria-label="Close" className="text-text hover:text-clay2">
                   <X className="h-5 w-5" />
                 </button>
-                <p className="font-cinzel text-sm text-text">New Post</p>
+                <div className="flex items-center gap-3"><p className="font-cinzel text-sm text-text">Create post</p><button type="button" onClick={() => setPreviewMode((current) => !current)} className="rounded-full border border-bg4 px-3 py-1 font-noto text-xs text-muted hover:text-text">{previewMode ? "Edit" : "Preview"}</button></div>
                 <button
                   type="button"
                   onClick={handlePost}
@@ -522,7 +535,24 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                 </button>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+              {discardConfirm && (
+                <div role="alertdialog" aria-modal="true" aria-label="Discard post" className="border-b border-clay/30 bg-bg3 p-4">
+                  <p className="mb-3 font-noto text-sm text-text">Discard this post? Unsaved changes will be lost.</p>
+                  <div className="flex flex-wrap gap-3">
+                    <button type="button" className="rounded-lg border border-bg4 px-3 py-2 text-xs text-text" onClick={() => setDiscardConfirm(false)}>Keep editing</button>
+                    <button type="button" className="rounded-lg bg-clay px-3 py-2 text-xs font-semibold text-ivory" onClick={resetComposer}>Discard post</button>
+                  </div>
+                </div>
+              )}
+              {previewMode && (
+                <section aria-label="Post preview" className="border-b border-bg4 bg-bg2 px-6 py-4">
+                  <p className="mb-2 font-syne text-xs font-semibold text-gold">Post preview</p>
+                  <p className="whitespace-pre-wrap break-words font-noto text-sm leading-relaxed text-text">{content || "Your caption will appear here…"}</p>
+                  {images.length > 0 && <p className="mt-2 text-xs text-muted">{images.length} photo(s) attached</p>}
+                  {video && <p className="mt-2 text-xs text-muted">Video attached</p>}
+                </section>
+              )}
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-8">
                 <div className="flex items-center justify-between">
                   <button
                     type="button"

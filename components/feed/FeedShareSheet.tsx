@@ -11,6 +11,7 @@ import { getConversations, sendDM, startConversation } from "@/lib/dms";
 import { searchUsers } from "@/lib/firestore";
 import { createStory } from "@/lib/stories";
 import { trackShare } from "@/lib/creatorFeed";
+import { getWatermarkedVideoUrl } from "@/lib/videoDownload";
 import type { Conversation, CreatorPost, UserProfile } from "@/types";
 
 export interface FeedShareSheetProps {
@@ -30,6 +31,7 @@ export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetPr
   const [sendingTo, setSendingTo] = useState<string | null>(null);
   const [postingStory, setPostingStory] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sharingWhatsApp, setSharingWhatsApp] = useState(false);
   // Beta feedback: "Sharing to users should also have share to group feature." A simple tab next
   // to the people search rather than a second search box — most accounts are in only a handful
   // of groups, so a plain list is faster to scan than typing a group name.
@@ -132,6 +134,38 @@ export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetPr
     } catch {
       toast.error("Couldn't copy the link.");
     }
+  }
+
+  async function handleWhatsAppStatus() {
+    if (!post.videoUrl || sharingWhatsApp) return;
+    setSharingWhatsApp(true);
+    try {
+      const transformed = getWatermarkedVideoUrl(post.videoUrl);
+      if (transformed === post.videoUrl) throw new Error("This video cannot be watermarked for sharing.");
+      // WhatsApp Status only accepts media through the OS share sheet, not a
+      // publicly available URL that forces its Status composer open.
+      const url = transformed.replace("/upload/", "/upload/so_0,eo_30/");
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Unable to prepare the Status clip.");
+      const blob = await response.blob();
+      const file = new File([blob], "ileotaku-status.mp4", { type: "video/mp4" });
+      const text = shareUrl;
+      await navigator.clipboard.writeText(text).catch(() => {});
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        await trackShare(post.id);
+        toast.success("Select WhatsApp → My Status. The post link was copied for your editable caption.");
+      } else {
+        const objectUrl = URL.createObjectURL(file);
+        const a = document.createElement("a");
+        a.href = objectUrl; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
+        toast.success("Status video saved; post link copied. Upload the video to WhatsApp Status and paste the link.");
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      toast.error(error instanceof Error ? error.message : "Couldn't share the Status clip.");
+    } finally { setSharingWhatsApp(false); }
   }
 
   async function handleNativeShare() {
@@ -261,6 +295,13 @@ export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetPr
               )}
 
               <div className="mt-4 grid grid-cols-3 gap-3">
+                {post.videoUrl && downloadUrl && (
+                  <button type="button" onClick={handleWhatsAppStatus} disabled={sharingWhatsApp}
+                    className="flex flex-col items-center gap-1.5 rounded-xl bg-white/5 p-3 text-center disabled:opacity-50">
+                    {sharingWhatsApp ? <Loader2 className="h-6 w-6 animate-spin text-white" /> : <Send className="h-6 w-6 text-green-400" />}
+                    <span className="font-noto text-[11px] text-white/80">WhatsApp Status</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleShareToStory}

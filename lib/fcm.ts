@@ -20,30 +20,28 @@ export function getNotificationPermissionStatus(): NotificationPermissionStatus 
  * Cloud Messaging settings) to be set.
  */
 export async function requestNotificationPermission(uid: string): Promise<NotificationPermissionStatus> {
-  if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
+  if (typeof window === "undefined" || !("Notification" in window) || !("serviceWorker" in navigator)) return "unsupported";
 
   const supported = await isSupported().catch(() => false);
   if (!supported) return "unsupported";
 
+  const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+  if (!vapidKey) throw new Error("Web push needs NEXT_PUBLIC_FIREBASE_VAPID_KEY in the deployment environment.");
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return permission;
 
   try {
-    const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
-    if (!vapidKey) {
-      throw new Error("NEXT_PUBLIC_FIREBASE_VAPID_KEY is not configured");
-    }
-    const registration = await navigator.serviceWorker.ready.catch(() => undefined);
+    const registration = await navigator.serviceWorker.register("/sw.js");
     const messaging = getMessaging(app);
     const token = await getToken(messaging, {
       vapidKey,
-      ...(registration ? { serviceWorkerRegistration: registration } : {}),
+      serviceWorkerRegistration: registration,
     });
-    if (token) {
-      await updateDoc(doc(db, "users", uid), { fcmTokens: arrayUnion(token) });
-    }
+    if (!token) throw new Error("Firebase returned no push registration token.");
+    await updateDoc(doc(db, "users", uid), { fcmTokens: arrayUnion(token) });
   } catch (error) {
     await logError(error, { operation: "fcm.requestNotificationPermission", uid });
+    throw error;
   }
 
   return "granted";

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AvatarStoryViewer, useAvatarStories } from "@/components/stories/AvatarStories";
 import { cn, initials, stringToColor } from "@/lib/utils";
 
 export interface AvatarProps {
@@ -34,12 +35,24 @@ export interface AvatarProps {
  * as never having had a photoURL at all, which is what a viewer actually wants to see. */
 export function Avatar({ uid, photoURL, displayName, size = 36, className }: AvatarProps) {
   const [imgError, setImgError] = useState(false);
+  const [showStory, setShowStory] = useState(false);
+  const stories = useAvatarStories(uid);
+  const active = stories.length > 0;
+  const ring = active ? "ring-2 ring-gold ring-offset-2 ring-offset-bg" : "";
+  function openStory(e: { preventDefault(): void; stopPropagation(): void }) {
+    if (!uid || !active) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setShowStory(true);
+  }
+  const viewer = showStory && uid ? <AvatarStoryViewer uid={uid} onClose={() => setShowStory(false)} /> : null;
   const color = stringToColor(uid || displayName || "user");
   const text = initials(displayName || "U");
 
   if (photoURL && !imgError) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
+      <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={photoURL}
         alt={displayName || ""}
@@ -47,19 +60,32 @@ export function Avatar({ uid, photoURL, displayName, size = 36, className }: Ava
         height={size}
         referrerPolicy="no-referrer"
         crossOrigin="anonymous"
-        className={cn("rounded-full object-cover shrink-0", className)}
+        className={cn("rounded-full object-cover shrink-0", ring, active && "cursor-pointer", className)}
+        onClick={openStory}
+        role={active ? "button" : undefined}
+        tabIndex={active ? 0 : undefined}
+        onKeyDown={(e) => { if (active && (e.key === "Enter" || e.key === " ")) openStory(e); }}
         style={{ width: size, height: size }}
         onError={() => setImgError(true)}
       />
+      {viewer}
+      </>
     );
   }
 
   return (
+    <>
     <div
-      className={cn("flex shrink-0 items-center justify-center rounded-full font-bold text-white", className)}
+      onClick={openStory}
+      role={active ? "button" : undefined}
+      tabIndex={active ? 0 : undefined}
+      onKeyDown={(e) => { if (active && (e.key === "Enter" || e.key === " ")) openStory(e); }}
+      className={cn("flex shrink-0 items-center justify-center rounded-full font-bold text-white", ring, active && "cursor-pointer", className)}
       style={{ width: size, height: size, background: color, fontSize: size * 0.35 }}
     >
       {text}
     </div>
+    {viewer}
+    </>
   );
 }

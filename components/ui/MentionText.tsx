@@ -11,13 +11,16 @@ import { getUserProfileUrl } from "@/lib/utils";
 // users, so i can say *bold* and it turns bold text _hi_ and it's italic." The marker characters
 // themselves are stripped when rendered (see the strip-and-wrap branches below); a lone `*`/`_`
 // with no closing partner just falls through untouched as plain text.
-const TOKEN_PATTERN = /(@\w+|#\w+|https?:\/\/[^\s]+|\*[^*\n]+\*|_[^_\n]+_)/g;
-const FIRST_URL_PATTERN = /https?:\/\/[^\s]+/;
+const URL_PART = String.raw`(?:https?:\/\/)?(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?::\d{2,5})?(?:\/[^\s<>]*)?`;
+const TOKEN_PATTERN = new RegExp(`(@\\w+|#\\w+|${URL_PART}|\\*[^*\\n]+\\*|_[^_\\n]+_)`, "g");
+const FIRST_URL_PATTERN = new RegExp(URL_PART);
+const IS_URL_PATTERN = new RegExp(`^${URL_PART}$`);
 
 /** Beta feedback: "...show the preview." The first http(s) URL in `text`, if any — used to decide
  * whether to render a LinkPreviewCard below a message/comment. */
 export function extractFirstUrl(text: string): string | null {
-  return text.match(FIRST_URL_PATTERN)?.[0] ?? null;
+  const raw = text.match(FIRST_URL_PATTERN)?.[0]?.replace(/[),.!?;:]+$/, "");
+  return raw ? (raw.startsWith("http") ? raw : `https://${raw}`) : null;
 }
 
 /** Beta feedback: "Links should be ... formatted to be shorter" — a real URL-shortening service
@@ -100,11 +103,11 @@ export default function MentionText({ text, className }: MentionTextProps) {
         if (part.startsWith("_") && part.endsWith("_") && part.length > 2) {
           return <em key={i}>{part.slice(1, -1)}</em>;
         }
-        if (part.startsWith("http://") || part.startsWith("https://")) {
+        if (IS_URL_PATTERN.test(part)) {
           return (
             <a
               key={i}
-              href={part}
+              href={part.startsWith("http") ? part : `https://${part}`}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}

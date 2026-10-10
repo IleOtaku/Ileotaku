@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { searchUsers } from "@/lib/firestore";
-import { searchManga, type MangaListItem } from "@/lib/manga-api";
+import type { MangaListItem } from "@/lib/manga-api";
+import { searchAllCreatorWorks } from "@/lib/publishedSeries";
 import type { UserProfile } from "@/types";
 
 export interface SearchPreviewResult {
@@ -31,7 +32,7 @@ export function useSearchPreview(query: string, maxEach = 3): SearchPreviewResul
     let cancelled = false;
     const handle = setTimeout(() => {
       Promise.all([
-        isHandleQuery ? Promise.resolve<MangaListItem[]>([]) : searchManga(trimmed).then((res) => res.data.mangaList).catch(() => []),
+        isHandleQuery ? Promise.resolve<MangaListItem[]>([]) : searchAllCreatorWorks(trimmed).catch(() => []),
         term ? searchUsers(term).catch(() => []) : Promise.resolve<UserProfile[]>([]),
       ]).then(([manga, people]) => {
         if (cancelled) return;
