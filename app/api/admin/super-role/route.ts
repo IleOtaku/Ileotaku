@@ -30,14 +30,18 @@ export async function POST(request: Request) {
       const [admins, target] = await Promise.all([tx.get(adminQuery), tx.get(targetRef)]);
       if (!target.exists) throw new HttpError(404, "Account not found.");
       const current = target.data()!;
-      if (current.isFounder === true || (current.isAdmin === true && current.adminType === undefined))
+      // Only the legacy/primary admin role is immutable. A Founder badge
+      // is an independent verification distinction, not an admin role.
+      if (current.isAdmin === true && current.adminType === undefined)
         throw new HttpError(403, "The primary administrator's role cannot be changed.");
 
       if (action === "promote") {
         if (current.isAdmin !== true || current.adminType !== "sub")
           throw new HttpError(400, "Only existing sub-admins can be promoted.");
+        // Count ALL appointed super-admin roles, including users with a Founder badge.
+        // Otherwise promoting a Founder could silently bypass the two-seat cap.
         const appointed = admins.docs.filter((doc) =>
-          doc.data().adminType === "super" && doc.data().isFounder !== true
+          doc.data().isAdmin === true && doc.data().adminType === "super"
         ).length;
         if (appointed >= 2) throw new HttpError(409, "Maximum of two additional super-admins reached.");
         tx.update(targetRef, { adminType: "super", updatedAt: new Date().toISOString() });
