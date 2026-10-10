@@ -133,6 +133,8 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   const [series, setSeries] = useState<PublishedSeries | null>(null);
   const [chapters, setChapters] = useState<PublishedChapter[]>([]);
   const [loading, setLoading] = useState(true);
+  const [chapterIndexError, setChapterIndexError] = useState<string | null>(null);
+  const [chapterIndexRetry, setChapterIndexRetry] = useState(0);
   const [chapterIndex, setChapterIndex] = useState(0);
   const [prefs, setPrefs] = useState<ProsePrefs>(DEFAULT_PROSE_PREFS);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -209,25 +211,33 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setChapterIndexError(null);
     getPublishedSeries(workId).then((s) => {
       if (!cancelled) setSeries(s);
     });
     const unsub = subscribeToSeriesChapters(workId, (c) => {
       if (cancelled) return;
       setChapters(c);
-      if (!initializedFromUrl.current) {
+      if (c.length > 0 && !initializedFromUrl.current) {
         initializedFromUrl.current = true;
         const wanted = c.findIndex(chapter => chapter.chapterNumber === initialChapterNumber);
         setChapterIndex(wanted >= 0 ? wanted : Math.max(0, c.length - 1));
       }
       setLoading(false);
+      setChapterIndexError(null);
+    }, {
+      onError: (error) => {
+        if (cancelled) return;
+        setLoading(false);
+        setChapterIndexError(error.message);
+      },
     });
     return () => {
       cancelled = true;
       unsub();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workId]);
+  }, [workId, chapterIndexRetry]);
 
   const currentChapter = chapters[chapterIndex];
   const isFirstChapter = chapterIndex === 0;
@@ -460,6 +470,18 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
       <div className="min-h-screen bg-bg2 p-6">
         <Skeleton className="mx-auto h-8 w-2/3 max-w-xl" />
         <Skeleton className="mx-auto mt-6 h-96 w-full max-w-2xl" />
+      </div>
+    );
+  }
+
+  if (chapterIndexError && chapters.length === 0) {
+    return (
+      <div role="alert" className="flex min-h-screen flex-col items-center justify-center gap-4 bg-bg p-6 text-center text-text">
+        <BookOpen className="h-10 w-10 text-clay" />
+        <h1 className="font-cinzel text-xl">Could not load chapters</h1>
+        <p className="max-w-lg font-noto text-sm text-muted">{chapterIndexError}</p>
+        <button type="button" className="btn-primary" onClick={() => setChapterIndexRetry((n) => n + 1)}>Retry chapters</button>
+        <Link href={`/story/${workId}`} className="font-noto text-sm text-clay2 hover:underline">Back to story</Link>
       </div>
     );
   }
