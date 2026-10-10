@@ -58,6 +58,15 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     await assertFails(getDocs(query(collection(reader,"series","work","chapters"),orderBy("chapterNumber"))));
 
     await assertFails(updateDoc(doc(reader,"users","reader"), { coins: 99999 }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { referralCount: 99 }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { referralCoins: 999 }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { referralCode: "FORGED" }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { referredBy: "creator" }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { referralStats: { referred: ["fake"], totalCoins: 30 } }));
+    await assertFails(setDoc(doc(reader,"referralClaims","reader"), {
+      referrerUid: "reader", amount: 10,
+    }));
+    await assertFails(setDoc(doc(reader,"referralCodes","MYCODE"), { uid: "reader" }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { isAdmin: true }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { isFounder: true }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { lastRouletteSpin: "2099-01-01" }));

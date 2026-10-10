@@ -78,7 +78,7 @@ export async function GET(request: Request) {
     const res = await fetch(safeUrl.toString(), {
       signal: controller.signal,
       headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; IleOtakuLinkPreview/1.0; +https://ileotaku.vercel.app)",
+        "User-Agent": "Mozilla/5.0 (compatible; IleOtakuLinkPreview/1.0; +https://ileotaku.com)",
         Accept: "text/html",
       },
       redirect: "follow",
