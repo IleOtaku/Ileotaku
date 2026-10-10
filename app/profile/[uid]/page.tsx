@@ -19,7 +19,7 @@ import { getUserProfile } from "@/lib/firestore";
 import type { UserProfile } from "@/types";
 
 interface PublicProfilePageProps {
-  params: { uid: string };
+  params: Promise<{ uid: string }>;
 }
 
 /** Same defensive pattern as /creator/[handle]: a read failure (rules not deployed, a
@@ -33,14 +33,16 @@ async function safeGetUserProfile(uid: string): Promise<UserProfile | null> {
 }
 
 export async function generateMetadata({ params }: PublicProfilePageProps): Promise<Metadata> {
-  const profile = await safeGetUserProfile(params.uid);
+  const { uid } = await params;
+  const profile = await safeGetUserProfile(uid);
   return { title: profile ? profile.displayName : "Profile" };
 }
 
 /** Public profile for a non-creator reader — found via search or a Follow list. Creator
  * accounts have a richer page at /creator/[handle]; this covers everyone else. */
 export default async function PublicProfilePage({ params }: PublicProfilePageProps) {
-  const profile = await safeGetUserProfile(params.uid);
+  const { uid } = await params;
+  const profile = await safeGetUserProfile(uid);
   if (!profile) {
     notFound();
   }

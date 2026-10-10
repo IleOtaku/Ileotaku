@@ -22,7 +22,7 @@ import NowPlayingCard from "@/components/spotify/NowPlayingCard";
 import type { CreatorPost, PublishedSeries, UserProfile } from "@/types";
 
 interface CreatorProfilePageProps {
-  params: { handle: string };
+  params: Promise<{ handle: string }>;
 }
 
 /** Firestore reads can fail for reasons besides "not found" (rules not yet redeployed, a
@@ -54,7 +54,8 @@ async function safeGetPosts(uid: string): Promise<CreatorPost[]> {
 export async function generateMetadata({
   params,
 }: CreatorProfilePageProps): Promise<Metadata> {
-  const creator = await safeGetUserByHandle(params.handle);
+  const { handle } = await params;
+  const creator = await safeGetUserByHandle(handle);
   return {
     title: creator ? `${creator.displayName} (Creator)` : "Creator",
   };
@@ -62,7 +63,8 @@ export async function generateMetadata({
 
 /** Public creator profile: banner, avatar, badges, aggregate stats, and Posts/Works/About tabs. */
 export default async function CreatorProfilePage({ params }: CreatorProfilePageProps) {
-  const creator = await safeGetUserByHandle(params.handle);
+  const { handle } = await params;
+  const creator = await safeGetUserByHandle(handle);
   if (!creator) {
     notFound();
   }

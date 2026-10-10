@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "Join Group",
 };
 
-export default function InvitePage({ params }: { params: { code: string } }) {
-  return <InviteJoinClient code={params.code} />;
+export default async function InvitePage({ params }: { params: Promise<{ code: string }> }) {
+  const { code } = await params;
+  return <InviteJoinClient code={code} />;
 }

@@ -26,7 +26,7 @@ export default function ClassicsShelf() {
           </Link>
         ))}
       </div>
-      <Link href="/explore#classics" className="mt-2 inline-block text-xs text-clay2 hover:underline">See all classics →</Link>
+      <Link href="/classics" className="mt-2 inline-block text-xs text-clay2 hover:underline">See all classics →</Link>
     </section>
   );
 }

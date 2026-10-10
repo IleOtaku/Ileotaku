@@ -306,8 +306,12 @@ export function subscribeToPublishedSeries(
  * A short poll keeps published lists fresh without exposing drafts or raw pages.
  */
 async function fetchPublicChapters(workId: string): Promise<PublishedChapter[]> {
+  // The chapter index enforces the adult-content gate. A signed-in adult must
+  // send their Firebase ID token even when loading metadata-only chapter lists.
+  const token = await auth.currentUser?.getIdToken();
   const response = await fetch(`/api/chapters/content?workId=${encodeURIComponent(workId)}`, {
     cache: "no-store",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!response.ok) throw new Error("Chapter index unavailable");
   const data = await response.json() as { chapters: PublishedChapter[] };

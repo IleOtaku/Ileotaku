@@ -132,7 +132,7 @@ export default async function ExplorePage() {
       {/* Public-domain classics, separate from ranked creator works. */}
       <Reveal>
         <section id="classics" className="mb-16 scroll-mt-24">
-          <SectionHeader eyebrow="📚 Classics — free forever" title="Timeless stories, freely available" />
+          <SectionHeader eyebrow="📚 Classics — free forever" title="Timeless stories, freely available" viewAllHref="/classics" />
           <AgeFilteredWorkGrid works={classics} emptyText="The Classics shelf is being prepared." accent="plat" />
           <p className="mt-3 font-noto text-xs text-muted">Public domain text. Every chapter free.</p>
         </section>
