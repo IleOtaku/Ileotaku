@@ -1,0 +1,57 @@
+name: Apply patched grpc-js transitive override
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: ileotaku-grpc-patch
+  cancel-in-progress: false
+jobs:
+  apply:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/master-sprint-continuation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_FIREBASE_API_KEY: "build-only-placeholder"
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "build-only.firebaseapp.com"
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: "build-only"
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: "build-only.appspot.com"
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "1234567890"
+      NEXT_PUBLIC_FIREBASE_APP_ID: "1:1234567890:web:buildonly"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: codex/master-sprint-continuation
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Determine whether patched grpc already installed
+        id: needed
+        run: |
+          if node -e 'process.exit(require("./package.json").overrides["@grpc/grpc-js"]==="1.14.6"?0:1)'; then
+            echo "yes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Lock patched grpc-js and verify production build
+        if: steps.needed.outputs.yes == 'true'
+        run: |
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.overrides["@grpc/grpc-js"]="1.14.6";fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
+          npm install --package-lock-only --ignore-scripts
+          npm ci
+          npx tsc --noEmit
+          npm run build
+      - name: Commit locked upgrade to this sprint branch only
+        if: steps.needed.outputs.yes == 'true'
+        run: |
+          git config user.name "ileotaku-sprint-ci"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json tsconfig.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Security: patch grpc-js transitive dependency to version 1.14.6"
+          git push origin HEAD:codex/master-sprint-continuation
