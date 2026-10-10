@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SITE_URL } from "@/lib/server/publicSeo";
 import { notFound } from "next/navigation";
 import { Calendar, Sparkles, Users2 } from "lucide-react";
 import BlockButton from "@/components/social/BlockButton";
@@ -35,7 +36,17 @@ async function safeGetUserProfile(uid: string): Promise<UserProfile | null> {
 export async function generateMetadata({ params }: PublicProfilePageProps): Promise<Metadata> {
   const { uid } = await params;
   const profile = await safeGetUserProfile(uid);
-  return { title: profile ? profile.displayName : "Profile" };
+  if (!profile) return { title: "Profile", robots: { index: false, follow: false } };
+  const title = `${profile.displayName} | Reader profile`;
+  const description = String(profile.bio || `Meet ${profile.displayName} and explore the ÍléOtaku reader community.`).slice(0, 280);
+  const canonical = SITE_URL + "/profile/" + encodeURIComponent(uid);
+  return {
+    title, description, alternates: { canonical },
+    openGraph: { type: "profile", title, description, url: canonical,
+      images: profile.photoURL ? [{ url: profile.photoURL, alt: profile.displayName }] : [] },
+    twitter: { card: "summary", title, description },
+    robots: { index: true, follow: true },
+  };
 }
 
 /** Public profile for a non-creator reader — found via search or a Follow list. Creator

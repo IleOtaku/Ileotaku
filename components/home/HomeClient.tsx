@@ -2,7 +2,9 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { ArrowRight, BookOpen, Compass, Plus, Sparkles, Users } from "lucide-react";
+import NativeAdCard from "@/components/ads/NativeAdCard";
+import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
 import CreatorSection from "@/components/landing/CreatorSection";
 import CtaBanner from "@/components/landing/CtaBanner";
 import Hero from "@/components/landing/Hero";
@@ -93,25 +95,72 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
   const isPlatinum = profile?.isPlatinum === true;
 
   return (
-    <div className="relative mx-auto max-w-7xl px-4 py-12 sm:px-6">
-      <StoriesBar />
+    <div className="relative mx-auto w-full min-w-0 max-w-7xl px-3 py-6 sm:px-6 sm:py-9">
+      <PropellerAdsScript placement="home" />
+      <section className="mb-7 overflow-hidden rounded-3xl border border-gold/20 bg-bg2/50 px-3 py-4 sm:p-5" aria-label="Community stories">
+        <div className="mb-3 flex items-center gap-2">
+          <span className="h-1.5 w-1.5 rounded-full bg-clay" />
+          <p className="font-syne text-[11px] font-bold uppercase tracking-[.2em] text-gold">Stories from your circle</p>
+        </div>
+        <StoriesBar />
+      </section>
 
       {/* bottom-left, matching the fixed offsets other floating action buttons in the app use. */}
       <button
         type="button"
         onClick={() => setCreateStoryOpen(true)}
         aria-label="Add a story"
-        className="fixed bottom-20 left-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-clay text-ivory shadow-lg transition-transform hover:scale-105 sm:bottom-6 sm:left-6"
+        title="Create a story"
+        className="fixed bottom-20 right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-gold/30 bg-clay text-ivory shadow-[0_8px_32px_rgba(0,0,0,.45)] transition-transform hover:scale-105 sm:bottom-6 sm:right-6"
       >
         <Plus className="h-5 w-5" />
       </button>
       <StoryCreateModal open={createStoryOpen} onClose={() => setCreateStoryOpen(false)} />
 
       <Reveal>
-        <h1 className="mt-8 font-cinzel text-3xl text-text">
-          {greeting}, <span className="text-gold">{name}</span>
-        </h1>
-        <p className="mt-1 font-noto text-sm text-muted">Here&apos;s what&apos;s waiting for you today.</p>
+        <section className="relative isolate overflow-hidden rounded-[2rem] border border-gold/20 bg-[radial-gradient(ellipse_at_83%_20%,rgba(212,168,67,.19),transparent_53%),linear-gradient(125deg,#201911,#110e0b_72%)] p-5 shadow-[0_16px_65px_rgba(0,0,0,.16)] sm:p-8">
+          <span aria-hidden="true" className="pointer-events-none absolute -right-24 -top-20 h-80 w-80 rounded-full border border-gold/10" />
+          <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-4 h-60 w-60 rounded-full border border-gold/10" />
+          <div className="relative grid min-w-0 gap-6 sm:grid-cols-[minmax(0,1fr)_190px] sm:items-center lg:grid-cols-[minmax(0,1fr)_250px]">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 font-syne text-[10px] font-semibold uppercase tracking-[.22em] text-gold">
+                <Sparkles className="h-3.5 w-3.5" /> Your reading universe
+              </p>
+              <h1 className="mt-4 break-words font-cinzel text-[clamp(1.55rem,4vw,2.9rem)] leading-tight text-ivory [overflow-wrap:anywhere]">
+                {greeting}, <span className="text-gold">{name}</span>
+              </h1>
+              <p className="mt-3 max-w-lg font-noto text-sm leading-relaxed text-ivory/65">
+                One home for stories worth staying up for, creators worth following, and chapters you cannot put down.
+              </p>
+              <div className="mt-6 flex flex-wrap gap-2">
+                <Link href="/explore" className="inline-flex items-center gap-2 rounded-full bg-clay px-4 py-2.5 font-syne text-xs font-semibold text-ivory hover:bg-clay2">
+                  <Compass className="h-4 w-4" /> Discover stories
+                </Link>
+                <Link href="/feed" className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/5 px-4 py-2.5 font-syne text-xs font-semibold text-ivory hover:bg-white/10">
+                  <Users className="h-4 w-4" /> Community feed
+                </Link>
+              </div>
+            </div>
+            <div className="relative hidden min-w-0 sm:block">
+              {africanOriginals[0]?.coverImage ? (
+                <Link href={africanOriginals[0].format?.toLowerCase() === "prose" ? `/story/${encodeURIComponent(africanOriginals[0].id)}` : `/manga/${encodeURIComponent(africanOriginals[0].id)}`}
+                  className="group block overflow-hidden rounded-2xl border border-gold/30 bg-bg3 p-2 shadow-2xl">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={proxyImg(africanOriginals[0].coverImage)} alt={africanOriginals[0].title}
+                    className="aspect-[3/4] w-full rounded-xl object-cover transition-transform group-hover:scale-[1.03]" />
+                  <span className="mt-2 flex min-w-0 items-center justify-between gap-2 px-1 font-syne text-[11px] text-ivory">
+                    <span className="min-w-0 truncate">{africanOriginals[0].title}</span><ArrowRight className="h-3.5 w-3.5 shrink-0 text-gold" />
+                  </span>
+                </Link>
+              ) : (
+                <div className="flex aspect-[4/5] flex-col items-center justify-center gap-3 rounded-2xl border border-gold/20 bg-gradient-to-br from-clay/20 to-bg3 p-5 text-center">
+                  <BookOpen className="h-14 w-14 text-gold" />
+                  <span className="font-cinzel text-xl text-ivory">Discover the next chapter</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
       </Reveal>
 
       <BirthdayBanner />
@@ -122,7 +171,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
         </div>
       </Reveal>
 
-      <section className="mt-10">
+      <section className="mt-8 rounded-3xl border border-bg4/70 bg-bg2/40 p-4 sm:p-6">
         <div className="mb-4 flex items-center justify-between">
           <SectionEyebrow>Continue Reading</SectionEyebrow>
           <Link href="/profile" className="font-syne text-xs text-gold hover:underline">
@@ -133,7 +182,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       </section>
 
       <Reveal>
-        <section className="mt-14">
+        <section className="mt-8">
           <div className="mb-4 flex items-center justify-between">
             <SectionEyebrow>Creator Updates</SectionEyebrow>
             <Link href="/feed" className="font-syne text-xs text-gold hover:underline">
@@ -144,8 +193,10 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
         </section>
       </Reveal>
 
+      <div className="mt-8"><NativeAdCard location="home" /></div>
+
       <Reveal>
-        <section className="mt-14 grid gap-6 sm:grid-cols-3">
+        <section className="mt-8 grid gap-6 sm:grid-cols-3">
           <div>
             <SectionEyebrow>Daily Spin</SectionEyebrow>
             <CoinRoulette />
@@ -162,14 +213,14 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       </Reveal>
 
       <Reveal>
-        <section className="mt-14">
+        <section className="mt-8">
           <SectionEyebrow>Friend Activity</SectionEyebrow>
           <FriendActivity />
         </section>
       </Reveal>
 
       <Reveal>
-        <section className="mt-14">
+        <section className="mt-8">
           <div className="mb-4 flex items-center justify-between">
             <SectionEyebrow>Recommended for You 📖</SectionEyebrow>
           </div>
@@ -178,7 +229,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       </Reveal>
 
       <Reveal>
-        <section className="mt-14">
+        <section className="mt-8">
           <div className="mb-4 flex items-center justify-between">
             <SectionEyebrow>Trending Today</SectionEyebrow>
             <Link href="/explore" className="font-syne text-xs text-gold hover:underline">
@@ -190,7 +241,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       </Reveal>
 
       <Reveal>
-        <section className="mt-14">
+        <section className="mt-8">
           <div className="mb-4 flex items-center justify-between">
             <SectionEyebrow>African Originals</SectionEyebrow>
             <Link href="/explore" className="font-syne text-xs text-gold hover:underline">
@@ -237,7 +288,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       </Reveal>
 
       <Reveal>
-        <section className="mt-14">
+        <section className="mt-8">
           <div className="mb-4 flex items-center justify-between">
             <SectionEyebrow>Latest from Creators You Follow</SectionEyebrow>
             <Link href="/explore" className="font-syne text-xs text-gold hover:underline">
@@ -250,7 +301,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
 
       {!isPlatinum && (
         <Reveal>
-          <div className="mt-14">
+          <div className="mt-8">
             <PlatinumUpsellBanner />
           </div>
         </Reveal>

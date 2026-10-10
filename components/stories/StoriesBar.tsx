@@ -112,7 +112,7 @@ export default function StoriesBar() {
             className="flex w-16 shrink-0 flex-col items-center gap-1.5"
           >
             <span className={`relative flex h-16 w-16 items-center justify-center rounded-full ${hasUnwatched(stories) ? "ring-2 ring-gold" : "ring-2 ring-muted2"}`}>
-              <Avatar uid={uid} photoURL={latest?.photoURL} displayName={latest?.displayName ?? "Reader"} size={56} />
+              <Avatar storyInteraction="none" uid={uid} photoURL={latest?.photoURL} displayName={latest?.displayName ?? "Reader"} size={56} />
               {stories.length > 1 && (
                 <span className="absolute -left-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-bg bg-gold px-1 font-syne text-[10px] font-bold text-bg">
                   {stories.length}

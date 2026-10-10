@@ -131,6 +131,7 @@ export default function GroupInfoPanel({
 
   const [media, setMedia] = useState<DMMessage[]>([]);
   const [mediaLoading, setMediaLoading] = useState(true);
+  const [mediaError, setMediaError] = useState(false);
   const [callHistory, setCallHistory] = useState<GroupCall[]>([]);
   const [callsLoading, setCallsLoading] = useState(true);
 
@@ -170,10 +171,14 @@ export default function GroupInfoPanel({
   useEffect(() => {
     if (!open) return;
     setMediaLoading(true);
-    getConversationMedia(conversation.id)
-      .then(setMedia)
-      .finally(() => setMediaLoading(false));
-  }, [open, conversation.id]);
+    let cancelled = false;
+    setMediaError(false);
+    getConversationMedia(conversation.id, 12, user?.uid)
+      .then(result => { if (!cancelled) setMedia(result); })
+      .catch(() => { if (!cancelled) setMediaError(true); })
+      .finally(() => { if (!cancelled) setMediaLoading(false); });
+    return () => { cancelled = true; };
+  }, [open, conversation.id, user?.uid]);
 
   // Group verification: this group's application (if any) — only a group admin can see/file it.
   useEffect(() => {
@@ -708,7 +713,9 @@ export default function GroupInfoPanel({
                     <div className="flex justify-center py-4">
                       <Loader2 className="h-4 w-4 animate-spin text-muted" />
                     </div>
-                  ) : media.length === 0 ? (
+                  ) : mediaError ? (
+                  <p role="alert" className="font-noto text-xs text-clay2">Shared media could not load. Close and reopen to retry.</p>
+                ) : media.length === 0 ? (
                     <p className="font-noto text-xs text-muted">No shared media yet.</p>
                   ) : (
                     <div className="flex gap-2 overflow-x-auto pb-1">

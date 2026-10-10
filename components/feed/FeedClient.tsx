@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowUp, Plus, Sparkles, UsersRound } from "lucide-react";
 import TikTokFeedItem from "./TikTokFeedItem";
+import NativeAdCard from "@/components/ads/NativeAdCard";
+import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
 import PostComposer from "./PostComposer";
 import FeedSoundToggle from "./FeedSoundToggle";
 import { useAuth } from "@/hooks/useAuth";
@@ -223,6 +225,7 @@ export default function FeedClient() {
 
   return (
     <div className="flex h-[100dvh] w-full bg-black">
+      <PropellerAdsScript placement="feed" />
       {/* ---------------------------- Left sidebar (desktop) ---------------------------- */}
       <aside className="hidden w-56 shrink-0 flex-col gap-6 overflow-y-auto border-r border-white/10 p-4 lg:flex">
         <Link href="/" className="flex items-center gap-1.5 font-cinzel text-lg font-bold text-gold">
@@ -369,8 +372,11 @@ export default function FeedClient() {
             </div>
           ) : (
             <>
-              {visiblePosts.map((post) => (
-                <TikTokFeedItem key={post.id} post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} />
+              {visiblePosts.map((post, index) => (
+                <div key={post.id} className="contents">
+                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} />
+                  {(index + 1) % 6 === 0 && <NativeAdCard location="feed" />}
+                </div>
               ))}
               <div ref={sentinelRef} className="h-1" />
               {loadingMore && (

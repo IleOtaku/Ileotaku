@@ -155,6 +155,7 @@ export default function Navbar() {
               >
                 <div className="relative">
                   <Avatar
+                    storyInteraction="none"
                     uid={user.uid}
                     photoURL={avatarURL}
                     displayName={profile?.displayName ?? user.displayName ?? user.email ?? "U"}

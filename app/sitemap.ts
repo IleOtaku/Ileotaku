@@ -6,7 +6,7 @@ export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes = ["/", "/reader", "/explore", "/search", "/pricing", "/feed",
-    "/classics", "/about", "/help", "/contact", "/terms", "/privacy", "/creator-agreement"];
+    "/classics", "/animation", "/about", "/help", "/contact", "/terms", "/privacy", "/creator-agreement"];
   const works = await seoWorks(3000);
   const creators = new Map<string, string>();
   for (const w of works) if (w.authorHandle) creators.set(w.authorHandle.toLowerCase(), w.authorHandle);
