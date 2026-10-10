@@ -758,6 +758,31 @@ export async function getReports(filter: ReportFilter = {}): Promise<Report[]> {
 
 /* ============================== Overview stats ============================== */
 
+export interface ServerRevenueReport {
+  days: DailyRevenuePoint[];
+  thisMonthNGN: number;
+  lastMonthNGN: number;
+  allTimeNGN: number;
+  coinsNGN: number;
+  platinumNGN: number;
+  otherNGN: number;
+  transactionCount: number;
+}
+
+async function getVerifiedRevenueReport(): Promise<ServerRevenueReport> {
+  const signedIn = auth.currentUser;
+  if (!signedIn) throw new Error("Sign in as an administrator to see verified revenue.");
+  const token = await signedIn.getIdToken();
+  const response = await fetch("/api/admin/revenue", {
+    cache: "no-store",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const result = await response.json() as Partial<ServerRevenueReport> & { message?: string };
+  if (!response.ok || !Array.isArray(result.days))
+    throw new Error(result.message ?? "Verified Paystack revenue could not be loaded.");
+  return result as ServerRevenueReport;
+}
+
 export interface AdminOverviewStats {
   totalUsers: number;
   platinumUsers: number;
@@ -780,20 +805,17 @@ function dayKey(date: Date = new Date()): string {
 /** One query per collection/collectionGroup, all fetched in parallel — fine at this app's
  * scale (same wholesale-fetch-then-aggregate pattern the rest of the app already uses). */
 export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
-  const [users, pendingWorks, openReportsSnap, transactions] = await Promise.all([
+  const [users, pendingWorks, openReportsSnap, revenue] = await Promise.all([
     getAllUsers(),
     getWorksByStatus("pending"),
     getDocs(query(collection(db, "reports"), where("status", "==", "pending"))),
-    safeQueryDocs<CoinTransaction>(collectionGroup(db, "transactions")),
+    getVerifiedRevenueReport(),
   ]);
 
   const today = dayKey();
   const thisMonth = monthKey();
 
-  const revenueThisMonthNGN = transactions.reduce((sum, tx) => {
-    if (!tx.amountNGN || !tx.createdAt.startsWith(thisMonth)) return sum;
-    return sum + tx.amountNGN;
-  }, 0);
+  const revenueThisMonthNGN = revenue.thisMonthNGN;
 
   return {
     totalUsers: users.length,
@@ -811,6 +833,7 @@ export interface DailyRevenuePoint {
   date: string;
   coinsNGN: number;
   platinumNGN: number;
+  otherNGN?: number;
 }
 
 /** Last 7 calendar days (oldest first) of coin-sale vs Platinum-subscription revenue, read
@@ -829,30 +852,8 @@ export interface DailyRevenuePoint {
  * data: a same-day ₦7,500 Platinum transaction was present but never showed up before this fix.
  */
 export async function getRevenueLast7Days(): Promise<DailyRevenuePoint[]> {
-  const now = new Date();
-  const cutoff = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6));
-
-  const q = query(collectionGroup(db, "transactions"), where("createdAt", ">=", cutoff.toISOString()));
-  const transactions = await safeQueryDocs<CoinTransaction>(q);
-
-  const byDay = new Map<string, DailyRevenuePoint>();
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(cutoff);
-    d.setUTCDate(d.getUTCDate() + i);
-    const key = dayKey(d);
-    byDay.set(key, { date: key, coinsNGN: 0, platinumNGN: 0 });
-  }
-
-  transactions.forEach((tx) => {
-    if (!tx.amountNGN) return;
-    const key = tx.createdAt.slice(0, 10);
-    const point = byDay.get(key);
-    if (!point) return;
-    if (tx.category === "platinum") point.platinumNGN += tx.amountNGN;
-    else if (tx.category === "coins") point.coinsNGN += tx.amountNGN;
-  });
-
-  return Array.from(byDay.values());
+  const report = await getVerifiedRevenueReport();
+  return report.days;
 }
 
 export interface TopSeriesEntry {
@@ -918,35 +919,12 @@ export interface FinanceSummary {
 }
 
 export async function getFinanceSummary(): Promise<FinanceSummary> {
-  const transactions = await safeQueryDocs<CoinTransaction>(collectionGroup(db, "transactions"));
-  const now = new Date();
-  const thisMonth = monthKey(now);
-  const lastMonthDate = new Date(now);
-  lastMonthDate.setMonth(lastMonthDate.getMonth() - 1);
-  const lastMonth = monthKey(lastMonthDate);
-
-  let totalAllTimeNGN = 0;
-  let totalThisMonthNGN = 0;
-  let totalLastMonthNGN = 0;
-  let coinsNGN = 0;
-  let platinumNGN = 0;
-
-  transactions.forEach((tx) => {
-    if (!tx.amountNGN) return;
-    totalAllTimeNGN += tx.amountNGN;
-    if (tx.createdAt.startsWith(thisMonth)) totalThisMonthNGN += tx.amountNGN;
-    if (tx.createdAt.startsWith(lastMonth)) totalLastMonthNGN += tx.amountNGN;
-    if (tx.category === "coins") coinsNGN += tx.amountNGN;
-    else if (tx.category === "platinum") platinumNGN += tx.amountNGN;
-  });
-
-  const percentChange =
-    totalLastMonthNGN === 0
-      ? totalThisMonthNGN > 0
-        ? 100
-        : 0
-      : Math.round(((totalThisMonthNGN - totalLastMonthNGN) / totalLastMonthNGN) * 100);
-
+  const report = await getVerifiedRevenueReport();
+  const { allTimeNGN: totalAllTimeNGN, thisMonthNGN: totalThisMonthNGN,
+    lastMonthNGN: totalLastMonthNGN, coinsNGN, platinumNGN } = report;
+  const percentChange = totalLastMonthNGN === 0
+    ? (totalThisMonthNGN > 0 ? 100 : 0)
+    : Math.round(((totalThisMonthNGN - totalLastMonthNGN) / totalLastMonthNGN) * 100);
   return { totalAllTimeNGN, totalThisMonthNGN, totalLastMonthNGN, percentChange, coinsNGN, platinumNGN };
 }
 
