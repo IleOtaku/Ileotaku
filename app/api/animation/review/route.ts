@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     assertModerator(caller.profile);
     const db = adminDb();
     const seriesSnap = await db.collection("animationSeries").where("status", "==", "pending").limit(100).get();
-    const episodeSnap = await db.collectionGroup("episodes").where("status", "==", "pending").limit(100).get();
+    const episodeSnap = await db.collection("animationEpisodeReviewQueue").where("status", "==", "pending").limit(100).get();
     return Response.json({
       series: seriesSnap.docs.map(doc => ({ ...doc.data(), id: doc.id })),
       episodes: episodeSnap.docs.map(doc => {
@@ -40,6 +40,8 @@ export async function POST(request: Request) {
     const ref = kind === "series" ? db.collection("animationSeries").doc(seriesId as string)
       : db.collection("animationSeries").doc(seriesId as string).collection("episodes").doc(episodeId as string);
     const audit = db.collection("animationModerationAudit").doc();
+    const queueRef = kind === "episode"
+      ? db.collection("animationEpisodeReviewQueue").doc(String(seriesId) + "_" + String(episodeId)) : null;
     const result = await db.runTransaction(async tx => {
       const [target, parent] = await Promise.all([
         tx.get(ref),
@@ -62,6 +64,9 @@ export async function POST(request: Request) {
       tx.create(audit, { seriesId, episodeId: kind === "episode" ? episodeId : "",
         kind, action, previousStatus, status, moderatorUid: caller.uid,
         reason: String(payload.reason || "").slice(0, 600), createdAt: now });
+      if (queueRef) tx.set(queueRef, {
+        status, reviewedAt: now, reviewedBy: caller.uid,
+      }, { merge: true });
       return status;
     });
     return Response.json({ success: true, status: result }, { headers: { "Cache-Control": "no-store" } });
