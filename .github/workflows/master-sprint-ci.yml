@@ -33,6 +33,8 @@ jobs:
         run: |
           node --check scripts/import-classics.js
           node --check scripts/backfill-chapter-pricing.js
+      - name: ESLint 9 compatibility
+        run: npm run lint
       - name: TypeScript
         run: npx tsc --noEmit
       - name: Next.js production build
