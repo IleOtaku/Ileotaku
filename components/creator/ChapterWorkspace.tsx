@@ -81,7 +81,7 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
   const isProse = work?.format?.toLowerCase() === "prose";
   const words = useMemo(() => countWords(content), [content]);
   const paragraphs = useMemo(() => content.trim() ? content.trim().split(/\n\s*\n/).length : 0, [content]);
-  const chaptersPriceable = canPriceChapters(profile) && chapterNumber > FREE_CREATOR_CHAPTERS;
+  const chaptersPriceable = work?.status === "published" && canPriceChapters(profile) && chapterNumber > FREE_CREATOR_CHAPTERS;
   const recoveryKey = user ? "ileotaku:writing-room:" + user.uid + ":" + workId + ":" + (draftParam || chapterParam || "new") : "";
 
   useEffect(() => { pagesRef.current = pages; }, [pages]);
@@ -96,10 +96,10 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
       try {
         const works = await getCreatorWorks(user.uid);
         const selected = works.find(w => w.id === workId);
-        if (!selected || selected.status !== "published") throw new Error("This series is not available to edit.");
+        if (!selected || !["published", "pending", "rejected"].includes(selected.status)) throw new Error("This work is not available to edit.");
         if (isSuspended(profile)) throw new Error(suspensionMessage(profile));
         const [chapters, drafts] = await Promise.all([
-          getSeriesChapters(workId, { includeDrafts: true }),
+          selected.status === "published" ? getSeriesChapters(workId, { includeDrafts: true }) : Promise.resolve([]),
           getChapterDrafts(workId),
         ]);
         if (!alive) return;
@@ -110,8 +110,8 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
         setWork(selected);
         setExistingChapter(edited ?? null);
         setExistingDraft(draft ?? null);
-        setOccupiedNumbers(chapters.filter(c => c.id !== edited?.id).map(c => c.chapterNumber));
-        setChapterNumber(source?.chapterNumber ?? Math.max(1, ...chapters.map(c => c.chapterNumber + 1), (selected.chapterCount ?? 0) + 1));
+        setOccupiedNumbers([...chapters.filter(c => c.id !== edited?.id).map(c => c.chapterNumber), ...drafts.filter(d => d.id !== draft?.id).map(d => d.chapterNumber)]);
+        setChapterNumber(source?.chapterNumber ?? Math.max(1, ...chapters.map(c => c.chapterNumber + 1), ...drafts.map(d => d.chapterNumber + 1), (selected.chapterCount ?? 0) + 1));
         setTitle(source?.title ?? "");
         setContent(source?.content ?? "");
         setCoinPrice(source?.coinPrice ?? 0);
@@ -233,7 +233,7 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
   }
   function validate() {
     if (!Number.isSafeInteger(chapterNumber) || chapterNumber < 1) { toast.error("Choose a valid chapter number."); return false; }
-    if (!existingChapter && occupiedNumbers.includes(chapterNumber)) { toast.error("That chapter number is already used. Choose another."); return false; }
+    if (occupiedNumbers.includes(chapterNumber)) { toast.error("That chapter number is already used. Choose another."); return false; }
     if (isProse && !content.trim()) { toast.error("Write something before saving this chapter."); return false; }
     if (!isProse && pages.length === 0) { toast.error("Add at least one comic page."); return false; }
     return true;
@@ -242,6 +242,10 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
 
   async function save(publish: boolean) {
     if (!validate() || busy) return;
+    if (publish && work?.status !== "published") {
+      toast.error("Sample chapters stay private until the work is approved.");
+      return;
+    }
     setBusy(publish ? "publishing" : "saving");
     try {
       const images = isProse ? [] : await persistImages();
@@ -316,7 +320,7 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
             )}
             {isProse && <button type="button" onClick={() => setFocusMode(v => !v)} title="Distraction-free writing" className="rounded-xl border border-bg4 p-2.5 text-muted hover:text-text">{focusMode ? <Minus className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>}
             <button type="button" disabled={!!busy} onClick={() => void save(false)} className="btn-ghost text-xs sm:text-sm">{busy === "saving" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{existingChapter ? "Save edits" : "Save draft"}</button>
-            {(existingChapter?.status !== "published") && (
+            {work.status === "published" && (existingChapter?.status !== "published") && (
               <button type="button" disabled={!!busy} onClick={() => void save(true)} className="btn-primary text-xs sm:text-sm">{busy === "publishing" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudUpload className="h-4 w-4" />} Publish</button>
             )}
           </div>
@@ -332,6 +336,7 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
       <div className={"mx-auto grid max-w-[1600px] gap-6 px-4 py-6 lg:px-8 lg:py-9 " + (focusMode ? "lg:grid-cols-1" : "lg:grid-cols-[minmax(0,1fr)_300px]")}>
         <main className="min-w-0 space-y-5">
           <div className="rounded-[28px] border border-bg4 bg-bg2 p-5 shadow-xl shadow-black/10 sm:p-8">
+            {work.status !== "published" && <p className="mb-5 rounded-xl border border-gold/30 bg-gold/10 p-4 font-noto text-sm text-gold">Private review copy. The admin can read these chapters, but readers cannot see them until approval and publication.</p>}
             <div className="mb-5 flex flex-wrap items-center gap-2 text-[11px] text-muted"><span className="rounded-full bg-clay/15 px-3 py-1 font-syne text-clay2">{isProse ? "Prose" : "Comic / manga"}</span><span>·</span><span>{existingChapter ? "Editing chapter" : existingDraft ? "Editing draft" : "New chapter"}</span></div>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
               <div className="sm:w-28">

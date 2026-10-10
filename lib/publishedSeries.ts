@@ -804,9 +804,8 @@ export async function saveChapterDraft(workId: string, draft: NewChapterInput): 
  */
 export async function updateChapterDraft(workId: string, draftId: string, draft: NewChapterInput): Promise<void> {
   const series = await getPublishedSeries(workId);
-  if (!series) throw new Error("This work is not published.");
-  const author = await getUserProfile(series.authorId);
-  const safePrice = effectiveCreatorChapterPrice(draft.chapterNumber, draft.coinPrice, author);
+  const author = series ? await getUserProfile(series.authorId) : null;
+  const safePrice = series ? effectiveCreatorChapterPrice(draft.chapterNumber, draft.coinPrice, author) : 0;
   const wordCount = draft.content === undefined ? undefined : countWords(draft.content);
   await updateDoc(doc(db, SERIES, workId, "draftChapters", draftId), {
     chapterNumber: draft.chapterNumber,
