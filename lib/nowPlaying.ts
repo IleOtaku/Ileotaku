@@ -16,16 +16,16 @@ import type { ListenSession, NowPlaying } from "@/types";
 
 const LISTEN_SESSIONS = "listenSessions";
 
-/** Fetches the user's current Spotify state and overwrites their `nowPlaying` doc with it —
- * either the currently-playing snapshot, or (when nothing's actively playing) their most
- * recently played track. Called on an interval by startNowPlayingSync(); never throws — a
- * failed sync tick just means the doc goes one tick stale, which the next tick fixes. */
+/** Snapshot playback for other readers. A Spotify 200 with is_playing=false means
+ * PAUSED, not "last played": preserve the current song, its position, and its artwork.
+ * API errors never overwrite the last reliable snapshot with a false stopped state. */
 export async function updateNowPlaying(uid: string): Promise<void> {
   try {
     const current = await getCurrentlyPlaying(uid);
-    if (current && current.isPlaying) {
+    const syncedAtMs = Date.now();
+    if (current) {
       const payload: NowPlaying = {
-        isPlaying: true,
+        isPlaying: current.isPlaying,
         trackName: current.trackName,
         artistName: current.artistName,
         albumArt: current.albumArt,
@@ -33,23 +33,23 @@ export async function updateNowPlaying(uid: string): Promise<void> {
         previewUrl: current.previewUrl,
         progressMs: current.progressMs,
         durationMs: current.durationMs,
+        syncedAtMs,
       };
       await setDoc(nowPlayingRef(uid), { ...payload, updatedAt: serverTimestamp() });
       return;
     }
-
+    // A real 204 means no active Spotify playback item. Only then display "Last played".
     const recent = await getRecentlyPlayed(uid);
     const payload: NowPlaying = {
       isPlaying: false,
-      ...(recent
-        ? {
-            lastTrackName: recent.trackName,
-            lastArtistName: recent.artistName,
-            lastAlbumArt: recent.albumArt,
-            lastTrackUrl: recent.trackUrl,
-            lastPlayedAt: recent.playedAt,
-          }
-        : {}),
+      syncedAtMs,
+      ...(recent ? {
+        lastTrackName: recent.trackName,
+        lastArtistName: recent.artistName,
+        lastAlbumArt: recent.albumArt,
+        lastTrackUrl: recent.trackUrl,
+        lastPlayedAt: recent.playedAt,
+      } : {}),
     };
     await setDoc(nowPlayingRef(uid), { ...payload, updatedAt: serverTimestamp() });
   } catch (error) {
@@ -86,17 +86,44 @@ export function subscribeToNowPlaying(
   );
 }
 
-/** Starts the periodic Now Playing sync for the *signed-in* user viewing their own profile —
- * calls updateNowPlaying() immediately (so the doc isn't stale for the whole first interval),
- * then every 30s after. Returns a cleanup function the caller's `useEffect` should return
- * directly, so the interval is always torn down when the profile unmounts or the viewer
- * navigates away. 30s (not faster) balances freshness against Spotify's own rate limits and
- * Firestore write costs — a currently-playing track's own progress bar is animated locally from
- * `progressMs`/`durationMs` between syncs rather than needing a tighter poll. */
+/** Synchronize while the owner has ÍléOtaku open anywhere, not just their profile.
+ * Visible pages poll every 12s; background pages poll every 25s (subject to browser
+ * timer suspension). Firestore listeners on other people's profiles are immediate after
+ * each successful poll. The first request and tab refocus sync immediately.
+ * Don't let overlapping API requests race an older track over a newer one. */
 export function startNowPlayingSync(uid: string): () => void {
-  updateNowPlaying(uid);
-  const interval = setInterval(() => updateNowPlaying(uid), 30_000);
-  return () => clearInterval(interval);
+  let active = true;
+  let busy = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const schedule = () => {
+    if (!active) return;
+    timer = setTimeout(tick, document.visibilityState === "visible" ? 12_000 : 25_000);
+  };
+  async function tick() {
+    if (!active || busy) return;
+    busy = true;
+    if (timer) { clearTimeout(timer); timer = null; }
+    try {
+      if (navigator.onLine !== false) await updateNowPlaying(uid);
+    } finally {
+      busy = false;
+      schedule();
+    }
+  }
+  function resync() {
+    if (document.visibilityState === "visible" && !busy) void tick();
+  }
+  void tick();
+  document.addEventListener("visibilitychange", resync);
+  window.addEventListener("focus", resync);
+  window.addEventListener("online", resync);
+  return () => {
+    active = false;
+    if (timer) clearTimeout(timer);
+    document.removeEventListener("visibilitychange", resync);
+    window.removeEventListener("focus", resync);
+    window.removeEventListener("online", resync);
+  };
 }
 
 function sessionRef(hostUid: string) {

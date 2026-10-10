@@ -46,6 +46,7 @@ import {
   type NotificationPermissionStatus,
 } from "@/lib/fcm";
 import { connectSpotify, disconnectSpotify, getSpotifyDisplayName } from "@/lib/spotify";
+import { normalizeSpotifyJamInvite } from "@/lib/spotifyJam";
 import { formatTime, initials, stringToColor } from "@/lib/utils";
 import type {
   BugReport,
@@ -113,6 +114,8 @@ export default function SettingsTab() {
   const [deleting, setDeleting] = useState(false);
   const [spotifyName, setSpotifyName] = useState<string | null>(null);
   const [spotifyBusy, setSpotifyBusy] = useState(false);
+  const [jamDraft, setJamDraft] = useState("");
+  const [jamSaving, setJamSaving] = useState(false);
   const [savingInactivity, setSavingInactivity] = useState(false);
   // Profile is null when the blocked account has since been deleted (deleteMyAccount() removes
   // the users/{uid} doc but not other people's block records against it) — found live during
@@ -160,6 +163,10 @@ export default function SettingsTab() {
     }
     getSpotifyDisplayName(user.uid).then(setSpotifyName);
   }, [user, profile?.spotifyConnected]);
+
+  useEffect(() => {
+    setJamDraft(profile?.spotifyJamInviteUrl ?? "");
+  }, [profile?.spotifyJamInviteUrl]);
 
   useEffect(() => {
     setTaglineDraft(profile?.platinumTagline ?? "");
@@ -397,7 +404,7 @@ export default function SettingsTab() {
     setSpotifyBusy(true);
     try {
       await disconnectSpotify(user.uid);
-      await updateUserPrefs(user.uid, { spotifyConnected: false });
+      await updateUserPrefs(user.uid, { spotifyConnected: false, spotifyJamInviteUrl: "" });
       await refreshProfile();
       setSpotifyName(null);
       toast.success("Spotify disconnected.");
@@ -408,10 +415,30 @@ export default function SettingsTab() {
     }
   }
 
+  async function saveJamInvite() {
+    if (!user) return;
+    const input = jamDraft.trim();
+    const invite = input ? normalizeSpotifyJamInvite(input) : "";
+    if (invite === null) {
+      toast.error("Paste a genuine Spotify Jam invite link, not a track or playlist URL.");
+      return;
+    }
+    setJamSaving(true);
+    try {
+      await updateUserPrefs(user.uid, { spotifyJamInviteUrl: invite });
+      await refreshProfile();
+      toast.success(invite ? "Jam invitation is visible on your profile." : "Jam invitation removed.");
+    } catch {
+      toast.error("Couldn't update your Spotify Jam link.");
+    } finally {
+      setJamSaving(false);
+    }
+  }
+
   async function handleShowNowPlayingToggle(v: boolean) {
     if (!user) return;
     try {
-      await updateUserPrefs(user.uid, { showNowPlaying: v });
+      await updateUserPrefs(user.uid, { showNowPlaying: v, ...(v ? {} : { spotifyJamInviteUrl: "" }) });
       await refreshProfile();
     } catch {
       toast.error("Couldn't save that setting.");
@@ -593,6 +620,38 @@ export default function SettingsTab() {
                 onChange={handleShowNowPlayingToggle}
                 label="Show what I'm listening to"
               />
+              <div className="rounded-2xl border border-green-500/20 bg-green-500/5 p-4">
+                <label htmlFor="spotify-jam-invite" className="mb-1 block font-syne text-sm font-semibold text-text">
+                  Spotify Jam invitation
+                </label>
+                <p className="mb-3 font-noto text-xs leading-relaxed text-muted">
+                  Start a Jam in Spotify, use its Invite option to copy the link, and paste it here.
+                  Anyone visiting your profile can join through Spotify. The link is only shared when
+                  your listening activity is visible; ÍléOtaku cannot create or verify an active Jam.
+                </p>
+                <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+                  <input
+                    id="spotify-jam-invite"
+                    type="url"
+                    value={jamDraft}
+                    onChange={(e) => setJamDraft(e.target.value)}
+                    placeholder="https://spotify.link/..."
+                    className="input-base min-w-0 flex-1"
+                    autoComplete="off"
+                    aria-label="Spotify Jam invitation URL"
+                  />
+                  <button type="button" onClick={saveJamInvite}
+                    disabled={jamSaving || jamDraft.trim() === (profile?.spotifyJamInviteUrl ?? "")}
+                    className="btn-ghost shrink-0 justify-center text-sm">
+                    {jamSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save invite"}
+                  </button>
+                </div>
+                {profile?.spotifyJamInviteUrl && (
+                  <p className="mt-2 font-noto text-xs text-green-400">
+                    Invite published. Clear the field and save when the Jam ends.
+                  </p>
+                )}
+              </div>
             </>
           )}
         </div>
