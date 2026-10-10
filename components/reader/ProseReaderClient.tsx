@@ -101,10 +101,12 @@ function renderParagraph(
   key: number,
   ref?: (el: HTMLParagraphElement | null) => void
 ) {
-  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).filter((t) => t.length > 0);
+  const isHeading = text.startsWith("## ");
+  const isSceneBreak = text.trim() === "---";
+  const tokens = (isHeading ? text.slice(3) : text).split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).filter((t) => t.length > 0);
   return (
-    <p key={key} ref={ref} className="mb-5">
-      {tokens.map((token, i) => {
+    <p key={key} ref={ref} className={isHeading ? "mb-6 mt-8 font-cinzel text-xl font-semibold" : isSceneBreak ? "my-9 text-center font-cinzel tracking-[0.45em]" : "mb-5"}>
+      {isSceneBreak ? "✦ ✦ ✦" : tokens.map((token, i) => {
         if (token.startsWith("**") && token.endsWith("**")) {
           return <strong key={i}>{token.slice(2, -2)}</strong>;
         }
