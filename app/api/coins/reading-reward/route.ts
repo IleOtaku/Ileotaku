@@ -34,6 +34,15 @@ export async function POST(request: Request) {
     const seriesRef = body.action === "series_completion"
       ? db.collection("publishedSeries").doc(body.workId!) : null;
 
+    // Server-written chapter-delivery receipts cannot be forged with the
+    // Firebase browser SDK. They provide a second check independent of the
+    // user's client-written challenge/progress counters.
+    const proofQuery = db.collection("users").doc(caller.uid).collection("chapterReceipts");
+    const proofSnapshot = body.action === "monthly_challenge"
+      ? await proofQuery.where("month", "==", month).get()
+      : await proofQuery.where("workId", "==", body.workId!).get();
+    const proofCount = proofSnapshot.size;
+
     const result = await db.runTransaction(async tx => {
       const [userSnap, progressSnap, seriesSnap] = await Promise.all([
         tx.get(userRef), tx.get(progressRef), seriesRef ? tx.get(seriesRef) : Promise.resolve(null),
@@ -59,10 +68,10 @@ export async function POST(request: Request) {
         const completed = progress.completed === true && Number(progress.current) >= target;
         const current = Number.isFinite(progress.current) ? progress.current : 0;
         for (const m of monthlyMilestones) {
-          if (m.at >= target || current < m.at) continue;
+          if (m.at >= target || current < m.at || proofCount < m.at) continue;
           pending.push({ ref: userRef.collection("rewardClaims").doc(challengeId + "_milestone_" + m.at), coins: m.reward });
         }
-        if (completed) {
+        if (completed && proofCount >= target) {
           pending.push({ ref: userRef.collection("rewardClaims").doc(challengeId + "_completion"), coins: target === 50 ? 200 : 50 });
         }
       } else {
@@ -72,7 +81,8 @@ export async function POST(request: Request) {
         const chapterCount = Number(series.chapterCount);
         if (series.isClassic === true || series.isHidden === true ||
           !Number.isInteger(chapterCount) || chapterCount <= 0 ||
-          progress.completed !== true || Number(progress.chaptersRead) < chapterCount) {
+          progress.completed !== true || Number(progress.chaptersRead) < chapterCount ||
+          proofCount < chapterCount) {
           return { success: true, rewarded: 0 };
         }
         pending.push({ ref: userRef.collection("rewardClaims").doc("series_" + body.workId!), coins: 10 });

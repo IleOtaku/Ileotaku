@@ -74,8 +74,10 @@ export async function GET(request: Request) {
     const authorSnap = authorId ? await db.collection("users").doc(authorId).get() : null;
     const author = authorSnap?.exists ? authorSnap.data() : undefined;
     const isFree = chapterIsFree(work, chapter, author);
+    // Even free chapters get a receipt, if the viewer is signed in.
+    // The reward engine counts only distinct server-delivered chapter IDs.
+    const uid = await optionalUid(request);
     if (!isFree) {
-      const uid = await optionalUid(request);
       if (!uid) throw new HttpError(401, "Sign in to unlock this chapter.");
       const readerSnap = await db.collection("users").doc(uid).get();
       const reader = readerSnap.exists ? readerSnap.data() : undefined;
@@ -86,6 +88,21 @@ export async function GET(request: Request) {
       ]);
       if (uid !== authorId && reader.isAdmin !== true && !eligiblePlatinum(reader) &&
         !unlocked.some(s => s.exists)) throw new HttpError(402, "Unlock this chapter to continue.");
+    }
+    if (uid) {
+      const receiptId = `${workId}_${chapterId}`;
+      const now = new Date();
+      const receiptRef = db.collection("users").doc(uid).collection("chapterReceipts").doc(receiptId);
+      try {
+        await receiptRef.create({
+          workId, chapterId, month: now.toISOString().slice(0, 7),
+          deliveredAt: now.toISOString(),
+        });
+      } catch (error) {
+        // Duplicate receipts are expected on rereads. Other recording failures
+        // are logged without blocking an otherwise-authorized chapter read.
+        if ((error as { code?: number }).code !== 6) console.error("[chapter receipt]", error);
+      }
     }
     return Response.json({
       id: doc.id, images: Array.isArray(chapter.images) ? chapter.images : [],

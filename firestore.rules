@@ -368,6 +368,13 @@ service cloud.firestore {
       match /seriesProgress/{workId} {
         allow read, write: if isOwner(uid);
       }
+      // Server-issued records of distinct chapters actually delivered to a
+      // signed-in account. No browser may fabricate reward evidence.
+      match /chapterReceipts/{receiptId} {
+        allow read: if isOwner(uid);
+        allow create, update, delete: if false;
+      }
+
       // Once-only monetary claims are minted by the reading reward API.
       match /rewardClaims/{claimId} {
         allow read: if isOwner(uid);
