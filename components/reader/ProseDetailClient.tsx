@@ -62,7 +62,7 @@ function ChapterRow({ workId, chapter, index, canCharge }: { workId: string; cha
   const locked = canCharge && index >= 5 && chapter.coinPrice > 0 && chapter.coinPrice <= 15;
   return (
     <Link
-      href={`/story/${workId}/read/${index + 1}`}
+      href={`/story/${workId}/read/${chapter.chapterNumber}`}
       className="flex items-center justify-between gap-3 rounded-xl border border-bg4 bg-bg2 px-4 py-3 transition-colors hover:border-clay"
     >
       <div className="min-w-0">
@@ -264,7 +264,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
             )}
 
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <Link href={`/story/${workId}/read/1`} className="btn-primary">
+              <Link href={`/story/${workId}/read/${chapters[0]?.chapterNumber ?? 1}`} className="btn-primary">
                 Start Reading
               </Link>
               <AddToLibraryButton mangaId={workId} />

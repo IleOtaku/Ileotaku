@@ -215,8 +215,8 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
       setChapters(c);
       if (!initializedFromUrl.current) {
         initializedFromUrl.current = true;
-        const wanted = (initialChapterNumber ?? 0) - 1;
-        setChapterIndex(wanted >= 0 && wanted < c.length ? wanted : Math.max(0, c.length - 1));
+        const wanted = c.findIndex(chapter => chapter.chapterNumber === initialChapterNumber);
+        setChapterIndex(wanted >= 0 ? wanted : Math.max(0, c.length - 1));
       }
       setLoading(false);
     });
@@ -435,9 +435,9 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
       setShowClassicInterlude(false);
       paragraphRefs.current = [];
       window.scrollTo({ top: 0 });
-      router.replace(`/story/${workId}/read/${index + 1}`, { scroll: false });
+      router.replace(`/story/${workId}/read/${chapters[index]?.chapterNumber ?? index + 1}`, { scroll: false });
     },
-    [router, workId]
+    [chapters, router, workId]
   );
 
   /** Never loops back into this same reader: real browser history goes back a real step when
