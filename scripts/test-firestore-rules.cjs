@@ -33,6 +33,9 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       });
       await setDoc(doc(db,"stickerPacks","free"), { price: 0, isOfficial: true, downloads: 0 });
       await setDoc(doc(db,"stickerPacks","paid"), { price: 10, isOfficial: true, downloads: 0 });
+      await setDoc(doc(db,"profileVisits","reader","visitors","creator"), {
+        visitorUid:"creator", isAnonymous:true, visitedAt:new Date(),
+      });
     });
     const anon = env.unauthenticatedContext().firestore();
     const reader = env.authenticatedContext("reader").firestore();
@@ -54,6 +57,17 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       category: "chapter_unlock", serverVerified: true, amount: 500,
     }));
     await assertFails(updateDoc(doc(reader,"publishedSeries","work"), { authorId: "reader" }));
+    await assertFails(updateDoc(doc(creator,"publishedSeries","work"), { isClassic: true }));
+    await assertFails(getDoc(doc(reader,"profileVisits","reader","visitors","creator")));
+    await assertFails(setDoc(doc(creator,"profileVisits","reader","visitors","creator"), {
+      visitorUid: "creator", visitedAt: new Date(), isAnonymous: false,
+    }));
+    await assertFails(setDoc(doc(reader,"users","reader","chapterReceipts","work_paid"), {
+      workId: "work", chapterId: "paid", month: "2026-10",
+    }));
+    await assertFails(setDoc(doc(reader,"ownershipTransfers","fake"), {
+      workId:"work",fromUid:"reader",toUid:"admin",status:"pending",
+    }));
     await assertFails(updateDoc(doc(reader,"creatorWorks","work"), { creatorId: "reader" }));
     await assertFails(updateDoc(doc(creator,"creatorWorks","work"), { status: "published", creatorId: "reader" }));
     await assertFails(setDoc(doc(reader,"users","reader","stickerPacks","paid"), { addedAt: "today" }));
