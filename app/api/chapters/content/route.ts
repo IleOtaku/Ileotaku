@@ -32,8 +32,10 @@ function chapterIsFree(
   author: FirebaseFirestore.DocumentData | undefined,
 ): boolean {
   return work.isClassic === true || work.source === "public_domain" || work.source === "open_license" ||
-    chapter.chapterNumber <= 5 || !canCharge(author) ||
-    !Number.isInteger(chapter.coinPrice) || chapter.coinPrice < 1 || chapter.coinPrice > 15;
+    chapter.chapterNumber <= 5 || work.pricingMode === "free" || (work.pricingMode !== "fixed" && !canCharge(author)) ||
+    !Number.isInteger(work.pricingMode === "fixed" ? work.fixedChapterPrice : chapter.coinPrice) ||
+    (work.pricingMode === "fixed" ? work.fixedChapterPrice : chapter.coinPrice) < 1 ||
+    (work.pricingMode === "fixed" ? work.fixedChapterPrice : chapter.coinPrice) > 15;
 }
 
 /** Public chapter index is metadata-only; never send content or raw page URLs. */
@@ -66,7 +68,9 @@ export async function GET(request: Request) {
           const c = d.data();
           return {
             id: d.id, chapterNumber: c.chapterNumber, title: c.title ?? "",
-            coinPrice: Number.isInteger(c.coinPrice) ? c.coinPrice : 0,
+            coinPrice: work.pricingMode === "free" ? 0 : work.pricingMode === "fixed"
+              ? (c.chapterNumber <= 5 ? 0 : work.fixedChapterPrice)
+              : (Number.isInteger(c.coinPrice) ? c.coinPrice : 0),
             status: "published", publishedAt: c.publishedAt ?? "",
             wordCount: c.wordCount ?? 0, estimatedReadTime: c.estimatedReadTime ?? 0,
             readCount: c.readCount ?? 0,
