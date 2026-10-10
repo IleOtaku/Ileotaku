@@ -2394,15 +2394,23 @@ export default function MessagesClient() {
                             )}
 
                             {isEditing ? (
-                              <div className="flex flex-col gap-2">
+                              <div className="flex min-w-[min(78vw,32rem)] max-w-[90vw] flex-col gap-3 rounded-xl border border-white/15 bg-black/15 p-3">
+                                <label className="text-xs font-semibold opacity-80" htmlFor={`edit-message-${m.id}`}>Edit message</label>
                                 <textarea
+                                  id={`edit-message-${m.id}`}
                                   autoFocus
                                   value={editDraft}
                                   onChange={(e) => setEditDraft(e.target.value)}
-                                  rows={2}
-                                  className="w-full resize-none rounded-lg border border-white/20 bg-black/20 p-2 text-sm text-inherit outline-none"
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Escape") setEditingId(null);
+                                    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") void saveEdit(m.id);
+                                  }}
+                                  rows={6}
+                                  maxLength={10000}
+                                  className="min-h-36 w-full resize-y rounded-xl border border-white/25 bg-black/30 p-3 text-base leading-relaxed text-inherit outline-none focus:border-gold"
                                 />
-                                <div className="flex justify-end gap-2 text-xs">
+                                <div className="flex items-center justify-between gap-3 text-xs">
+                                  <span className="opacity-65">Ctrl/⌘ + Enter to save · Esc to cancel</span>
                                   <button type="button" onClick={() => setEditingId(null)} className="underline">
                                     Cancel
                                   </button>
