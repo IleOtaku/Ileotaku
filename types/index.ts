@@ -143,6 +143,8 @@ export interface UserProfile {
   /** Opt-out for showing this user's Now Playing status to others — defaults to visible
    * (`undefined`/`true`) when connected; only an explicit `false` hides it. */
   showNowPlaying?: boolean;
+  /** Optional Spotify-native Jam invitation shared by the owner. Visitors join in Spotify, not in ÍléOtaku. */
+  spotifyJamInviteUrl?: string;
 
   /* ---------------------------- Sprint 9e: reading activity sharing ---------------------------- */
 
@@ -1476,6 +1478,8 @@ export interface NowPlaying {
   previewUrl?: string | null;
   progressMs?: number;
   durationMs?: number;
+  /** Milliseconds since epoch when Spotify state was retrieved (for clock and stale-state hints). */
+  syncedAtMs?: number;
   lastTrackName?: string;
   lastArtistName?: string;
   lastAlbumArt?: string;
