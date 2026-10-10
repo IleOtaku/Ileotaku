@@ -52,7 +52,8 @@ export async function POST(request: Request) {
       tx.set(quotaRef, { [field]: current + 1, updatedAt: new Date().toISOString() }, { merge: true });
     });
     const timestamp = String(Math.floor(Date.now() / 1000));
-    const publicId = `secure-dms/${conversationId}/${uid}/${randomUUID().replace(/-/g, "")}`;
+    const senderKey = createHash("sha256").update(uid).digest("hex").slice(0, 32);
+    const publicId = `secure-dms/${conversationId}/${senderKey}/${randomUUID().replace(/-/g, "")}`;
     // Signed upload, fixed authenticated delivery type, no unsigned preset,
     // and a conversation-scoped server-generated public ID.
     const params = { public_id: publicId, timestamp, type: "authenticated", overwrite: "false" };
