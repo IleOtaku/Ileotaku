@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { subscribeToStories } from "@/lib/stories";
 import type { Story } from "@/types";
 import StoryViewer from "@/components/stories/StoryViewer";
