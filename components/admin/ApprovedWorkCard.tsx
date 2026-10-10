@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { Eye, Globe2, Loader2, Star, Trash2, TriangleAlert } from "lucide-react";
@@ -25,6 +26,11 @@ export interface ApprovedWorkCardProps {
  * "Submitted" date and revenue figure that publishedSeries doesn't itself carry.
  */
 export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: ApprovedWorkCardProps) {
+  const { user } = useAuth();
+  const [priceMode, setPriceMode] = useState<"creator" | "free" | "fixed">("creator");
+  const [fixedPrice, setFixedPrice] = useState(0);
+  const [priceLocked, setPriceLocked] = useState(false);
+  const [savingPrice, setSavingPrice] = useState(false);
   const [creatorWork, setCreatorWork] = useState<CreatorWork | null>(null);
   const [saving, setSaving] = useState<"featured" | "african" | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -32,6 +38,10 @@ export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: Appro
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
+    const policy = series as PublishedSeries & { pricingMode?: "creator" | "free" | "fixed"; fixedChapterPrice?: number; pricingLockedByAdmin?: boolean };
+    setPriceMode(policy.pricingMode ?? "creator");
+    setFixedPrice(policy.fixedChapterPrice ?? 0);
+    setPriceLocked(policy.pricingLockedByAdmin === true);
     getCreatorWorkById(series.id).then(setCreatorWork);
   }, [series.id]);
 
@@ -47,6 +57,23 @@ export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: Appro
     } finally {
       setSaving(null);
     }
+  }
+
+  async function savePricing() {
+    if (!user) return;
+    setSavingPrice(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch("/api/works/pricing", { method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ workId: series.id, mode: priceMode, price: fixedPrice, locked: priceLocked }) });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.message || "Price update failed.");
+      onUpdated(series.id, result);
+      toast.success("Chapter pricing updated.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update pricing.");
+    } finally { setSavingPrice(false); }
   }
 
   async function handleDelete() {
@@ -146,6 +173,18 @@ export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: Appro
         </button>
       </div>
 
+      <div className="w-full rounded-xl border border-gold/20 bg-bg3 p-3">
+        <p className="mb-2 font-syne text-xs font-semibold text-text">Chapter pricing policy</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Chapter pricing mode" className="input-base min-w-36" value={priceMode} onChange={(e) => setPriceMode(e.target.value as typeof priceMode)}>
+            <option value="creator">Creator prices</option><option value="free">Make all free</option><option value="fixed">Fixed price</option>
+          </select>
+          {priceMode === "fixed" && <input aria-label="Fixed price in coins" className="input-base w-24" type="number" min={0} max={15} value={fixedPrice} onChange={(e) => setFixedPrice(Number(e.target.value))} />}
+          <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={priceLocked} onChange={(e) => setPriceLocked(e.target.checked)} /> Lock against creator edits</label>
+          <button type="button" disabled={savingPrice} onClick={savePricing} className="rounded-lg bg-gold px-3 py-2 text-xs font-semibold text-bg disabled:opacity-50">{savingPrice ? "Saving…" : "Apply pricing"}</button>
+        </div>
+        <p className="mt-2 text-xs text-muted">First five chapters remain free. Locked pricing overrides individual chapter prices.</p>
+      </div>
       <ReviewSeriesModal
         open={reviewOpen}
         onClose={() => setReviewOpen(false)}
