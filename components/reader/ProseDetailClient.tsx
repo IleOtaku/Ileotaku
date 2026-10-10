@@ -128,12 +128,14 @@ function DiscussionSection({ workId, authorId, chapters }: { workId: string; aut
  */
 export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
   const router = useRouter();
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const [series, setSeries] = useState<PublishedSeries | null | undefined>(undefined);
   const [chapters, setChapters] = useState<PublishedChapter[]>([]);
   const [chapterLoading, setChapterLoading] = useState(true);
   const [chapterError, setChapterError] = useState<string | null>(null);
   const [chapterRetry, setChapterRetry] = useState(0);
+  const [chapterDiagnostics, setChapterDiagnostics] = useState<string | null>(null);
+  const [diagnosing, setDiagnosing] = useState(false);
   const [related, setRelated] = useState<PublishedSeries[]>([]);
   const [canCharge, setCanCharge] = useState(false);
 
@@ -180,6 +182,25 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
     return () => { active = false; };
   }, [series?.authorId, series?.isClassic]);
 
+  async function inspectChapters() {
+    if (!user || !series) return;
+    setDiagnosing(true);
+    setChapterDiagnostics(null);
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch("/api/chapters/diagnostics?workId=" + encodeURIComponent(workId), {
+        cache: "no-store", headers: { Authorization: "Bearer " + token },
+      });
+      const details = await response.json();
+      if (!response.ok) throw new Error(details.message || "Inspection failed.");
+      setChapterDiagnostics("Book reports " + (details.reportedPublishedCount ?? 0) +
+        " chapters. Firestore contains " + (details.storedChapterDocuments ?? 0) +
+        " chapter documents (" + (details.published ?? 0) + " published, " +
+        (details.draft ?? 0) + " drafts). " + (details.explanation || ""));
+    } catch (error) {
+      setChapterDiagnostics(error instanceof Error ? error.message : "Inspection unavailable.");
+    } finally { setDiagnosing(false); }
+  }
   if (series === null) notFound();
 
   if (series === undefined) {
@@ -317,6 +338,8 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
                   className="mt-3 rounded-full border border-bg4 px-3 py-2 font-noto text-xs text-text">
                   Refresh chapters
                 </button>
+                {user?.uid === series.authorId && <button type="button" onClick={() => void inspectChapters()} disabled={diagnosing} className="ml-2 mt-3 rounded-full border border-clay/40 px-3 py-2 font-noto text-xs text-clay2 disabled:opacity-50">{diagnosing ? "Inspecting…" : "Inspect chapter storage"}</button>}
+                {chapterDiagnostics && <p role="status" className="mt-3 font-noto text-xs text-muted">{chapterDiagnostics}</p>}
               </div>
             ) : (
               <div className="flex flex-col gap-2">
