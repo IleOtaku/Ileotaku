@@ -1,3 +1,4 @@
+import { shouldCheckViewerToken } from "@/lib/chapterIndexAccess";
 import { createHash } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
@@ -55,7 +56,7 @@ export async function GET(request: Request) {
     // session: browsers may send an expired Firebase token, and validating it
     // previously turned an otherwise public listing into HTTP 401.
     // Full chapter content and R-rated indexes still authenticate normally.
-    const uid = (chapterId !== null || work.ageRating === "R")
+    const uid = shouldCheckViewerToken(chapterId, work.ageRating)
       ? await optionalUid(request) : null;
     // UI age filters are not an access-control boundary. Apply the same
     // explicit adult gate before returning either metadata or full text.
