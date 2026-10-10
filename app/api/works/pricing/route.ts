@@ -1,0 +1,41 @@
+import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+export const dynamic = "force-dynamic";
+type Policy = "creator" | "free" | "fixed";
+const validId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(v);
+export async function POST(request: Request) {
+  return handle(async () => {
+    const caller = await authenticate(request);
+    const body = (await request.json().catch(() => ({}))) as { workId?: unknown; mode?: unknown; price?: unknown; locked?: unknown };
+    if (!validId(body.workId) || !["creator", "free", "fixed"].includes(String(body.mode)))
+      throw new HttpError(400, "Invalid series or pricing mode.");
+    const mode = body.mode as Policy;
+    if (mode === "fixed" && (!Number.isInteger(body.price) || (body.price as number) < 0 || (body.price as number) > 15))
+      throw new HttpError(400, "Fixed price must be 0-15 coins.");
+    const db = adminDb();
+    const ref = db.collection("publishedSeries").doc(body.workId);
+    const snapshot = await ref.get();
+    if (!snapshot.exists) throw new HttpError(404, "Series not found.");
+    const work = snapshot.data()!;
+    const adminType = caller.profile.adminType;
+    const isEditorAdmin = caller.profile.isAdmin === true && (caller.isSuperAdmin || adminType === "sub");
+    const isOwner = work.authorId === caller.uid;
+    if (!isEditorAdmin && !isOwner) throw new HttpError(403, "Not permitted to set prices.");
+    if (work.pricingLockedByAdmin === true && !isEditorAdmin)
+      throw new HttpError(403, "An administrator has locked pricing for this series.");
+    if (work.isClassic === true || work.source === "public_domain" || work.source === "open_license")
+      throw new HttpError(400, "Licensed free/public-domain series cannot be monetized.");
+    if (body.locked !== undefined && !isEditorAdmin)
+      throw new HttpError(403, "Only administrators can change the pricing lock.");
+    const now = new Date().toISOString();
+    const patch = {
+      pricingMode: mode,
+      fixedChapterPrice: mode === "fixed" ? body.price : 0,
+      ...(isEditorAdmin ? { pricingLockedByAdmin: body.locked === true } : {}),
+      pricingUpdatedAt: now,
+      pricingUpdatedBy: caller.uid,
+    };
+    await ref.update(patch);
+    await db.collection("pricingAudit").add({ workId: body.workId, actorUid: caller.uid, mode, price: patch.fixedChapterPrice, admin: isEditorAdmin, timestamp: now });
+    return Response.json({ success: true, ...patch });
+  });
+}
