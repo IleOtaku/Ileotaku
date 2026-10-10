@@ -164,7 +164,7 @@ interface SpotifyCurrentlyPlayingResponse {
  * for the same reason (e.g. a private-session/podcast edge case) — both are treated as null. */
 export async function getCurrentlyPlaying(uid: string): Promise<CurrentlyPlayingTrack | null> {
   const token = await getSpotifyAuth(uid);
-  if (!token) return null;
+  if (!token) throw new Error("Spotify connection expired or unavailable.");
 
   try {
     const res = await fetch("https://api.spotify.com/v1/me/player/currently-playing", {
@@ -189,7 +189,7 @@ export async function getCurrentlyPlaying(uid: string): Promise<CurrentlyPlaying
     };
   } catch (error) {
     await logError(error, { operation: "spotify.getCurrentlyPlaying", uid });
-    return null;
+    throw error;
   }
 }
 
@@ -215,7 +215,7 @@ interface SpotifyRecentlyPlayedResponse {
 
 export async function getRecentlyPlayed(uid: string): Promise<RecentlyPlayedTrack | null> {
   const token = await getSpotifyAuth(uid);
-  if (!token) return null;
+  if (!token) throw new Error("Spotify connection expired or unavailable.");
 
   try {
     const res = await fetch("https://api.spotify.com/v1/me/player/recently-played?limit=1", {
@@ -237,7 +237,7 @@ export async function getRecentlyPlayed(uid: string): Promise<RecentlyPlayedTrac
     };
   } catch (error) {
     await logError(error, { operation: "spotify.getRecentlyPlayed", uid });
-    return null;
+    throw error;
   }
 }
 
