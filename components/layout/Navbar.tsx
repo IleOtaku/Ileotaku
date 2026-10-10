@@ -274,7 +274,7 @@ export default function Navbar() {
                 initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
-                className="glass absolute right-0 top-full z-50 mt-2 max-h-[80vh] w-64 overflow-y-auto rounded-xl p-1.5 lg:hidden"
+                className="glass absolute right-0 top-full z-50 mt-2 max-h-[min(80dvh,650px)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-xl p-1.5 lg:hidden"
               >
                 <div className="flex flex-col gap-1">
                   {NAV_LINKS.map((link) => (
