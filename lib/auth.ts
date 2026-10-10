@@ -34,8 +34,22 @@ export async function signUpEmail(
   const desiredHandle = username?.trim().replace(/^@/, "") ?? "";
   if (username !== undefined) {
     if (!isValidHandleFormat(desiredHandle)) throw new Error("Username must be 3-20 letters, numbers, or underscores.");
-    const availability = await checkHandleAvailability(desiredHandle);
-    if (!availability.available) throw new HandleTakenError();
+    // Signup starts unauthenticated, so Firestore's handles collection cannot be queried
+    // directly here. The public endpoint returns ONLY availability, never profile or email.
+    // If that endpoint is unavailable, the existing atomic claim still enforces uniqueness.
+    let available = true;
+    try {
+      const response = await fetch("/api/auth/username-availability?username=" + encodeURIComponent(desiredHandle), { cache: "no-store" });
+      if (response.ok) {
+        const result = await response.json() as { available: boolean };
+        available = result.available;
+      } else {
+        available = (await checkHandleAvailability(desiredHandle)).available;
+      }
+    } catch {
+      available = (await checkHandleAvailability(desiredHandle)).available;
+    }
+    if (!available) throw new HandleTakenError();
   }
   const cred = await createUserWithEmailAndPassword(auth, email, password);
   await updateProfile(cred.user, { displayName: name });
