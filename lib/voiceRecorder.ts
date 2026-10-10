@@ -85,11 +85,18 @@ export class VoiceRecorder {
       // replayed, unlike a live call, so the extra bytes are worth it for clarity.
       this.mediaRecorder = new MediaRecorder(this.stream, {
         ...(mimeType ? { mimeType } : {}),
-        audioBitsPerSecond: 128000,
+        audioBitsPerSecond: 160000,
       });
-    } catch (error) {
-      this.cleanup();
-      throw error;
+    } catch {
+      // Safari and older recorders sometimes reject explicit bitrate/codec
+      // constraints. Fall back to the browser's supported encoder instead of
+      // disabling all voice notes.
+      try {
+        this.mediaRecorder = new MediaRecorder(this.stream, mimeType ? { mimeType } : undefined);
+      } catch (error) {
+        this.cleanup();
+        throw error;
+      }
     }
 
     // Small timeslice: chunks land in memory every 100 ms, so nothing is held back until stop().
