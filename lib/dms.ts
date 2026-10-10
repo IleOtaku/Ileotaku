@@ -16,6 +16,7 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   writeBatch,
@@ -649,30 +650,39 @@ export async function deleteGroup(conversationId: string, creatorUid: string): P
  *   synthetic entry per photo (same id + index suffix, that one photo as `mediaUrl`) makes every
  *   existing `m.mediaUrl`-reading caller render one cell per photo for free.
  */
+/** Page through message history until enough ACTUAL shareable photos/videos are
+ * found. The previous implementation inspected only the latest 200 messages, which
+ * returned an empty gallery in busy conversations even with hundreds of older
+ * photos. Protected view-once media must never be revealed by this gallery. */
 export async function getConversationMedia(conversationId: string, take = 12): Promise<DMMessage[]> {
+  if (!conversationId || take < 1) return [];
+  const media: DMMessage[] = [];
+  const pageSize = 150;
+  let cursor: import("firebase/firestore").QueryDocumentSnapshot | undefined;
   try {
-    const q = query(
-      collection(db, CONVERSATIONS, conversationId, "messages"),
-      orderBy("createdAt", "desc"),
-      limit(200)
-    );
-    const snap = await getDocs(q);
-    const media: DMMessage[] = [];
-    for (const d of snap.docs) {
-      const m = { id: d.id, ...d.data() } as DMMessage;
-      if (m.mediaType !== "image" && m.mediaType !== "video") continue;
-      if (m.viewSettings?.mode) continue;
-      if (m.mediaType === "image" && m.mediaUrls && m.mediaUrls.length > 1) {
-        m.mediaUrls.forEach((url, i) => media.push({ ...m, id: `${m.id}-${i}`, mediaUrl: url, mediaUrls: [url] }));
-      } else {
-        media.push(m);
+    do {
+      const constraints = [orderBy("createdAt", "desc"), ...(cursor ? [startAfter(cursor)] : []), limit(pageSize)];
+      const snap = await getDocs(query(collection(db, CONVERSATIONS, conversationId, "messages"), ...constraints));
+      if (snap.empty) break;
+      for (const d of snap.docs) {
+        const m = { ...d.data(), id: d.id } as DMMessage;
+        if (m.mediaType !== "image" && m.mediaType !== "video") continue;
+        // Never include view-once, timed, expired, deleted or private media.
+        if (m.viewSettings?.mode || m.privateMedia?.length || m.isDeleted || m.expiresAt && !m.isKept && new Date(m.expiresAt).getTime() <= Date.now()) continue;
+        const urls = m.mediaType === "image" ? (m.mediaUrls?.length ? m.mediaUrls : [m.mediaUrl]) : [m.mediaUrl];
+        for (const [i, url] of urls.entries()) {
+          if (!url || !/^https:\/\//i.test(url)) continue;
+          media.push({ ...m, id: urls.length > 1 ? `${m.id}-${i}` : m.id, mediaUrl: url, mediaUrls: [url] });
+          if (media.length >= take) return media;
+        }
       }
-      if (media.length >= take) break;
-    }
-    return media.slice(0, take);
+      if (snap.size < pageSize) break;
+      cursor = snap.docs[snap.docs.length - 1];
+    } while (cursor);
+    return media;
   } catch (error) {
     await logError(error, { operation: "getConversationMedia", conversationId });
-    return [];
+    throw error; // A permission/network failure is not "No shared media".
   }
 }
 
