@@ -19,22 +19,22 @@
     "livekit-client": "^2.22.3",
     "livekit-server-sdk": "^2.19.1",
     "lucide-react": "^1.41.0",
-    "next": "14.2.35",
+    "next": "16.4.0",
     "next-intl": "^4.14.8",
-    "react": "^18",
-    "react-dom": "^18",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
     "react-hot-toast": "^2.6.0",
-    "sharp": "^0.35.4",
+    "sharp": "0.35.5",
     "tailwind-merge": "^3.6.0",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
     "@types/node": "^20",
-    "@types/react": "^18",
-    "@types/react-dom": "^18",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
     "cross-env": "^10.1.0",
-    "eslint": "^8",
-    "eslint-config-next": "14.2.35",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "16.4.0",
     "firebase-admin": "^14.3.0",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
@@ -43,6 +43,7 @@
   "overrides": {
     "firebase-admin": {
       "jwks-rsa": "3.2.2"
-    }
+    },
+    "source-map-js": "1.2.2"
   }
 }
