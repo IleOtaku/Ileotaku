@@ -166,12 +166,12 @@ export default function ContactInfoPanel({
     setMediaLoading(true);
     let cancelled = false;
     setMediaError(false);
-    getConversationMedia(conversation.id)
+    getConversationMedia(conversation.id, 12, user?.uid)
       .then(result => { if (!cancelled) setMedia(result); })
       .catch(() => { if (!cancelled) setMediaError(true); })
       .finally(() => { if (!cancelled) setMediaLoading(false); });
     return () => { cancelled = true; };
-  }, [open, conversation.id]);
+  }, [open, conversation.id, user?.uid]);
 
   async function handleSaveNickname() {
     if (!user) return;
