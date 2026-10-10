@@ -336,8 +336,12 @@ async function fetchPublicChapters(workId: string): Promise<PublishedChapter[]> 
     cache: "no-store",
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
-  if (!response.ok) throw new Error("Chapter index unavailable");
-  const data = await response.json() as { chapters: PublishedChapter[] };
+  if (!response.ok) {
+    const details = await response.json().catch(() => ({})) as { message?: string; error?: string };
+    throw new Error(details.message || details.error || `Chapter index unavailable (HTTP ${response.status}).`);
+  }
+  const data = await response.json() as { chapters?: PublishedChapter[] };
+  if (!Array.isArray(data.chapters)) throw new Error("The chapter index returned an invalid response.");
   return data.chapters;
 }
 
@@ -353,7 +357,7 @@ export function subscribeToChapterCount(workId: string, callback: (count: number
 export function subscribeToSeriesChapters(
   workId: string,
   callback: (chapters: PublishedChapter[]) => void,
-  opts?: { includeDrafts?: boolean }
+  opts?: { includeDrafts?: boolean; onError?: (error: Error) => void; onSuccess?: () => void }
 ): Unsubscribe {
   if (opts?.includeDrafts) {
     const q = query(collection(db, SERIES, workId, "chapters"), orderBy("chapterNumber", "asc"));
@@ -374,8 +378,11 @@ export function subscribeToSeriesChapters(
         last = signature;
         callback(chapters);
       }
-    } catch {
-      // A temporary server failure should not blank the current chapter list.
+      if (active) opts?.onSuccess?.();
+    } catch (error) {
+      // Retain the last known-good chapter list, but notify the caller that
+      // the server failed. An API outage is NOT the same as zero chapters.
+      if (active) opts?.onError?.(error instanceof Error ? error : new Error("Chapter index failed."));
     } finally { pending = false; }
   };
   load();

@@ -10,6 +10,7 @@ import NotificationPrompt from "@/components/layout/NotificationPrompt";
 import Preloader from "@/components/layout/Preloader";
 import ServiceWorkerRegister from "@/components/layout/ServiceWorkerRegister";
 import SiteChrome from "@/components/layout/SiteChrome";
+import SiteContextMenu from "@/components/layout/SiteContextMenu";
 import SoundPreloader from "@/components/layout/SoundPreloader";
 import SuspensionBanner from "@/components/layout/SuspensionBanner";
 import IncomingCallListener from "@/components/messages/IncomingCallListener";
@@ -124,6 +125,7 @@ export default function RootLayout({
           </AuthProvider>
         </ErrorBoundary>
         <ServiceWorkerRegister />
+        <SiteContextMenu />
         <Toaster
           position="top-center"
           toastOptions={{
