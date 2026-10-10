@@ -121,7 +121,7 @@ function DetailsTab({
       <div>
         <h2 className="font-syne text-base font-bold text-text">{detail.title}</h2>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {detail.source === "creator" && (
+          {detail.source === "creator" && !detail.license && (
             <span className="badge-plat inline-flex items-center gap-1 whitespace-nowrap">
               African Original 🌍
             </span>
