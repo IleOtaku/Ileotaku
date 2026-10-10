@@ -1,0 +1,83 @@
+"use client";
+import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
+import { useAuth } from "@/hooks/useAuth";
+import type { AnimationSeries, AnimationEpisode } from "@/lib/animationCatalog";
+
+export default function AdminAnimationReview() {
+  const { user } = useAuth();
+  const [series, setSeries] = useState<AnimationSeries[]>([]);
+  const [episodes, setEpisodes] = useState<AnimationEpisode[]>([]);
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState("");
+  async function api<T>(path: string, init?: RequestInit) {
+    if (!user) throw new Error("Admin sign-in required.");
+    const token = await user.getIdToken();
+    const res = await fetch(path, { ...init, cache: "no-store",
+      headers: { Authorization: `Bearer ${token}`, ...(init?.body ? { "Content-Type": "application/json" } : {}) } });
+    const data = await res.json().catch(() => ({})) as T & { message?: string };
+    if (!res.ok) throw new Error(data.message || "Moderation failed.");
+    return data;
+  }
+  async function refresh() {
+    try {
+      const result = await api<{ series: AnimationSeries[]; episodes: AnimationEpisode[] }>("/api/animation/review");
+      setSeries(result.series); setEpisodes(result.episodes);
+    } catch (error) { toast.error(String(error)); }
+  }
+  useEffect(() => { if (user) void refresh(); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function decide(kind: "series" | "episode", seriesId: string, action: "approve" | "reject" | "remove", episodeId?: string) {
+    if (!window.confirm(`Are you sure you want to ${action} this ${kind}? Rights evidence must be verified independently.`)) return;
+    const key = kind + seriesId + (episodeId || "");
+    setBusy(key);
+    try {
+      await api("/api/animation/review", { method: "POST", body: JSON.stringify({ kind, action, seriesId, episodeId, reason: note }) });
+      toast.success("Moderation recorded."); setNote(""); await refresh();
+    } catch (error) { toast.error(String(error)); }
+    finally { setBusy(""); }
+  }
+  return (
+    <div className="space-y-6">
+      <section className="rounded-2xl border border-gold/20 bg-bg2 p-5">
+        <h2 className="font-cinzel text-xl text-text">Animation & Copyright Review</h2>
+        <p className="mt-2 font-noto text-sm text-muted">Nothing goes public without moderator approval. Inspect the video, rights evidence, soundtrack, credits and external sources. A user's checkbox is not evidence of distribution rights.</p>
+        <button onClick={() => void refresh()} type="button" className="btn-ghost mt-3">Refresh queue</button>
+        <label className="mt-4 block font-noto text-xs text-muted">Review decision note
+          <textarea className="input-base mt-2 min-h-20 w-full" value={note} onChange={e => setNote(e.target.value)} placeholder="Reason for rejection, or license checks completed…" />
+        </label>
+      </section>
+      <section className="space-y-3">
+        <h3 className="font-syne font-semibold text-text">Series awaiting approval ({series.length})</h3>
+        {series.length === 0 && <p className="text-sm text-muted">No pending series.</p>}
+        {series.map(s => <div key={s.id} className="rounded-xl border border-bg4 bg-bg2 p-4">
+          <h4 className="font-syne font-semibold text-text">{s.title}</h4>
+          <p className="mt-2 whitespace-pre-wrap font-noto text-sm text-muted">{s.synopsis}</p>
+          <p className="mt-2 text-xs text-gold">Creator: {s.creatorName} · Rights claim: {s.rightsBasis}</p>
+          <p className="mt-2 text-xs text-muted">Attribution: {s.attribution || "Not supplied"}</p>
+          <a href={s.rightsEvidenceUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-clay2 underline">Inspect rights evidence</a>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" className="btn-primary" disabled={!!busy} onClick={() => void decide("series", s.id, "approve")}>Approve series</button>
+            <button type="button" className="btn-ghost" disabled={!!busy} onClick={() => void decide("series", s.id, "reject")}>Reject</button>
+          </div>
+        </div>)}
+      </section>
+      <section className="space-y-3">
+        <h3 className="font-syne font-semibold text-text">Episodes awaiting approval ({episodes.length})</h3>
+        {episodes.length === 0 && <p className="text-sm text-muted">No pending episodes.</p>}
+        {episodes.map(e => <div key={e.id} className="rounded-xl border border-bg4 bg-bg2 p-4">
+          <h4 className="font-syne font-semibold text-text">Ep {e.episodeNumber} · {e.title}</h4>
+          <p className="my-2 font-noto text-xs text-muted">Series: {e.seriesId} · Submitted creator: {e.authorId}</p>
+          <video src={e.videoUrl} className="aspect-video w-full max-w-2xl rounded-xl bg-black" controls preload="metadata" />
+          {e.rightsEvidenceUrl && <a href={e.rightsEvidenceUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block text-xs text-clay2 underline">Rights evidence</a>}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" className="btn-primary" disabled={!!busy}
+              onClick={() => void decide("episode", e.seriesId, "approve", e.id)}>Approve episode</button>
+            <button type="button" className="btn-ghost" disabled={!!busy}
+              onClick={() => void decide("episode", e.seriesId, "reject", e.id)}>Reject</button>
+          </div>
+        </div>)}
+      </section>
+      <p className="font-noto text-xs text-muted">For suspected piracy: reject immediately, preserve audit evidence, and suspend repeat offenders through the Users/Reports tab. Video hosting is not DRM and cannot technically prevent screen recording.</p>
+    </div>
+  );
+}
