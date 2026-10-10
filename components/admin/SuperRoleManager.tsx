@@ -4,6 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import type { UserProfile } from "@/types";
+import { canManageSuperAppointments, isAppointableSubAdmin, isAppointedSuperAdmin } from "@/lib/superAdminAppointments";
 
 export default function SuperRoleManager({
   users,
@@ -17,11 +18,10 @@ export default function SuperRoleManager({
   const [selected, setSelected] = useState("");
   // Authenticated super-admin privileges are required even for Founder-badged users.
   // A Founder who is a sub-admin is an appointment candidate, not a primary manager.
-  const isPrimary = profile?.isAdmin === true &&
-    (profile.adminType === undefined || (profile.isFounder === true && profile.adminType === "super"));
+  const isPrimary = profile ? canManageSuperAppointments(profile) : false;
   if (!isPrimary) return null;
-  const candidates = users.filter((u) => u.isAdmin === true && u.adminType === "sub" && u.uid !== user?.uid);
-  const appointed = users.filter((u) => u.isAdmin === true && u.adminType === "super");
+  const candidates = users.filter((u) => isAppointableSubAdmin(u) && u.uid !== user?.uid);
+  const appointed = users.filter(isAppointedSuperAdmin);
   async function changeRole(uid: string, action: "promote" | "demote") {
     if (!user) return;
     const target = action === "promote" ? candidates.find((u) => u.uid === uid) : appointed.find((u) => u.uid === uid);
