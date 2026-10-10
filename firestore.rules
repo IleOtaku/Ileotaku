@@ -913,7 +913,17 @@ service cloud.firestore {
         allow create: if isSignedIn()
           && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
           && (request.resource.data.senderId == request.auth.uid
-            || (request.resource.data.senderId == "system" && request.resource.data.isSystem == true));
+            || (request.resource.data.senderId == "system" && request.resource.data.isSystem == true))
+          // Newly uploaded view-once images/videos must never carry public
+          // Cloudinary URLs in message data. Legacy messages stay readable,
+          // but outdated clients must use the signed private upload flow.
+          && (!(request.resource.data.get("viewSettings", {}).get("mode", "") == "view_once"
+              && request.resource.data.get("mediaType", "") in ["image", "video"])
+            || (request.resource.data.get("privateMedia", null) is list
+              && request.resource.data.privateMedia.size() > 0
+              && request.resource.data.privateMedia.size() <= 10
+              && request.resource.data.get("mediaUrl", "") == ""
+              && request.resource.data.get("mediaUrls", []).size() == 0));
 
         // Four distinct update shapes, each scoped to exactly the field(s) that operation
         // touches so none of them can be used to smuggle a change to anything else on the
@@ -953,7 +963,8 @@ service cloud.firestore {
             || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["seenBy"])
             // View-once/timed/multi-view/daily bookkeeping (recordMessageView) — any participant,
             // since the recipient opening it is exactly who needs to write this.
-            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["viewSettings"])
+            || (resource.data.get("privateMedia", null) == null
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["viewSettings"]))
             // Keep / unkeep a message in a disappearing chat (lib/dms.ts keepMessage/unkeepMessage) — any
             // participant, touching only isKept/keptBy, and only ever adding or removing THEIR OWN uid
             // in keptBy (nobody can "keep" on someone else's behalf), with isKept staying a boolean.
@@ -963,6 +974,12 @@ service cloud.firestore {
               && request.resource.data.keptBy.toSet().difference(resource.data.get("keptBy", []).toSet()).hasOnly([request.auth.uid])
               && resource.data.get("keptBy", []).toSet().difference(request.resource.data.keptBy.toSet()).hasOnly([request.auth.uid]))
           );
+        // One-time receipts can ONLY be issued by the Firebase Admin API
+        // after a transaction verifies both conversation membership and
+        // whether this viewer has already consumed their single view.
+        match /privateViewReceipts/{viewerId} {
+          allow read, write: if false;
+        }
       }
     }
 

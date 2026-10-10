@@ -78,6 +78,7 @@ import { useDMStore } from "@/hooks/useDMStore";
 import { getBlockedUsers, isBlockedBy } from "@/lib/blocking";
 import { isSuspended, suspensionMessage } from "@/lib/suspension";
 import { uploadAnyFile, uploadImage, uploadImageWithProgress, uploadVideo, uploadVoiceNote } from "@/lib/cloudinary";
+import { uploadPrivateDM } from "@/lib/privateDMMedia";
 import {
   addReaction,
   archiveConversation,
@@ -1153,18 +1154,29 @@ export default function MessagesClient() {
         count: images.length,
         previewUrl: URL.createObjectURL(images[0].file),
         exec: async (onProgress) => {
-          const urls: string[] = [];
-          for (let i = 0; i < images.length; i++) {
-            const { secureUrl } = await uploadImageWithProgress(images[i].file, folder, (p) => onProgress(((i + p / 100) / images.length) * 100));
-            if (!secureUrl) throw new Error("Upload returned no URL.");
-            urls.push(secureUrl);
+          if (viewSettings?.mode === "view_once") {
+            // Fail closed: never store a public image URL for a new view-once DM.
+            const privateMedia = [];
+            for (let i = 0; i < images.length; i++) {
+              privateMedia.push(await uploadPrivateDM(images[i].file, convo, "image", p => onProgress(((i + p / 100) / images.length) * 100)));
+            }
+            await sendDM(convo, uid, text, {
+              mediaType: "image", privateMedia, viewSettings,
+              ...(images.length === 1 ? { mediaWidth: images[0].width, mediaHeight: images[0].height } : {}),
+            });
+          } else {
+            const urls: string[] = [];
+            for (let i = 0; i < images.length; i++) {
+              const { secureUrl } = await uploadImageWithProgress(images[i].file, folder, p => onProgress(((i + p / 100) / images.length) * 100));
+              if (!secureUrl) throw new Error("Upload returned no URL.");
+              urls.push(secureUrl);
+            }
+            await sendDM(convo, uid, text, {
+              mediaType: "image", mediaUrl: urls[0],
+              ...(urls.length > 1 ? { mediaUrls: urls } : { mediaWidth: images[0].width, mediaHeight: images[0].height }),
+              viewSettings,
+            });
           }
-          await sendDM(convo, uid, text, {
-            mediaType: "image",
-            mediaUrl: urls[0],
-            ...(urls.length > 1 ? { mediaUrls: urls } : { mediaWidth: images[0].width, mediaHeight: images[0].height }),
-            viewSettings,
-          });
         },
       });
     }
@@ -1175,16 +1187,20 @@ export default function MessagesClient() {
         kind: "video",
         previewUrl: URL.createObjectURL(video.file),
         exec: async (onProgress) => {
-          const { secureUrl } = await uploadVideo(video.file, folder, onProgress);
-          if (!secureUrl) throw new Error("Upload returned no URL.");
-          await sendDM(convo, uid, text, {
-            mediaType: "video",
-            mediaUrl: secureUrl,
-            mediaDuration: video.duration,
-            mediaWidth: video.width,
-            mediaHeight: video.height,
-            viewSettings,
-          });
+          if (viewSettings?.mode === "view_once") {
+            const protectedVideo = await uploadPrivateDM(video.file, convo, "video", onProgress);
+            await sendDM(convo, uid, text, {
+              mediaType: "video", privateMedia: [protectedVideo], viewSettings,
+              mediaDuration: video.duration, mediaWidth: video.width, mediaHeight: video.height,
+            });
+          } else {
+            const { secureUrl } = await uploadVideo(video.file, folder, onProgress);
+            if (!secureUrl) throw new Error("Upload returned no URL.");
+            await sendDM(convo, uid, text, {
+              mediaType: "video", mediaUrl: secureUrl, mediaDuration: video.duration,
+              mediaWidth: video.width, mediaHeight: video.height, viewSettings,
+            });
+          }
         },
       });
     }
@@ -1600,12 +1616,12 @@ export default function MessagesClient() {
   }
 
   return (
-    <div data-ileotaku-dm-area className="flex h-[100dvh] flex-col overflow-hidden bg-bg">
+    <div data-ileotaku-dm-area className="flex h-[100dvh] min-w-0 flex-col overflow-hidden bg-bg [padding-bottom:env(safe-area-inset-bottom)]">
       {/* Beta feedback: "make the whole page the dm thing, redo the UI... make everything
           responsive too." A slim, borderless top bar — SiteChrome no longer renders the site
           Navbar on this route (same immersive treatment /feed and /reader already get), so this
           is also this page's only way back to the rest of the site now. */}
-      <div className={`flex shrink-0 items-center justify-between gap-4 px-4 py-3 ${selectedId ? "hidden sm:flex" : "flex"}`}>
+      <div className={`flex shrink-0 items-center justify-between gap-4 border-b border-gold/10 bg-gradient-to-r from-bg2 via-bg to-bg2 px-3 py-3 shadow-sm sm:px-5 ${selectedId ? "hidden sm:flex" : "flex"}`}>
         <div className="flex items-center gap-3">
           <Link href="/" aria-label="Back to home" className="text-muted hover:text-text">
             <ArrowLeft className="h-5 w-5" />
@@ -1616,17 +1632,17 @@ export default function MessagesClient() {
           <Plus className="h-4 w-4" /> New
         </button>
       </div>
-      <div className="grid min-h-0 flex-1 sm:grid-cols-[260px_1fr]">
-        <div className={`flex-col overflow-y-auto overscroll-contain border-r border-bg4 ${selectedId ? "hidden sm:flex" : "flex"}`}>
-          <div className="sticky top-0 z-10 border-b border-bg4 bg-bg2 p-3">
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] sm:grid-cols-[minmax(230px,280px)_minmax(0,1fr)]">
+        <div className={`min-w-0 flex-col overflow-y-auto overscroll-contain border-r border-gold/10 bg-gradient-to-b from-bg2 via-bg to-bg ${selectedId ? "hidden sm:flex" : "flex"}`}>
+          <div className="sticky top-0 z-10 border-b border-gold/10 bg-bg2/95 p-3 shadow-sm backdrop-blur-md">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input
                 ref={sidebarInputRef}
                 value={sidebarQuery}
                 onChange={(e) => setSidebarQuery(e.target.value)}
-                placeholder="Search conversations...  ⌘K"
-                className="input-base w-full pl-9 text-sm"
+                placeholder="Search chats, people and groups"
+                className="input-base w-full rounded-xl border-gold/10 bg-bg/70 pl-9 text-[16px] shadow-inner sm:text-sm"
               />
             </div>
             <div className="mt-3 flex flex-wrap gap-2" aria-label="Inbox filters">
@@ -2166,7 +2182,7 @@ export default function MessagesClient() {
                   overlay sits on its own layer between the wallpaper and the actual message
                   content so bubbles stay crisp/readable regardless of the wallpaper. */}
               <div
-                className="relative min-h-0 flex-1"
+                className="relative min-h-0 min-w-0 flex-1 bg-[radial-gradient(circle_at_15%_20%,rgba(196,98,45,.045),transparent_35%),radial-gradient(circle_at_90%_80%,rgba(212,168,67,.035),transparent_40%)]"
                 onDragOver={handleComposerDragOver}
                 onDragLeave={handleComposerDragLeave}
                 onDrop={handleComposerDrop}
@@ -2196,7 +2212,7 @@ export default function MessagesClient() {
                 )}
                 <div
                   ref={messagesContainerRef}
-                  className="relative h-full overflow-y-auto overscroll-contain p-4"
+                  className="relative h-full min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-2 py-4 sm:px-4"
                 >
                 {/* Beta feedback: a birthday feature — "If you open a DM with someone on their
                     birthday: show a subtle banner at top of chat." Uses the nickname-aware
@@ -2720,7 +2736,7 @@ export default function MessagesClient() {
                   )}
                 </div>
               ) : (
-                <div className="relative shrink-0 border-t border-bg4">
+                <div className="relative min-w-0 shrink-0 border-t border-gold/15 bg-gradient-to-r from-bg2/95 to-bg/95 shadow-[0_-8px_30px_rgba(0,0,0,.12)] backdrop-blur-md">
                   {mentionQuery !== null && selectedGroup && (
                     <div className="absolute bottom-full left-3 z-10 mb-1 w-56 overflow-hidden rounded-xl border border-bg4 bg-bg2 shadow-lg">
                       {/* Beta feedback: "add an @all to tag everyone in a gc" */}
@@ -2825,7 +2841,7 @@ export default function MessagesClient() {
                   </p>
                 )}
                 <div
-                  className="flex items-end gap-2 p-3"
+                  className="flex min-w-0 items-end gap-1.5 px-2 py-2 sm:gap-2 sm:px-3"
                   style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
                 >
                   {voice.state === "recording" ? (
@@ -2847,7 +2863,7 @@ export default function MessagesClient() {
                       <button
                         type="button"
                         onClick={() => setAttachmentTrayOpen((o) => !o)}
-                        className="btn-ghost shrink-0 px-2.5"
+                        className="btn-ghost shrink-0 rounded-xl px-2 py-2.5 transition-transform hover:scale-105 sm:px-2.5"
                         aria-label="Add attachment"
                       >
                         <Paperclip className="h-4 w-4" />
@@ -2860,13 +2876,13 @@ export default function MessagesClient() {
                         rows={1}
                         disabled={isSuspended(profile)}
                         placeholder={isSuspended(profile) ? suspensionMessage(profile) : "Type a message..."}
-                        className="input-base min-w-0 flex-1 resize-none overflow-y-auto disabled:cursor-not-allowed disabled:opacity-60"
+                        className="input-base min-w-0 flex-1 resize-none overflow-y-auto rounded-2xl border-gold/20 bg-bg/80 text-[16px] shadow-inner focus:border-gold/50 disabled:cursor-not-allowed disabled:opacity-60"
                         style={{ maxHeight: MAX_TEXTAREA_HEIGHT }}
                       />
                       <button
                         type="button"
                         onClick={() => setEmojiOpen((o) => !o)}
-                        className="btn-ghost shrink-0 px-2.5"
+                        className="btn-ghost shrink-0 rounded-xl px-2 py-2.5 transition-transform hover:scale-105 sm:px-2.5"
                         aria-label="Add emoji"
                       >
                         <Smile className="h-4 w-4" />

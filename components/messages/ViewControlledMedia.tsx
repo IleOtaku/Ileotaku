@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Calendar, Clock, Eye, FileText, Lock, Mic } from "lucide-react";
 import { recordMessageView, isMessageViewable } from "@/lib/dms";
+import { openPrivateDM } from "@/lib/privateDMMedia";
 import type { DMMessage } from "@/types";
 import DMMediaContent, { type DMMediaContentProps } from "./DMMediaContent";
 
@@ -63,6 +64,7 @@ export default function ViewControlledMedia({
 }: DMMediaContentProps & { conversationId: string; viewerUid: string; onRevealed?: (messageId: string) => void }) {
   const [revealed, setRevealed] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [privateUrls, setPrivateUrls] = useState<string[] | null>(null);
   // Best-effort screenshot deterrent for view-once content: switching away from the tab hides the
   // revealed media behind the lock card again (without touching `revealed` itself, so coming back
   // doesn't re-trigger recordMessageView or fall foul of isMessageViewable already being spent).
@@ -89,16 +91,25 @@ export default function ViewControlledMedia({
     if (opening || revealed || !settings) return;
     setOpening(true);
     try {
-      await recordMessageView(conversationId, m.id, viewerUid, m);
+      if (m.privateMedia?.length) {
+        const result = await openPrivateDM(conversationId, m.id);
+        if (!result.urls?.length) throw new Error("No private media returned.");
+        setPrivateUrls(result.urls);
+      } else {
+        // Legacy messages remain readable without exposing existing URLs
+        // to unauthenticated users; old public Cloudinary uploads cannot be
+        // converted to authenticated assets just by changing their UI.
+        await recordMessageView(conversationId, m.id, viewerUid, m);
+      }
       setRevealed(true);
-      onRevealed?.(m.id);
+      if (!isOwn) onRevealed?.(m.id);
     } catch {
       toast.error("Could not record this view. Please retry.");
     } finally { setOpening(false); }
   }
 
   if (!settings) return <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} onForward={onForward} />;
-  if (isOwn) return <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} allowDownload={false} />;
+  if (isOwn && !m.privateMedia?.length) return <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} allowDownload={false} />;
 
   const viewable = revealed || isMessageViewable(m, viewerUid);
   if (!viewable) {
@@ -119,7 +130,7 @@ export default function ViewControlledMedia({
         <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#38231c] via-black to-[#12110f]" />
         <Lock className="relative h-6 w-6" />
         <span className="relative flex items-center gap-1.5 font-noto text-xs font-semibold">
-          <Icon className="h-3.5 w-3.5" /> {opening ? "Opening…" : lockedLabel(settings)}
+          <Icon className="h-3.5 w-3.5" /> {opening ? "Opening…" : isOwn ? "View your private upload" : lockedLabel(settings)}
         </span>
       </button>
     );
@@ -134,6 +145,8 @@ export default function ViewControlledMedia({
     );
   }
 
+  const display = privateUrls ? { ...m, mediaUrl: privateUrls[0], mediaUrls: m.mediaType === "image" ? privateUrls : undefined } : m;
+
   return (
     <div
       className="relative overflow-hidden"
@@ -144,7 +157,7 @@ export default function ViewControlledMedia({
       onContextMenu={(e) => { if (isViewOnce) e.preventDefault(); }}
       data-view-once={isViewOnce ? "true" : undefined}
     >
-      <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} allowDownload={false} privacyViewerUid={isViewOnce ? viewerUid : undefined} />
+      <DMMediaContent message={display} isOwn={isOwn} accentColor={accentColor} allowDownload={false} privacyViewerUid={isViewOnce ? viewerUid : undefined} />
       {/* Private view-controlled text/captions must not be rendered by the
           surrounding message bubble before reveal. Image/video captions are
           already rendered inside their media components. */}

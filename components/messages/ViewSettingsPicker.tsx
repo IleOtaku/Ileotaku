@@ -81,10 +81,10 @@ export default function ViewSettingsPicker({ open, onClose, onSelect }: ViewSett
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[260] flex items-end justify-center bg-black/70 sm:items-center" onClick={close}>
+    <div className="fixed inset-0 z-[260] flex min-w-0 items-end justify-center bg-black/70 sm:items-center sm:p-4" onClick={close}>
       <div
         onClick={(e) => e.stopPropagation()}
-        className="glass flex max-h-[80vh] w-full flex-col overflow-y-auto rounded-t-2xl sm:max-w-sm sm:rounded-2xl"
+        className="glass flex max-h-[min(90dvh,820px)] w-full min-w-0 flex-col overflow-y-auto overscroll-contain rounded-t-2xl pb-[env(safe-area-inset-bottom)] sm:max-w-sm sm:rounded-2xl sm:pb-0"
       >
         <div className="sticky top-0 flex items-center justify-between border-b border-white/10 bg-bg2/95 p-4 backdrop-blur">
           <h2 className="font-cinzel text-base text-gold">
@@ -119,10 +119,13 @@ export default function ViewSettingsPicker({ open, onClose, onSelect }: ViewSett
               </span>
               <div>
                 <p className="font-syne text-sm font-semibold text-text">View once</p>
-                <p className="font-noto text-xs text-muted">Disappears after first open</p>
+                <p className="font-noto text-xs text-muted">Can only be opened once. Hidden after leaving the chat.</p>
               </div>
             </button>
 
+            <p className="px-3 pb-2 font-noto text-[11px] leading-relaxed text-muted">
+              New view-once photos and videos use restricted storage and expiring links. Screen capture and second-device recording cannot be blocked by a website.
+            </p>
             <button
               type="button"
               onClick={() => setScreen("timed")}

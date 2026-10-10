@@ -189,7 +189,7 @@ export default function CreatorDashboardClient() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
+      <div className="mx-auto w-full min-w-0 max-w-7xl px-3 py-12 sm:px-6 sm:py-20">
         <Skeleton className="h-40 w-full rounded-2xl" />
       </div>
     );
@@ -217,7 +217,7 @@ export default function CreatorDashboardClient() {
   const totalEarned = works.reduce((sum, w) => sum + w.earnings, 0);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
+    <div className="mx-auto w-full min-w-0 max-w-7xl px-3 py-7 sm:px-6 sm:py-14">
       <section className="flex flex-col items-start justify-between gap-6 border-b border-bg4 pb-10 sm:flex-row sm:items-end">
         <div>
           <SectionEyebrow>Creator Studio</SectionEyebrow>

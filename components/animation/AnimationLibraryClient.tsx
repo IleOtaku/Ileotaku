@@ -16,7 +16,7 @@ export default function AnimationLibraryClient() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
-  return <div className="mx-auto min-h-screen max-w-6xl px-4 py-12 sm:px-6">
+  return <div className="mx-auto min-h-screen w-full min-w-0 max-w-6xl px-3 py-8 sm:px-6 sm:py-12">
     <div className="mb-8 space-y-3">
       <p className="font-syne text-xs uppercase tracking-[.2em] text-clay2">ÍléOtaku Screen</p>
       <h1 className="font-cinzel text-3xl text-text sm:text-4xl">Animation Library</h1>

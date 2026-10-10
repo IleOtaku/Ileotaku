@@ -193,9 +193,9 @@ export default function ProfileClient() {
   ];
 
   return (
-    <div className="relative mx-auto max-w-5xl px-4 pb-16 sm:px-6">
+    <div className="relative mx-auto w-full min-w-0 max-w-5xl px-3 pb-20 sm:px-6">
       <div
-        className="relative aspect-[3/1] w-full overflow-hidden rounded-2xl" data-testid="profile-cover"
+        className="relative h-44 w-full overflow-hidden rounded-2xl sm:h-auto sm:aspect-[3/1]" data-testid="profile-cover"
         style={
           profile?.coverPhotoURL
             ? getCoverBackgroundStyle(profile.coverStyle, profile.coverPhotoURL)
@@ -210,7 +210,7 @@ export default function ProfileClient() {
         }
       >
         <div className="kente-bar absolute inset-x-0 top-0" />
-        <div className="absolute right-4 top-4 flex items-center gap-2">
+        <div className="absolute right-2 top-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-end gap-1.5 sm:right-4 sm:top-4 sm:gap-2">
           <button
             type="button"
             onClick={() => setCoverPickerOpen(true)}
@@ -229,27 +229,27 @@ export default function ProfileClient() {
         </div>
       </div>
 
-      <div className="relative z-10 -mt-12 flex flex-col gap-4 px-2 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex items-end gap-4">
-          <div className="relative h-24 w-24 shrink-0">
+      <div className="relative z-10 -mt-11 flex min-w-0 flex-col gap-4 px-1 sm:-mt-12 sm:flex-row sm:items-end sm:justify-between sm:px-2">
+        <div className="flex min-w-0 items-start gap-3 sm:items-end sm:gap-4">
+          <div className="relative h-20 w-20 shrink-0 sm:h-24 sm:w-24">
             {avatarURL ? (
               <button
                 type="button"
                 onClick={() => setAvatarViewerOpen(true)}
                 aria-label="View full-size photo"
-                className="block h-24 w-24 rounded-full"
+                className="block h-20 w-20 rounded-full sm:h-24 sm:w-24"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   loading="lazy"
                   src={getOptimizedImageUrl(avatarURL, 96)}
                   alt={displayName}
-                  className="h-24 w-24 rounded-full border-4 border-bg object-cover"
+                  className="h-20 w-20 rounded-full border-4 border-bg object-cover sm:h-24 sm:w-24"
                 />
               </button>
             ) : (
               <div
-                className="flex h-24 w-24 items-center justify-center rounded-full border-4 border-bg font-cinzel text-2xl font-bold text-ivory"
+                className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-bg font-cinzel text-xl font-bold text-ivory sm:h-24 sm:w-24 sm:text-2xl"
                 style={{ backgroundColor: stringToColor(displayName) }}
               >
                 {initials(displayName)}
@@ -273,9 +273,9 @@ export default function ProfileClient() {
             />
           </div>
 
-          <div className="pb-1">
-            <div className="flex items-center gap-2">
-              <h1 className="font-cinzel text-xl text-text sm:text-2xl">{displayName}</h1>
+          <div className="min-w-0 flex-1 pb-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+              <h1 className="min-w-0 break-words font-cinzel text-lg leading-snug text-text sm:text-2xl">{displayName}</h1>
               <VerificationBadge user={profile} size={20} />
               <PlatinumBadge isPlatinum={isPlatinum} className="h-5 w-5" />
               {isPlatinum ? (
@@ -289,14 +289,14 @@ export default function ProfileClient() {
             {isPlatinum && profile?.platinumTagline && (
               <p className="mt-0.5 font-noto text-xs font-semibold text-plat2">{profile.platinumTagline}</p>
             )}
-            {profile?.bio && <p className="mt-1 max-w-md font-noto text-xs text-muted">{profile.bio}</p>}
+            {profile?.bio && <p className="mt-1 max-w-md whitespace-pre-wrap break-words font-noto text-xs leading-relaxed text-muted">{profile.bio}</p>}
             {formatBirthday(profile?.birthday) && (
               <p className="mt-1 font-noto text-xs text-muted">🎂 Birthday: {formatBirthday(profile?.birthday)}</p>
             )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pb-1">
+        <div className="grid grid-cols-2 gap-2 pb-1 min-[420px]:flex min-[420px]:flex-wrap sm:justify-end">
           <button type="button" onClick={() => setEditOpen(true)} className="btn-ghost text-sm">
             <Pencil className="h-4 w-4" /> Edit Profile
           </button>
@@ -321,15 +321,15 @@ export default function ProfileClient() {
         <ReadingStatsCard uid={user.uid} profile={profile} />
       </div>
 
-      <div className="mt-8 grid grid-cols-2 gap-4 border-y border-bg4 py-6 sm:grid-cols-4 lg:grid-cols-7">
+      <div className="mt-8 grid min-w-0 grid-cols-2 gap-2 border-y border-bg4 py-5 min-[420px]:grid-cols-3 sm:grid-cols-4 sm:gap-4 lg:grid-cols-7">
         {stats.map((s) =>
           s.onClick ? (
-            <button key={s.label} type="button" onClick={s.onClick} className="text-center">
+            <button key={s.label} type="button" onClick={s.onClick} className="min-w-0 rounded-xl bg-bg2/60 px-2 py-3 text-center transition-colors hover:bg-bg3">
               <p className="font-cinzel text-lg text-gold sm:text-xl">{s.value}</p>
               <p className="font-noto text-xs text-muted hover:text-gold hover:underline">{s.label}</p>
             </button>
           ) : (
-            <div key={s.label} className="text-center">
+            <div key={s.label} className="min-w-0 rounded-xl bg-bg2/60 px-2 py-3 text-center transition-colors hover:bg-bg3">
               <p className="font-cinzel text-lg text-gold sm:text-xl">{s.value}</p>
               <p className="font-noto text-xs text-muted">{s.label}</p>
             </div>
@@ -339,15 +339,15 @@ export default function ProfileClient() {
 
       <ProfileVisitorsSection />
 
-      <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_280px]">
-        <div>
+      <div className="mt-8 grid min-w-0 gap-6 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-10">
+        <div className="min-w-0">
           {/* Beta feedback bug: "The part that has library, history, achievements, etc should be
               scrollable on mobile" — 5 tabs in one non-wrapping inline-flex row overflowed a
               375px viewport with no way to reach the ones that got cut off (and, worse, could
               force the whole page to scroll horizontally). Wrapping just this row in its own
               horizontal-scroll container fixes both without changing the shared Tabs component
               other pages use with fewer tabs. */}
-          <div className="overflow-x-auto">
+          <div className="-mx-3 overflow-x-auto overscroll-x-contain px-3 pb-2 scrollbar-hide sm:mx-0 sm:px-0">
             <Tabs tabs={TABS} value={tab} onChange={(v) => setTab(v as ProfileTab)} />
           </div>
           <div className="mt-8">
