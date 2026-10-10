@@ -7,7 +7,7 @@ interface StoryReaderPageProps {
 }
 
 export async function generateMetadata({ params }: StoryReaderPageProps): Promise<Metadata> {
-  const { workId, chapterId } = await params;
+  const { workId } = await params;
   const series = await getPublishedSeries(workId).catch(() => null);
   return { title: series?.title ?? "Prose Story" };
 }

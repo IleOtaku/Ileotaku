@@ -54,6 +54,7 @@ async function safeGetPosts(uid: string): Promise<CreatorPost[]> {
 export async function generateMetadata({
   params,
 }: CreatorProfilePageProps): Promise<Metadata> {
+  const { handle } = await params;
   const creator = await safeGetUserByHandle(handle);
   return {
     title: creator ? `${creator.displayName} (Creator)` : "Creator",

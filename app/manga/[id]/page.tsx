@@ -12,7 +12,6 @@ interface MangaPageProps {
 // caught below, rather than a broken page.
 export async function generateMetadata({ params }: MangaPageProps): Promise<Metadata> {
   const { id } = await params;
-  const { from } = await searchParams;
   try {
     const res = await getMangaDetail(id);
     return { title: res.data.title };

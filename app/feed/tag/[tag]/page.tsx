@@ -8,5 +8,5 @@ export async function generateMetadata({ params }: { params: Promise<{ tag: stri
 
 export default async function HashtagFeedPage({ params }: { params: Promise<{ tag: string }> }) {
   const { tag } = await params;
-  return <HashtagFeedClient tag={decodeURIComponent(tag).toLowerCase()} />;
+  return <HashtagFeedClient tag={tag.toLowerCase()} />;
 }
