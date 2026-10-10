@@ -77,28 +77,31 @@ async function seedAdmin() {
   const platinumUntil = new Date(now);
   platinumUntil.setFullYear(platinumUntil.getFullYear() + 100);
 
-  await db
-    .collection("users")
-    .doc(userRecord.uid)
-    .set(
+  const profileRef = db.collection("users").doc(userRecord.uid);
+  const existingProfile = await profileRef.get();
+  await profileRef.set(
       {
         uid: userRecord.uid,
         displayName: ADMIN_DISPLAY_NAME,
         email: ADMIN_EMAIL,
-        photoURL: "",
-        bio: "",
-        handle: "ileotaku-admin",
         role: "admin",
         tier: "platinum",
         isAdmin: true,
         isCreator: true,
         isPlatinum: true,
         platinumUntil: platinumUntil.toISOString(),
-        coins: 99999,
-        favorites: [],
-        following: [],
-        followers: [],
-        createdAt: now.toISOString(),
+        // Avoid modifying balances, social data or original creation time
+        // when re-running this workflow on an existing admin account.
+        ...(!existingProfile.exists ? {
+          photoURL: "",
+          bio: "",
+          handle: "ileotaku-admin",
+          coins: 0,
+          favorites: [],
+          following: [],
+          followers: [],
+          createdAt: now.toISOString(),
+        } : {}),
         updatedAt: now.toISOString(),
       },
       { merge: true }
@@ -109,11 +112,11 @@ async function seedAdmin() {
   console.log("  ÍléOtaku Admin Login");
   console.log("──────────────────────────────────────────");
   console.log(`  Email:    ${ADMIN_EMAIL}`);
-  console.log("  Password: privately chosen during Firebase Auth creation; never printed.");
+  console.log("  Password: your private Firebase Auth password; never printed.");
   console.log(`  UID:      ${userRecord.uid}`);
   console.log("──────────────────────────────────────────");
   console.log("  Sign in at /auth/login with these credentials.");
-  console.log("  Change the password after first login in production.\n");
+  console.log("  Protect the account with a unique password and safe recovery methods.\n");
 }
 
 seedAdmin()
