@@ -1600,7 +1600,7 @@ export default function MessagesClient() {
   }
 
   return (
-    <div data-ileotaku-dm-area className="flex h-[100dvh] flex-col overflow-hidden bg-bg">
+    <div data-ileotaku-dm-area className="flex h-[100dvh] min-w-0 flex-col overflow-hidden bg-bg [padding-bottom:env(safe-area-inset-bottom)]">
       {/* Beta feedback: "make the whole page the dm thing, redo the UI... make everything
           responsive too." A slim, borderless top bar — SiteChrome no longer renders the site
           Navbar on this route (same immersive treatment /feed and /reader already get), so this
@@ -1616,8 +1616,8 @@ export default function MessagesClient() {
           <Plus className="h-4 w-4" /> New
         </button>
       </div>
-      <div className="grid min-h-0 flex-1 sm:grid-cols-[260px_1fr]">
-        <div className={`flex-col overflow-y-auto overscroll-contain border-r border-bg4 ${selectedId ? "hidden sm:flex" : "flex"}`}>
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] sm:grid-cols-[minmax(230px,280px)_minmax(0,1fr)]">
+        <div className={`min-w-0 flex-col overflow-y-auto overscroll-contain border-r border-gold/10 bg-gradient-to-b from-bg2 via-bg to-bg ${selectedId ? "hidden sm:flex" : "flex"}`}>
           <div className="sticky top-0 z-10 border-b border-bg4 bg-bg2 p-3">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -2196,7 +2196,7 @@ export default function MessagesClient() {
                 )}
                 <div
                   ref={messagesContainerRef}
-                  className="relative h-full overflow-y-auto overscroll-contain p-4"
+                  className="relative h-full min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-2 py-4 sm:px-4"
                 >
                 {/* Beta feedback: a birthday feature — "If you open a DM with someone on their
                     birthday: show a subtle banner at top of chat." Uses the nickname-aware
@@ -2860,7 +2860,7 @@ export default function MessagesClient() {
                         rows={1}
                         disabled={isSuspended(profile)}
                         placeholder={isSuspended(profile) ? suspensionMessage(profile) : "Type a message..."}
-                        className="input-base min-w-0 flex-1 resize-none overflow-y-auto disabled:cursor-not-allowed disabled:opacity-60"
+                        className="input-base min-w-0 flex-1 resize-none overflow-y-auto rounded-2xl border-gold/20 bg-bg/80 text-[16px] shadow-inner focus:border-gold/50 disabled:cursor-not-allowed disabled:opacity-60"
                         style={{ maxHeight: MAX_TEXTAREA_HEIGHT }}
                       />
                       <button
