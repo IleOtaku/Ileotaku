@@ -6,11 +6,11 @@ import type { SpotifyAuth } from "@/types";
 const SPOTIFY_AUTH = "spotifyAuth";
 const NOW_PLAYING = "nowPlaying";
 
-/** Scopes needed for Now Playing (current + recently-played) — deliberately narrow: nothing
- * about playback control, library, or playlists, since this integration only ever reads what a
- * user is listening to. */
+/** Scopes for user-approved playback status and player controls. Spotify Premium and
+ * an active device are required to modify playback. Existing grants must be reauthorized
+ * to add user-modify-playback-state; never silently assume the old grant has it. */
 export const SPOTIFY_SCOPES =
-  "user-read-currently-playing user-read-playback-state user-read-recently-played";
+  "user-read-currently-playing user-read-playback-state user-read-recently-played user-modify-playback-state";
 
 /** Redirects the browser to Spotify's consent screen. `state` carries the signed-in uid through
  * the round trip so the callback page knows whose spotifyAuth doc to write, the same way OAuth
