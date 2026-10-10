@@ -165,6 +165,7 @@ export async function POST(request: Request) {
         description: entitlement.description,
         amountNGN: entitlement.expectedNGN,
         paystackRef: reference,
+        serverVerified: true,
         createdAt: now.toISOString(),
       };
 

@@ -7,6 +7,9 @@ import toast from "react-hot-toast";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Coins, Lock, Loader2, Moon, Settings2, Sun, X } from "lucide-react";
 import AdSlot from "@/components/ads/AdSlot";
+import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
+import NextChapterCard from "@/components/reader/NextChapterCard";
+import { isAdsFree } from "@/lib/ads";
 import CommentSection from "@/components/social/CommentSection";
 import { Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
@@ -132,6 +135,10 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   const [prefs, setPrefs] = useState<ProsePrefs>(DEFAULT_PROSE_PREFS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [showClassicInterlude, setShowClassicInterlude] = useState(false);
+  const [chapterBody, setChapterBody] = useState("");
+  const [bodyLoading, setBodyLoading] = useState(false);
+  const [bodyError, setBodyError] = useState(false);
   const [completedSeries, setCompletedSeries] = useState<{ title: string; chapterCount: number; authorId?: string } | null>(null);
 
   const [gate, setGate] = useState<{ status: "checking" | "open" | "locked"; config?: LockConfig }>({
@@ -224,8 +231,8 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   const isFirstChapter = chapterIndex === 0;
   const isLastChapter = chapterIndex >= chapters.length - 1;
   const paragraphs = useMemo(
-    () => (currentChapter?.content ? currentChapter.content.split(/\n{2,}/).filter((p) => p.trim()) : []),
-    [currentChapter]
+    () => chapterBody.split(/\n{2,}/).filter((p) => p.trim()),
+    [chapterBody]
   );
 
   useEffect(() => {
@@ -261,6 +268,33 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
     };
   }, [workId, chapterIndex, currentChapter, profile]);
 
+  // Full prose text is never in the public chapter index. The API only sends it
+  // after a fresh paid-access check. Clear the previous chapter immediately.
+  useEffect(() => {
+    let active = true;
+    setChapterBody("");
+    setBodyError(false);
+    if (!currentChapter || gate.status !== "open") return;
+    setBodyLoading(true);
+    (async () => {
+      try {
+        const token = await user?.getIdToken();
+        const response = await fetch(
+          `/api/chapters/content?workId=${encodeURIComponent(workId)}&chapterId=${encodeURIComponent(currentChapter.id)}`,
+          { cache: "no-store", headers: token ? { Authorization: `Bearer ${token}` } : {} },
+        );
+        if (!response.ok) throw new Error("Chapter access denied");
+        const data = await response.json() as { content: string };
+        if (active) setChapterBody(data.content ?? "");
+      } catch {
+        if (active) setBodyError(true);
+      } finally {
+        if (active) setBodyLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [workId, currentChapter?.id, gate.status, user]);
+
   async function handleUnlock() {
     if (!profile?.uid || !currentChapter || !gate.config) return;
     setUnlocking(true);
@@ -268,7 +302,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
       const unlockKey = `creator:${workId}:${currentChapter.id}`;
       const result = await unlockChapterWithCoins(profile.uid, workId, unlockKey, gate.config.coinPrice ?? 0);
       if (result.success) {
-        setBalance((b) => b - (gate.config?.coinPrice ?? 0));
+        setBalance(result.balance ?? balance);
         setGate({ status: "open" });
       } else {
         toast.error(result.message ?? "Couldn't unlock this chapter.");
@@ -398,6 +432,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   const goToChapter = useCallback(
     (index: number) => {
       setChapterIndex(index);
+      setShowClassicInterlude(false);
       paragraphRefs.current = [];
       window.scrollTo({ top: 0 });
       router.replace(`/story/${workId}/read/${index + 1}`, { scroll: false });
@@ -445,6 +480,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   return (
     <div className="min-h-screen" style={{ backgroundColor: palette.bg, color: palette.text }}>
       <div className="kente-bar" />
+      {series.isClassic && <PropellerAdsScript />}
 
       {/* Beta feedback: "bring back the side banner ads for free users in prose... they should
           just be on the sides, not imposing." Fixed, narrow, large-screens-only rails — AdSlot
@@ -607,6 +643,10 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
                   </Link>
                 </div>
               </div>
+            ) : bodyLoading ? (
+              <div className="flex items-center justify-center gap-2 py-20"><Loader2 className="h-5 w-5 animate-spin" /> Loading chapter…</div>
+            ) : bodyError ? (
+              <p className="py-20 text-center font-noto text-sm">This chapter could not be loaded. Refresh to retry.</p>
             ) : (
               <div
                 ref={contentRef}
@@ -629,13 +669,26 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
           </button>
           <button
             type="button"
-            onClick={() => !isLastChapter && goToChapter(chapterIndex + 1)}
+            onClick={() => {
+              if (isLastChapter) return;
+              if (series.isClassic && !isAdsFree(profile)) {
+                setShowClassicInterlude(true);
+              } else {
+                goToChapter(chapterIndex + 1);
+              }
+            }}
             disabled={isLastChapter}
             className="btn-primary disabled:opacity-40"
           >
             Next Chapter <ChevronRight className="h-4 w-4" />
           </button>
         </div>
+
+        {showClassicInterlude && series.isClassic && !isLastChapter && (
+          <div className="relative mt-4 h-56">
+            <NextChapterCard onNext={() => goToChapter(chapterIndex + 1)} />
+          </div>
+        )}
 
         {gate.status === "open" && (
           <div className="mt-10 border-t pt-6" style={{ borderColor: palette.border }}>

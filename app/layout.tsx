@@ -50,7 +50,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: "https://ileotaku.vercel.app",
+    url: "https://ileotaku.com",
     siteName: "ÍléOtaku",
     title: "ÍléOtaku — Africa's Manga Home",
     description:
@@ -63,7 +63,7 @@ export const metadata: Metadata = {
     creator: "@ileotaku",
   },
   robots: { index: true, follow: true },
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "https://ileotaku.vercel.app"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "https://ileotaku.com"),
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,

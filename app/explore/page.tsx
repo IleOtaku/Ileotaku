@@ -11,6 +11,7 @@ import Reveal from "@/components/landing/Reveal";
 import { SectionEyebrow } from "@/components/ui";
 import {
   getAfricanOriginals,
+  getClassicsShelf,
   getFeaturedPublishedSeries,
   getTopRatedPublishedSeries,
   listCreatorProseWorks,
@@ -53,6 +54,7 @@ export default async function ExplorePage() {
   const featuredWorks = await getFeaturedPublishedSeries(6);
   const latestProse = await listCreatorProseWorks(6);
   const topRated = await getTopRatedPublishedSeries(6);
+  const classics = await getClassicsShelf(12);
 
   const trendingSounds = await getTrendingSounds(6);
 
@@ -124,6 +126,15 @@ export default async function ExplorePage() {
         <section className="mb-16">
           <SectionHeader eyebrow="📖 Latest Prose Stories" title="Text-first tales, chapter by chapter" viewAllHref="/search?tab=works&format=prose" />
           <AgeFilteredWorkGrid works={latestProse} emptyText="No prose stories published yet — be the first creator to publish one!" accent="plat" showCta />
+        </section>
+      </Reveal>
+
+      {/* Public-domain classics, separate from ranked creator works. */}
+      <Reveal>
+        <section id="classics" className="mb-16 scroll-mt-24">
+          <SectionHeader eyebrow="📚 Classics — free forever" title="Timeless stories, freely available" />
+          <AgeFilteredWorkGrid works={classics} emptyText="The Classics shelf is being prepared." accent="plat" />
+          <p className="mt-3 font-noto text-xs text-muted">Public domain text. Every chapter free.</p>
         </section>
       </Reveal>
 

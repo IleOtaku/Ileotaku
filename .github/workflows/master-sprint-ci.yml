@@ -1,0 +1,111 @@
+name: Master sprint CI
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_FIREBASE_API_KEY: "build-only-placeholder"
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "build-only.firebaseapp.com"
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: "build-only"
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: "build-only.appspot.com"
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "1234567890"
+      NEXT_PUBLIC_FIREBASE_APP_ID: "1:1234567890:web:buildonly"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Validate migration and import scripts
+        run: |
+          node --check scripts/import-classics.js
+          node --check scripts/backfill-chapter-pricing.js
+      - name: ESLint 9 compatibility
+        run: npm run lint
+      - name: TypeScript
+        run: npx tsc --noEmit
+      - name: Next.js production build
+        run: npm run build
+
+  firestore-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install app and rules test dependencies
+        run: |
+          npm ci
+          npm install --no-save --package-lock=false @firebase/rules-unit-testing@5.0.2
+      - name: Execute Firestore emulator security tests
+        run: npx --yes firebase-tools@14.23.0 emulators:exec --only firestore --project demo-ileotaku "node scripts/test-firestore-rules.cjs"
+
+  classics-spotcheck:
+    # The public Gutendex host currently serves 403 to automated runners.
+    # Run manually after configuring GUTENDEX_API_ORIGIN for a self-hosted instance.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      GUTENDEX_API_ORIGIN: ${{ vars.GUTENDEX_API_ORIGIN }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Validate 5 randomly-selected popular eligible classics, without Firestore writes
+        run: node scripts/import-classics.js --limit=5
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Report known production dependency advisories
+        shell: bash
+        run: |
+          npm audit --omit=dev --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node - "$RUNNER_TEMP/npm-audit.json" <<'NODE'
+          const fs = require("node:fs");
+          const p = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          const problems = Object.entries(p.vulnerabilities || {}).map(([name,v]) => ({
+            package: name, severity: v.severity, range: v.range,
+            fixAvailable: v.fixAvailable
+          }));
+          const summary = p.metadata?.vulnerabilities || {};
+          console.log("Production dependency audit:", JSON.stringify(summary));
+          for (const row of problems.filter(v=>["critical","high"].includes(v.severity))) console.log(JSON.stringify(row));
+          if ((summary.critical || 0) > 0) {
+            console.error("Critical dependency advisories remain open. Do not release.");
+            process.exitCode = 1;
+          }
+          NODE

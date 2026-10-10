@@ -115,7 +115,7 @@ export async function loadPeriodData(periodStart: Date, periodEnd: Date, db: Fir
   const seriesAuthor = new Map<string, string>();
   seriesSnap.forEach((d) => {
     const authorId = d.data().authorId as string | undefined;
-    if (authorId) seriesAuthor.set(d.id, authorId);
+    if (authorId && d.data().isClassic !== true) seriesAuthor.set(d.id, authorId);
   });
 
   const unlockCoinsByCreator = new Map<string, number>();
@@ -123,6 +123,10 @@ export async function loadPeriodData(periodStart: Date, periodEnd: Date, db: Fir
   let platinumRevenueNGN = 0;
   txSnap.forEach((d: QueryDocumentSnapshot) => {
     const tx = d.data();
+    // Only Admin SDK transactions carry the serverVerified flag. Legacy
+    // client-writeable entries cannot be accepted as payout evidence: users
+    // previously could invent tips, Platinum purchases, and chapter unlocks.
+    if (tx.serverVerified !== true) return;
     if (tx.category === "chapter_unlock") {
       const creator = seriesAuthor.get(tx.relatedMangaId as string);
       // A creator unlocking their own chapter is coins moving between their own pockets, not income.
@@ -144,7 +148,7 @@ export async function loadPeriodData(periodStart: Date, periodEnd: Date, db: Fir
     const creator = seriesAuthor.get(d.data().mangaId as string);
     // Reading your own work isn't an audience — excluded from the pool entirely (numerator and
     // denominator), otherwise a Platinum creator could inflate their share by re-reading themselves.
-    if (creator && creator === readerUid) return;
+    if (!creator || creator === readerUid) return;
     platinumReadsTotal += 1;
     if (creator) platinumReadsByCreator.set(creator, (platinumReadsByCreator.get(creator) ?? 0) + 1);
   });

@@ -7,7 +7,7 @@ import { Check, Coins, Copy, Crown, Dices, Flame, Users } from "lucide-react";
 import CoinRoulette from "@/components/monetisation/CoinRoulette";
 import { Modal } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
-import { ensureReferralCode } from "@/lib/referrals";
+import { ensureReferralCode, referralLink } from "@/lib/referrals";
 import type { UserProfile } from "@/types";
 
 export interface ProfileSidebarProps {
@@ -28,20 +28,20 @@ export default function ProfileSidebar({ profile }: ProfileSidebarProps) {
   const streakDays = profile?.streakDays ?? [];
   const streak = streakDays.length;
   const spunToday = profile?.lastRouletteSpin === todayKey();
-  const referred = profile?.referralStats?.referred.length ?? 0;
-  const earned = profile?.referralStats?.totalCoins ?? 0;
+  const referred = profile?.referralCount ?? profile?.referralStats?.referred.length ?? 0;
+  const earned = profile?.referralCoins ?? profile?.referralStats?.totalCoins ?? 0;
 
   // Missing Features sprint, Part 15 — backfills a code for any account that signed up before
   // the referral system existed (every NEW signup already gets one via SignupForm).
   useEffect(() => {
     if (!user || profile?.referralCode) return;
-    ensureReferralCode(user.uid).then(setReferralCode);
+    ensureReferralCode(user.uid).then(setReferralCode).catch(() => {});
   }, [user, profile?.referralCode]);
 
   async function handleCopyReferralLink() {
     const code = referralCode ?? profile?.referralCode;
     if (!code) return;
-    const url = `${window.location.origin}/join?ref=${code}`;
+    const url = referralLink(code);
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);

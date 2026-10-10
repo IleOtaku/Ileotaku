@@ -1,0 +1,120 @@
+import { createHash } from "node:crypto";
+import { getAuth } from "firebase-admin/auth";
+import { adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+
+export const dynamic = "force-dynamic";
+
+function id(value: unknown): value is string {
+  return typeof value === "string" && /^[a-zA-Z0-9_-]{1,160}$/.test(value);
+}
+async function optionalUid(request: Request): Promise<string | null> {
+  const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
+  if (!token) return null;
+  try {
+    adminDb();
+    return (await getAuth().verifyIdToken(token)).uid;
+  } catch { throw new HttpError(401, "Sign in again."); }
+}
+function canCharge(author: FirebaseFirestore.DocumentData | undefined): boolean {
+  return !!author && (author.isFounder === true || author.isAdmin === true ||
+    (author.isVerified === true && ["creator", "publisher"].includes(author.verifiedType)));
+}
+function eligiblePlatinum(profile: FirebaseFirestore.DocumentData | undefined): boolean {
+  if (!profile) return false;
+  if (profile.isFounder || profile.isAdmin) return true;
+  const expiry = typeof profile.platinumUntil === "string"
+    ? new Date(profile.platinumUntil).getTime() : 0;
+  return profile.isPlatinum === true && expiry > Date.now();
+}
+function chapterIsFree(
+  work: FirebaseFirestore.DocumentData,
+  chapter: FirebaseFirestore.DocumentData,
+  author: FirebaseFirestore.DocumentData | undefined,
+): boolean {
+  return work.isClassic === true || work.source === "public_domain" ||
+    chapter.chapterNumber <= 5 || !canCharge(author) ||
+    !Number.isInteger(chapter.coinPrice) || chapter.coinPrice < 1 || chapter.coinPrice > 15;
+}
+
+/** Public chapter index is metadata-only; never send content or raw page URLs. */
+export async function GET(request: Request) {
+  return handle(async () => {
+    const u = new URL(request.url);
+    const workId = u.searchParams.get("workId");
+    if (!id(workId)) throw new HttpError(400, "Invalid work.");
+    const chapterId = u.searchParams.get("chapterId");
+    if (chapterId !== null && !id(chapterId)) throw new HttpError(400, "Invalid chapter.");
+    const db = adminDb();
+    const workSnap = await db.collection("publishedSeries").doc(workId).get();
+    if (!workSnap.exists || workSnap.data()?.isHidden === true) throw new HttpError(404, "Work not found.");
+    const work = workSnap.data()!;
+    const uid = await optionalUid(request);
+    // UI age filters are not an access-control boundary. Apply the same
+    // explicit adult gate before returning either metadata or full text.
+    if (work.ageRating === "R") {
+      const viewer = uid ? await db.collection("users").doc(uid).get() : null;
+      if (!viewer?.exists || viewer.data()?.isAdult !== true)
+        throw new HttpError(403, "This work is restricted to age-verified adults.");
+    }
+
+    if (chapterId === null) {
+      const chapters = await db.collection("series").doc(workId).collection("chapters")
+        .orderBy("chapterNumber", "asc").limit(1000).get();
+      const list = chapters.docs
+        .filter(d => d.data().status !== "draft")
+        .map(d => {
+          const c = d.data();
+          return {
+            id: d.id, chapterNumber: c.chapterNumber, title: c.title ?? "",
+            coinPrice: Number.isInteger(c.coinPrice) ? c.coinPrice : 0,
+            status: "published", publishedAt: c.publishedAt ?? "",
+            wordCount: c.wordCount ?? 0, estimatedReadTime: c.estimatedReadTime ?? 0,
+            readCount: c.readCount ?? 0,
+            images: [], // Metadata is never allowed to contain the media URLs.
+          };
+        });
+      return Response.json({ chapters: list }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    const doc = await db.collection("series").doc(workId).collection("chapters").doc(chapterId).get();
+    if (!doc.exists || doc.data()?.status === "draft") throw new HttpError(404, "Chapter not found.");
+    const chapter = doc.data()!;
+    const authorId = typeof work.authorId === "string" ? work.authorId : "";
+    const authorSnap = authorId ? await db.collection("users").doc(authorId).get() : null;
+    const author = authorSnap?.exists ? authorSnap.data() : undefined;
+    const isFree = chapterIsFree(work, chapter, author);
+    // Even free chapters get a receipt, if the viewer is signed in.
+    // The reward engine counts only distinct server-delivered chapter IDs.
+    if (!isFree) {
+      if (!uid) throw new HttpError(401, "Sign in to unlock this chapter.");
+      const readerSnap = await db.collection("users").doc(uid).get();
+      const reader = readerSnap.exists ? readerSnap.data() : undefined;
+      if (!reader || reader.isBanned === true) throw new HttpError(403, "Access denied.");
+      const unlocked = await Promise.all([
+        db.collection("users").doc(uid).collection("unlocked").doc(chapterId).get(),
+        db.collection("users").doc(uid).collection("unlocked").doc(`creator:${workId}:${chapterId}`).get(),
+      ]);
+      if (uid !== authorId && reader.isAdmin !== true && !eligiblePlatinum(reader) &&
+        !unlocked.some(s => s.exists)) throw new HttpError(402, "Unlock this chapter to continue.");
+    }
+    if (uid) {
+      const receiptId = createHash("sha256").update(workId).update("\0").update(chapterId).digest("hex");
+      const now = new Date();
+      const receiptRef = db.collection("users").doc(uid).collection("chapterReceipts").doc(receiptId);
+      try {
+        await receiptRef.create({
+          workId, chapterId, month: now.toISOString().slice(0, 7),
+          deliveredAt: now.toISOString(),
+        });
+      } catch (error) {
+        // Duplicate receipts are expected on rereads. Other recording failures
+        // are logged without blocking an otherwise-authorized chapter read.
+        if ((error as { code?: number }).code !== 6) console.error("[chapter receipt]", error);
+      }
+    }
+    return Response.json({
+      id: doc.id, images: Array.isArray(chapter.images) ? chapter.images : [],
+      content: typeof chapter.content === "string" ? chapter.content : "",
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  });
+}

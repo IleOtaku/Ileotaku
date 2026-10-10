@@ -15,11 +15,12 @@ import {
   writeBatch,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
 import { bumpDailyReads } from "./analytics";
 import { logError } from "./errorLogger";
 import { createNotification, notifySeriesSubscribers } from "./notifications";
-import { getUserByHandle } from "./firestore";
+import { getUserByHandle, getUserProfile } from "./firestore";
+import { effectiveCreatorChapterPrice } from "./chapterPricing";
 import {
   NotificationType,
   type ChapterDraft,
@@ -46,7 +47,7 @@ const SERIES = "series";
 export async function getAfricanOriginals(take = 12): Promise<PublishedSeries[]> {
   try {
     const all = await getAllPublishedSeries(take * 3);
-    return all.filter((s) => (s.format ?? "").toLowerCase() !== "prose").slice(0, take);
+    return all.filter((s) => !s.isClassic && (s.format ?? "").toLowerCase() !== "prose").slice(0, take);
   } catch (error) {
     await logError(error, { operation: "getAfricanOriginals" });
     return [];
@@ -139,7 +140,7 @@ export async function searchCreatorMangaWorks(keyword: string): Promise<MangaLis
 /** Explore's "Latest Prose Stories" rail. */
 export async function listCreatorProseWorks(take = 24): Promise<PublishedSeries[]> {
   const all = await getAllPublishedSeries();
-  return all.filter(isProseSeries).slice(0, take);
+  return all.filter((s) => !s.isClassic && isProseSeries(s)).slice(0, take);
 }
 
 /** Browse's Prose Stories tab — same prose-only filter as listCreatorProseWorks, shaped as a
@@ -197,17 +198,34 @@ export async function incrementSeriesReads(workId: string): Promise<void> {
   }
 }
 
+/** Classics are browsable/searchable but not eligible for creator rankings. */
+export async function getClassicsShelf(take = 12): Promise<PublishedSeries[]> {
+  try {
+    // Query the classics directly: limiting the whole catalog by publishedAt
+    // would silently hide older classics once there are >1,000 newer works.
+    const snapshot = await getDocs(query(
+      collection(db, PUBLISHED_SERIES), where("isClassic", "==", true), limit(take)
+    ));
+    return snapshot.docs
+      .map((d) => ({ id: d.id, ...d.data() }) as PublishedSeries)
+      .filter((s) => !s.isHidden && s.source === "public_domain");
+  } catch (error) {
+    await logError(error, { operation: "getClassicsShelf" });
+    return [];
+  }
+}
+
 /** Explore's "Trending" rail — highest totalReads across every format. */
 export async function getTrendingPublishedSeries(take = 12): Promise<PublishedSeries[]> {
   const all = await getAllPublishedSeries();
-  return [...all].sort((a, b) => (b.totalReads ?? 0) - (a.totalReads ?? 0)).slice(0, take);
+  return [...all].filter((s) => !s.isClassic).sort((a, b) => (b.totalReads ?? 0) - (a.totalReads ?? 0)).slice(0, take);
 }
 
 /** Explore's "Top Rated" rail — only works with at least one real rating. */
 export async function getTopRatedPublishedSeries(take = 12): Promise<PublishedSeries[]> {
   const all = await getAllPublishedSeries();
   return [...all]
-    .filter((s) => (s.averageRating ?? 0) > 0)
+    .filter((s) => !s.isClassic && (s.averageRating ?? 0) > 0)
     .sort((a, b) => (b.averageRating ?? 0) - (a.averageRating ?? 0))
     .slice(0, take);
 }
@@ -227,7 +245,7 @@ export async function getLatestFromFollowing(followingUids: string[], take = 12)
  * (lib/admin.ts's toggleWorkFlags, mirrored here onto publishedSeries.isFeatured). */
 export async function getFeaturedPublishedSeries(take = 6): Promise<PublishedSeries[]> {
   const all = await getAllPublishedSeries();
-  return all.filter((s) => s.isFeatured === true).slice(0, take);
+  return all.filter((s) => !s.isClassic && s.isFeatured === true).slice(0, take);
 }
 
 /** Looks up a published work by its copyright certificate id — powers the printable
@@ -283,32 +301,62 @@ export function subscribeToPublishedSeries(
  * published chapter shows up in "📖 N chapters" the instant the creator publishes it, and a
  * chapter the creator turns back to Draft (see setChapterStatus) drops back out immediately too —
  * a draft was never meant to be visible or counted publicly. */
-export function subscribeToChapterCount(workId: string, callback: (count: number) => void): Unsubscribe {
-  return onSnapshot(
-    collection(db, SERIES, workId, "chapters"),
-    (snap) => callback(snap.docs.filter((d) => d.data().status !== "draft").length),
-    () => callback(0)
-  );
+/** Public chapter lists are served as metadata-only JSON. Clients NEVER query
+ * full chapter docs as a collection: paid content must not leak in list results.
+ * A short poll keeps published lists fresh without exposing drafts or raw pages.
+ */
+async function fetchPublicChapters(workId: string): Promise<PublishedChapter[]> {
+  const response = await fetch(`/api/chapters/content?workId=${encodeURIComponent(workId)}`, {
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Chapter index unavailable");
+  const data = await response.json() as { chapters: PublishedChapter[] };
+  return data.chapters;
 }
 
-/** Real-time chapter list for a series. The creator's Manage Chapters panel passes
- * `includeDrafts: true` (it needs to show/manage both); every reader-facing surface uses the
- * default (published-only) so a chapter the creator turns to Draft or deletes disappears from the
- * public page/reader the instant that happens, with no manual refresh needed. */
+export function subscribeToChapterCount(workId: string, callback: (count: number) => void): Unsubscribe {
+  // A series' chapterCount updates in the same writes that publish or
+  // unpublish chapters, so this public summary is real-time without leaking
+  // any private chapter payload.
+  return onSnapshot(doc(db, PUBLISHED_SERIES, workId),
+    (snapshot) => callback(snapshot.exists() ? Number(snapshot.data().chapterCount ?? 0) : 0),
+    () => callback(0));
+}
+
 export function subscribeToSeriesChapters(
   workId: string,
   callback: (chapters: PublishedChapter[]) => void,
   opts?: { includeDrafts?: boolean }
 ): Unsubscribe {
-  const q = query(collection(db, SERIES, workId, "chapters"), orderBy("chapterNumber", "asc"));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const chapters = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as PublishedChapter);
-      callback(opts?.includeDrafts ? chapters : chapters.filter((c) => c.status !== "draft"));
-    },
-    () => callback([])
-  );
+  if (opts?.includeDrafts) {
+    const q = query(collection(db, SERIES, workId, "chapters"), orderBy("chapterNumber", "asc"));
+    return onSnapshot(q, snap =>
+      callback(snap.docs.map(d => ({ id: d.id, ...d.data() }) as PublishedChapter)),
+      () => callback([]));
+  }
+  let active = true;
+  let last = "";
+  let pending = false;
+  const load = async () => {
+    if (!active || pending) return;
+    pending = true;
+    try {
+      const chapters = await fetchPublicChapters(workId);
+      const signature = JSON.stringify(chapters);
+      if (active && signature !== last) {
+        last = signature;
+        callback(chapters);
+      }
+    } catch {
+      // A temporary server failure should not blank the current chapter list.
+    } finally { pending = false; }
+  };
+  load();
+  // A published chapter count changes instantly. Polling also picks up edits
+  // to individual chapter names/prices that don't touch the series summary.
+  const unsub = onSnapshot(doc(db, PUBLISHED_SERIES, workId), () => { void load(); });
+  const poll = setInterval(load, 12000);
+  return () => { active = false; unsub(); clearInterval(poll); };
 }
 
 /** /creator/[handle]'s Works tab: every published work by one author, newest first. Falls back
@@ -339,14 +387,16 @@ export async function getSeriesChapters(
   workId: string,
   opts?: { includeDrafts?: boolean }
 ): Promise<PublishedChapter[]> {
+  if (!opts?.includeDrafts) {
+    try { return await fetchPublicChapters(workId); }
+    catch (error) { await logError(error, { operation: "getSeriesChapters", workId }); return []; }
+  }
   try {
     const q = query(collection(db, SERIES, workId, "chapters"), orderBy("chapterNumber", "asc"));
     const snap = await getDocs(q);
-    const chapters = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as PublishedChapter);
-    return opts?.includeDrafts ? chapters : chapters.filter((c) => c.status !== "draft");
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }) as PublishedChapter);
   } catch (error) {
-    await logError(error, { operation: "getSeriesChapters", workId });
-    return [];
+    await logError(error, { operation: "getSeriesChapters", workId }); return [];
   }
 }
 
@@ -398,14 +448,20 @@ export async function getPublishedSeriesDetail(workId: string): Promise<MangaDet
 
 /** Parses a `creator:{workId}:{chapterDocId}` composite chapter id and returns that chapter's
  * page images, or null if the id isn't a creator-chapter id or the chapter no longer exists. */
+/** The chapter API verifies paid access before revealing even a page URL. */
 export async function getCreatorChapterPages(compositeId: string): Promise<string[] | null> {
   if (!compositeId.startsWith("creator:")) return null;
   const [, workId, chapterId] = compositeId.split(":");
   if (!workId || !chapterId) return null;
   try {
-    const snap = await getDoc(doc(db, SERIES, workId, "chapters", chapterId));
-    if (!snap.exists()) return null;
-    return (snap.data() as PublishedChapter).images ?? [];
+    const token = await auth.currentUser?.getIdToken();
+    const response = await fetch(
+      `/api/chapters/content?workId=${encodeURIComponent(workId)}&chapterId=${encodeURIComponent(chapterId)}`,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: "no-store" },
+    );
+    if (!response.ok) return null;
+    const payload = await response.json() as { images: string[] };
+    return payload.images ?? [];
   } catch (error) {
     await logError(error, { operation: "getCreatorChapterPages", compositeId });
     return null;
@@ -447,12 +503,16 @@ export async function addChapter(workId: string, chapter: NewChapterInput): Prom
   const isProse = chapter.content !== undefined;
   const wordCount = isProse ? countWords(chapter.content!) : undefined;
   const estimatedReadTime = wordCount !== undefined ? estimateReadMinutes(wordCount) : undefined;
+  const series = await getPublishedSeries(workId);
+  if (!series) throw new Error("Cannot price a chapter for an unpublished series");
+  const author = await getUserProfile(series.authorId);
+  const safeCoinPrice = effectiveCreatorChapterPrice(chapter.chapterNumber, chapter.coinPrice, author);
 
   const ref = await addDoc(collection(db, SERIES, workId, "chapters"), {
     chapterNumber: chapter.chapterNumber,
     title: chapter.title,
     images: chapter.images ?? [],
-    coinPrice: chapter.coinPrice,
+    coinPrice: safeCoinPrice,
     status: "published",
     publishedAt: new Date().toISOString(),
     ...(isProse ? { content: chapter.content, wordCount, estimatedReadTime } : {}),
@@ -592,6 +652,16 @@ export interface ChapterPatch {
  * (which changes its sort position in the chapter list). Changes are visible on the public
  * manga page and in the reader immediately since both read this same doc live. */
 export async function updateChapter(workId: string, chapterId: string, patch: ChapterPatch): Promise<void> {
+  if (patch.coinPrice !== undefined || patch.chapterNumber !== undefined) {
+    const series = await getPublishedSeries(workId);
+    if (!series) throw new Error("Cannot edit chapter pricing for an unpublished series");
+    const chapterSnap = await getDoc(doc(db, SERIES, workId, "chapters", chapterId));
+    if (!chapterSnap.exists()) throw new Error("Chapter not found");
+    const author = await getUserProfile(series.authorId);
+    patch = { ...patch, coinPrice: effectiveCreatorChapterPrice(
+      patch.chapterNumber ?? (chapterSnap.data() as PublishedChapter).chapterNumber,
+      patch.coinPrice ?? (chapterSnap.data() as PublishedChapter).coinPrice, author) };
+  }
   try {
     await updateDoc(doc(db, SERIES, workId, "chapters", chapterId), { ...patch });
   } catch (error) {
@@ -707,6 +777,9 @@ export async function getChapterDrafts(workId: string): Promise<ChapterDraft[]> 
 }
 
 export async function saveChapterDraft(workId: string, draft: NewChapterInput): Promise<string> {
+  const series = await getPublishedSeries(workId);
+  const author = series ? await getUserProfile(series.authorId) : null;
+  const safeCoinPrice = effectiveCreatorChapterPrice(draft.chapterNumber, draft.coinPrice, author);
   const isProse = draft.content !== undefined;
   const wordCount = isProse ? countWords(draft.content!) : undefined;
   const estimatedReadTime = wordCount !== undefined ? estimateReadMinutes(wordCount) : undefined;
@@ -715,7 +788,7 @@ export async function saveChapterDraft(workId: string, draft: NewChapterInput): 
     chapterNumber: draft.chapterNumber,
     title: draft.title,
     images: draft.images ?? [],
-    coinPrice: draft.coinPrice,
+    coinPrice: safeCoinPrice,
     ...(isProse ? { content: draft.content, wordCount, estimatedReadTime } : {}),
     savedAt: new Date().toISOString(),
   });
@@ -807,43 +880,24 @@ export async function respondToOwnershipTransfer(
   accept: boolean
 ): Promise<void> {
   try {
-    const reqSnap = await getDoc(doc(db, OWNERSHIP_TRANSFERS, requestId));
-    if (!reqSnap.exists()) throw new Error("This request no longer exists.");
-    const request = reqSnap.data() as OwnershipTransferRequest;
-
-    await updateDoc(doc(db, OWNERSHIP_TRANSFERS, requestId), {
-      status: accept ? "accepted" : "declined",
-      respondedAt: new Date().toISOString(),
+    const current = auth.currentUser;
+    if (!current) throw new Error("Sign in to respond to this transfer.");
+    const token = await current.getIdToken();
+    const response = await fetch("/api/transfers/respond", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ requestId, accept }),
     });
-
-    if (!accept) return;
-
-    const recipient = await getDoc(doc(db, "users", request.toUid));
-    const recipientProfile = recipient.exists() ? recipient.data() : null;
-    const authorPatch = {
-      authorId: request.toUid,
-      authorName: recipientProfile?.displayName ?? request.toHandle,
-      authorHandle: recipientProfile?.handle ?? request.toHandle,
-      authorPhotoURL: recipientProfile?.photoURL,
-    };
-
-    await updateDoc(doc(db, "creatorWorks", request.workId), {
-      creatorId: request.toUid,
-      ...authorPatch,
-    });
-    const publishedSnap = await getDoc(doc(db, PUBLISHED_SERIES, request.workId));
-    if (publishedSnap.exists()) {
-      await updateDoc(doc(db, PUBLISHED_SERIES, request.workId), authorPatch);
+    const data = await response.json() as { success?: boolean; accepted?: boolean; fromUid?: string; toHandle?: string; workTitle?: string; message?: string };
+    if (!response.ok || !data.success) throw new Error(data.message ?? "Could not respond to this transfer.");
+    if (data.accepted && data.fromUid) {
+      await createNotification(
+        data.fromUid, NotificationType.OWNERSHIP_TRANSFER_ACCEPTED,
+        "Transfer accepted",
+        `@${data.toHandle ?? "A creator"} accepted ownership of "${data.workTitle ?? "your series"}".`,
+        "/creator", undefined,
+      ).catch(() => {});
     }
-
-    await createNotification(
-      request.fromUid,
-      NotificationType.OWNERSHIP_TRANSFER_ACCEPTED,
-      "Transfer accepted",
-      `@${request.toHandle} accepted ownership of "${request.workTitle}".`,
-      "/creator",
-      undefined
-    );
   } catch (error) {
     await logError(error, { operation: "respondToOwnershipTransfer", requestId, accept });
     throw error;

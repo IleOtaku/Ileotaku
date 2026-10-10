@@ -4,6 +4,8 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { GripVertical, ImagePlus, Loader2, X } from "lucide-react";
 import { Modal } from "@/components/ui";
+import { useAuth } from "@/hooks/useAuth";
+import { canPriceChapters, FREE_CREATOR_CHAPTERS, MAX_CREATOR_CHAPTER_PRICE } from "@/lib/chapterPricing";
 import { uploadImage } from "@/lib/cloudinary";
 import { addChapter, saveChapterDraft } from "@/lib/publishedSeries";
 
@@ -38,6 +40,7 @@ export default function AddChapterModal({
   onAdded,
   onDraftSaved,
 }: AddChapterModalProps) {
+  const { profile } = useAuth();
   const [chapterNumber, setChapterNumber] = useState(suggestedNumber);
   const [title, setTitle] = useState("");
   const [coinPrice, setCoinPrice] = useState(0);
@@ -119,7 +122,7 @@ export default function AddChapterModal({
         chapterNumber,
         title: title.trim(),
         images,
-        coinPrice: Math.max(0, coinPrice),
+        coinPrice: canPriceChapters(profile) && chapterNumber > FREE_CREATOR_CHAPTERS ? Math.min(MAX_CREATOR_CHAPTER_PRICE, Math.max(0, Math.floor(coinPrice))) : 0,
       });
 
       toast.success(`Chapter ${chapterNumber} published!`);
@@ -147,7 +150,7 @@ export default function AddChapterModal({
         chapterNumber,
         title: title.trim(),
         images,
-        coinPrice: Math.max(0, coinPrice),
+        coinPrice: canPriceChapters(profile) && chapterNumber > FREE_CREATOR_CHAPTERS ? Math.min(MAX_CREATOR_CHAPTER_PRICE, Math.max(0, Math.floor(coinPrice))) : 0,
       });
       toast.success("Draft saved.");
       resetForm();
@@ -185,11 +188,19 @@ export default function AddChapterModal({
             <input
               type="number"
               min={0}
+              max={MAX_CREATOR_CHAPTER_PRICE}
+              step={1}
+              disabled={!canPriceChapters(profile) || chapterNumber <= FREE_CREATOR_CHAPTERS}
               className="input-base"
               value={coinPrice}
               onChange={(e) => setCoinPrice(Number(e.target.value))}
               placeholder="0 = free"
             />
+            {!canPriceChapters(profile) ? (
+              <p className="mt-1 text-xs text-muted">Get verified to set chapter prices — it&apos;s free. Apply in Settings → Verification.</p>
+            ) : chapterNumber <= FREE_CREATOR_CHAPTERS ? (
+              <p className="mt-1 text-xs text-muted">The first five chapters are always free.</p>
+            ) : <p className="mt-1 text-xs text-muted">0 = free; paid chapters cost 1–15 coins.</p>}
           </div>
         </div>
 

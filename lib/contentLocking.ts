@@ -1,5 +1,4 @@
 import {
-  addDoc,
   collection,
   doc,
   getDoc,
@@ -7,15 +6,16 @@ import {
   increment,
   limit,
   query,
-  serverTimestamp,
   setDoc,
   updateDoc,
   where,
 } from "firebase/firestore";
 import { bumpChapterUnlockCount } from "./analytics";
 import { logError } from "./errorLogger";
-import { db } from "./firebase";
-import { getUserProfile, updateUserPrefs } from "./firestore";
+import { auth, db } from "./firebase";
+import { getUserProfile } from "./firestore";
+import { getPublishedSeries } from "./publishedSeries";
+import { effectiveCreatorChapterPrice } from "./chapterPricing";
 import type { UserProfile } from "@/types";
 
 const MANGA_STATS = "mangaStats";
@@ -140,12 +140,21 @@ export async function getLockConfig(
   userProfile: Pick<UserProfile, "isPlatinum"> | null | undefined,
   creatorChapterCoinPrice?: number
 ): Promise<LockConfig> {
-  if (userProfile?.isPlatinum) return { locked: false, reason: "platinum" };
+  // Expired Platinum must not bypass the UI lock while server access denies
+  // the same chapter. Founder/admin access is permanent.
+  const premium = userProfile as (Pick<UserProfile, "isPlatinum"> & Partial<Pick<UserProfile, "platinumUntil" | "isFounder" | "isAdmin">>) | null | undefined;
+  const until = premium?.platinumUntil ? new Date(premium.platinumUntil).getTime() : 0;
+  if (premium?.isFounder || premium?.isAdmin || (premium?.isPlatinum && until > Date.now()))
+    return { locked: false, reason: "platinum" };
   if (source === "creator" || source === "african") {
-    if (creatorChapterCoinPrice && creatorChapterCoinPrice > 0) {
-      return { locked: true, reason: "coins", coinPrice: creatorChapterCoinPrice };
-    }
-    return { locked: false, reason: "creator" };
+    // Chapter prices are NOT authoritative: author verification can be revoked
+    // after a chapter is published. Always check the live user document.
+    if (chapterIndex < 5) return { locked: false, reason: "creator" };
+    const series = await getPublishedSeries(mangaId);
+    if (!series || series.isClassic || !series.authorId) return { locked: false, reason: "creator" };
+    const author = await getUserProfile(series.authorId);
+    const price = effectiveCreatorChapterPrice(chapterIndex + 1, creatorChapterCoinPrice ?? 0, author);
+    return price > 0 ? { locked: true, reason: "coins", coinPrice: price } : { locked: false, reason: "creator" };
   }
   if (chapterIndex < FREE_CHAPTER_COUNT) return { locked: false, reason: "free" };
 
@@ -165,57 +174,41 @@ export async function getLockConfig(
 export interface UnlockResult {
   success: boolean;
   message?: string;
+  balance?: number;
+  paidCoins?: number;
+  alreadyUnlocked?: boolean;
 }
 
-/** Deducts `coinPrice` coins and records the chapter as unlocked. Mirrors
- * lib/payments.ts's purchaseChapterWithCoins (same balance-check-then-deduct shape, same
- * "chapter_unlock" transaction category, since both ultimately spend coins on the same
- * users/{uid}/unlocked/{chapterId} record) — kept as a separate function here rather than
- * reused because this one's unlock document carries the `unlockedVia`/`coinsSpent` shape this
- * sprint's ImportedContentGate expects. */
+/** The server checks real chapter price, live verification and identity inside one
+ * transaction. Never trust a user-supplied chapter price or mutate balances in the browser.
+ */
 export async function unlockChapterWithCoins(
   uid: string,
   mangaId: string,
   chapterId: string,
-  coinPrice: number
+  _coinPrice: number
 ): Promise<UnlockResult> {
+  const rawChapterId = chapterId.startsWith(`creator:${mangaId}:`)
+    ? chapterId.slice(`creator:${mangaId}:`.length) : chapterId;
   try {
-    const profile = await getUserProfile(uid);
-    if (!profile || (profile.coins ?? 0) < coinPrice) {
-      return { success: false, message: "Not enough coins to unlock this chapter." };
+    const current = auth.currentUser;
+    if (!current || current.uid !== uid) {
+      return { success: false, message: "Please sign in again." };
     }
-
-    const newBalance = profile.coins - coinPrice;
-    await updateUserPrefs(uid, { coins: newBalance });
-    await setDoc(doc(db, "users", uid, "unlocked", chapterId), {
-      unlockedVia: "coins",
-      coinsSpent: coinPrice,
-      mangaId,
-      unlockedAt: serverTimestamp(),
+    const token = await current.getIdToken();
+    const response = await fetch("/api/chapters/unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ workId: mangaId, chapterId: rawChapterId }),
     });
-
-    // Best-effort — the unlock itself already succeeded above; a missed ledger entry shouldn't
-    // undo it, only weaken the Finance dashboard's revenue rollup for this one spend.
-    try {
-      await addDoc(collection(db, "users", uid, "transactions"), {
-        userId: uid,
-        type: "spend",
-        amount: -coinPrice,
-        balanceAfter: newBalance,
-        description: "Unlocked a chapter with coins",
-        category: "chapter_unlock",
-        relatedMangaId: mangaId,
-        relatedChapterId: chapterId,
-        createdAt: new Date().toISOString(),
-      });
-    } catch {
-      // Non-fatal, see comment above.
-    }
-    bumpChapterUnlockCount(mangaId, chapterId);
-
-    return { success: true };
+    const result = await response.json() as UnlockResult;
+    if (!response.ok || !result.success) return {
+      success: false, message: result.message ?? "Couldn't unlock this chapter.",
+    };
+    if (!result.alreadyUnlocked && result.paidCoins) bumpChapterUnlockCount(mangaId, rawChapterId);
+    return result;
   } catch (error) {
-    await logError(error, { operation: "contentLocking.unlockChapterWithCoins", uid, mangaId, chapterId, coinPrice });
+    await logError(error, { operation: "contentLocking.unlockChapterWithCoins", uid, mangaId, chapterId });
     return { success: false, message: "Couldn't unlock this chapter. Please try again." };
   }
 }

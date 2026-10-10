@@ -36,8 +36,8 @@ export default function StreakCard() {
       }
       const fresh = await getUserProfile(user.uid);
       useAuth.getState().setProfile(fresh);
-    } catch {
-      toast.error("Couldn't update your streak. Please try again.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't update your streak.");
     } finally {
       setClaiming(false);
     }

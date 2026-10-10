@@ -4,4 +4,4 @@ Disallow: /admin
 Disallow: /api
 Disallow: /auth/spotify/callback
 
-Sitemap: https://ileotaku.vercel.app/sitemap.xml
+Sitemap: https://ileotaku.com/sitemap.xml

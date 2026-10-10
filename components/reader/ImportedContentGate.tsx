@@ -36,6 +36,8 @@ export interface ImportedContentGateProps {
    * `children`, not this component). */
   firstPageUrl?: string;
   children: ReactNode;
+  /** Called after verified access to allow the parent to fetch the chapter payload. */
+  onOpened?: (chapterId: string) => void;
 }
 
 type GateState =
@@ -61,6 +63,7 @@ export default function ImportedContentGate({
   chapterLabel,
   firstPageUrl,
   children,
+  onOpened,
 }: ImportedContentGateProps) {
   const [state, setState] = useState<GateState>({ status: "checking" });
   const [balance, setBalance] = useState(userProfile?.coins ?? 0);
@@ -97,6 +100,10 @@ export default function ImportedContentGate({
     };
   }, [mangaId, chapterId, chapterIndex, source, userProfile, creatorChapterCoinPrice]);
 
+  useEffect(() => {
+    if (state.status === "open") onOpened?.(chapterId);
+  }, [state.status, chapterId, onOpened]);
+
   if (state.status === "checking") {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-bg">
@@ -128,7 +135,7 @@ export default function ImportedContentGate({
             toast.error(result.message ?? "Couldn't unlock this chapter.");
             return false;
           }
-          setBalance((b) => b - price);
+          setBalance(result.balance ?? balance);
           setState({ status: "open" });
           return true;
         }}
@@ -152,7 +159,7 @@ export default function ImportedContentGate({
         if (!userProfile?.uid) return { success: false, message: "Sign in to unlock this chapter." };
         const result = await unlockChapterWithCoins(userProfile.uid, mangaId, chapterId, state.config.coinPrice ?? 0);
         if (result.success) {
-          setBalance((b) => b - (state.config.coinPrice ?? 0));
+          setBalance(result.balance ?? balance);
           setState({ status: "open" });
         }
         return result;

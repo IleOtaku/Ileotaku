@@ -35,7 +35,7 @@ export async function getRecommendations(uid: string, take = 10): Promise<Publis
 
   const all = await getAllPublishedSeries();
   const readSet = new Set(readWorkIds);
-  const candidates = all.filter((w) => !readSet.has(w.id) && w.genres?.some((g) => genresToUse.includes(g)));
+  const candidates = all.filter((w) => !w.isClassic && !readSet.has(w.id) && w.genres?.some((g) => genresToUse.includes(g)));
 
   const scored = candidates.map((work) => ({
     work,
@@ -59,7 +59,7 @@ export async function getSimilarSeries(seriesId: string, take = 6): Promise<Publ
   if (!series) return [];
   const genresToUse = series.genres.length > 0 ? series.genres : FALLBACK_GENRES;
   const all = await getAllPublishedSeries();
-  const candidates = all.filter((w) => w.id !== seriesId && w.genres?.some((g) => genresToUse.includes(g)));
+  const candidates = all.filter((w) => !w.isClassic && w.id !== seriesId && w.genres?.some((g) => genresToUse.includes(g)));
   const scored = candidates.map((work) => ({
     work,
     score:

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { GripVertical, ImagePlus, Loader2, X } from "lucide-react";
 import { Modal } from "@/components/ui";
+import { useAuth } from "@/hooks/useAuth";
+import { canPriceChapters, FREE_CREATOR_CHAPTERS, MAX_CREATOR_CHAPTER_PRICE } from "@/lib/chapterPricing";
 import { uploadImage } from "@/lib/cloudinary";
 import { countWords, estimateReadMinutes, updateChapter } from "@/lib/publishedSeries";
 import type { PublishedChapter } from "@/types";
@@ -29,6 +31,7 @@ interface StagedPage {
  * public manga page and the reader read this same doc live, so a save reflects immediately with
  * no refresh needed on either. */
 export default function EditChapterModal({ open, onClose, workId, chapter, onSaved }: EditChapterModalProps) {
+  const { profile } = useAuth();
   const isProse = chapter?.content !== undefined;
 
   const [title, setTitle] = useState("");
@@ -96,7 +99,7 @@ export default function EditChapterModal({ open, onClose, workId, chapter, onSav
         const wordCount = countWords(content);
         await updateChapter(workId, chapter.id, {
           title: title.trim(),
-          coinPrice: Math.max(0, coinPrice),
+          coinPrice: canPriceChapters(profile) && (chapter?.chapterNumber ?? 0) > FREE_CREATOR_CHAPTERS ? Math.min(MAX_CREATOR_CHAPTER_PRICE, Math.max(0, Math.floor(coinPrice))) : 0,
           content,
           wordCount,
           estimatedReadTime: estimateReadMinutes(wordCount),
@@ -116,7 +119,7 @@ export default function EditChapterModal({ open, onClose, workId, chapter, onSav
         }
         await updateChapter(workId, chapter.id, {
           title: title.trim(),
-          coinPrice: Math.max(0, coinPrice),
+          coinPrice: canPriceChapters(profile) && (chapter?.chapterNumber ?? 0) > FREE_CREATOR_CHAPTERS ? Math.min(MAX_CREATOR_CHAPTER_PRICE, Math.max(0, Math.floor(coinPrice))) : 0,
           images,
         });
       }
@@ -150,11 +153,19 @@ export default function EditChapterModal({ open, onClose, workId, chapter, onSav
             <input
               type="number"
               min={0}
+              max={MAX_CREATOR_CHAPTER_PRICE}
+              step={1}
+              disabled={!canPriceChapters(profile) || (chapter?.chapterNumber ?? 0) <= FREE_CREATOR_CHAPTERS}
               className="input-base w-full"
               value={coinPrice}
               onChange={(e) => setCoinPrice(Number(e.target.value))}
               placeholder="0 = free"
             />
+            {!canPriceChapters(profile) ? (
+              <p className="mt-1 text-xs text-muted">Get verified to set chapter prices — it&apos;s free. Apply in Settings → Verification.</p>
+            ) : (chapter?.chapterNumber ?? 0) <= FREE_CREATOR_CHAPTERS ? (
+              <p className="mt-1 text-xs text-muted">The first five chapters are always free.</p>
+            ) : <p className="mt-1 text-xs text-muted">0 = free; paid chapters cost 1–15 coins.</p>}
           </div>
 
           {isProse ? (

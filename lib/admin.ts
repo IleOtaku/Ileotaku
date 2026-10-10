@@ -55,7 +55,7 @@ import {
   type WorkStatus,
 } from "@/types";
 import { logError } from "./errorLogger";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
 import { getAllUsers, getUserProfile } from "./firestore";
 import { createNotification, sendPushToUser } from "./notifications";
 import { deleteWork, getAllPublishedSeries } from "./publishedSeries";
@@ -461,14 +461,18 @@ export async function adminDeleteUserData(uid: string): Promise<void> {
  * land on a freshly-recreated blank profile.
  */
 export async function adminDeleteUserAccount(targetUid: string, adminUid: string): Promise<void> {
+  const current = auth.currentUser;
+  if (!current || current.uid !== adminUid) throw new Error("Sign in as an administrator to delete this account.");
+  const token = await current.getIdToken();
   const res = await fetch("/api/admin/delete-user", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ targetUid, adminUid }),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    // Authorization is ONLY from the server-verified token, never adminUid.
+    body: JSON.stringify({ targetUid }),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    const error = new Error(body?.error ?? "Couldn't delete this account.");
+    const error = new Error(body?.message ?? body?.error ?? "Couldn't delete this account.");
     await logError(error, { operation: "adminDeleteUserAccount", targetUid, adminUid, status: res.status });
     throw error;
   }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Search, Sparkles } from "lucide-react";
 import { proxyImg, type ContentSource } from "@/lib/manga-api";
 import { Skeleton } from "@/components/ui";
+import ClassicsShelf from "@/components/classics/ClassicsShelf";
 
 export interface MangaListItemView {
   id: string;
@@ -172,6 +173,7 @@ export default function MangaList({
         </div>
       </div>
 
+      <ClassicsShelf />
       <div className="flex-1 overflow-y-auto p-2">
         {loading ? (
           <div className="flex flex-col gap-2">

@@ -1,11 +1,11 @@
 import type { User } from "firebase/auth";
-import { addDoc, collection, doc, getDoc, setDoc } from "firebase/firestore";
-import type { CoinTransaction, PlatinumTier } from "@/types";
+import { doc, getDoc } from "firebase/firestore";
+import type { PlatinumTier } from "@/types";
 import { checkAndAwardAchievements } from "./achievements";
 import { bumpChapterUnlockCount } from "./analytics";
 import { logError } from "./errorLogger";
 import { db } from "./firebase";
-import { getUserProfile, updateUserPrefs } from "./firestore";
+import { getUserProfile } from "./firestore";
 import { initializePaystackPayment } from "./paystack";
 
 /* ---------------------------- Coin packs & Platinum plans ---------------------------- */
@@ -16,6 +16,7 @@ import { initializePaystackPayment } from "./paystack";
 import { PLATINUM_PLANS, WHITE_VERIFICATION_PRICE_NGN, type CoinPack } from "./catalog";
 
 export {
+  ADS_FREE_HOUR_PRICE,
   COIN_PACKS,
   PLATINUM_COIN_PRICES,
   PLATINUM_PLANS,
@@ -62,7 +63,7 @@ async function settlePaystackCharge(user: User, reference: string): Promise<Paym
  * the entitlement fields can stay unwritable from the client). */
 async function purchaseWithCoins(
   user: User,
-  body: { item: "platinum"; tier: "monthly" | "annual" } | { item: "verification" }
+  body: { item: "platinum"; tier: "monthly" | "annual" } | { item: "verification" } | { item: "ads_free_hour" }
 ): Promise<PaymentResult> {
   try {
     const idToken = await user.getIdToken();
@@ -85,21 +86,6 @@ async function purchaseWithCoins(
 export interface PaymentResult {
   success: boolean;
   message?: string;
-}
-
-async function addTransaction(
-  uid: string,
-  tx: Omit<CoinTransaction, "id" | "userId" | "createdAt">
-): Promise<void> {
-  await addDoc(collection(db, "users", uid, "transactions"), {
-    ...tx,
-    userId: uid,
-    createdAt: new Date().toISOString(),
-  });
-}
-
-function todayKey(date: Date = new Date()): string {
-  return date.toISOString().slice(0, 10);
 }
 
 /* ---------------------------- Coins ---------------------------- */
@@ -292,7 +278,7 @@ export async function tipCreator(
  * SEGMENT_COLORS — shared here (rather than only in the component) so the backend award and the
  * wheel's visual landing spot can never drift apart: spinRoulette() below picks a segment INDEX,
  * not a free-floating amount, and the component animates to that exact index. */
-export const ROULETTE_SEGMENT_VALUES = [0.5, 1, 0.5, 2, 0.5, 4, 1, 2] as const;
+export { ROULETTE_SEGMENT_VALUES } from "./catalog";
 
 export interface RouletteResult {
   status: "spun" | "already_spun";
@@ -306,27 +292,21 @@ export interface RouletteResult {
  * 4-coin one 7:1 simply because there are more of them, matching this feature's original
  * "mostly 0.5-2, rarely up to 4" weighting without needing a separate probability table that
  * could fall out of sync with the segments actually drawn on the wheel). */
-export async function spinRoulette(user: User): Promise<RouletteResult> {
-  const profile = await getUserProfile(user.uid);
-  const today = todayKey();
-
-  if (profile?.lastRouletteSpin === today) {
-    return { status: "already_spun" };
-  }
-
-  const segmentIndex = Math.floor(Math.random() * ROULETTE_SEGMENT_VALUES.length);
-  const coinsWon = ROULETTE_SEGMENT_VALUES[segmentIndex];
-  const newBalance = Math.round(((profile?.coins ?? 0) + coinsWon) * 10) / 10;
-
-  await updateUserPrefs(user.uid, { coins: newBalance, lastRouletteSpin: today });
-  await addTransaction(user.uid, {
-    type: "reward",
-    amount: coinsWon,
-    balanceAfter: newBalance,
-    description: "Daily roulette spin",
+async function claimDailyReward<T>(user: User, action: "roulette" | "streak"): Promise<T> {
+  const token = await user.getIdToken();
+  const response = await fetch("/api/coins/daily", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ action }),
   });
+  const result = await response.json() as T & { message?: string };
+  if (!response.ok) throw new Error(result.message || "Couldn't claim this reward.");
+  return result;
+}
 
-  return { status: "spun", coins: coinsWon, balance: newBalance, segmentIndex };
+/** Winning segment and coin credit now come from a single server transaction. */
+export async function spinRoulette(user: User): Promise<RouletteResult> {
+  return claimDailyReward<RouletteResult>(user, "roulette");
 }
 
 /* ---------------------------- Reading streak ---------------------------- */
@@ -337,46 +317,17 @@ export interface StreakResult {
   alreadyClaimedToday: boolean;
 }
 
-/** Marks today as read; extends the streak if yesterday was also read, else restarts it at 1. */
 export async function claimStreak(user: User): Promise<StreakResult> {
+  const result = await claimDailyReward<StreakResult>(user, "streak");
   const profile = await getUserProfile(user.uid);
-  const today = todayKey();
-  const streakDays = profile?.streakDays ?? [];
-
-  if (streakDays.includes(today)) {
-    return { streakCount: streakDays.length, bonusAwarded: 0, alreadyClaimedToday: true };
-  }
-
-  const yesterday = todayKey(new Date(Date.now() - 24 * 60 * 60 * 1000));
-  const wasConsecutive = streakDays.includes(yesterday);
-  const updatedDays = wasConsecutive ? [...streakDays, today] : [today];
-  const streakCount = updatedDays.length;
-
-  let bonusAwarded = 0;
-  if (streakCount === 7) bonusAwarded = 10;
-  else if (streakCount === 30) bonusAwarded = 50;
-
-  const newBalance = (profile?.coins ?? 0) + bonusAwarded;
-
-  await updateUserPrefs(user.uid, {
-    streakDays: updatedDays,
-    ...(bonusAwarded > 0 ? { coins: newBalance } : {}),
-  });
-
-  if (bonusAwarded > 0) {
-    await addTransaction(user.uid, {
-      type: "reward",
-      amount: bonusAwarded,
-      balanceAfter: newBalance,
-      description: `${streakCount}-day streak bonus`,
-    });
-  }
-
   if (profile) {
-    await checkAndAwardAchievements(user.uid, { ...profile, streakDays: updatedDays });
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const updatedDays = result.alreadyClaimedToday ? (profile.streakDays ?? []) :
+      (profile.streakDays ?? []).includes(yesterday) ? [...(profile.streakDays ?? []), today] : [today];
+    await checkAndAwardAchievements(user.uid, { ...profile, streakDays: updatedDays }).catch(() => {});
   }
-
-  return { streakCount, bonusAwarded, alreadyClaimedToday: false };
+  return result;
 }
 
 /* ---------------------------- Coin-gated chapters ---------------------------- */
@@ -386,41 +337,30 @@ export async function isChapterUnlocked(uid: string, chapterId: string): Promise
   return snap.exists();
 }
 
-/** Deducts `price` coins and records the chapter as unlocked for this user. */
+/** Legacy CoinGate adapter: same authenticated server settlement as the prose reader.
+ * The displayed price is advisory; the server derives the actual price from Firestore.
+ */
 export async function purchaseChapterWithCoins(
   user: User,
   mangaId: string,
   chapterId: string,
   price: number
 ): Promise<PaymentResult> {
-  const profile = await getUserProfile(user.uid);
-  if (!profile || (profile.coins ?? 0) < price) {
-    return { success: false, message: "Not enough coins to unlock this chapter." };
-  }
-
-  const newBalance = profile.coins - price;
   try {
-    await updateUserPrefs(user.uid, { coins: newBalance });
-    await setDoc(doc(db, "users", user.uid, "unlocked", chapterId), {
-      mangaId,
-      chapterId,
-      unlockedAt: new Date().toISOString(),
+    const token = await user.getIdToken();
+    const response = await fetch("/api/chapters/unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ workId: mangaId, chapterId }),
     });
-
-    await addTransaction(user.uid, {
-      type: "spend",
-      amount: -price,
-      balanceAfter: newBalance,
-      description: "Unlocked a chapter with coins",
-      category: "chapter_unlock",
-      relatedMangaId: mangaId,
-      relatedChapterId: chapterId,
-    });
-    bumpChapterUnlockCount(mangaId, chapterId);
-
+    const result = await response.json() as { success?: boolean; message?: string; paidCoins?: number; alreadyUnlocked?: boolean };
+    if (!response.ok || !result.success) {
+      return { success: false, message: result.message ?? "Couldn't unlock this chapter." };
+    }
+    if (!result.alreadyUnlocked && result.paidCoins) bumpChapterUnlockCount(mangaId, chapterId);
     return { success: true };
   } catch (error) {
-    await logError(error, { operation: "purchaseChapterWithCoins", uid: user.uid, mangaId, chapterId });
+    await logError(error, { operation: "purchaseChapterWithCoins", uid: user.uid, mangaId, chapterId, price });
     return { success: false, message: "Couldn't unlock this chapter. Please try again." };
   }
 }
@@ -431,34 +371,8 @@ export async function purchaseChapterWithCoins(
  * ads-free window rather than always restarting it from now — buying another hour while one is
  * already running should stack, not waste the remainder. See lib/ads.ts's isAdsFree, which every
  * ad component checks instead of `isPlatinum` directly so this actually suppresses ads. */
-export const ADS_FREE_HOUR_PRICE = 5;
-
 export async function purchaseAdsFreeHour(user: User): Promise<PaymentResult> {
-  const profile = await getUserProfile(user.uid);
-  if (!profile || (profile.coins ?? 0) < ADS_FREE_HOUR_PRICE) {
-    return { success: false, message: `Not enough coins — you need ${ADS_FREE_HOUR_PRICE}.` };
-  }
-  if (profile.isPlatinum) {
-    return { success: false, message: "You're Platinum — you already never see ads." };
-  }
-
-  const now = Date.now();
-  const currentUntil = profile.adsFreeUntil ? new Date(profile.adsFreeUntil).getTime() : 0;
-  const newUntil = new Date(Math.max(now, currentUntil) + 60 * 60 * 1000).toISOString();
-  const newBalance = profile.coins - ADS_FREE_HOUR_PRICE;
-
-  try {
-    await updateUserPrefs(user.uid, { coins: newBalance, adsFreeUntil: newUntil });
-    await addTransaction(user.uid, {
-      type: "spend",
-      amount: -ADS_FREE_HOUR_PRICE,
-      balanceAfter: newBalance,
-      description: "Bought 1 hour ad-free",
-      category: "ads_free",
-    });
-    return { success: true };
-  } catch (error) {
-    await logError(error, { operation: "purchaseAdsFreeHour", uid: user.uid });
-    return { success: false, message: "Couldn't complete that purchase. Please try again." };
-  }
+  // The server owns the coin deduction and adsFreeUntil grant. A plain browser
+  // update could previously make this entitlement last forever without paying.
+  return purchaseWithCoins(user, { item: "ads_free_hour" });
 }

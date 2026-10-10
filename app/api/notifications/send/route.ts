@@ -58,7 +58,7 @@ export async function POST(request: Request) {
       ...(type === "INCOMING_CALL" ? { android: { priority: "high" as const, ttl: 60_000 } } : {}),
       webpush: {
         ...(type === "INCOMING_CALL" ? { headers: { Urgency: "high", TTL: "60" } } : {}),
-        fcmOptions: { link: url || "https://ileotaku.vercel.app" },
+        fcmOptions: { link: url || "https://ileotaku.com" },
         notification: {
           icon: "/icons/icon-192.png",
           badge: "/icons/icon-72.png",

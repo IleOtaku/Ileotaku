@@ -1,0 +1,83 @@
+name: Firebase release operations
+# Manual only. Never runs from pushes or pull requests. To be available in the
+# Actions tab this workflow must exist on the repository's default branch.
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Choose one operation, then review its output"
+        type: choice
+        required: true
+        options:
+          - audit-chapter-prices
+          - backfill-chapter-prices
+          - classics-dry-run
+          - import-classics
+          - deploy-firestore-rules
+      confirmation:
+        description: "For a write operation, enter CONFIRM-ILEOTAKU-PRODUCTION"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  firebase-operator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # A protected 'production' environment can require explicit human approval.
+    environment: production
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      GUTENDEX_API_ORIGIN: ${{ vars.GUTENDEX_API_ORIGIN }}
+      OPERATION: ${{ inputs.operation }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Validate operation and install service account
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT"
+            exit 1
+          fi
+          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "deploy-firestore-rules" ]]; then
+            if [[ "$CONFIRMATION" != "CONFIRM-ILEOTAKU-PRODUCTION" ]]; then
+              echo "::error::Write operations require explicit production confirmation."
+              exit 1
+            fi
+          fi
+          # A valid service account for another Firebase project must not
+          # silently apply production imports/deploys to the wrong database.
+          node -e 'const a=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);if(a.project_id!=="ileotaku-17a2d"){console.error("Unexpected Firebase project ID");process.exit(1)}'
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-credentials.json"
+          chmod 600 "$RUNNER_TEMP/firebase-credentials.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-credentials.json" >> "$GITHUB_ENV"
+          node --check scripts/import-classics.js
+          node --check scripts/backfill-chapter-pricing.js
+      - name: Run selected operation
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$OPERATION" in
+            audit-chapter-prices)
+              node scripts/backfill-chapter-pricing.js ;;
+            backfill-chapter-prices)
+              node scripts/backfill-chapter-pricing.js --apply ;;
+            classics-dry-run)
+              node scripts/import-classics.js ;;
+            import-classics)
+              node scripts/import-classics.js --apply ;;
+            deploy-firestore-rules)
+              npx --yes firebase-tools@14.23.0 deploy --only firestore:rules --project ileotaku-17a2d --non-interactive ;;
+            *)
+              echo "::error::Unknown operation"; exit 1 ;;
+          esac

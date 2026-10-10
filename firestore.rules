@@ -71,16 +71,81 @@ service cloud.firestore {
      * `isPlatinum`/`isVerified` to false once a window lapses. Hence "unchanged, or false" for the
      * booleans and "unchanged" for everything that carries the entitlement's terms.
      *
+     * SECURITY FIX: owner writes also cannot grant admin/founder/publisher role, undo
+     * a moderation sanction, claim founding cohort, or forge a paid role/tier.
+     * All new user docs must pass safeNewProfile(), not only updates.
+     *
      * NOT covered here: `coins`. Coin balances are still client-written by roulette, streaks,
      * challenge milestones, chapter unlocks, ad rewards and more — locking the field means moving
      * all of those server-side first. That migration is listed as outstanding work rather than
      * half-done here, because a partial lock would break earning coins without actually securing
      * them.
      */
+    // A new Firebase Auth user is NOT an administrator, publisher, founder,
+    // verified account or paying subscriber. Privileged fields are granted only
+    // by a trusted admin or verified payment handler using the Admin SDK.
+    function safeNewProfile() {
+      let p = request.resource.data;
+      return p.get('isAdmin', false) == false
+        && p.get('adminType', null) == null
+        && p.get('isFounder', false) == false
+        && p.get('isPublisher', false) == false
+        && p.get('foundingCreator', false) == false
+        && p.get('verified', false) == false
+        && p.get('isVerified', false) == false
+        && p.get('verifiedType', null) == null
+        && p.get('verificationExpiresAt', null) == null
+        && p.get('isPlatinum', false) == false
+        && p.get('platinumTier', null) == null
+        && p.get('platinumUntil', null) == null
+        && p.get('tier', 'free') == 'free'
+        && p.get('role', 'reader') == 'reader'
+        && p.get('coins', 0) == 0
+        && p.get('lastRouletteSpin', null) == null
+        && p.get('streakDays', []).size() == 0
+        && p.get('referralCode', null) == null
+        && p.get('referredBy', null) == null
+        && p.get('referralCount', 0) == 0
+        && p.get('referralCoins', 0) == 0
+        && p.get('referralStats', {}).get('referred', []).size() == 0
+        && p.get('referralStats', {}).get('totalCoins', 0) == 0
+        && p.get('strikeCount', 0) == 0
+        && p.get('suspendedUntil', null) == null
+        && p.get('isBanned', false) == false
+        && p.get('bannedAt', null) == null
+        && p.get('bannedReason', null) == null;
+    }
+
     function noSelfGrantedEntitlements() {
       let next = request.resource.data;
       let prev = resource.data;
-      return (next.get('isPlatinum', false) == prev.get('isPlatinum', false)
+      return next.get('isAdmin', false) == prev.get('isAdmin', false)
+        && next.get('adminType', null) == prev.get('adminType', null)
+        && next.get('isFounder', false) == prev.get('isFounder', false)
+        && next.get('isPublisher', false) == prev.get('isPublisher', false)
+        && next.get('foundingCreator', false) == prev.get('foundingCreator', false)
+        && next.get('verified', false) == prev.get('verified', false)
+        && next.get('isBanned', false) == prev.get('isBanned', false)
+        && next.get('bannedAt', null) == prev.get('bannedAt', null)
+        && next.get('bannedReason', null) == prev.get('bannedReason', null)
+        && next.get('suspendedUntil', null) == prev.get('suspendedUntil', null)
+        && next.get('strikeCount', 0) == prev.get('strikeCount', 0)
+        && next.get('tier', 'free') == prev.get('tier', 'free')
+        && next.get('adsFreeUntil', null) == prev.get('adsFreeUntil', null)
+        // Direct user coin writes are prohibited; every credit and spend has
+        // moved to authenticated Admin SDK transactions.
+        && next.get('coins', 0) == prev.get('coins', 0)
+        // Referral codes and rewards are only issued by authenticated server
+        // transactions; client writes may not forge codes or referral counts.
+        && next.get('referralCode', null) == prev.get('referralCode', null)
+        && next.get('referredBy', null) == prev.get('referredBy', null)
+        && next.get('referralStats', {}) == prev.get('referralStats', {})
+        && next.get('referralCount', 0) == prev.get('referralCount', 0)
+        && next.get('referralCoins', 0) == prev.get('referralCoins', 0)
+        && next.get('lastRouletteSpin', null) == prev.get('lastRouletteSpin', null)
+        && next.get('streakDays', []) == prev.get('streakDays', [])
+        && next.get('role', 'reader') != 'admin'
+        && (next.get('isPlatinum', false) == prev.get('isPlatinum', false)
           || next.get('isPlatinum', false) == false)
         && (next.get('isVerified', false) == prev.get('isVerified', false)
           || next.get('isVerified', false) == false)
@@ -111,6 +176,15 @@ service cloud.firestore {
       allow write: if isSignedIn() && (resource == null || resource.data.uid == request.auth.uid);
     }
 
+    // Server-only registry and one-time redemption markers. Existing
+    // handle-based legacy codes are resolved from users/referralCode.
+    match /referralCodes/{code} {
+      allow read, write: if false;
+    }
+    match /referralClaims/{userId} {
+      allow read, write: if false;
+    }
+
     // ---------------------------- users ----------------------------
     // Profiles are publicly readable — /creator/[handle] is a public page rendered by a
     // server component, which has no Firebase Auth session at all, so gating reads behind
@@ -123,7 +197,7 @@ service cloud.firestore {
       // Edit Profile form's first save), but a crafted create() call could otherwise set one
       // straight into the document with no reservation to back it, same loophole as bypassing
       // `update` this way would.
-      allow create: if isOwner(uid)
+      allow create: if isOwner(uid) && safeNewProfile()
         && (request.resource.data.get('handle', null) == null
           || (exists(/databases/$(database)/documents/handles/$(request.resource.data.handle.lower()))
             && get(/databases/$(database)/documents/handles/$(request.resource.data.handle.lower())).data.uid == uid));
@@ -202,26 +276,38 @@ service cloud.firestore {
       // PART 6: which sticker packs `uid` owns (addFreePackToUser/purchasePack), and stickers
       // they've individually saved (long-press "Save Sticker") — both private to the owner.
       match /stickerPacks/{packId} {
-        allow read, write: if isOwner(uid);
+        allow read: if isOwner(uid);
+        // Free public packs can be added directly. Purchased packs can ONLY be
+        // granted by the Admin SDK after the transactional coin deduction.
+        allow create: if isOwner(uid)
+          && exists(/databases/$(database)/documents/stickerPacks/$(packId))
+          && get(/databases/$(database)/documents/stickerPacks/$(packId)).data.get('price', -1) == 0
+          && (get(/databases/$(database)/documents/stickerPacks/$(packId)).data.get('isOfficial', false) == true
+            || get(/databases/$(database)/documents/stickerPacks/$(packId)).data.get('status', '') == 'approved');
+        allow update: if false;
+        allow delete: if isOwner(uid) || isAdmin();
       }
       match /savedStickers/{stickerId} {
         allow read, write: if isOwner(uid);
       }
 
-      // Coin ledger. Some entries are written on behalf of a DIFFERENT uid (tipCreator credits
-      // the recipient's transactions from the sender's session), so create stays open to any
-      // signed-in user; the ledger itself is otherwise read-only from the client once written.
+      // Financially meaningful transactions are issued only by authenticated server
+      // routes. Browser-generated streak and achievement entries remain possible
+      // temporarily, but cannot impersonate a payout-relevant source or mark trusted.
       match /transactions/{txId} {
         allow read: if isOwner(uid) || isAdmin();
-        allow create: if isSignedIn();
+        allow create: if isOwner(uid)
+          && request.resource.data.get('serverVerified', false) == false
+          && !(request.resource.data.get('category', '') in ['chapter_unlock', 'tip', 'platinum']);
         allow update, delete: if isAdmin();
       }
 
-      // Coin-unlocked chapters — private to the account that unlocked them. Admin write is here
-      // only for adminDeleteUserData's bulk cleanup of a moderated account's data.
+      // Only Admin SDK payment/ad routes can award chapter unlocks.
+      // Owners may delete old unlocks during account deletion, never mint new ones.
       match /unlocked/{chapterId} {
         allow read: if isOwner(uid);
-        allow write: if isOwner(uid) || isAdmin();
+        allow create, update: if false;
+        allow delete: if isOwner(uid) || isAdmin();
       }
 
       // Feed post drafts (Sprint 9b) — never readable by anyone but their own author, unlike
@@ -279,7 +365,9 @@ service cloud.firestore {
       // account that bought it (whose profile it unlocks other visitors' identities on), same
       // shape as `drafts`/`savedPosts` above.
       match /revealedVisitors/{profileUid} {
-        allow read, write: if isOwner(uid);
+        allow read: if isOwner(uid);
+        allow create, update: if false;
+        allow delete: if isOwner(uid) || isAdmin();
       }
 
       // Missing Features sprint, Part 1 — hashtags this account follows, for the +15
@@ -301,6 +389,18 @@ service cloud.firestore {
       // lib/seriesProgress.ts). Private to the owner, same shape as history/readingProgress.
       match /seriesProgress/{workId} {
         allow read, write: if isOwner(uid);
+      }
+      // Server-issued records of distinct chapters actually delivered to a
+      // signed-in account. No browser may fabricate reward evidence.
+      match /chapterReceipts/{receiptId} {
+        allow read: if isOwner(uid);
+        allow create, update, delete: if false;
+      }
+
+      // Once-only monetary claims are minted by the reading reward API.
+      match /rewardClaims/{claimId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
       }
 
       // Missing Features sprint, Part 3 — an append-only log of who followed this account and
@@ -333,8 +433,9 @@ service cloud.firestore {
     // are untouched) fixes this without loosening anything a visitor doesn't already know (that
     // they themselves visited, and when).
     match /profileVisits/{profileUid}/visitors/{visitorUid} {
-      allow read: if isSignedIn() && (request.auth.uid == profileUid || request.auth.uid == visitorUid || isAdmin());
-      allow write: if isSignedIn() && request.auth.uid == visitorUid;
+      // Raw visitor UIDs (including anonymous viewers) are server-private.
+      // Owners see a sanitized version from the authenticated API only.
+      allow read, write: if false;
     }
 
     // ---------------------------- Spotify Listen Along (Sprint 9d) ----------------------------
@@ -433,12 +534,45 @@ service cloud.firestore {
       // document paths, not run a query, and the request doc's id is a random auto-id with no
       // deterministic path to look up. Same trust-the-app-layer precedent already used for the
       // `conversations` group-admin fields above.
-      allow update: if isSignedIn()
-        && (resource.data.creatorId == request.auth.uid
-          || isAdmin()
-          || request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(["creatorId", "authorId", "authorName", "authorHandle", "authorPhotoURL"]));
+      allow update: if isAdmin()
+        || (isSignedIn() && resource.data.creatorId == request.auth.uid
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
+            ["creatorId", "authorId", "isFeatured", "isHidden", "certId",
+             "issuedAt", "registrationNumber", "authorVerified", "authorVerifiedType"])
+          && (request.resource.data.get('status', 'draft') == resource.data.get('status', 'draft')
+            || (resource.data.get('status', 'draft') in ['draft', 'rejected']
+              && request.resource.data.get('status', 'draft') == 'pending')));
       allow delete: if isSignedIn() && (resource.data.creatorId == request.auth.uid || isAdmin());
+    }
+
+    // Chapter pricing is enforced against the author's CURRENT badge, never the
+    // denormalized publishedSeries.authorVerifiedType (which may be stale).
+    function authorCanPriceChapters(seriesId) {
+      let series = get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data;
+      let authorId = series.authorId;
+      return series.get('isClassic', false) != true &&
+        exists(/databases/$(database)/documents/users/$(authorId)) &&
+        (get(/databases/$(database)/documents/users/$(authorId)).data.get('isFounder', false) == true ||
+         get(/databases/$(database)/documents/users/$(authorId)).data.get('isAdmin', false) == true ||
+         (get(/databases/$(database)/documents/users/$(authorId)).data.get('isVerified', false) == true &&
+          get(/databases/$(database)/documents/users/$(authorId)).data.get('verifiedType', null) in ['creator', 'publisher']));
+    }
+
+    // Restrict direct client reads as well as the chapter API. A reader
+    // cannot bypass an R-rated work's age gate through raw Firestore URLs.
+    function chapterAudienceAllowed(seriesId) {
+      let work = get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data;
+      return work.get('ageRating', 'G') != 'R' ||
+        (isSignedIn()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isAdult', false) == true);
+    }
+
+    function validChapterPricing(seriesId, chapter) {
+      let price = chapter.get('coinPrice', -1);
+      let number = chapter.get('chapterNumber', 0);
+      return price is int && number is int && number >= 1 && price >= 0 && price <= 15 &&
+        (price == 0 || (number > 5 && authorCanPriceChapters(seriesId)));
     }
 
     // ---------------------------- published series (Sprint 9f) ----------------------------
@@ -462,9 +596,14 @@ service cloud.firestore {
       // actually counted. Dropped that requirement for this one narrow field, same as the public
       // creatorFeed read rule already trusts anyone (signed in or not) to view/count.
       allow update: if isAdmin()
-        || (isSignedIn() && resource.data.authorId == request.auth.uid)
-        || (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(["authorId", "authorName", "authorHandle", "authorPhotoURL"]))
+        || (isSignedIn() && resource.data.authorId == request.auth.uid
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
+            ["authorId", "source", "isClassic", "isPublicDomain", "creatorPayoutsEnabled",
+             "isFeatured", "isHidden", "certId", "issuedAt", "registrationNumber",
+             "authorVerified", "authorVerifiedType"]))
+        || (isSignedIn() && resource.data.authorId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(["authorName", "authorHandle", "authorPhotoURL"]))
         || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["totalReads"])
         // Master sprint Part E (audit fix): submitRating/deleteRating recompute the series'
         // rating rollup, and the rater is almost never the author. Without this, the rollup only
@@ -485,8 +624,19 @@ service cloud.firestore {
     match /ownershipTransfers/{requestId} {
       allow read: if isSignedIn()
         && (request.auth.uid == resource.data.fromUid || request.auth.uid == resource.data.toUid || isAdmin());
-      allow create: if isSignedIn() && request.resource.data.fromUid == request.auth.uid;
-      allow update: if isSignedIn() && (request.auth.uid == resource.data.toUid || isAdmin());
+      allow create: if isSignedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && exists(/databases/$(database)/documents/creatorWorks/$(request.resource.data.workId))
+        && get(/databases/$(database)/documents/creatorWorks/$(request.resource.data.workId)).data.creatorId == request.auth.uid;
+      // Only the server may ACCEPT a transfer. Recipient may decline, but
+      // may never rewrite its from/to users or author status.
+      allow update: if isAdmin()
+        || (isSignedIn() && request.auth.uid == resource.data.toUid
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'declined'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'respondedAt']));
     }
 
     // ---------------------------- series (comments & ratings) ----------------------------
@@ -528,7 +678,28 @@ service cloud.firestore {
       // match create/update once Part 12's deleteWork()/updateChapter() needed the work's own
       // author to be able to remove their own chapters, not just an admin.
       match /chapters/{chapterId} {
-        allow read: if true;
+        // Lists reveal entire Firestore documents, not only titles. Public
+        // readers use /api/chapters/content (metadata-only list) instead.
+        allow list: if isSignedIn()
+          && (isAdmin() || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
+            && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid));
+        allow get: if (resource.data.get('status', 'published') != 'draft'
+          && chapterAudienceAllowed(seriesId)
+          && (
+            resource.data.get('coinPrice', 0) == 0
+            || resource.data.get('chapterNumber', 0) <= 5
+            || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
+              && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.get('isClassic', false) == true)
+            || !authorCanPriceChapters(seriesId)
+          ))
+          || (isSignedIn() && (
+            isAdmin()
+            || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
+              && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
+            || (chapterAudienceAllowed(seriesId)
+              && (exists(/databases/$(database)/documents/users/$(request.auth.uid)/unlocked/$(chapterId))
+                || exists(/databases/$(database)/documents/users/$(request.auth.uid)/unlocked/$("creator:" + seriesId + ":" + chapterId))))
+          ));
         // Error log bug: "Missing or insufficient permissions" on incrementChapterReads, for
         // every logged-out reader — this carve-out (like publishedSeries' own totalReads one)
         // used to require isSignedIn() around the WHOLE update, so the readCount-only branch
@@ -538,8 +709,19 @@ service cloud.firestore {
         allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(["readCount"])
           || (isSignedIn()
             && (isAdmin()
-              || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid));
-        allow create, delete: if isSignedIn()
+              || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
+            && (
+              validChapterPricing(seriesId, request.resource.data)
+              // A revoked creator can still edit their chapter's text/title while
+              // preserving an old price value. Readers treat the chapter as free,
+              // and the backfill will later reset that stored price to zero.
+              || (request.resource.data.get('coinPrice', 0) == resource.data.get('coinPrice', 0)
+                && request.resource.data.get('chapterNumber', 0) == resource.data.get('chapterNumber', 0))
+            ));
+        allow create: if isSignedIn() && validChapterPricing(seriesId, request.resource.data)
+          && (isAdmin()
+            || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid);
+        allow delete: if isSignedIn()
           && (isAdmin()
             || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid);
       }
@@ -551,7 +733,17 @@ service cloud.firestore {
       // publishedSeries summary doesn't exist yet — get() on a missing doc throws outright
       // (unlike a plain missing FIELD on an existing doc), same reasoning as isAdmin()'s guard.
       match /draftChapters/{draftId} {
-        allow read, create, update, delete: if isSignedIn()
+        // Drafts cannot stash an out-of-policy paid price for later publishing.
+        allow read, delete: if isSignedIn()
+          && (isAdmin()
+            || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
+              && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
+            || (exists(/databases/$(database)/documents/creatorWorks/$(seriesId))
+              && get(/databases/$(database)/documents/creatorWorks/$(seriesId)).data.creatorId == request.auth.uid));
+        allow create, update: if (request.resource.data.get('coinPrice', -1) == 0
+            || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
+              && validChapterPricing(seriesId, request.resource.data)))
+          && isSignedIn()
           && (isAdmin()
             || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
               && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
@@ -857,7 +1049,9 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isSignedIn()
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.forYouEligible == computedForYouEligible();
+        && request.resource.data.forYouEligible == computedForYouEligible()
+        && request.resource.data.get('boostLevel', 0) == 0
+        && request.resource.data.get('boostExpiresAt', null) == null;
       // Beyond the post's own author (full edit rights) and an admin (moderation), narrow
       // any-signed-in-user carve-outs mirror what the client actually writes without its own
       // uid: liking someone else's post (`likes` — also touching `forYouScore` in the same call,
@@ -870,6 +1064,12 @@ service cloud.firestore {
       // plus the forYouScore each recomputes in the same call; and addFeedComment()/
       // deleteFeedComment() bumping `commentCount` (also alongside forYouScore).
       allow update: if isSignedIn()
+        // Author edits can never forge a paid boost; the only client-side boost
+        // change permitted is clearing an existing boost on expiry.
+        && (isAdmin()
+          || !request.resource.data.diff(resource.data).affectedKeys().hasAny(["boostLevel", "boostExpiresAt"])
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["boostLevel", "boostExpiresAt", "forYouScore"])
+            && request.resource.data.boostLevel == 0 && request.resource.data.boostExpiresAt == null))
         && (resource.data.uid == request.auth.uid
           || isAdmin()
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["likes", "forYouScore"])
@@ -988,8 +1188,19 @@ service cloud.firestore {
       // Any signed-in user may bump `downloads` (addFreePackToUser/purchasePack) — same narrow
       // one-field carve-out shape used throughout this file for that kind of counter.
       allow update: if isAdmin()
-        || (isSignedIn() && resource.data.creatorUid == request.auth.uid)
-        || (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["downloads"]));
+        // Creators may edit their own PENDING submission, but must never approve
+        // themselves or make a reviewed pack "official" or change its owner.
+        || (isSignedIn() && resource.data.creatorUid == request.auth.uid
+          && resource.data.get('status', '') == 'pending'
+          && request.resource.data.get('status', '') == 'pending'
+          && resource.data.get('isOfficial', false) == false
+          && request.resource.data.get('isOfficial', false) == false
+          && request.resource.data.get('creatorUid', null) == resource.data.get('creatorUid', null)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+            ["name", "description", "artist", "coverStickerUrl", "previewUrls", "stickerCount", "price"]))
+        || (isSignedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["downloads"])
+          && request.resource.data.downloads == resource.data.downloads + 1);
       allow delete: if isAdmin() || (isSignedIn() && resource.data.creatorUid == request.auth.uid);
 
       match /stickers/{stickerId} {

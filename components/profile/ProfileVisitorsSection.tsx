@@ -49,19 +49,25 @@ export default function ProfileVisitorsSection() {
 
   useEffect(() => {
     if (!user) return;
+    let active = true;
     const unsub = subscribeToVisitors(user.uid, (raw) => {
+      // A successful purchase reveals exactly the three newest anonymous
+      // visitors. Older hidden visitors stay anonymous even while unlocked.
+      const newestThree = new Set(raw.filter((v) => v.isAnonymous).slice(0, 3).map((v) => v.visitorUid));
       Promise.all(
         raw.map(async (v) => ({
           ...v,
-          profile: v.isAnonymous ? null : await getUserProfile(v.visitorUid).catch(() => null),
+          profile: !v.isAnonymous || (revealActive && newestThree.has(v.visitorUid))
+            ? await getUserProfile(v.visitorUid).catch(() => null) : null,
         }))
       ).then((rows) => {
+        if (!active) return;
         setVisitors(rows);
         setLoaded(true);
       });
     });
-    return unsub;
-  }, [user]);
+    return () => { active = false; unsub(); };
+  }, [user, revealActive]);
 
   if (!user || !loaded || visitors.length === 0) return null;
 
@@ -93,7 +99,7 @@ export default function ProfileVisitorsSection() {
 
       <div className="mt-4 flex flex-col gap-3">
         {shown.map((v) => {
-          const isKnown = !v.isAnonymous || revealActive;
+          const isKnown = !v.isAnonymous || (revealActive && v.profile !== null);
           const name = isKnown ? v.profile?.displayName ?? "Someone" : "Someone";
           const row = (
             <div className="flex items-center gap-3">

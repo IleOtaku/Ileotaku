@@ -83,6 +83,21 @@ export default function CreatorAgreementPage() {
           </p>
         </Section>
 
+        <Section title="Chapter Pricing and Verification">
+          <p>
+            The first five chapters of every series are free. Only approved Creator (blue) or
+            Publisher (purple) verified accounts, founders, and administrators may charge
+            1–15 coins for later chapters. Free creator/publisher verification is reviewed
+            by the admin team in Settings → Verification. Paid white verification does not
+            unlock chapter pricing.
+          </p>
+          <p>
+            Unverified creators can still publish free chapters, receive tips, and earn their
+            eligible share of advertising. If creator or publisher verification is revoked,
+            priced chapters become free to read while past reader unlocks remain recorded.
+          </p>
+        </Section>
+
         <Section title="Payout Terms">
           <p>
             Earnings are calculated monthly and paid out via Paystack. There is no minimum payout

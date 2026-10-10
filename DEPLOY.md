@@ -1,7 +1,7 @@
 # Deploying ÍléOtaku to Vercel
 
 A complete walkthrough for taking this repo from your machine to a live, shareable
-`ileotaku.vercel.app` URL.
+`ileotaku.com` URL.
 
 ## Prerequisites
 
@@ -55,11 +55,11 @@ Apply each to Production, Preview, and Development unless noted otherwise.
 | `PAYSTACK_SECRET_KEY` | Paystack secret key — server-only |
 | `NEXT_PUBLIC_SPOTIFY_CLIENT_ID` | Spotify app client ID |
 | `SPOTIFY_CLIENT_SECRET` | Spotify app client secret — server-only |
-| `NEXT_PUBLIC_SPOTIFY_REDIRECT_URI` | Must exactly match a Redirect URI registered in the Spotify Developer Dashboard — use `https://ileotaku.vercel.app/auth/spotify/callback` in production |
+| `NEXT_PUBLIC_SPOTIFY_REDIRECT_URI` | Must exactly match a Redirect URI registered in the Spotify Developer Dashboard — use `https://ileotaku.com/auth/spotify/callback` in production |
 | `NEXT_PUBLIC_PROPELLERADS_PUBLISHER_ID` | PropellerAds publisher ID — placeholder text is fine until you have a real PropellerAds account; ads simply don't render until it's set |
 | `NEXT_PUBLIC_PROPELLERADS_ZONE_BETWEEN_CHAPTERS` | PropellerAds zone ID for the reader's between-chapters ad slot — placeholder ok |
 | `NEXT_PUBLIC_PROPELLERADS_ZONE_PROFILE` | PropellerAds zone ID for the profile-sidebar ad slot — placeholder ok |
-| `NEXT_PUBLIC_APP_URL` | `https://ileotaku.vercel.app` — used for SEO metadata and the sitemap |
+| `NEXT_PUBLIC_APP_URL` | `https://ileotaku.com` — used for SEO metadata and the sitemap |
 | `NEXT_TELEMETRY_DISABLED` | `1` — disables Next.js telemetry |
 | `FIREBASE_SERVICE_ACCOUNT` | Server-only. The full contents of your Firebase service account JSON (Firebase Console → Project Settings → Service Accounts → Generate new private key), collapsed to a single-line string. Used by `app/api/notifications/send/route.ts` (via firebase-admin) to deliver push notifications — never exposed to the browser. |
 
@@ -70,9 +70,9 @@ branch triggers a new production deploy (and every other branch/PR gets its own 
 
 ## Step 5: Post-deploy checklist
 
-Once the deploy finishes, work through this list against the real `ileotaku.vercel.app` URL:
+Once the deploy finishes, work through this list against the real `ileotaku.com` URL:
 
-- [ ] Visit `ileotaku.vercel.app` — confirm the landing page loads
+- [ ] Visit `ileotaku.com` — confirm the landing page loads
 - [ ] Sign in with `admin@ileotaku.com` — confirm the admin dashboard works
 - [ ] Browse manga — confirm published creator works load (the catalog is empty until a creator
       publishes something; ÍléOtaku has no external manga API anymore)
@@ -85,31 +85,64 @@ Once the deploy finishes, work through this list against the real `ileotaku.verc
 
 Firebase blocks sign-in from origins it doesn't recognize. Go to
 **console.firebase.google.com → your project → Authentication → Settings → Authorized domains**
-and add `ileotaku.vercel.app`.
+and add `ileotaku.com`.
 
 ## Step 7: Add the redirect URI to Spotify
 
 In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), open your app's
-settings and add `https://ileotaku.vercel.app/auth/spotify/callback` to **Redirect URIs** — it
+settings and add `https://ileotaku.com/auth/spotify/callback` to **Redirect URIs** — it
 must match `NEXT_PUBLIC_SPOTIFY_REDIRECT_URI` exactly, including the scheme.
 
 ## Step 8: Share the URL with beta testers
 
-Once the checklist above passes, `ileotaku.vercel.app` is ready to hand out. The floating Beta
+Once the checklist above passes, `ileotaku.com` is ready to hand out. The floating Beta
 Feedback button (see `components/layout/BetaFeedback.tsx`) auto-hides after October 31, 2025 —
 no action needed to turn it off later.
 
-## Connecting a custom domain (when you're ready)
+## Live domain: ileotaku.com (production)
 
-**Vercel → your project → Settings → Domains → Add**, then follow Vercel's DNS instructions
-(usually a CNAME or A record at your registrar). Once it's verified, also add the new domain to
-Firebase Auth's authorized domains (Step 6) and Spotify's redirect URIs (Step 7) — both are keyed
-off the exact origin, so a domain change needs both updated too, and `NEXT_PUBLIC_APP_URL` should
-be updated to match for SEO metadata and the sitemap.
+The code now shares referral links, canonical metadata, social links, sitemap and push
+links using `https://ileotaku.com`. **Owning a domain does not connect DNS or
+automatically update Vercel environment variables.** Before merging the sprint PR:
+
+1. Open **Vercel → ÍléOtaku project → Settings → Domains** and add both
+   `ileotaku.com` and `www.ileotaku.com`. Make `ileotaku.com` the primary
+   domain and configure the `www` variant to redirect to it.
+2. Add the **exact DNS records displayed by Vercel** at your domain registrar.
+   Verify the domain is assigned to this project and HTTPS/SSL is working.
+   Keep your old `*.vercel.app` Vercel deployment URL active for previews
+   and redirect legacy production traffic at Vercel's domain settings only
+   once the custom domain is serving the production app.
+3. Update **Vercel → Environment Variables**:
+   - `NEXT_PUBLIC_APP_URL=https://ileotaku.com`
+   - `NEXT_PUBLIC_SPOTIFY_REDIRECT_URI=https://ileotaku.com/auth/spotify/callback`
+   - Keep `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` at the Firebase-authorized
+     authentication host unless you deliberately configure a matching Firebase
+     Auth proxy. Google popup sign-in does *not* require changing authDomain.
+4. Add `ileotaku.com` in **Firebase Console → Authentication → Settings →
+   Authorized domains**. Keep the old production domain on this list during
+   the migration if users still reach it.
+5. Update the Spotify Developer Dashboard redirect allowlist to the same
+   `https://ileotaku.com/auth/spotify/callback`. Set the Paystack dashboard's
+   webhook URL to `https://ileotaku.com/api/paystack/webhook`. Do not
+   perform real Paystack transactions merely to check the URL.
+6. After a deliberate production deployment, check `https://ileotaku.com/join?ref=CODE`
+   end-to-end with *two fresh staging/test identities*, and verify that the
+   referrer earns 30 coins, the newcomer earns 10 coins, and refreshing/replaying
+   the redeem call adds **zero** additional coins.
+7. Check `https://ileotaku.com/sitemap.xml`,
+   `https://ileotaku.com/robots.txt`, Google sign-in, social share previews,
+   push links, Spotify redirects, and the old `/ref/CODE` legacy redirect.
+
+**Do not merge this draft PR until the Firebase security rules and the new
+referral endpoints have been staged and tested together.** The new rules
+protect `referralCodes`, `referralClaims`, referral stats and coin balance
+from browser writes; the backend uses the Firebase Admin service-account
+credential.
 
 ## Before public launch
 
-Run the beta data wipe once you're ready to open the platform to real users — see
+An optional beta data wipe exists, but it is irreversible and must **never** be run automatically. Back up and get explicit approval before using it — see
 `scripts/wipe-beta-data.js` and `SETUP.md`'s Pre-Launch section:
 
 ```bash

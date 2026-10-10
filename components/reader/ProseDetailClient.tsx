@@ -21,7 +21,8 @@ import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import { isAdultReader } from "@/lib/ageGate";
 import { useAuth } from "@/hooks/useAuth";
 import { getOptimizedImageUrl } from "@/lib/cloudinary";
-import { subscribeToRatings } from "@/lib/firestore";
+import { getUserProfile, subscribeToRatings } from "@/lib/firestore";
+import { canPriceChapters } from "@/lib/chapterPricing";
 import {
   getPublishedSeries,
   listCreatorProseWorks,
@@ -57,8 +58,8 @@ function HeaderRatingRow({ seriesId }: { seriesId: string }) {
   );
 }
 
-function ChapterRow({ workId, chapter, index }: { workId: string; chapter: PublishedChapter; index: number }) {
-  const locked = chapter.coinPrice > 0;
+function ChapterRow({ workId, chapter, index, canCharge }: { workId: string; chapter: PublishedChapter; index: number; canCharge: boolean }) {
+  const locked = canCharge && index >= 5 && chapter.coinPrice > 0 && chapter.coinPrice <= 15;
   return (
     <Link
       href={`/story/${workId}/read/${index + 1}`}
@@ -131,6 +132,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
   const [series, setSeries] = useState<PublishedSeries | null | undefined>(undefined);
   const [chapters, setChapters] = useState<PublishedChapter[]>([]);
   const [related, setRelated] = useState<PublishedSeries[]>([]);
+  const [canCharge, setCanCharge] = useState(false);
 
   // Missing Features sprint, Part 18 — the age gate. Runs once the series has actually loaded (not
   // on every render) so a brief "profile still loading" window never bounces an adult reader.
@@ -158,6 +160,17 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
       unsub();
     };
   }, [workId]);
+
+  useEffect(() => {
+    let active = true;
+    setCanCharge(false);
+    if (series?.authorId && !series.isClassic) {
+      getUserProfile(series.authorId).then((author) => {
+        if (active) setCanCharge(canPriceChapters(author));
+      }).catch(() => {});
+    }
+    return () => { active = false; };
+  }, [series?.authorId, series?.isClassic]);
 
   if (series === null) notFound();
 
@@ -196,7 +209,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-cinzel text-2xl text-gold sm:text-3xl">{series.title}</h1>
               <span className="badge-plat inline-flex items-center gap-1 whitespace-nowrap">
-                <Sparkles className="h-3.5 w-3.5" /> African Original 🌍
+                <Sparkles className="h-3.5 w-3.5" /> {series.isClassic ? "📚 Classic" : "African Original 🌍"}
               </span>
             </div>
             {series.authorName && <p className="mt-1 font-noto text-sm text-muted">by {series.authorName}</p>}
@@ -219,10 +232,11 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
               </div>
             )}
 
+            {series.isClassic && <p className="mt-3 font-noto text-xs font-semibold text-gold">Public domain text · Free forever</p>}
             <HeaderRatingRow seriesId={workId} />
 
             <div className="mt-4">
-              <SeriesScheduleSection workId={workId} series={series} />
+              {!series.isClassic && <SeriesScheduleSection workId={workId} series={series} />}
             </div>
 
             {series.trailerUrl && (
@@ -271,7 +285,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
             ) : (
               <div className="flex flex-col gap-2">
                 {chapters.map((c, i) => (
-                  <ChapterRow key={c.id} workId={workId} chapter={c} index={i} />
+                  <ChapterRow key={c.id} workId={workId} chapter={c} index={i} canCharge={canCharge && !series.isClassic} />
                 ))}
               </div>
             )}
@@ -299,8 +313,8 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
                 </div>
               )}
               <div className="mt-4 flex flex-wrap gap-2">
-                <FollowButton targetUid={series.authorId} hideCount />
-                <TipCreatorButton creatorId={series.authorId} creatorName={series.authorName} mangaId={workId} />
+                {!series.isClassic && <FollowButton targetUid={series.authorId} hideCount />}
+                {!series.isClassic && <TipCreatorButton creatorId={series.authorId} creatorName={series.authorName} mangaId={workId} />}
               </div>
             </div>
 
