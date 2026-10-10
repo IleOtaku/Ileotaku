@@ -16,6 +16,9 @@ function TrendingFallback() {
   );
 }
 
+// This page queries the live catalog. Never try Firestore during CI prerendering.
+export const dynamic = "force-dynamic";
+
 export default async function Home() {
   const africanOriginals = await getAfricanOriginals(3);
   return (
