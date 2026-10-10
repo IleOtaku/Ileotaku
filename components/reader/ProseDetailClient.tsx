@@ -131,6 +131,9 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
   const { profile } = useAuth();
   const [series, setSeries] = useState<PublishedSeries | null | undefined>(undefined);
   const [chapters, setChapters] = useState<PublishedChapter[]>([]);
+  const [chapterLoading, setChapterLoading] = useState(true);
+  const [chapterError, setChapterError] = useState<string | null>(null);
+  const [chapterRetry, setChapterRetry] = useState(0);
   const [related, setRelated] = useState<PublishedSeries[]>([]);
   const [canCharge, setCanCharge] = useState(false);
 
@@ -144,11 +147,16 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
 
   useEffect(() => {
     let cancelled = false;
+    setChapterLoading(true);
+    setChapterError(null);
     getPublishedSeries(workId).then((s) => {
       if (!cancelled) setSeries(s);
     });
     const unsub = subscribeToSeriesChapters(workId, (c) => {
       if (!cancelled) setChapters(c);
+    }, {
+      onSuccess: () => { if (!cancelled) { setChapterLoading(false); setChapterError(null); } },
+      onError: (error) => { if (!cancelled) { setChapterLoading(false); setChapterError(error.message); } },
     });
     listCreatorProseWorks(8)
       .then((works) => {
@@ -159,7 +167,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
       cancelled = true;
       unsub();
     };
-  }, [workId]);
+  }, [workId, chapterRetry]);
 
   useEffect(() => {
     let active = true;
@@ -280,8 +288,36 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
         <div className="mt-12 grid grid-cols-1 gap-10 overflow-x-hidden lg:grid-cols-[1fr_280px]">
           <div className="min-w-0">
             <h2 className="mb-4 font-cinzel text-xl text-text">Chapters</h2>
-            {chapters.length === 0 ? (
-              <p className="font-noto text-sm text-muted">No chapters published yet.</p>
+            {chapterError && (
+              <div role="alert" className="mb-4 rounded-xl border border-clay/40 bg-clay/10 p-4">
+                <p className="font-syne text-sm font-semibold text-clay2">Couldn't load chapters</p>
+                <p className="mt-1 font-noto text-xs text-muted">{chapterError}</p>
+                <button type="button" onClick={() => setChapterRetry((n) => n + 1)}
+                  className="mt-3 rounded-full bg-clay px-4 py-2 font-noto text-xs font-semibold text-ivory">
+                  Retry chapter list
+                </button>
+              </div>
+            )}
+            {chapterLoading && chapters.length === 0 ? (
+              <div aria-label="Loading chapters" className="flex flex-col gap-2">
+                <Skeleton className="h-14 w-full rounded-xl" />
+                <Skeleton className="h-14 w-full rounded-xl" />
+                <Skeleton className="h-14 w-full rounded-xl" />
+              </div>
+            ) : chapters.length === 0 && !chapterError ? (
+              <div className="rounded-xl border border-bg4 bg-bg2 p-4">
+                <p className="font-noto text-sm text-muted">No published chapter records were returned.</p>
+                {series.chapterCount > 0 && (
+                  <p className="mt-2 font-noto text-xs text-clay2">
+                    This book reports {series.chapterCount} chapters, but the chapter index is empty.
+                    The publisher should check chapter records and publication status.
+                  </p>
+                )}
+                <button type="button" onClick={() => setChapterRetry((n) => n + 1)}
+                  className="mt-3 rounded-full border border-bg4 px-3 py-2 font-noto text-xs text-text">
+                  Refresh chapters
+                </button>
+              </div>
             ) : (
               <div className="flex flex-col gap-2">
                 {chapters.map((c) => (
