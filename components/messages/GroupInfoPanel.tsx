@@ -173,12 +173,12 @@ export default function GroupInfoPanel({
     setMediaLoading(true);
     let cancelled = false;
     setMediaError(false);
-    getConversationMedia(conversation.id)
+    getConversationMedia(conversation.id, 12, user?.uid)
       .then(result => { if (!cancelled) setMedia(result); })
       .catch(() => { if (!cancelled) setMediaError(true); })
       .finally(() => { if (!cancelled) setMediaLoading(false); });
     return () => { cancelled = true; };
-  }, [open, conversation.id]);
+  }, [open, conversation.id, user?.uid]);
 
   // Group verification: this group's application (if any) — only a group admin can see/file it.
   useEffect(() => {
