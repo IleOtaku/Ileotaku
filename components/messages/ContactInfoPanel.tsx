@@ -36,7 +36,7 @@ import {
   unmuteConversation,
   type DisappearingDuration,
 } from "@/lib/dms";
-import { getVideoThumbnail } from "@/lib/cloudinary";
+import SharedMediaThumbnail from "./SharedMediaThumbnail";
 import { subscribeToUserStatus, type OnlineStatus } from "@/lib/onlineStatus";
 import type { Conversation, DMMessage, UserProfile } from "@/types";
 import BubbleStylePicker from "./BubbleStylePicker";
@@ -337,13 +337,7 @@ export default function ContactInfoPanel({
                   <div className="grid grid-cols-4 gap-1.5">
                     {media.map((m) => (
                       <div key={m.id} className="aspect-square overflow-hidden rounded-lg bg-bg3">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          loading="lazy"
-                          src={m.mediaType === "video" ? getVideoThumbnail(m.mediaUrl ?? "") : m.mediaUrl}
-                          alt=""
-                          className="h-full w-full object-cover"
-                        />
+                        <SharedMediaThumbnail url={m.mediaUrl} isVideo={m.mediaType === "video"} />
                       </div>
                     ))}
                   </div>
