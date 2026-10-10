@@ -83,8 +83,8 @@ export default function AnimationDetailClient({ id }: { id: string }) {
       : episode?.officialUrl ? <div className="flex aspect-video flex-col items-center justify-center gap-4 rounded-2xl border border-bg4 bg-bg2 p-5 text-center">
         <p className="max-w-lg font-noto text-sm text-muted">
           {series.source === "official_external"
-            ? "Watch the full episodes on the rightsholder&apos;s official YouTube channel. Availability depends on YouTube and your region. No episodes are hosted or charged for by ÍléOtaku."
-            : "Watch this open-source anime on its creator&apos;s official site. ÍléOtaku links to the release rather than copying its original soundtrack."}
+            ? "Watch the full episodes on the rightsholder\'s official YouTube channel. Availability depends on YouTube and your region. No episodes are hosted or charged for by ÍléOtaku."
+            : "Watch this open-source anime on its creator\'s official site. ÍléOtaku links to the release rather than copying its original soundtrack."}
         </p>
         <a className="btn-primary" href={episode.officialUrl} target="_blank" rel="noopener noreferrer">
           {series.source === "official_external" ? "Open official YouTube playlist ↗" : "Watch on creator&apos;s site ↗"}
