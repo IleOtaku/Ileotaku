@@ -311,7 +311,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
             <h2 className="mb-4 font-cinzel text-xl text-text">Chapters</h2>
             {chapterError && (
               <div role="alert" className="mb-4 rounded-xl border border-clay/40 bg-clay/10 p-4">
-                <p className="font-syne text-sm font-semibold text-clay2">Couldn't load chapters</p>
+                <p className="font-syne text-sm font-semibold text-clay2">Could not load chapters</p>
                 <p className="mt-1 font-noto text-xs text-muted">{chapterError}</p>
                 <button type="button" onClick={() => setChapterRetry((n) => n + 1)}
                   className="mt-3 rounded-full bg-clay px-4 py-2 font-noto text-xs font-semibold text-ivory">
