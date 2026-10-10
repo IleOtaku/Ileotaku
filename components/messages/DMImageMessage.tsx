@@ -19,6 +19,7 @@ export interface DMImageMessageProps {
   /** False for view-controlled media — hides the fullscreen viewer's Download button and blocks
    * the native right-click "Save image as" menu. Defaults to true. */
   allowDownload?: boolean;
+  privacyViewerUid?: string;
 }
 
 const CARD_WIDTH = 280;
@@ -31,7 +32,7 @@ const CARD_WIDTH = 280;
  * 5+ = 2x2 with "+N" over the last cell. Every photo in a group shares the one rounded container.
  * The card has an explicit pixel width on purpose: a box sized only by aspect-ratio collapses to 0 wide
  * inside a shrink-to-fit bubble. */
-export function DMImageMessage({ url, urls, caption, isOwn, width, height, allowDownload = true }: DMImageMessageProps) {
+export function DMImageMessage({ url, urls, caption, isOwn, width, height, allowDownload = true, privacyViewerUid }: DMImageMessageProps) {
   const all = urls && urls.length > 0 ? urls : [url];
   const [loaded, setLoaded] = useState<Record<number, boolean>>({});
   const [failed, setFailed] = useState<Record<number, boolean>>({});
@@ -108,7 +109,7 @@ export function DMImageMessage({ url, urls, caption, isOwn, width, height, allow
       </div>
 
       {viewerIndex !== null && (
-        <ImageViewer urls={all} startIndex={viewerIndex} onClose={() => setViewerIndex(null)} allowDownload={allowDownload} />
+        <ImageViewer urls={all} startIndex={viewerIndex} onClose={() => setViewerIndex(null)} allowDownload={allowDownload} privacyViewerUid={privacyViewerUid} />
       )}
     </>
   );
