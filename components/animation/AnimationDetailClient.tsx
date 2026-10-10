@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -13,6 +13,8 @@ export default function AnimationDetailClient({ id }: { id: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reporting, setReporting] = useState(false);
+  const activeWatch = useRef("");
+  const finishedWatch = useRef(new Set<string>());
   useEffect(() => {
     let live = true;
     Promise.all([
@@ -28,6 +30,29 @@ export default function AnimationDetailClient({ id }: { id: string }) {
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [id]);
+  async function recordWatch(action: "start" | "complete", episodeId: string) {
+    if (!user || series?.source !== "creator") return;
+    try {
+      const token = await user.getIdToken();
+      await fetch("/api/animation/watch", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ seriesId: id, episodeId, action }),
+      });
+    } catch {
+      // Watch analytics must not interrupt video playback.
+    }
+  }
+  function onStartWatch(episodeId: string) {
+    if (activeWatch.current === episodeId) return;
+    activeWatch.current = episodeId;
+    void recordWatch("start", episodeId);
+  }
+  function onProgressWatch(episodeId: string, seconds: number) {
+    if (seconds < 30 || finishedWatch.current.has(episodeId)) return;
+    finishedWatch.current.add(episodeId);
+    void recordWatch("complete", episodeId);
+  }
   async function reportCopyright() {
     if (!user) return toast.error("Sign in to report a copyright violation.");
     const description = window.prompt("Identify the copyrighted work and provide a link to the original rights holder or evidence.");
@@ -52,6 +77,8 @@ export default function AnimationDetailClient({ id }: { id: string }) {
     <h1 className="font-cinzel text-3xl text-text">{series.title}</h1>
     {episode?.videoUrl ? <video key={episode.id} src={episode.videoUrl}
       poster={episode.posterUrl || series.posterUrl || undefined} controls playsInline preload="metadata"
+      onPlay={() => onStartWatch(episode.id)}
+      onTimeUpdate={(e) => onProgressWatch(episode.id, e.currentTarget.currentTime)}
       controlsList="nodownload" className="aspect-video w-full rounded-2xl bg-black" />
       : episode?.officialUrl ? <div className="flex aspect-video flex-col items-center justify-center gap-4 rounded-2xl border border-bg4 bg-bg2 p-5 text-center">
         <p className="max-w-lg font-noto text-sm text-muted">This open-source anime episode is available on its creator's official website. ÍléOtaku links to the authorized original rather than rehosting its soundtrack or release.</p>
