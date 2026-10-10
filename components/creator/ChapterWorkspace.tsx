@@ -1,14 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
 import {
-  AlignLeft, ArrowDown, ArrowLeft, ArrowUp, BookOpen, Bold, Check, Clock3, CloudUpload,
-  Columns2, Eye, EyeOff, FileText, Focus, GripVertical, ImagePlus, Italic, Keyboard,
-  Loader2, Maximize2, Minus, MoreHorizontal, Plus, Save, ShieldCheck, Sparkles,
-  Trash2, X,
+  ArrowDown, ArrowLeft, ArrowUp, BookOpen, Bold, CloudUpload,
+  GripVertical, ImagePlus, Italic, Keyboard,
+  Loader2, Maximize2, Minus, Plus, Save, ShieldCheck, Sparkles,
+  Trash2,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getCreatorWorks } from "@/lib/firestore";
