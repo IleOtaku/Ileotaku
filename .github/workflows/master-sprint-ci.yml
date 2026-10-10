@@ -76,3 +76,34 @@ jobs:
         run: npm ci
       - name: Validate 5 randomly-selected popular eligible classics, without Firestore writes
         run: node scripts/import-classics.js --limit=5
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Report known production dependency advisories
+        shell: bash
+        run: |
+          npm audit --omit=dev --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node - "$RUNNER_TEMP/npm-audit.json" <<'NODE'
+          const fs = require("node:fs");
+          const p = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          const problems = Object.entries(p.vulnerabilities || {}).map(([name,v]) => ({
+            package: name, severity: v.severity, range: v.range,
+            fixAvailable: v.fixAvailable
+          }));
+          const summary = p.metadata?.vulnerabilities || {};
+          console.log("Production dependency audit:", JSON.stringify(summary));
+          for (const row of problems.filter(v=>["critical","high"].includes(v.severity))) console.log(JSON.stringify(row));
+          if ((summary.critical || 0) > 0) {
+            console.error("Critical dependency advisories remain open. Do not release.");
+            process.exitCode = 1;
+          }
+          NODE
