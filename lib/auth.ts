@@ -16,7 +16,7 @@ import { auth, db, googleProvider } from "./firebase";
 import { logError } from "./errorLogger";
 import { getUserProfile, updateLastActive, updateUserPrefs, upsertUserProfile } from "./firestore";
 import { setOffline } from "./onlineStatus";
-import { applyReferral, ensureReferralCode, REFERRAL_STORAGE_KEY } from "./referrals";
+import { ensureReferralCode, redeemPendingReferral } from "./referrals";
 
 /** Creates an email/password account, sets the Auth display name, and seeds the Firestore profile.
  * `birthYear` (Missing Features sprint, Part 18's age gate) is optional only so every OTHER
@@ -122,23 +122,10 @@ export async function signInSocial(): Promise<UserCredential> {
       isPlatinum: false,
       referralStats: { referred: [], totalCoins: 0 },
     });
-    // Audit fix (master sprint Part E): social signup bypassed the referral system entirely.
-    // SocialButtons renders on the signup page, so a Google user arriving via /join?ref=CODE left
-    // the code sitting in localStorage and NEITHER side was ever credited — only SignupForm (the
-    // email path) ran this. Age verification is still not collected here; a social signup has no
-    // birthYear, so `isAdult` stays unset and the age gate treats them as a minor (R-rated content
-    // hidden) until they set it from Settings → Update age. That fails safe, unlike the referral.
     await ensureReferralCode(cred.user.uid).catch(() => {});
-    try {
-      const referralCode = localStorage.getItem(REFERRAL_STORAGE_KEY);
-      if (referralCode) {
-        await applyReferral(cred.user.uid, referralCode);
-        localStorage.removeItem(REFERRAL_STORAGE_KEY);
-      }
-    } catch {
-      // Storage unavailable — signup itself already succeeded.
-    }
+
   }
+  await redeemPendingReferral(cred.user.uid).catch(() => {});
   await updateLastActive(cred.user.uid);
   return cred;
 }

@@ -8,8 +8,7 @@ import toast from "react-hot-toast";
 import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { friendlyError, signUpEmail } from "@/lib/auth";
-import { applyReferral, ensureReferralCode } from "@/lib/referrals";
-import { REFERRAL_STORAGE_KEY } from "@/lib/referrals";
+import { redeemPendingReferral, ensureReferralCode } from "@/lib/referrals";
 import SocialButtons from "./SocialButtons";
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -64,18 +63,12 @@ export default function SignupForm() {
     try {
       const cred = await signUpEmail(`${firstName.trim()} ${lastName.trim()}`.trim(), email.trim(), password, Number(birthYear));
 
-      // Missing Features sprint, Part 15 — every account gets its own referral code, and if this
-      // signup arrived via /join?ref=..., both sides get credited now that the account is real.
+      // Create a unique server-reserved code and settle a pending invite exactly
+      // once. Failed settlements retain the referral for retry after sign-in.
       await ensureReferralCode(cred.user.uid).catch(() => {});
-      try {
-        const referralCode = localStorage.getItem(REFERRAL_STORAGE_KEY);
-        if (referralCode) {
-          await applyReferral(cred.user.uid, referralCode);
-          localStorage.removeItem(REFERRAL_STORAGE_KEY);
-        }
-      } catch {
-        // Storage unavailable — referral just isn't credited, signup itself already succeeded.
-      }
+      await redeemPendingReferral(cred.user.uid).catch((error) => {
+        toast.error(error instanceof Error ? error.message : "Referral reward is pending. You can retry after sign-in.");
+      });
 
       setSuccess(true);
       setTimeout(() => router.push("/reader"), 1800);

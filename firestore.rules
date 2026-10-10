@@ -103,6 +103,12 @@ service cloud.firestore {
         && p.get('coins', 0) == 0
         && p.get('lastRouletteSpin', null) == null
         && p.get('streakDays', []).size() == 0
+        && p.get('referralCode', null) == null
+        && p.get('referredBy', null) == null
+        && p.get('referralCount', 0) == 0
+        && p.get('referralCoins', 0) == 0
+        && p.get('referralStats', {}).get('referred', []).size() == 0
+        && p.get('referralStats', {}).get('totalCoins', 0) == 0
         && p.get('strikeCount', 0) == 0
         && p.get('suspendedUntil', null) == null
         && p.get('isBanned', false) == false
@@ -129,6 +135,13 @@ service cloud.firestore {
         // Direct user coin writes are prohibited; every credit and spend has
         // moved to authenticated Admin SDK transactions.
         && next.get('coins', 0) == prev.get('coins', 0)
+        // Referral codes and rewards are only issued by authenticated server
+        // transactions; client writes may not forge codes or referral counts.
+        && next.get('referralCode', null) == prev.get('referralCode', null)
+        && next.get('referredBy', null) == prev.get('referredBy', null)
+        && next.get('referralStats', {}) == prev.get('referralStats', {})
+        && next.get('referralCount', 0) == prev.get('referralCount', 0)
+        && next.get('referralCoins', 0) == prev.get('referralCoins', 0)
         && next.get('lastRouletteSpin', null) == prev.get('lastRouletteSpin', null)
         && next.get('streakDays', []) == prev.get('streakDays', [])
         && next.get('role', 'reader') != 'admin'
@@ -161,6 +174,15 @@ service cloud.firestore {
     match /handles/{handle} {
       allow read: if isSignedIn();
       allow write: if isSignedIn() && (resource == null || resource.data.uid == request.auth.uid);
+    }
+
+    // Server-only registry and one-time redemption markers. Existing
+    // handle-based legacy codes are resolved from users/referralCode.
+    match /referralCodes/{code} {
+      allow read, write: if false;
+    }
+    match /referralClaims/{userId} {
+      allow read, write: if false;
     }
 
     // ---------------------------- users ----------------------------

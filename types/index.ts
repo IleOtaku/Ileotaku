@@ -40,8 +40,10 @@ export interface UserProfile {
    * (with a 📌 badge) on their profile's Posts tab. */
   pinnedPosts?: string[];
   /** Missing Features sprint, Part 15 — this account's own referral code (their handle, once set,
-   * or a short random code assigned at signup). `ileotaku.vercel.app/join?ref={referralCode}`. */
+   * or a short random code assigned at signup). `ileotaku.com/join?ref={referralCode}`. */
   referralCode?: string;
+  /** Credited at most once for the account, using a trusted server claim record. */
+  referredBy?: string;
   referralStats?: { referred: string[]; totalCoins: number };
   /** Missing Features sprint, Part 17 — UI language, independent of any creator content's own
    * (untranslated) language. Persisted to Firestore for a signed-in reader; a logged-out visitor's

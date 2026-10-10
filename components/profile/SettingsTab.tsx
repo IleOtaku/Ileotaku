@@ -37,6 +37,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { deleteMyAccount, friendlyError, hasPasswordProvider, resetPassword } from "@/lib/auth";
 import { subscribeToBlockedUsers, unblockUser } from "@/lib/blocking";
 import { getHistory, getUserProfile, updateUserPrefs } from "@/lib/firestore";
+import { ensureReferralCode, referralLink } from "@/lib/referrals";
 import { getMyBugReports } from "@/lib/admin";
 import { setStoredLocale, type AppLocale } from "@/lib/i18n";
 import {
@@ -340,8 +341,14 @@ export default function SettingsTab() {
     }
   }
 
-  const referralSlug = profile?.handle || user?.uid || "";
-  const referralUrl = referralSlug ? `https://ileotaku.com/ref/${referralSlug}` : "";
+  const [issuedReferralCode, setIssuedReferralCode] = useState("");
+  useEffect(() => {
+    if (!user) return;
+    if (profile?.referralCode) return;
+    ensureReferralCode(user.uid).then(setIssuedReferralCode).catch(() => {});
+  }, [user, profile?.referralCode]);
+  const code = profile?.referralCode || issuedReferralCode;
+  const referralUrl = code ? referralLink(code) : "";
 
   async function handleCopyReferral() {
     if (!referralUrl) return;
@@ -1100,11 +1107,11 @@ export default function SettingsTab() {
           </div>
           <div className="flex gap-6 border-t border-bg4 pt-4">
             <div>
-              <p className="font-cinzel text-lg text-gold">{profile?.referralCount ?? 0}</p>
+              <p className="font-cinzel text-lg text-gold">{profile?.referralCount ?? profile?.referralStats?.referred.length ?? 0}</p>
               <p className="font-noto text-xs text-muted">Referrals</p>
             </div>
             <div>
-              <p className="font-cinzel text-lg text-gold2">{profile?.referralCoins ?? 0}</p>
+              <p className="font-cinzel text-lg text-gold2">{profile?.referralCoins ?? profile?.referralStats?.totalCoins ?? 0}</p>
               <p className="font-noto text-xs text-muted">Coins earned</p>
             </div>
           </div>

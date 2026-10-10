@@ -21,7 +21,10 @@ export default function JoinRedirectClient() {
         // Private browsing / storage disabled — the referral just won't be credited, signup still works.
       }
     }
-    router.replace("/auth/signup");
+    const next = ref && /^[A-Za-z0-9_-]{3,40}$/.test(ref)
+      ? `/auth/signup?ref=${encodeURIComponent(ref)}`
+      : "/auth/signup";
+    router.replace(next);
   }, [searchParams, router]);
 
   return (

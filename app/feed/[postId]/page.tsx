@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: SinglePostPageProps): Promise
   return { title: post ? `${post.displayName} on ÍléOtaku` : "Post" };
 }
 
-/** Shared-link landing page for one feed post — https://ileotaku.vercel.app/feed/[postId], per
+/** Shared-link landing page for one feed post — https://ileotaku.com/feed/[postId], per
  * the TikTok Feed Overhaul spec's share-sheet Copy Link/native-share URL. Renders the exact same
  * full-viewport TikTokFeedItem the main feed does, just as a single slide with a way back to the
  * full feed instead of a snap-scroll stack. */
