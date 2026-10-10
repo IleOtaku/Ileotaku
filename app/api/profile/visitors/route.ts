@@ -1,4 +1,5 @@
 import { Timestamp } from "firebase-admin/firestore";
+import { getMessaging } from "firebase-admin/messaging";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 
 export const dynamic = "force-dynamic";
@@ -62,13 +63,29 @@ export async function POST(request: Request) {
       visitorUid: caller.uid, visitedAt: Timestamp.now(), isAnonymous,
     });
     if (!recent || Date.now()-recent>3600000) {
+      const notificationBody = isAnonymous ? "Someone viewed your profile 👁" :
+        `${String(caller.profile.displayName ?? "Someone")} viewed your profile`;
       await db.collection("users").doc(body.profileUid).collection("notifications").add({
         type: "PROFILE_VISIT",
         title: "New profile visitor",
-        body: isAnonymous ? "Someone viewed your profile 👁" :
-          `${String(caller.profile.displayName ?? "Someone")} viewed your profile`,
+        body: notificationBody,
         actionURL: "/profile", isRead: false, createdAt: new Date().toISOString(),
       });
+      // Preserve the original event's optional push notification without
+      // exposing any recipient FCM tokens or masked visitor IDs to the client.
+      const targetProfile = target.data()!;
+      if (targetProfile.notificationPreferences?.profileVisit !== false) {
+        const tokens = Array.isArray(targetProfile.fcmTokens)
+          ? targetProfile.fcmTokens.filter((token: unknown): token is string =>
+              typeof token === "string" && token.length > 12).slice(0, 8) : [];
+        if (tokens.length) {
+          await getMessaging().sendEachForMulticast({
+            tokens, notification: { title: "New profile visitor", body: notificationBody },
+            data: { url: "/profile", type: "PROFILE_VISIT" },
+            webpush: { fcmOptions: { link: "/profile" } },
+          }).catch(error => console.error("[profile visitor push]", error));
+        }
+      }
     }
     return Response.json({ success: true });
   });
