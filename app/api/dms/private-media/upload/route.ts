@@ -38,6 +38,19 @@ export async function POST(request: Request) {
       throw new HttpError(403, "You are not in this conversation.");
 
     const { cloud, key, secret } = config();
+    // Bounded grants so a compromised account cannot request unlimited
+    // authenticated uploads. The counter is server-owned, never writable by
+    // a browser via Firestore.
+    const day = new Date().toISOString().slice(0, 10);
+    const quotaRef = adminDb().collection("dmPrivateUploadQuotas").doc(uid + "_" + day);
+    await adminDb().runTransaction(async tx => {
+      const quota = await tx.get(quotaRef);
+      const field = resourceType === "video" ? "videos" : "images";
+      const current = Number(quota.data()?.[field] || 0);
+      if (current >= (resourceType === "video" ? 10 : 50))
+        throw new HttpError(429, "Daily private media upload limit reached.");
+      tx.set(quotaRef, { [field]: current + 1, updatedAt: new Date().toISOString() }, { merge: true });
+    });
     const timestamp = String(Math.floor(Date.now() / 1000));
     const publicId = `secure-dms/${conversationId}/${uid}/${randomUUID().replace(/-/g, "")}`;
     // Signed upload, fixed authenticated delivery type, no unsigned preset,
