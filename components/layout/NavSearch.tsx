@@ -74,12 +74,12 @@ export default function NavSearch() {
           {mangaResults.length > 0 && (
             <div>
               <p className="px-4 pb-1 pt-3 font-syne text-[10px] font-bold uppercase tracking-wide text-muted">
-                Manga
+                Books & Comics
               </p>
               {mangaResults.map((m) => (
                 <Link
                   key={m.id}
-                  href={`/manga/${encodeURIComponent(m.id)}?from=search`}
+                  href={`${m.format?.toLowerCase() === "prose" ? "/story" : "/manga"}/${encodeURIComponent(m.id)}${m.format?.toLowerCase() === "prose" ? "" : "?from=search"}`}
                   onClick={() => setOpen(false)}
                   className="flex items-center gap-3 px-4 py-2 transition-colors hover:bg-bg4"
                 >
