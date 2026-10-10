@@ -57,7 +57,10 @@ guarantee any page is indexed or ranked**, nor any ranking for
 
 1. Open Google Search Console: https://search.google.com/search-console
 2. Verify a domain property for `ileotaku.com`, ideally DNS TXT, so
-   both `www` and bare domain are included.
+   both `www` and bare domain are included. Alternatively, a URL-prefix
+   Search Console property can use the public
+   `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` environment token to expose a
+   verification tag (redeploy after configuring).
 3. Submit `https://ileotaku.com/sitemap.xml` (or the primary canonical
    domain you use). Confirm it returns valid XML on production.
 4. In **URL Inspection**, enter an exact published book or public
