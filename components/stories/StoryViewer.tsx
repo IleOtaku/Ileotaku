@@ -280,7 +280,7 @@ export default function StoryViewer({ uids, startUid, storiesByUid, onClose, onA
 
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Story viewer" className="fixed inset-0 z-[1100] flex h-[100dvh] w-screen items-center justify-center overflow-hidden bg-black">
+    <div role="dialog" aria-modal="true" aria-label="Story viewer" onClick={event => event.stopPropagation()} className="fixed inset-0 z-[1100] flex h-[100dvh] w-screen items-center justify-center overflow-hidden bg-black">
       <div
         className="relative flex h-full min-h-0 w-full max-w-md flex-col overflow-hidden bg-black"
         onMouseEnter={pause}
