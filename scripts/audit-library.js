@@ -44,4 +44,16 @@ async function main() {
     await app.delete();
   }
 }
-main().catch(err => { console.error("Library status failed:", err.message); process.exitCode = 1; });
+main().catch(err => {
+  const code = String(err.code ?? "");
+  const details = String(err.message ?? "");
+  if (code === "7" || /PERMISSION_DENIED|insufficient permissions/i.test(details)) {
+    console.error("Library status failed: Firestore IAM access denied.");
+    console.error("The GitHub Actions FIREBASE_SERVICE_ACCOUNT needs Cloud Datastore Viewer (roles/datastore.viewer) to audit data in project ileotaku-17a2d.");
+    console.error("For future approved imports, Cloud Datastore User (roles/datastore.user) is required instead. Firestore Rules Admin alone cannot read documents.");
+    console.error("Check the service account's client_email in the GitHub production secret privately; grant roles to that exact IAM principal.");
+  } else {
+    console.error("Library status failed:", details);
+  }
+  process.exitCode = 1;
+});
