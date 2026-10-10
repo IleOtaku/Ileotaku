@@ -53,7 +53,7 @@ export default function AdminAnimationReview() {
     <div className="space-y-6">
       <section className="rounded-2xl border border-gold/20 bg-bg2 p-5">
         <h2 className="font-cinzel text-xl text-text">Animation & Copyright Review</h2>
-        <p className="mt-2 font-noto text-sm text-muted">Nothing goes public without moderator approval. Inspect the video, rights evidence, soundtrack, credits and external sources. A user's checkbox is not evidence of distribution rights.</p>
+        <p className="mt-2 font-noto text-sm text-muted">Nothing goes public without moderator approval. Inspect the video, rights evidence, soundtrack, credits and external sources. A user&apos;s checkbox is not evidence of distribution rights.</p>
         <button onClick={() => void refresh()} type="button" className="btn-ghost mt-3">Refresh queue</button>
         <label className="mt-4 block font-noto text-xs text-muted">Review decision note
           <textarea className="input-base mt-2 min-h-20 w-full" value={note} onChange={e => setNote(e.target.value)} placeholder="Reason for rejection, or license checks completed…" />
