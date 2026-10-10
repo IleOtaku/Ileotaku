@@ -6,7 +6,9 @@
  *   1. In the Firebase Console, go to Project Settings → Service Accounts →
  *      "Generate new private key" and save the downloaded file as `serviceAccountKey.json`
  *      in the project root (it's already covered by .gitignore — never commit it).
- *   2. Run: node scripts/seed-admin.js
+ *   2. Create admin@ileotaku.com under Firebase Authentication > Users with a private password.
+ *   3. Run: node scripts/seed-admin.js (or Firebase release operations > seed-admin).
+ *   Optional: ILEOTAKU_ADMIN_INITIAL_PASSWORD=... may create a missing account automatically.
  *
  * Requires serviceAccountKey.json — see the error message below if it's missing.
  */
@@ -26,34 +28,22 @@ const ADMIN_PASSWORD = process.env.ILEOTAKU_ADMIN_INITIAL_PASSWORD;
 const ADMIN_DISPLAY_NAME = "ÍléOtaku Admin";
 
 function initAdminApp() {
-  // scripts/seed-admin.js -> ".." -> project root, where serviceAccountKey.json lives.
+  // Production GitHub Actions uses its protected FIREBASE_SERVICE_ACCOUNT
+  // environment secret. Local development may instead use the ignored JSON file.
+  const secret = process.env.FIREBASE_SERVICE_ACCOUNT;
   const serviceAccountPath = path.join(__dirname, "..", "serviceAccountKey.json");
-
-  if (!fs.existsSync(serviceAccountPath)) {
-    console.error(`
-❌ serviceAccountKey.json not found at:
-   ${serviceAccountPath}
-
-This script authenticates as an admin using a Firebase service account key, not your
-personal Google login — you need to download one first:
-
-  1. Open the Firebase Console: https://console.firebase.google.com
-  2. Select this project, then go to Project Settings → Service Accounts.
-  3. Click "Generate new private key" and confirm the download.
-  4. Save the downloaded file as "serviceAccountKey.json" in the project root
-     (the same folder as package.json — NOT inside scripts/).
-
-It's already covered by .gitignore, so it's safe to keep locally — never commit it or
-share it, since it grants full admin access to your Firebase project.
-`);
-    process.exit(1);
+  let serviceAccount;
+  if (secret) {
+    serviceAccount = JSON.parse(secret);
+  } else if (fs.existsSync(serviceAccountPath)) {
+    serviceAccount = JSON.parse(fs.readFileSync(serviceAccountPath, "utf8"));
+  } else {
+    throw new Error("Missing FIREBASE_SERVICE_ACCOUNT or local serviceAccountKey.json.");
   }
-
-  // eslint-disable-next-line import/no-dynamic-require, global-require
-  const serviceAccount = require(serviceAccountPath);
-  return initializeApp({
-    credential: cert(serviceAccount),
-  });
+  if (serviceAccount.project_id !== "ileotaku-17a2d") {
+    throw new Error("Refusing to seed an admin account in the wrong Firebase project.");
+  }
+  return initializeApp({ credential: cert(serviceAccount) });
 }
 
 async function seedAdmin() {
@@ -116,10 +106,10 @@ async function seedAdmin() {
 
   console.log("\n✅ Admin account is ready.\n");
   console.log("──────────────────────────────────────────");
-  console.log("  ÍléOtaku Admin Credentials");
+  console.log("  ÍléOtaku Admin Login");
   console.log("──────────────────────────────────────────");
   console.log(`  Email:    ${ADMIN_EMAIL}`);
-  console.log(`  Password: ${ADMIN_PASSWORD}`);
+  console.log("  Password: privately chosen during Firebase Auth creation; never printed.");
   console.log(`  UID:      ${userRecord.uid}`);
   console.log("──────────────────────────────────────────");
   console.log("  Sign in at /auth/login with these credentials.");
