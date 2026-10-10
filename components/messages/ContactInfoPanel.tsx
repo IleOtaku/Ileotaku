@@ -237,7 +237,7 @@ export default function ContactInfoPanel({
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={{ type: "spring", damping: 30, stiffness: 300 }}
-            className="fixed inset-x-0 bottom-0 z-[131] flex max-h-[90vh] flex-col overflow-hidden rounded-t-2xl bg-bg2 shadow-2xl sm:inset-y-0 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:max-h-none sm:w-full sm:max-w-sm sm:rounded-none"
+            className="fixed inset-x-0 bottom-0 z-[131] flex max-h-[min(92dvh,900px)] flex-col overflow-hidden rounded-t-3xl border-t border-gold/20 bg-bg2 shadow-2xl sm:inset-y-0 sm:left-auto sm:right-0 sm:top-0 sm:h-full sm:max-h-none sm:w-full sm:max-w-sm sm:rounded-none sm:border-l sm:border-t-0"
           >
             {/* Plain (non-motion) wrapper for the swipe-down-to-dismiss drag offset — kept separate
                 from the motion.div above so this transform never fights the mount/exit spring's own
@@ -263,9 +263,9 @@ export default function ContactInfoPanel({
 
               <div className="flex-1 overflow-y-auto">
               {/* ---- Header: avatar, name, badges, status, Now Playing, Follow ---- */}
-              <div className="flex flex-col items-center gap-2 border-b border-bg4 px-4 py-6 text-center">
+              <div className="relative flex flex-col items-center gap-2 overflow-hidden border-b border-gold/15 bg-[radial-gradient(circle_at_top,rgba(212,168,67,.13),transparent_70%)] px-4 py-8 text-center">
                 <AvatarLightbox uid={otherUid} photoURL={otherProfile?.photoURL} displayName={otherName} size={96} />
-                <p className="font-cinzel text-lg text-gold">{otherName}</p>
+                <p className="max-w-full break-words font-cinzel text-xl leading-snug text-gold [overflow-wrap:anywhere]">{otherName}</p>
                 {otherProfile?.handle && <p className="font-noto text-sm text-muted">@{otherProfile.handle}</p>}
                 <div className="flex items-center gap-1.5">
                   <VerificationBadge user={otherProfile} size={16} />
@@ -281,20 +281,24 @@ export default function ContactInfoPanel({
                   </div>
                 )}
                 {user && user.uid !== otherUid && (
-                  <div className="mt-2">
+                  <div className="mt-3 flex w-full flex-wrap items-center justify-center gap-2">
                     <FollowButton targetUid={otherUid} />
+                    <Link href={`/profile/${encodeURIComponent(otherUid)}`} onClick={onClose}
+                      className="inline-flex items-center gap-2 rounded-full border border-gold/30 bg-gold/5 px-4 py-2 font-syne text-xs text-gold hover:bg-gold/15">
+                      <User className="h-4 w-4" /> Visit profile
+                    </Link>
                   </div>
                 )}
               </div>
 
               {/* ---- Mini profile stats ---- */}
-              <div className="grid grid-cols-2 gap-3 border-b border-bg4 px-4 py-4">
-                <div className="rounded-xl border border-bg4 bg-bg p-3 text-center">
+              <div className="grid grid-cols-2 gap-2 border-b border-gold/10 px-4 py-4">
+                <div className="rounded-2xl border border-gold/10 bg-bg p-3 text-center transition-colors hover:border-gold/25">
                   <BookOpen className="mx-auto h-4 w-4 text-gold" />
                   <p className="mt-1 font-cinzel text-base text-text">{(otherProfile?.chaptersRead ?? 0).toLocaleString()}</p>
                   <p className="font-noto text-[11px] text-muted">Chapters Read</p>
                 </div>
-                <button type="button" onClick={() => setFollowingOpen(true)} className="rounded-xl border border-bg4 bg-bg p-3 text-center hover:border-clay">
+                <button type="button" onClick={() => setFollowingOpen(true)} className="rounded-2xl border border-gold/10 bg-bg p-3 text-center transition-colors hover:border-gold/40">
                   <Users2 className="mx-auto h-4 w-4 text-gold" />
                   <p className="mt-1 font-cinzel text-base text-text">{(otherProfile?.following?.length ?? 0).toLocaleString()}</p>
                   <p className="font-noto text-[11px] text-muted">Following</p>
