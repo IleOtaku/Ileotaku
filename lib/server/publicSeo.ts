@@ -1,5 +1,6 @@
 import "server-only";
 import { adminDb } from "@/lib/server/firebaseAdmin";
+import { FieldPath, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://ileotaku.com").replace(/\/$/, "");
 
@@ -28,10 +29,26 @@ export async function seoWork(id: string): Promise<PublicWorkSeo | null> {
     return snap.exists ? publicWork(snap.data()!, snap.id) : null;
   } catch { return null; }
 }
-export async function seoWorks(limit = 1000): Promise<PublicWorkSeo[]> {
+export async function seoWorks(maxWorks = 3000): Promise<PublicWorkSeo[]> {
   try {
-    const snap = await adminDb().collection("publishedSeries").orderBy("publishedAt", "desc").limit(limit).get();
-    return snap.docs.map(x => publicWork(x.data(), x.id)).filter((x): x is PublicWorkSeo => !!x);
+    // Iterating IDs rather than publishedAt includes imported titles missing
+    // that historical field. Sitemap/search cannot discover pages we omit.
+    const all: PublicWorkSeo[] = [];
+    let cursor: QueryDocumentSnapshot | undefined;
+    while (all.length < maxWorks) {
+      let request = adminDb().collection("publishedSeries")
+        .orderBy(FieldPath.documentId()).limit(Math.min(400, maxWorks - all.length));
+      if (cursor) request = request.startAfter(cursor);
+      const snap = await request.get();
+      const batchSize = Math.min(400, maxWorks - all.length);
+      for (const item of snap.docs) {
+        const eligible = publicWork(item.data(), item.id);
+        if (eligible) all.push(eligible);
+      }
+      if (snap.empty || snap.size < batchSize) break;
+      cursor = snap.docs[snap.docs.length - 1];
+    }
+    return all.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
   } catch { return []; }
 }
 export function workPath(w: PublicWorkSeo) {
