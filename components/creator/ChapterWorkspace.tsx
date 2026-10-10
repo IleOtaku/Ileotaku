@@ -325,7 +325,7 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
       </div>
       {recovery && (
         <div className="mx-auto mt-5 flex max-w-5xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold/40 bg-gold/10 p-4 text-sm">
-          <div><p className="font-syne font-semibold text-gold">Unsaved writing recovered</p><p className="text-xs text-muted">A newer version was found in this browser tab. It hasn't been uploaded to the cloud.</p></div>
+          <div><p className="font-syne font-semibold text-gold">Unsaved writing recovered</p><p className="text-xs text-muted">A newer version was found in this browser tab. It hasn&apos;t been uploaded to the cloud.</p></div>
           <div className="flex gap-2"><button type="button" onClick={clearRecovery} className="btn-ghost text-xs">Discard local copy</button><button type="button" onClick={restoreRecovery} className="btn-primary text-xs">Restore text</button></div>
         </div>
       )}
