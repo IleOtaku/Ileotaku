@@ -1,7 +1,6 @@
 import { seoWork, workPath, SITE_URL } from "@/lib/server/publicSeo";
 import type { Metadata } from "next";
 import ProseDetailClient from "@/components/reader/ProseDetailClient";
-import { getPublishedSeries } from "@/lib/publishedSeries";
 
 interface StoryPageProps {
   params: Promise<{ workId: string }>;
