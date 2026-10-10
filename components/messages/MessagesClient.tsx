@@ -78,6 +78,7 @@ import { useDMStore } from "@/hooks/useDMStore";
 import { getBlockedUsers, isBlockedBy } from "@/lib/blocking";
 import { isSuspended, suspensionMessage } from "@/lib/suspension";
 import { uploadAnyFile, uploadImage, uploadImageWithProgress, uploadVideo, uploadVoiceNote } from "@/lib/cloudinary";
+import { uploadPrivateDM } from "@/lib/privateDMMedia";
 import {
   addReaction,
   archiveConversation,
@@ -1153,18 +1154,29 @@ export default function MessagesClient() {
         count: images.length,
         previewUrl: URL.createObjectURL(images[0].file),
         exec: async (onProgress) => {
-          const urls: string[] = [];
-          for (let i = 0; i < images.length; i++) {
-            const { secureUrl } = await uploadImageWithProgress(images[i].file, folder, (p) => onProgress(((i + p / 100) / images.length) * 100));
-            if (!secureUrl) throw new Error("Upload returned no URL.");
-            urls.push(secureUrl);
+          if (viewSettings?.mode === "view_once") {
+            // Fail closed: never store a public image URL for a new view-once DM.
+            const privateMedia = [];
+            for (let i = 0; i < images.length; i++) {
+              privateMedia.push(await uploadPrivateDM(images[i].file, convo, "image", p => onProgress(((i + p / 100) / images.length) * 100)));
+            }
+            await sendDM(convo, uid, text, {
+              mediaType: "image", privateMedia, viewSettings,
+              ...(images.length === 1 ? { mediaWidth: images[0].width, mediaHeight: images[0].height } : {}),
+            });
+          } else {
+            const urls: string[] = [];
+            for (let i = 0; i < images.length; i++) {
+              const { secureUrl } = await uploadImageWithProgress(images[i].file, folder, p => onProgress(((i + p / 100) / images.length) * 100));
+              if (!secureUrl) throw new Error("Upload returned no URL.");
+              urls.push(secureUrl);
+            }
+            await sendDM(convo, uid, text, {
+              mediaType: "image", mediaUrl: urls[0],
+              ...(urls.length > 1 ? { mediaUrls: urls } : { mediaWidth: images[0].width, mediaHeight: images[0].height }),
+              viewSettings,
+            });
           }
-          await sendDM(convo, uid, text, {
-            mediaType: "image",
-            mediaUrl: urls[0],
-            ...(urls.length > 1 ? { mediaUrls: urls } : { mediaWidth: images[0].width, mediaHeight: images[0].height }),
-            viewSettings,
-          });
         },
       });
     }
@@ -1175,16 +1187,20 @@ export default function MessagesClient() {
         kind: "video",
         previewUrl: URL.createObjectURL(video.file),
         exec: async (onProgress) => {
-          const { secureUrl } = await uploadVideo(video.file, folder, onProgress);
-          if (!secureUrl) throw new Error("Upload returned no URL.");
-          await sendDM(convo, uid, text, {
-            mediaType: "video",
-            mediaUrl: secureUrl,
-            mediaDuration: video.duration,
-            mediaWidth: video.width,
-            mediaHeight: video.height,
-            viewSettings,
-          });
+          if (viewSettings?.mode === "view_once") {
+            const protectedVideo = await uploadPrivateDM(video.file, convo, "video", onProgress);
+            await sendDM(convo, uid, text, {
+              mediaType: "video", privateMedia: [protectedVideo], viewSettings,
+              mediaDuration: video.duration, mediaWidth: video.width, mediaHeight: video.height,
+            });
+          } else {
+            const { secureUrl } = await uploadVideo(video.file, folder, onProgress);
+            if (!secureUrl) throw new Error("Upload returned no URL.");
+            await sendDM(convo, uid, text, {
+              mediaType: "video", mediaUrl: secureUrl, mediaDuration: video.duration,
+              mediaWidth: video.width, mediaHeight: video.height, viewSettings,
+            });
+          }
         },
       });
     }
