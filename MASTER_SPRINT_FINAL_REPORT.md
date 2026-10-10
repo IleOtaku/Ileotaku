@@ -104,6 +104,42 @@ These are code-level results. No user identities, payment details, live transact
 - Temporary write-enabled GitHub Actions package upgrade workflows were removed after completing their one-time operations.
 - **Remaining blockers are still real:** new Firestore rules are not deployed, production keys and Paystack webhook settings are unverified, historical payout ledger is unreconciled, private Cloudinary delivery remains unresolved, Classics import hit Gutendex HTTP 403, and no fully authenticated multi-persona staging acceptance audit has run.
 
+## Follow-up: ileotaku.com and referral recovery
+
+- New permanent sharing origin: `https://ileotaku.com`. Updated
+  `NEXT_PUBLIC_APP_URL` example, Open Graph base URL, sitemap, robots.txt,
+  notification clickthrough links, social link previews and deployment guidance.
+  Vercel's automatic preview URLs remain untouched by these code changes.
+- Personal referral links use `https://ileotaku.com/join?ref=CODE` on
+  Settings and profile. `/ref/CODE` redirects to the canonical entry point
+  to support legacy messages already sent.
+- `POST /api/referrals/code` issues a cryptographically random code in a
+  server-side Firestore reservation transaction. Existing code owners retain
+  their old codes.
+- `POST /api/apply-referral` validates the Firebase ID token, checks
+  the account creation date (within seven days), rejects self-referral,
+  accepts both modern and legacy code lookup, and atomically writes a
+  permanent `referralClaims/{newUid}` marker, two server-verified
+  transaction records, 30 referral coins and 10 newcomer coins.
+  Historical successful referrals listed in `referralStats.referred`
+  are not paid again.
+- Referrer statistics now populate both `referralStats` and the fields
+  `referralCount`/`referralCoins` displayed in Settings. Firestore
+  rules forbid client writes to any referral code, marker or reward field.
+- Email and Google signup both retain unsuccessful referral codes for retry.
+  `/join?ref=CODE` also carries the code in the signup URL in case
+  browser storage is disabled. Added emulator tests rejecting forged
+  referral fields, claim records and reserved codes.
+- **Unverified deployment requirements:** connect and verify the purchased
+  domain in Vercel, update Vercel production env vars, allow the hostname in
+  Firebase Auth, update Spotify callback allowlist and Paystack webhook URL.
+  Refer to `DEPLOY.md`; domain ownership alone does not configure DNS.
+  Production referral redemption has not been exercised with real accounts.
+- **Remaining abuse caveat:** idempotence prevents repeated credits for one
+  signup, but it cannot prove that multiple separately created email accounts
+  belong to distinct humans. Add email verification, App Check, or rate limits
+  if abuse becomes material.
+
 ## Conclusion
 
 **Code branch pushed; not a completed live launch.** This is a draft PR with substantial implemented work, green static checks on tested revisions, and transparent remaining blockers. Do not claim the platform fully pentested, the paywall unbreakable, or payments/live payouts certified.
