@@ -48,6 +48,14 @@ export async function GET(request: Request) {
     const workSnap = await db.collection("publishedSeries").doc(workId).get();
     if (!workSnap.exists || workSnap.data()?.isHidden === true) throw new HttpError(404, "Work not found.");
     const work = workSnap.data()!;
+    const uid = await optionalUid(request);
+    // UI age filters are not an access-control boundary. Apply the same
+    // explicit adult gate before returning either metadata or full text.
+    if (work.ageRating === "R") {
+      const viewer = uid ? await db.collection("users").doc(uid).get() : null;
+      if (!viewer?.exists || viewer.data()?.isAdult !== true)
+        throw new HttpError(403, "This work is restricted to age-verified adults.");
+    }
 
     if (chapterId === null) {
       const chapters = await db.collection("series").doc(workId).collection("chapters")
@@ -77,7 +85,6 @@ export async function GET(request: Request) {
     const isFree = chapterIsFree(work, chapter, author);
     // Even free chapters get a receipt, if the viewer is signed in.
     // The reward engine counts only distinct server-delivered chapter IDs.
-    const uid = await optionalUid(request);
     if (!isFree) {
       if (!uid) throw new HttpError(401, "Sign in to unlock this chapter.");
       const readerSnap = await db.collection("users").doc(uid).get();
