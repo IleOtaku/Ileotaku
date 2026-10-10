@@ -20,6 +20,7 @@ on:
           - library-status
           - inspect-book-chapters
           - seed-admin
+          - rotate-admin-password
       confirmation:
         description: "For a write operation, enter CONFIRM-ILEOTAKU-PRODUCTION"
         required: false
@@ -45,6 +46,7 @@ jobs:
     env:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       ILEOTAKU_ADMIN_INITIAL_PASSWORD: ${{ secrets.ILEOTAKU_ADMIN_INITIAL_PASSWORD }}
+      ILEOTAKU_ADMIN_NEW_PASSWORD: ${{ secrets.ILEOTAKU_ADMIN_NEW_PASSWORD }}
       GUTENDEX_API_ORIGIN: ${{ vars.GUTENDEX_API_ORIGIN }}
       OPERATION: ${{ inputs.operation }}
       CONFIRMATION: ${{ inputs.confirmation }}
@@ -66,7 +68,7 @@ jobs:
             echo "::error::Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT"
             exit 1
           fi
-          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "seed-admin" ]]; then
+          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
             if [[ "$CONFIRMATION" != "CONFIRM-ILEOTAKU-PRODUCTION" ]]; then
               echo "::error::Write operations require explicit production confirmation."
               exit 1
@@ -83,6 +85,7 @@ jobs:
           node --check scripts/seed-admin.js
           node --check scripts/audit-library.js
           node --check scripts/diagnose-book-chapters.js
+          node --check scripts/rotate-admin-password.js
           node --check scripts/audit-classics.js
           node --check scripts/backfill-chapter-pricing.js
       - name: Run selected operation
@@ -108,6 +111,8 @@ jobs:
               node scripts/diagnose-book-chapters.js ;;
             seed-admin)
               node scripts/seed-admin.js ;;
+            rotate-admin-password)
+              node scripts/rotate-admin-password.js ;;
             import-classics)
               node scripts/import-classics.js --apply
               node scripts/audit-classics.js ;;
