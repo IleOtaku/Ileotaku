@@ -12,6 +12,7 @@ on:
           - audit-chapter-prices
           - backfill-chapter-prices
           - classics-dry-run
+          - audit-classics
           - import-classics
           - deploy-firestore-rules
       confirmation:
@@ -62,6 +63,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/firebase-credentials.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-credentials.json" >> "$GITHUB_ENV"
           node --check scripts/import-classics.js
+          node --check scripts/audit-classics.js
           node --check scripts/backfill-chapter-pricing.js
       - name: Run selected operation
         shell: bash
@@ -74,8 +76,11 @@ jobs:
               node scripts/backfill-chapter-pricing.js --apply ;;
             classics-dry-run)
               node scripts/import-classics.js ;;
+            audit-classics)
+              node scripts/audit-classics.js ;;
             import-classics)
-              node scripts/import-classics.js --apply ;;
+              node scripts/import-classics.js --apply
+              node scripts/audit-classics.js ;;
             deploy-firestore-rules)
               npx --yes firebase-tools@14.23.0 deploy --only firestore:rules --project ileotaku-17a2d --non-interactive ;;
             *)
