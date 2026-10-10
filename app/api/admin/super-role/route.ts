@@ -2,7 +2,6 @@ import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseA
 
 export const dynamic = "force-dynamic";
 
-type RoleAction = "promote" | "demote";
 
 /**
  * Only the original/legacy super administrator (or founder) can appoint up to
