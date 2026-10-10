@@ -30,3 +30,29 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "private, no-store" } });
   });
 }
+
+export async function PATCH(request: Request) {
+  return handle(async () => {
+    const caller = await authenticate(request);
+    if (caller.profile.isAdmin !== true) throw new HttpError(403, "Admins only.");
+    const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+    const id = body.id;
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,420}$/.test(id) ||
+        !["resolved", "dismissed"].includes(String(body.status)))
+      throw new HttpError(400, "Invalid report resolution.");
+    const db = adminDb();
+    const ref = db.collection("animationReports").doc(id);
+    const audit = db.collection("animationModerationAudit").doc();
+    await db.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || snap.data()?.status !== "pending")
+        throw new HttpError(404, "Pending report not found.");
+      const when = new Date().toISOString();
+      tx.update(ref, { status: body.status, reviewNote: String(body.note || "").slice(0, 600),
+        reviewedAt: when, reviewedBy: caller.uid });
+      tx.create(audit, { action: "report_" + body.status, reportId: id,
+        moderatorUid: caller.uid, createdAt: when });
+    });
+    return Response.json({ success: true });
+  });
+}
