@@ -39,6 +39,7 @@ jobs:
           node --check scripts/backfill-chapter-pricing.js
           node scripts/test-classics-catalog.cjs
           node scripts/test-reader-routes.cjs
+          node scripts/test-admin-review-revenue.cjs
       - name: ESLint 9 compatibility
         run: npm run lint
       - name: TypeScript
