@@ -1,3 +1,4 @@
+import { canManageSuperAppointments, isPrimaryAdministrator, isAppointableSubAdmin, isAppointedSuperAdmin } from "@/lib/superAdminAppointments";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request, "super");
-    if (caller.profile.isFounder !== true && caller.profile.adminType !== undefined)
+    if (!canManageSuperAppointments(caller.profile))
       throw new HttpError(403, "Only the primary super administrator can manage super-admin appointments.");
 
     const body = (await request.json().catch(() => ({}))) as { targetUid?: unknown; action?: unknown };
@@ -32,21 +33,19 @@ export async function POST(request: Request) {
       const current = target.data()!;
       // Only the legacy/primary admin role is immutable. A Founder badge
       // is an independent verification distinction, not an admin role.
-      if (current.isAdmin === true && current.adminType === undefined)
+      if (isPrimaryAdministrator(current))
         throw new HttpError(403, "The primary administrator's role cannot be changed.");
 
       if (action === "promote") {
-        if (current.isAdmin !== true || current.adminType !== "sub")
+        if (!isAppointableSubAdmin(current))
           throw new HttpError(400, "Only existing sub-admins can be promoted.");
         // Count ALL appointed super-admin roles, including users with a Founder badge.
         // Otherwise promoting a Founder could silently bypass the two-seat cap.
-        const appointed = admins.docs.filter((doc) =>
-          doc.data().isAdmin === true && doc.data().adminType === "super"
-        ).length;
+        const appointed = admins.docs.filter((doc) => isAppointedSuperAdmin(doc.data())).length;
         if (appointed >= 2) throw new HttpError(409, "Maximum of two additional super-admins reached.");
         tx.update(targetRef, { adminType: "super", updatedAt: new Date().toISOString() });
       } else {
-        if (current.isAdmin !== true || current.adminType !== "super")
+        if (!isAppointedSuperAdmin(current))
           throw new HttpError(400, "This account is not an appointed super-admin.");
         tx.update(targetRef, { adminType: "sub", updatedAt: new Date().toISOString() });
       }
