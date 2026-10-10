@@ -110,7 +110,8 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
         type="button"
         onClick={() => setCreateStoryOpen(true)}
         aria-label="Add a story"
-        className="fixed bottom-20 left-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-clay text-ivory shadow-lg transition-transform hover:scale-105 sm:bottom-6 sm:left-6"
+        title="Create a story"
+        className="fixed bottom-20 right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-gold/30 bg-clay text-ivory shadow-[0_8px_32px_rgba(0,0,0,.45)] transition-transform hover:scale-105 sm:bottom-6 sm:right-6"
       >
         <Plus className="h-5 w-5" />
       </button>
