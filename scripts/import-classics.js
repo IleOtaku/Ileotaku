@@ -6,7 +6,9 @@
  */
 const { initializeApp, applicationDefault, cert } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
+const { CSV_SOURCE, parseGutenbergCatalog, gutenbergTextUrls } = require("./classics-catalog.cjs");
 const APPLY = process.argv.includes("--apply");
+const CATALOG_ONLY = process.argv.includes("--source=catalog");
 const requested = process.argv.find((arg) => arg.startsWith("--limit="));
 const TARGET = requested ? Math.min(50, Math.max(1, Number(requested.split("=")[1]) || 50)) : 50;
 const GUTENDEX_ORIGIN = (process.env.GUTENDEX_API_ORIGIN || "https://gutendex.com").replace(/\/$/, "");
@@ -83,6 +85,7 @@ function split(body) {
   return {chapters,realHeadings};
 }
 async function getCandidates() {
+  if (CATALOG_ONLY) return officialCatalogCandidates();
   let next = GUTENDEX_ORIGIN + "/books?languages=en%2Cfr&copyright=false&sort=popular";
   const result = [], seen = new Set();
   for(let page=0; next && page<60 && result.length<MAX_CANDIDATES; page++){
@@ -101,6 +104,44 @@ async function getCandidates() {
     next = json.next;
   }
   return result;
+}
+/** Gutenberg publishes this metadata CSV directly. The public Gutendex API
+ * actively challenges automated clients (HTTP 403); fall back to the official
+ * source instead of treating an unfilled Firestore collection as an import.
+ */
+async function officialCatalogCandidates() {
+  console.log("Fetching official Project Gutenberg catalog:", CSV_SOURCE);
+  const response = await fetch(CSV_SOURCE, { signal: AbortSignal.timeout(60000) });
+  if (!response.ok) throw new Error("Gutenberg catalog HTTP " + response.status);
+  const rows = parseGutenbergCatalog(await response.text(), MAX_CANDIDATES);
+  if (!rows.length) throw new Error("No eligible works in Gutenberg catalog");
+  console.log("Official catalog candidates:", rows.length);
+  return rows;
+}
+async function getCandidatesWithFallback() {
+  try {
+    const books = await getCandidates();
+    if (!books.length) throw new Error("No eligible Gutendex titles");
+    return books;
+  } catch (error) {
+    if (CATALOG_ONLY || process.env.GUTENDEX_API_ORIGIN) throw error;
+    console.warn("Gutendex not available:", error.message, "; using official Gutenberg catalog.");
+    return officialCatalogCandidates();
+  }
+}
+async function fetchBookText(book) {
+  let latest = "No supported Gutenberg text URLs";
+  for (const raw of gutenbergTextUrls(book)) {
+    try {
+      const url = new URL(raw);
+      if (url.protocol !== "https:" || !["www.gutenberg.org", "gutenberg.org"].includes(url.hostname))
+        continue;
+      const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      if (!response.ok) { latest = "Text fetch " + response.status; continue; }
+      return await response.text();
+    } catch (error) { latest = error.message; }
+  }
+  throw new Error(latest);
 }
 async function upload(db,b,chapters){
   const id = "classic-" + b.id, series = db.collection("publishedSeries").doc(id);
@@ -134,7 +175,7 @@ async function upload(db,b,chapters){
   }
 }
 (async()=>{
-  const candidates = await getCandidates();
+  const candidates = await getCandidatesWithFallback();
   console.log("Eligible candidates:",candidates.length,"mode",APPLY?"APPLY":"DRY RUN");
   const credential = process.env.FIREBASE_SERVICE_ACCOUNT ? cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) : applicationDefault();
   const app=APPLY?initializeApp({credential}):null;
@@ -143,11 +184,7 @@ async function upload(db,b,chapters){
   for(const b of candidates){
     if (audited.length >= TARGET) break;
     try {
-      const u=new URL(textUrl(b).replace(/^http:/,"https:"));
-      if (!u.hostname.endsWith("gutenberg.org")) throw new Error("Unsafe text host");
-      const response=await fetch(u,{signal:AbortSignal.timeout(30000)});
-      if (!response.ok) throw new Error("Text fetch "+response.status);
-      const {chapters,realHeadings}=split(clean(await response.text()));
+      const {chapters,realHeadings}=split(clean(await fetchBookText(b)));
       const cover=b.formats["image/jpeg"].replace(/^http:/,"https:");
       const head=await fetch(cover,{method:"HEAD",signal:AbortSignal.timeout(15000)});
       if (!head.ok || !head.headers.get("content-type")?.startsWith("image/")) throw new Error("Cover failed");
@@ -157,7 +194,11 @@ async function upload(db,b,chapters){
       console.log("PASS",b.id,b.title,chapters.length,"chapters");
     } catch(error){console.warn("SKIP",b.id,b.title,error.message);}
   }
-  console.log("Spot check five:",JSON.stringify([...audited].sort(()=>Math.random()-.5).slice(0,5),null,2));
+  console.log("Five-title spot check:",JSON.stringify(audited.slice(0,5),null,2));
   console.log("Passed",audited.length,"of",TARGET,"books",APPLY?"(writes attempted)":"(dry run)");
+  if (audited.length < TARGET) {
+    console.error("Only",audited.length,"of",TARGET,"eligible books passed validation. Import incomplete.");
+    process.exitCode = 1;
+  }
   if(app)await app.delete();
 })().catch(e=>{console.error(e);process.exitCode=1;});
