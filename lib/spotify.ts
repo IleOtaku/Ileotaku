@@ -171,7 +171,8 @@ export async function getCurrentlyPlaying(uid: string): Promise<CurrentlyPlaying
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
-    if (res.status === 204 || !res.ok) return null;
+    if (res.status === 204) return null;
+    if (!res.ok) throw new Error(`Spotify playback request failed: ${res.status}`);
 
     const data = (await res.json()) as SpotifyCurrentlyPlayingResponse;
     if (!data.item) return null;
@@ -221,7 +222,7 @@ export async function getRecentlyPlayed(uid: string): Promise<RecentlyPlayedTrac
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
-    if (!res.ok) return null;
+    if (!res.ok) throw new Error(`Spotify recent-track request failed: ${res.status}`);
 
     const data = (await res.json()) as SpotifyRecentlyPlayedResponse;
     const last = data.items[0];
