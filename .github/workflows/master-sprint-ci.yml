@@ -32,7 +32,10 @@ jobs:
       - name: Validate migration and import scripts
         run: |
           node --check scripts/import-classics.js
+          node --check scripts/classics-catalog.cjs
+          node --check scripts/test-classics-catalog.cjs
           node --check scripts/backfill-chapter-pricing.js
+          node scripts/test-classics-catalog.cjs
       - name: ESLint 9 compatibility
         run: npm run lint
       - name: TypeScript
@@ -61,9 +64,9 @@ jobs:
         run: npx --yes firebase-tools@14.23.0 emulators:exec --only firestore --project demo-ileotaku "node scripts/test-firestore-rules.cjs"
 
   classics-spotcheck:
-    # The public Gutendex host currently serves 403 to automated runners.
-    # Run manually after configuring GUTENDEX_API_ORIGIN for a self-hosted instance.
-    if: github.event_name == 'workflow_dispatch'
+    # External Gutenberg feeds may rate-limit CI IP addresses, so the network
+    # probe is non-blocking; deterministic catalog tests run in required CI.
+    # The importer falls back from public Gutendex 403 to Gutenberg's CSV.
     runs-on: ubuntu-latest
     env:
       GUTENDEX_API_ORIGIN: ${{ vars.GUTENDEX_API_ORIGIN }}
@@ -76,8 +79,9 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Validate 5 randomly-selected popular eligible classics, without Firestore writes
-        run: node scripts/import-classics.js --limit=5
+      - name: Live official-Gutenberg text and cover smoke test (no database writes)
+        continue-on-error: true
+        run: node scripts/import-classics.js --source=catalog --limit=1
 
   dependency-audit:
     runs-on: ubuntu-latest
