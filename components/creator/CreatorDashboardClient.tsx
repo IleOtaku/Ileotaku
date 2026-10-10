@@ -23,6 +23,7 @@ import CreatorStickerPacksTab from "@/components/creator/CreatorStickerPacksTab"
 import CreatorStoriesTab from "@/components/creator/CreatorStoriesTab";
 import WorkCard from "@/components/creator/WorkCard";
 import UploadModal from "@/components/creator/UploadModal";
+import AnimationStudio from "@/components/creator/AnimationStudio";
 import ChapterDraftsModal from "@/components/creator/ChapterDraftsModal";
 import DeleteWorkModal from "@/components/creator/DeleteWorkModal";
 import ManageChaptersModal from "@/components/creator/ManageChaptersModal";
@@ -82,7 +83,7 @@ const GUIDELINES = [
   },
 ];
 
-type TabValue = "works" | "feed" | "stories" | "analytics" | "earnings" | "payout" | "stickers" | "guidelines";
+type TabValue = "works" | "animation" | "feed" | "stories" | "analytics" | "earnings" | "payout" | "stickers" | "guidelines";
 
 function StatCard({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
   return (
@@ -331,6 +332,7 @@ export default function CreatorDashboardClient() {
             <Tabs
               tabs={[
                 { label: "Works", value: "works" },
+                { label: "Animation", value: "animation" },
                 { label: "Feed", value: "feed" },
                 { label: "Stories", value: "stories" },
                 { label: "Analytics", value: "analytics" },
@@ -345,6 +347,7 @@ export default function CreatorDashboardClient() {
             />
 
             <div className="mt-8">
+              {tab === "animation" && <AnimationStudio />}
               {tab === "works" &&
                 (worksLoading ? (
                   <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
