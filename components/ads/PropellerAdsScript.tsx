@@ -12,13 +12,18 @@ import { isAdsFree } from "@/lib/ads";
  * only; waits for auth to resolve first so a Platinum member's profile still loading never lets
  * this script slip in before `isPlatinum` is known.
  */
-export default function PropellerAdsScript() {
+export default function PropellerAdsScript({ placement = "reader" }: { placement?: "reader" | "home" | "feed" }) {
   const { profile, loading } = useAuth();
   if (loading) return null;
   if (isAdsFree(profile)) return null;
 
   const publisherId = process.env.NEXT_PUBLIC_PROPELLERADS_PUBLISHER_ID;
-  if (!publisherId) return null;
+  const zone = placement === "home"
+    ? process.env.NEXT_PUBLIC_PROPELLERADS_ZONE_HOME
+    : placement === "feed"
+      ? process.env.NEXT_PUBLIC_PROPELLERADS_ZONE_FEED
+      : process.env.NEXT_PUBLIC_PROPELLERADS_ZONE_BETWEEN_CHAPTERS;
+  if (!publisherId || !zone) return null;
 
   return (
     <Script
