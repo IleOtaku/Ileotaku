@@ -27,6 +27,18 @@ export default function AdminAnimationReview() {
     } catch (error) { toast.error(String(error)); }
   }
   useEffect(() => { if (user) void refresh(); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function closeReport(id: string, status: "resolved" | "dismissed") {
+    if (!window.confirm("Record this copyright complaint as " + status + "?")) return;
+    setBusy(id);
+    try {
+      await api("/api/animation/report", {
+        method: "PATCH", body: JSON.stringify({ id, status, note }),
+      });
+      toast.success("Report " + status + "."); setNote(""); await refresh();
+    } catch (error) { toast.error(String(error)); }
+    finally { setBusy(""); }
+  }
+
   async function decide(kind: "series" | "episode", seriesId: string, action: "approve" | "reject" | "remove", episodeId?: string) {
     if (!window.confirm(`Are you sure you want to ${action} this ${kind}? Rights evidence must be verified independently.`)) return;
     const key = kind + seriesId + (episodeId || "");
@@ -89,6 +101,12 @@ export default function AdminAnimationReview() {
             onClick={() => void decide(r.episodeId ? "episode" : "series", r.seriesId, "remove", r.episodeId || undefined)}>
             Take down reported {r.episodeId ? "episode" : "series"}
           </button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" disabled={!!busy} onClick={() => void closeReport(r.id, "resolved")}
+              className="rounded-lg border border-bg4 px-3 py-2 font-noto text-xs text-text">Mark resolved</button>
+            <button type="button" disabled={!!busy} onClick={() => void closeReport(r.id, "dismissed")}
+              className="rounded-lg border border-bg4 px-3 py-2 font-noto text-xs text-muted">Dismiss invalid report</button>
+          </div>
         </div>)}
       </section>
       <p className="font-noto text-xs text-muted">For suspected piracy: reject immediately, preserve audit evidence, and suspend repeat offenders through the Users/Reports tab. Video hosting is not DRM and cannot technically prevent screen recording.</p>
