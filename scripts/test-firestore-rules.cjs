@@ -138,7 +138,7 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     const privatePhoto = {
       senderId: "creator", text: "", mediaType: "image",
       viewSettings: { mode: "view_once", viewCount: 0, viewedBy: [] },
-      privateMedia: [{ publicId: "secure-dms/private/creator/0123456789abcdef0123456789abcdef", resourceType: "image", format: "jpg" }],
+      privateMedia: [{ publicId: "secure-dms/private/" + require("node:crypto").createHash("sha256").update("creator").digest("hex").slice(0, 32) + "/0123456789abcdef0123456789abcdef", resourceType: "image", format: "jpg" }],
     };
     await assertFails(setDoc(doc(creator,"conversations","private","messages","leaked-once"), {
       senderId: "creator", text: "", mediaType: "image",
