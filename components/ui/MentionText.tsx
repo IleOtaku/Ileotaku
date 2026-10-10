@@ -18,8 +18,8 @@ const FIRST_URL_PATTERN = new RegExp(URL_PART);
 /** Beta feedback: "...show the preview." The first http(s) URL in `text`, if any — used to decide
  * whether to render a LinkPreviewCard below a message/comment. */
 export function extractFirstUrl(text: string): string | null {
-  const raw = text.match(FIRST_URL_PATTERN)?.[0]?.replace(/[),.!?;:]+$/, "");
-  return raw ? (raw.startsWith("http") ? raw : `https://${raw}`) : null;
+  const match = text.match(FIRST_URL_PATTERN)?.[0]?.replace(/[),.!?;:]+$/, "");
+  return match ? (match.startsWith("http") ? match : `https://${match}`) : null;
 }
 
 /** Beta feedback: "Links should be ... formatted to be shorter" — a real URL-shortening service
@@ -115,14 +115,15 @@ import { getUserProfileUrl } from "@/lib/utils";
 // users, so i can say *bold* and it turns bold text _hi_ and it's italic." The marker characters
 // themselves are stripped when rendered (see the strip-and-wrap branches below); a lone `*`/`_`
 // with no closing partner just falls through untouched as plain text.
-const TOKEN_PATTERN = /(@\w+|#\w+|https?:\/\/[^\s]+|\*[^*\n]+\*|_[^_\n]+_)/g;
-const FIRST_URL_PATTERN = /https?:\/\/[^\s]+/;
+const URL_PART = String.raw`(?:https?:\/\/)?(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(?::\d{2,5})?(?:\/[^\s<>]*)?`;
+const TOKEN_PATTERN = new RegExp(`(@\\w+|#\\w+|${URL_PART}|\\*[^*\\n]+\\*|_[^_\\n]+_)`, "g");
+const FIRST_URL_PATTERN = new RegExp(URL_PART);
 
 /** Beta feedback: "...show the preview." The first http(s) URL in `text`, if any — used to decide
  * whether to render a LinkPreviewCard below a message/comment. */
 export function extractFirstUrl(text: string): string | null {
-  const raw = text.match(FIRST_URL_PATTERN)?.[0]?.replace(/[),.!?;:]+$/, "");
-  return raw ? (raw.startsWith("http") ? raw : `https://${raw}`) : null;
+  const match = text.match(FIRST_URL_PATTERN)?.[0]?.replace(/[),.!?;:]+$/, "");
+  return match ? (match.startsWith("http") ? match : `https://${match}`) : null;
 }
 
 /** Beta feedback: "Links should be ... formatted to be shorter" — a real URL-shortening service
