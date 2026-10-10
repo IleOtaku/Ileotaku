@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { getApprovedSeriesForAdmin, getWorksByStatus } from "@/lib/admin";
 import { Skeleton, Tabs } from "@/components/ui";
+import { matchesAdminSearch } from "@/lib/adminSearch";
+import AdminSearchField from "./AdminSearchField";
 import type { CreatorWork, PublishedSeries, UserProfile } from "@/types";
 import ApprovedWorkCard from "./ApprovedWorkCard";
 import PendingWorkCard from "./PendingWorkCard";
@@ -34,10 +36,13 @@ export default function AdminWorksTab({ users }: AdminWorksTabProps) {
   const [works, setWorks] = useState<CreatorWork[]>([]);
   const [approvedSeries, setApprovedSeries] = useState<PublishedSeries[]>([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setLoadError(false);
     const load =
       sub === "approved"
         ? getApprovedSeriesForAdmin().then((s) => {
@@ -49,6 +54,7 @@ export default function AdminWorksTab({ users }: AdminWorksTabProps) {
     load
       .catch(() => {
         if (cancelled) return;
+        setLoadError(true);
         if (sub === "approved") setApprovedSeries([]);
         else setWorks([]);
       })
@@ -105,11 +111,23 @@ export default function AdminWorksTab({ users }: AdminWorksTabProps) {
     setApprovedSeries((prev) => prev.filter((s) => s.id !== workId));
   }
 
-  const isEmpty = sub === "approved" ? approvedSeries.length === 0 : works.length === 0;
+  const filteredWorks = useMemo(() => works.filter(w =>
+    matchesAdminSearch(search, w.title, w.description, w.id, w.creatorId,
+      authorLookup.get(w.creatorId), w.authorName, w.authorHandle, w.format, w.genres),
+  ), [works, search, users]);
+  const filteredSeries = useMemo(() => approvedSeries.filter(s =>
+    matchesAdminSearch(search, s.title, s.description, s.id, s.authorId,
+      s.authorName, s.authorHandle, s.format, s.source, s.registrationNumber, s.genres),
+  ), [approvedSeries, search]);
+  const total = sub === "approved" ? approvedSeries.length : works.length;
+  const visible = sub === "approved" ? filteredSeries.length : filteredWorks.length;
+  const isEmpty = total === 0;
 
   return (
     <div className="flex flex-col gap-6">
       <Tabs tabs={SUB_TABS} value={sub} onChange={(v) => setSub(v as WorksSubTab)} />
+      <AdminSearchField label="Search works" placeholder="Search title, author, genre, work ID or certificate…"
+        value={search} onChange={setSearch} matches={visible} total={total} />
       {sub === "approved" && (
         <section className="rounded-2xl border border-bg4 bg-bg2 p-4" aria-label="Library inventory">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -143,10 +161,17 @@ export default function AdminWorksTab({ users }: AdminWorksTabProps) {
       <div className="flex flex-col gap-4">
         {loading ? (
           [0, 1].map((i) => <Skeleton key={i} className="h-40 w-full rounded-2xl" />)
+        ) : loadError ? (
+          <p role="alert" className="font-noto text-sm text-clay2">Could not load the {sub} works. Switch tabs to retry.</p>
         ) : isEmpty ? (
           <p className="font-noto text-sm text-muted">No {sub} works right now.</p>
+        ) : visible === 0 ? (
+          <div className="rounded-2xl border border-bg4 bg-bg2 p-6 text-center">
+            <p className="font-noto text-sm text-text">No {sub} works match “{search.trim()}”.</p>
+            <button type="button" onClick={() => setSearch("")} className="btn-ghost mt-3 text-sm">Clear search</button>
+          </div>
         ) : sub === "pending" ? (
-          works.map((w) => (
+          filteredWorks.map((w) => (
             <PendingWorkCard
               key={w.id}
               work={w}
@@ -155,7 +180,7 @@ export default function AdminWorksTab({ users }: AdminWorksTabProps) {
             />
           ))
         ) : sub === "approved" ? (
-          approvedSeries.map((s) => (
+          filteredSeries.map((s) => (
             <ApprovedWorkCard
               key={s.id}
               series={s}
@@ -164,7 +189,7 @@ export default function AdminWorksTab({ users }: AdminWorksTabProps) {
             />
           ))
         ) : (
-          works.map((w) => (
+          filteredWorks.map((w) => (
             <RejectedWorkCard
               key={w.id}
               work={w}
