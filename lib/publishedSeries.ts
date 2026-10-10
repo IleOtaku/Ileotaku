@@ -768,7 +768,7 @@ export async function incrementChapterReads(workId: string, chapterId: string): 
 
 /* ============================== Chapter drafts (Part 12) ============================== */
 
-export async function getChapterDrafts(workId: string): Promise<ChapterDraft[]> {
+export async function getChapterDrafts(workId: string, opts?: { strict?: boolean }): Promise<ChapterDraft[]> {
   try {
     const snap = await getDocs(collection(db, SERIES, workId, "draftChapters"));
     return snap.docs
@@ -776,6 +776,7 @@ export async function getChapterDrafts(workId: string): Promise<ChapterDraft[]> 
       .sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1));
   } catch (error) {
     await logError(error, { operation: "getChapterDrafts", workId });
+    if (opts?.strict) throw error;
     return [];
   }
 }

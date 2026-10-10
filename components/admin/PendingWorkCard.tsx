@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Check, Loader2, MessageSquareWarning, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, ChevronUp, Loader2, MessageSquareWarning, X } from "lucide-react";
 import { approveWork, rejectWork, requestWorkChanges } from "@/lib/admin";
+import { getChapterDrafts } from "@/lib/publishedSeries";
+import type { ChapterDraft } from "@/types";
 import { getOptimizedImageUrl } from "@/lib/cloudinary";
 import { formatTime } from "@/lib/utils";
 import type { CreatorWork } from "@/types";
@@ -23,13 +25,31 @@ const AGE_RATINGS = ["G", "PG", "PG-13", "R"] as const;
 
 export default function PendingWorkCard({ work, authorName, onResolved }: PendingWorkCardProps) {
   const [processing, setProcessing] = useState<Processing>(null);
+  const [chapters, setChapters] = useState<ChapterDraft[]>([]);
+  const [chaptersLoading, setChaptersLoading] = useState(true);
+  const [chapterError, setChapterError] = useState<string | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [selectedChapter, setSelectedChapter] = useState<string | null>(null);
+  const [hasReviewedSample, setHasReviewedSample] = useState(false);
+  useEffect(() => {
+    let active = true;
+    getChapterDrafts(work.id, { strict: true })
+      .then(drafts => { if (active) { setChapters(drafts.sort((a, b) => a.chapterNumber - b.chapterNumber)); setChapterError(null); } })
+      .catch(() => { if (active) setChapterError("Could not load private review chapters. Retry before deciding."); })
+      .finally(() => { if (active) setChaptersLoading(false); });
+    return () => { active = false; };
+  }, [work.id]);
+  const selected = chapters.find(ch => ch.id === selectedChapter) ?? chapters[0];
   const [modal, setModal] = useState<"reject" | "changes" | null>(null);
   // Missing Features sprint, Part 18 — the age gate can't filter R-rated content without a rating
   // actually being set, so this starts unselected and Approve stays disabled until one is picked.
   const [ageRating, setAgeRating] = useState<(typeof AGE_RATINGS)[number] | "">("");
 
   async function handleApprove() {
-    if (!ageRating) return;
+    if (!ageRating || chaptersLoading || chapterError || chapters.length === 0 || !hasReviewedSample) {
+      toast.error("Read at least one submitted chapter before approving this work.");
+      return;
+    }
     setProcessing("approve");
     try {
       await approveWork(work.id, work.creatorId, work.title, ageRating);
@@ -102,6 +122,39 @@ export default function PendingWorkCard({ work, authorName, onResolved }: Pendin
           </p>
         )}
         <p className="mt-2 font-noto text-[11px] text-muted">Submitted {formatTime(work.createdAt)}</p>
+        <div className="mt-4 overflow-hidden rounded-xl border border-bg4 bg-bg3">
+          <button type="button" onClick={() => { setReviewOpen(v => !v); setHasReviewedSample(true); }}
+            className="flex w-full items-center justify-between gap-3 p-3 text-left font-syne text-sm text-text">
+            <span className="flex items-center gap-2"><BookOpen className="h-4 w-4 text-gold" />
+              {chaptersLoading ? "Loading review chapters..." : chapterError ?? (chapters.length ? chapters.length + " private review chapter(s)" : "No review chapters submitted")}
+            </span>
+            {reviewOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
+          {reviewOpen && (
+            <div className="border-t border-bg4 p-3">
+              {chapters.length === 0 ? <p className="font-noto text-xs text-muted">Ask the creator to add at least one prose or comic chapter for evaluation.</p> : (
+                <>
+                  <div className="mb-3 flex flex-wrap gap-2">
+                    {chapters.map(ch => <button key={ch.id} type="button" onClick={() => { setSelectedChapter(ch.id); setHasReviewedSample(true); }}
+                      className={"rounded-lg border px-3 py-2 font-noto text-xs " + (selected?.id === ch.id ? "border-clay bg-clay/10 text-text" : "border-bg4 text-muted")}>
+                      {ch.chapterNumber}. {ch.title || "Untitled"}
+                    </button>)}
+                  </div>
+                  {selected && <div className="max-h-[420px] overflow-y-auto rounded-xl border border-bg4 bg-bg2 p-4">
+                    <h4 className="mb-4 font-cinzel text-lg text-text">Chapter {selected.chapterNumber}: {selected.title}</h4>
+                    {typeof selected.content === "string"
+                      ? <article className="whitespace-pre-wrap break-words font-serif text-base leading-relaxed text-text">{selected.content}</article>
+                      : <div className="flex flex-col gap-3">{selected.images.map((image, index) => (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img key={image + index} src={image} loading="lazy" alt={"Page " + (index + 1)} className="mx-auto max-h-[900px] max-w-full object-contain" />
+                        ))}</div>}
+                  </div>}
+                  <p className="mt-2 font-noto text-[11px] text-muted">Reviewer-only preview. These chapters are still private; approval does not automatically publish them.</p>
+                </>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="flex shrink-0 gap-2 sm:flex-col">
@@ -122,8 +175,8 @@ export default function PendingWorkCard({ work, authorName, onResolved }: Pendin
         <button
           type="button"
           onClick={handleApprove}
-          disabled={processing !== null || !ageRating}
-          title={!ageRating ? "Set a content rating first" : undefined}
+          disabled={processing !== null || !ageRating || chaptersLoading || !!chapterError || chapters.length === 0 || !hasReviewedSample}
+          title={!ageRating ? "Set a content rating first" : chapters.length === 0 ? "Creator must submit a review chapter" : !hasReviewedSample ? "Open and read the sample chapters" : undefined}
           className="inline-flex items-center justify-center gap-2 rounded-full bg-green px-4 py-2 font-syne text-sm font-semibold text-ivory transition-colors hover:bg-green2 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {processing === "approve" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
