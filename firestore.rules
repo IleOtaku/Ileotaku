@@ -619,6 +619,7 @@ service cloud.firestore {
         || (isSignedIn() && resource.data.authorId == request.auth.uid
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
             ["authorId", "source", "isClassic", "isPublicDomain", "creatorPayoutsEnabled",
+             "pricingMode", "fixedChapterPrice", "pricingLockedByAdmin", "pricingUpdatedAt", "pricingUpdatedBy",
              "isFeatured", "isHidden", "certId", "issuedAt", "registrationNumber",
              "authorVerified", "authorVerifiedType"]))
         || (isSignedIn() && resource.data.authorId == request.auth.uid
@@ -706,7 +707,12 @@ service cloud.firestore {
         allow get: if (resource.data.get('status', 'published') != 'draft'
           && chapterAudienceAllowed(seriesId)
           && (
-            resource.data.get('coinPrice', 0) == 0
+            (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
+              && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.get('pricingMode', 'creator') == 'free')
+            || (resource.data.get('coinPrice', 0) == 0
+              && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.get('pricingMode', 'creator') != 'fixed')
+            || (get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.get('pricingMode', 'creator') == 'fixed'
+              && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.get('fixedChapterPrice', 0) == 0)
             || resource.data.get('chapterNumber', 0) <= 5
             || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
               && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.get('isClassic', false) == true)
