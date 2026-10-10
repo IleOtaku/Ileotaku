@@ -157,3 +157,19 @@ export function isConsistentPoster(tier: ReachTier, earlierPostDates: string[], 
   const cutoff = now - need.days * 86_400_000;
   return earlierPostDates.filter((d) => new Date(d).getTime() >= cutoff).length >= need.posts;
 }
+
+
+/** Keep the For You feed from showing a wall of posts by the same author.
+ * Ranking still determines candidates; only adjacent repetition is softened.
+ * Stable ordering avoids reshuffling the screen when users return to the feed. */
+export function interleaveFeedAuthors<T extends { uid: string }>(ranked: T[]): T[] {
+  const remaining = [...ranked];
+  const result: T[] = [];
+  while (remaining.length) {
+    const lastAuthor = result[result.length - 1]?.uid;
+    let index = remaining.findIndex((post) => post.uid !== lastAuthor);
+    if (index < 0) index = 0;
+    result.push(remaining.splice(index, 1)[0]);
+  }
+  return result;
+}
