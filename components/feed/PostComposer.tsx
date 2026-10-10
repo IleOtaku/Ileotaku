@@ -118,6 +118,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     if (!controlled) setInternalExpanded(next);
   }
   const [content, setContent] = useState("");
+  const [discardConfirm, setDiscardConfirm] = useState(false);
+  const [previewMode, setPreviewMode] = useState(false);
   const [type, setType] = useState<CreatorPostType>("update");
   const [mediaKind, setMediaKind] = useState<MediaKind>("none");
   const [images, setImages] = useState<LocalImage[]>([]);
