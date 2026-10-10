@@ -72,8 +72,9 @@ export async function POST(request: Request) {
     const episodes = seriesRef.collection("episodes");
     const existing = await episodes.where("episodeNumber", "==", episodeNumber).limit(1).get();
     if (!existing.empty) throw new HttpError(409, "This episode number is already used.");
-    const ep = episodes.doc();
-    await ep.create({
+    const ep = episodes.doc("episode-" + String(episodeNumber).padStart(5, "0"));
+    const batch = adminDb().batch();
+    batch.create(ep, {
       seriesId: series.id, authorId: caller.uid, title, episodeNumber,
       videoUrl: url, publicId, posterUrl: "",
       durationSeconds: Number.isFinite(payload.durationSeconds) ?
@@ -83,6 +84,13 @@ export async function POST(request: Request) {
       attribution: series.data()?.attribution || "",
       createdAt: now, reviewedAt: "", reviewNote: "",
     });
+    const reviewRef = adminDb().collection("animationEpisodeReviewQueue").doc(series.id + "_" + ep.id);
+    batch.create(reviewRef, {
+      seriesId: series.id, episodeId: ep.id, authorId: caller.uid,
+      title, episodeNumber, videoUrl: url, rightsEvidenceUrl: series.data()?.rightsEvidenceUrl || "",
+      status: "pending", createdAt: now,
+    });
+    await batch.commit();
     return Response.json({ success: true, id: ep.id, status: "pending" }, { status: 201 });
   });
 }
