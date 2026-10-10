@@ -73,7 +73,7 @@ export default function AnimationDetailClient({ id }: { id: string }) {
   if (loading) return <div className="mx-auto max-w-5xl p-10 font-noto text-muted">Loading animation…</div>;
   if (!series) return <div className="mx-auto max-w-5xl p-10 font-noto text-text">{error || "Animation unavailable."}</div>;
   const episode = episodes.find(x=>x.id===selected);
-  return <div className="mx-auto min-h-screen max-w-6xl space-y-6 px-4 py-10 sm:px-6">
+  return <div className="mx-auto min-h-screen w-full min-w-0 max-w-6xl space-y-5 px-3 py-6 sm:space-y-6 sm:px-6 sm:py-10">
     <Link href="/animation" className="font-noto text-xs text-gold">← Animation Library</Link>
     <h1 className="font-cinzel text-3xl text-text">{series.title}</h1>
     {episode?.videoUrl ? <CinematicPlayer key={episode.id} src={episode.videoUrl}
@@ -81,7 +81,7 @@ export default function AnimationDetailClient({ id }: { id: string }) {
       title={`${series.title} · ${episode.title}`}
       onPlay={() => onStartWatch(episode.id)}
       onTimeUpdate={(seconds) => onProgressWatch(episode.id, seconds)} />
-      : episode?.officialUrl ? <div className="flex aspect-video flex-col items-center justify-center gap-4 rounded-2xl border border-bg4 bg-bg2 p-5 text-center">
+      : episode?.officialUrl ? <div className="flex min-h-52 flex-col items-center justify-center gap-4 rounded-2xl border border-bg4 bg-bg2 p-4 text-center sm:aspect-video sm:p-5">
         <p className="max-w-lg font-noto text-sm text-muted">
           {series.source === "official_external"
             ? "Watch the full episodes on the rightsholder\'s official YouTube channel. Availability depends on YouTube and your region. No episodes are hosted or charged for by ÍléOtaku."
@@ -96,7 +96,7 @@ export default function AnimationDetailClient({ id }: { id: string }) {
     {episode && <h2 className="font-syne text-xl text-text">
       {episode.externalPlaylist ? episode.title : episode.episodeNumber === 0 ? episode.title : `Ep ${episode.episodeNumber}: ${episode.title}`}
     </h2>}
-    <div className="grid gap-5 lg:grid-cols-[1fr_280px]">
+    <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
       <section className="space-y-2">
         <h3 className="font-syne font-semibold text-text">{series.source === "official_external" ? "Official watch links" : `Episodes (${episodes.length})`}</h3>
         {episodes.map(item => <button key={item.id} type="button" onClick={() => setSelected(item.id)}
