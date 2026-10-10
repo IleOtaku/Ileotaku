@@ -19,6 +19,7 @@ export default function ImageViewer({
   startIndex = 0,
   onClose,
   allowDownload = true,
+  privacyViewerUid,
 }: {
   urls: string[];
   startIndex?: number;
@@ -26,12 +27,29 @@ export default function ImageViewer({
   /** False for view-controlled media — hides the Download button and blocks the native
    * right-click "Save image as" menu. Defaults to true. */
   allowDownload?: boolean;
+  privacyViewerUid?: string;
 }) {
   const [index, setIndex] = useState(startIndex);
   const [scale, setScale] = useState(1);
   const [tx, setTx] = useState(0);
   const [ty, setTy] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [privateHidden, setPrivateHidden] = useState(false);
+
+  useEffect(() => {
+    if (!privacyViewerUid) return;
+    const hide = () => setPrivateHidden(true);
+    const check = () => setPrivateHidden(document.hidden || !document.hasFocus());
+    check();
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("blur", hide);
+    window.addEventListener("focus", check);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("blur", hide);
+      window.removeEventListener("focus", check);
+    };
+  }, [privacyViewerUid]);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -163,7 +181,13 @@ export default function ImageViewer({
   }
 
   const viewer = (
-    <div className="fixed inset-0 z-[300] flex flex-col bg-black/95" role="dialog" aria-label="Photo viewer">
+    <div
+      data-ileotaku-private-media={!allowDownload ? "true" : undefined}
+      onContextMenu={event => { if (!allowDownload) event.preventDefault(); }}
+      onCopy={event => { if (!allowDownload) event.preventDefault(); }}
+      className="fixed inset-0 z-[300] flex flex-col bg-black/95"
+      role="dialog" aria-label="Photo viewer"
+    >
       <div className="flex items-center justify-between p-3 text-white">
         <button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-2 hover:bg-white/10">
           <X className="h-6 w-6" />
@@ -218,6 +242,18 @@ export default function ImageViewer({
           </button>
         )}
       </div>
+      {privacyViewerUid && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-40 flex select-none flex-col justify-around overflow-hidden text-center font-noto text-sm font-bold tracking-widest text-white/30 [text-shadow:0_2px_5px_rgba(0,0,0,.9)]">
+          <span className="-rotate-12">VIEW ONCE · {privacyViewerUid.slice(0, 10)} · ÍLÉOTAKU</span>
+          <span className="-rotate-12">PRIVATE MEDIA · {privacyViewerUid.slice(0, 10)}</span>
+          <span className="-rotate-12">VIEW ONCE · {privacyViewerUid.slice(0, 10)} · ÍLÉOTAKU</span>
+        </div>
+      )}
+      {privacyViewerUid && privateHidden && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black p-5 text-center font-noto text-sm text-white">
+          Private view-once photo hidden while ÍléOtaku is in the background
+        </div>
+      )}
       <p className="p-3 text-center font-noto text-[11px] text-white/50">Pinch or double-tap to zoom · swipe to browse</p>
     </div>
   );
