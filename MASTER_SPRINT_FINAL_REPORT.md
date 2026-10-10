@@ -95,6 +95,15 @@ These are code-level results. No user identities, payment details, live transact
 8. Conduct all persona acceptance tests; only then mark PR ready for review and merge.
 9. The manual `.github/workflows/firebase-release.yml` has explicit production confirmation and requires an authorized service-account secret. It must be present on the default branch to appear as a manually selectable Actions workflow. Merely adding it to this PR has **not** run or deployed it.
 
+
+## Engineering follow-up, October 10 (later commits)
+
+- **Admin account deletion:** `6bdb8e4` removes the client-supplied admin UID as an authority source. The browser must send a valid Firebase ID token; the API rechecks current Super Admin role via `authenticate(request, "super")`, rejects self/founder/Super Admin deletion, and retains a server audit trail. The account's nested subcollections are recursively deleted. No production delete was attempted.
+- **Next security upgrade shipped to the draft branch:** `c0b8bbd` updated `package.json` and its regenerated lockfile to Next 16.4.0, React 19.2.6, ESLint 9, and newer `sharp`. The job verified a build and zero critical production advisories; earlier audit references to Next 14 now reflect pre-upgrade state. `b47b528` additionally locks patched `@grpc/grpc-js` 1.14.6. There were **four high and zero critical** production advisories on the first post-upgrade audit before the grpc override; inspect the latest dependency-audit job for remaining counts.
+- **CI lint modernization:** `f8b6fcb` installs an ESLint 9 flat config. New React Compiler-specific warnings remain visible but non-blocking while the existing syntax, hook and TypeScript gates continue. These should be reduced incrementally rather than suppressed permanently.
+- Temporary write-enabled GitHub Actions package upgrade workflows were removed after completing their one-time operations.
+- **Remaining blockers are still real:** new Firestore rules are not deployed, production keys and Paystack webhook settings are unverified, historical payout ledger is unreconciled, private Cloudinary delivery remains unresolved, Classics import hit Gutendex HTTP 403, and no fully authenticated multi-persona staging acceptance audit has run.
+
 ## Conclusion
 
 **Code branch pushed; not a completed live launch.** This is a draft PR with substantial implemented work, green static checks on tested revisions, and transparent remaining blockers. Do not claim the platform fully pentested, the paywall unbreakable, or payments/live payouts certified.
