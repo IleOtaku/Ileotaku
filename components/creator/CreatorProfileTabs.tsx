@@ -78,7 +78,7 @@ export default function CreatorProfileTabs({
               {pinnedCount > 0 && (
                 <p className="mb-1.5 px-0.5 font-syne text-xs font-semibold text-muted">📌 Pinned</p>
               )}
-              <div className="grid grid-cols-3 gap-0.5">
+              <div className="grid min-w-0 grid-cols-3 gap-0.5">
                 {orderedPosts.map((post, i) => (
                   <PostGridCard key={post.id} post={post} pinned={pinnedIds.includes(post.id)} onClick={() => setViewerIndex(i)} />
                 ))}
@@ -101,10 +101,10 @@ export default function CreatorProfileTabs({
           ))}
 
         {tab === "about" && (
-          <div className="mx-auto flex max-w-xl flex-col gap-6">
+          <div className="mx-auto flex w-full min-w-0 max-w-xl flex-col gap-6">
             {creator.bio && <p className="font-noto text-sm leading-relaxed text-muted">{creator.bio}</p>}
 
-            <div className="grid grid-cols-2 gap-4 rounded-2xl border border-bg4 bg-bg2 p-5 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid min-w-0 grid-cols-2 gap-2 rounded-2xl border border-bg4 bg-bg2 p-3 min-[420px]:grid-cols-3 sm:gap-4 sm:p-5 lg:grid-cols-5">
               <div>
                 <Eye className="h-4 w-4 text-gold" />
                 <p className="mt-2 font-cinzel text-lg text-text">{totalReads.toLocaleString()}</p>
