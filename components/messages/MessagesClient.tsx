@@ -2778,10 +2778,14 @@ export default function MessagesClient() {
                   )}
                 {emojiOpen && (
                   <div className="border-t border-bg4 bg-bg2 p-2">
-                    <EmojiPicker
+                    <div className="mx-auto mb-2 flex max-w-lg items-center justify-between"><span className="font-syne text-xs font-semibold text-text">Emojis · Search, categories and skin tones</span><button type="button" aria-label="Close emoji picker" onClick={() => setEmojiOpen(false)} className="rounded-lg px-2 py-1 text-xs text-muted hover:bg-bg4">Done</button></div>
+                    <EmojiPicker className="mx-auto max-w-lg sm:h-96"
                       onPick={(emoji) => {
+                        const input = textareaRef.current;
+                        const insertion = input?.selectionStart ?? text.length;
+                        const selectionEnd = input?.selectionEnd ?? insertion;
                         setText((t) => {
-                          const next = t + emoji;
+                          const next = t.slice(0, insertion) + emoji + t.slice(selectionEnd);
                           if (selectedId) conversationDraftsRef.current.set(selectedId, next);
                           return next;
                         });
@@ -2791,6 +2795,9 @@ export default function MessagesClient() {
                         requestAnimationFrame(() => {
                           const el = textareaRef.current;
                           if (!el) return;
+                          const position = insertion + emoji.length;
+                          el.focus();
+                          el.setSelectionRange(position, position);
                           el.style.height = "auto";
                           el.style.height = `${Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`;
                         });
