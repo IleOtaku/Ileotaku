@@ -66,6 +66,43 @@ export default function NowPlayingCard({ uid, compact = false }: NowPlayingCardP
 
   useEffect(() => subscribeToUserProfile(uid, setTargetProfile), [uid]);
   useEffect(() => subscribeToNowPlaying(uid, setData), [uid]);
+
+  // When the host is listening in Spotify but away from ÍléOtaku, visitors can
+  // request a safe server-side refresh. The server throttles *all* viewers of
+  // one profile together; private Spotify tokens never enter the client.
+  useEffect(() => {
+    if (!viewer || viewer.uid === uid || !targetProfile?.spotifyConnected ||
+        targetProfile.showNowPlaying === false) return;
+    let busy = false;
+    let active = true;
+    async function refresh() {
+      if (!active || busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const idToken = await viewer!.getIdToken();
+        if (!active) return;
+        await fetch("/api/spotify/live", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + idToken },
+          body: JSON.stringify({ uid }),
+          cache: "no-store",
+        });
+      } catch { /* show the last known state, not an invented playback state */ }
+      finally { busy = false; }
+    }
+    void refresh();
+    const timer = setInterval(() => void refresh(), 12_000);
+    const onFocus = () => { void refresh(); };
+    document.addEventListener("visibilitychange", onFocus);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onFocus);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [viewer?.uid, uid, targetProfile?.spotifyConnected, targetProfile?.showNowPlaying]);
+
   useEffect(() => {
     const interval = setInterval(() => setClock(Date.now()), 750);
     return () => clearInterval(interval);
@@ -74,7 +111,7 @@ export default function NowPlayingCard({ uid, compact = false }: NowPlayingCardP
   const canShow = targetProfile?.spotifyConnected === true && targetProfile.showNowPlaying !== false;
   if (!canShow || !data) return null;
 
-  const jamUrl = normalizeSpotifyJamInvite(targetProfile.spotifyJamInviteUrl ?? "");
+  const jamUrl = normalizeSpotifyJamInvite(targetProfile?.spotifyJamInviteUrl ?? "");
   const isOwnProfile = viewer?.uid === uid;
   const stale = !data.syncedAtMs || clock - data.syncedAtMs > 65_000;
   const durationMs = Math.max(0, data.durationMs ?? 0);
@@ -97,7 +134,7 @@ export default function NowPlayingCard({ uid, compact = false }: NowPlayingCardP
   );
   const listenPanel = listenOpen && viewer ? (
     <ListenAlongPanel hostUid={uid}
-      hostHandle={targetProfile.handle ?? targetProfile.displayName ?? "reader"}
+      hostHandle={targetProfile?.handle ?? targetProfile?.displayName ?? "reader"}
       listenerUid={viewer.uid} onClose={() => setListenOpen(false)} />
   ) : null;
 
