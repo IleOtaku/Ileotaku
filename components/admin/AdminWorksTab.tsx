@@ -97,7 +97,7 @@ export default function AdminWorksTab({ users }: AdminWorksTabProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sub, user?.uid]);
 
-  const authorLookup = new Map(users.map((u) => [u.uid, u.displayName]));
+  const authorLookup = useMemo(() => new Map(users.map((u) => [u.uid, u.displayName])), [users]);
 
   function handleResolved(workId: string) {
     setWorks((prev) => prev.filter((w) => w.id !== workId));
@@ -114,7 +114,7 @@ export default function AdminWorksTab({ users }: AdminWorksTabProps) {
   const filteredWorks = useMemo(() => works.filter(w =>
     matchesAdminSearch(search, w.title, w.description, w.id, w.creatorId,
       authorLookup.get(w.creatorId), w.authorName, w.authorHandle, w.format, w.genres),
-  ), [works, search, users]);
+  ), [works, search, authorLookup]);
   const filteredSeries = useMemo(() => approvedSeries.filter(s =>
     matchesAdminSearch(search, s.title, s.description, s.id, s.authorId,
       s.authorName, s.authorHandle, s.format, s.source, s.registrationNumber, s.genres),
