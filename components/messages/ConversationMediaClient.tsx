@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Play, X } from "lucide-react";
 import { getVideoThumbnail } from "@/lib/cloudinary";
@@ -16,6 +17,7 @@ export interface ConversationMediaClientProps {
 /** WhatsApp-style Group Info redesign: "See all media" destination — every shared image/video in
  * this conversation, not just the last 12 GroupInfoPanel's own strip shows. */
 export default function ConversationMediaClient({ conversationId }: ConversationMediaClientProps) {
+  const { user } = useAuth();
   const [media, setMedia] = useState<DMMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [mediaError, setMediaError] = useState(false);
@@ -27,7 +29,7 @@ export default function ConversationMediaClient({ conversationId }: Conversation
     let cancelled = false;
     setLoading(true);
     setMediaError(false);
-    getConversationMedia(conversationId, 500).then(result => {
+    getConversationMedia(conversationId, 500, user?.uid).then(result => {
       if (!cancelled) setMedia(result);
     }).catch(() => {
       if (!cancelled) setMediaError(true);
@@ -37,7 +39,7 @@ export default function ConversationMediaClient({ conversationId }: Conversation
     return () => {
       cancelled = true;
     };
-  }, [conversationId]);
+  }, [conversationId, user?.uid]);
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
