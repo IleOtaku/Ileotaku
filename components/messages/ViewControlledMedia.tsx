@@ -145,6 +145,12 @@ export default function ViewControlledMedia({
       data-view-once={isViewOnce ? "true" : undefined}
     >
       <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} allowDownload={false} privacyViewerUid={isViewOnce ? viewerUid : undefined} />
+      {/* Private view-controlled text/captions must not be rendered by the
+          surrounding message bubble before reveal. Image/video captions are
+          already rendered inside their media components. */}
+      {m.text && m.mediaType !== "image" && m.mediaType !== "video" && (
+        <p className="whitespace-pre-wrap break-words font-noto text-sm">{m.text}</p>
+      )}
       {isViewOnce && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 flex select-none flex-col justify-around overflow-hidden text-center font-noto text-[10px] font-semibold tracking-widest text-white/35 [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">
           <span className="-rotate-12">VIEW ONCE · {viewerUid.slice(0, 10)} · ÍLÉOTAKU</span>
