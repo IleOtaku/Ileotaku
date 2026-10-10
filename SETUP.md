@@ -1,5 +1,53 @@
 # ÍléOtaku — Setup Guide
 
+## Production admin login and licensed catalog setup
+
+These operations use **GitHub Actions → Firebase release operations → Run workflow**
+on the **main** branch, after the relevant changes are merged. They require
+the `production` environment secret `FIREBASE_SERVICE_ACCOUNT` for project
+`ileotaku-17a2d`.
+
+### Create the admin@ileotaku.com login
+
+1. In Firebase Console → Authentication → Users, choose **Add user**, enter
+   `admin@ileotaku.com`, and choose a **new unique strong password**. Keep it
+   in a password manager. The repository does **not** contain a predefined
+   admin password, and the seed script never logs it.
+2. In GitHub Actions, run `seed-admin` with confirmation
+   `CONFIRM-ILEOTAKU-PRODUCTION`. It attaches the expected Firestore admin
+   profile to the existing Firebase Auth user. If the user already exists,
+   the operation **preserves its password**.
+3. Alternatively, without creating the Firebase user first, store a **unique
+   16+ character password** in the protected production GitHub Actions
+   secret `ILEOTAKU_ADMIN_INITIAL_PASSWORD`, then run `seed-admin`.
+   The script uses that secret only when the Auth user does not yet exist.
+   Don't write passwords in workflow inputs, logs, issues, or chat.
+4. Sign in at `/auth/login`. If the job returns a permission error for
+   Firebase Auth, grant the service account the narrowly required Firebase
+   Authentication admin privilege before retrying.
+
+### Import publicly reusable books and comics
+
+1. Run `library-status` first. It prints the real count of imported
+   public-domain prose and openly licensed comics, without writing.
+2. If there are no open-licensed comics, run `import-open-comic` with
+   `CONFIRM-ILEOTAKU-PRODUCTION`. This imports the 39-episode English
+   **Pepper&Carrot** comic by David Revoy (CC BY 4.0) into a single work.
+   The importer intentionally refuses to overwrite existing imported work.
+3. If the classic-prose count is below 50, run `import-classics` with the
+   same confirmation. The importer fetches and validates eligible public
+   domain Project Gutenberg English/French works and creates up to 50 works.
+   This can take time and external sources may become unavailable.
+4. Run `library-status` again, then `audit-classics` to verify at least
+   50 complete classic works and sampled readable, free chapters.
+5. Verify the works under Browse/All Works and Browse/Prose and inspect
+   several chapters, cover images, license credits, and the reader UI.
+
+**Never run an unlicensed manga/manhwa scraping importer** or manually insert
+books from a publisher that hasn't granted redistribution rights.
+
+---
+
 Follow these steps in order to get the project running locally against a real Firebase backend.
 
 ## 1. Install dependencies
