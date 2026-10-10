@@ -223,15 +223,20 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
     <div>
       <div className="relative h-72 w-full overflow-hidden sm:h-96">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={getOptimizedImageUrl(series.coverImage, 1200)} alt={series.title} className="h-full w-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/70 to-transparent" />
+        <img src={getOptimizedImageUrl(series.coverImage, 1200)} alt="" aria-hidden="true" className="h-full w-full scale-105 object-cover object-center opacity-70 blur-[2px]" />
+        <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/75 to-bg/10" />
+        <div className="absolute inset-x-0 top-8 mx-auto max-w-6xl px-5 sm:top-14 sm:px-6">
+          <p className="mb-2 font-syne text-[11px] uppercase tracking-[0.25em] text-gold">ÍléOtaku · {series.isClassic ? "The Classics" : "Original Stories"}</p>
+          <h2 className="max-w-3xl break-words font-cinzel text-2xl font-bold leading-tight text-ivory drop-shadow-[0_3px_8px_rgba(0,0,0,0.95)] sm:text-4xl" data-testid="story-backdrop-title">{series.title}</h2>
+          {series.authorName && <p className="mt-2 font-noto text-sm text-ivory/85 drop-shadow-[0_2px_5px_black]">by {series.authorName}</p>}
+        </div>
       </div>
 
       <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
         <div className="-mt-24 flex flex-col gap-6 sm:-mt-32 sm:flex-row">
-          <div className="mx-auto -mt-8 w-40 shrink-0 overflow-hidden rounded-xl border-4 border-bg shadow-2xl sm:mx-0 sm:mt-0 sm:w-52">
+          <div className="relative z-10 mx-auto w-40 shrink-0 overflow-hidden rounded-xl border-4 border-bg bg-bg2 shadow-2xl sm:mx-0 sm:w-52">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={getOptimizedImageUrl(series.coverImage, 600)} alt={series.title} className="aspect-[3/4] w-full object-cover" />
+            <img src={getOptimizedImageUrl(series.coverImage, 600)} alt={series.title} className="aspect-[2/3] h-auto w-full object-contain" />
           </div>
 
           <div className="flex-1 pt-2 sm:pt-8">
