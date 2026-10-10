@@ -31,6 +31,7 @@ const NAV_LINKS = [
   { key: "browse", href: "/reader" },
   { key: "explore", href: "/explore" },
   { key: "feed", href: "/feed" },
+  { key: "animation", href: "/animation" },
   { key: "pricing", href: "/pricing" },
   { key: "creators", href: "/creator" },
 ] as const;

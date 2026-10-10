@@ -41,6 +41,9 @@ jobs:
           node scripts/test-classics-catalog.cjs
           node scripts/test-reader-routes.cjs
           node scripts/test-chapter-index-auth.cjs
+          node scripts/test-animation-licensing.cjs
+          node scripts/import-open-animation.js
+          node --check scripts/import-open-animation.js
           node scripts/test-admin-review-revenue.cjs
           node scripts/test-super-role-appointments.cjs
       - name: ESLint 9 compatibility

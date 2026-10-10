@@ -1,0 +1,112 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import toast from "react-hot-toast";
+import { useAuth } from "@/hooks/useAuth";
+import type { AnimationSeries, AnimationEpisode } from "@/lib/animationCatalog";
+
+export default function AnimationDetailClient({ id }: { id: string }) {
+  const { user } = useAuth();
+  const [series, setSeries] = useState<AnimationSeries | null>(null);
+  const [episodes, setEpisodes] = useState<AnimationEpisode[]>([]);
+  const [selected, setSelected] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reporting, setReporting] = useState(false);
+  const activeWatch = useRef("");
+  const finishedWatch = useRef(new Set<string>());
+  useEffect(() => {
+    let live = true;
+    Promise.all([
+      fetch("/api/animation?id=" + encodeURIComponent(id), { cache: "no-store" }),
+      fetch("/api/animation/episodes?seriesId=" + encodeURIComponent(id), { cache: "no-store" }),
+    ]).then(async ([a,b]) => {
+      if (!a.ok || !b.ok) throw new Error("Animation is not available.");
+      return Promise.all([a.json(),b.json()]);
+    }).then(([a,b]: [{ series: AnimationSeries }, { episodes: AnimationEpisode[] }]) => {
+      if (!live) return;
+      setSeries(a.series); setEpisodes(b.episodes); setSelected(b.episodes[0]?.id || "");
+    }).catch(e => { if (live) setError(String(e)); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [id]);
+  async function recordWatch(action: "start" | "complete", episodeId: string) {
+    if (!user || series?.source !== "creator") return;
+    try {
+      const token = await user.getIdToken();
+      await fetch("/api/animation/watch", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ seriesId: id, episodeId, action }),
+      });
+    } catch {
+      // Watch analytics must not interrupt video playback.
+    }
+  }
+  function onStartWatch(episodeId: string) {
+    if (activeWatch.current === episodeId) return;
+    activeWatch.current = episodeId;
+    void recordWatch("start", episodeId);
+  }
+  function onProgressWatch(episodeId: string, seconds: number) {
+    if (seconds < 30 || finishedWatch.current.has(episodeId)) return;
+    finishedWatch.current.add(episodeId);
+    void recordWatch("complete", episodeId);
+  }
+  async function reportCopyright() {
+    if (!user) return toast.error("Sign in to report a copyright violation.");
+    const description = window.prompt("Identify the copyrighted work and provide a link to the original rights holder or evidence.");
+    if (!description) return;
+    setReporting(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch("/api/animation/report", { method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ seriesId: id, episodeId: selected, reason: description }),
+      });
+      if (!res.ok) throw new Error("Report couldn't be submitted.");
+      toast.success("Copyright report sent for review.");
+    } catch(e) { toast.error(String(e)); }
+    finally { setReporting(false); }
+  }
+  if (loading) return <div className="mx-auto max-w-5xl p-10 font-noto text-muted">Loading animation…</div>;
+  if (!series) return <div className="mx-auto max-w-5xl p-10 font-noto text-text">{error || "Animation unavailable."}</div>;
+  const episode = episodes.find(x=>x.id===selected);
+  return <div className="mx-auto min-h-screen max-w-6xl space-y-6 px-4 py-10 sm:px-6">
+    <Link href="/animation" className="font-noto text-xs text-gold">← Animation Library</Link>
+    <h1 className="font-cinzel text-3xl text-text">{series.title}</h1>
+    {episode?.videoUrl ? <video key={episode.id} src={episode.videoUrl}
+      poster={episode.posterUrl || series.posterUrl || undefined} controls playsInline preload="metadata"
+      onPlay={() => onStartWatch(episode.id)}
+      onTimeUpdate={(e) => onProgressWatch(episode.id, e.currentTarget.currentTime)}
+      controlsList="nodownload" className="aspect-video w-full rounded-2xl bg-black" />
+      : episode?.officialUrl ? <div className="flex aspect-video flex-col items-center justify-center gap-4 rounded-2xl border border-bg4 bg-bg2 p-5 text-center">
+        <p className="max-w-lg font-noto text-sm text-muted">This open-source anime episode is available on its creator&apos;s official website. ÍléOtaku links to the authorized original rather than rehosting its soundtrack or release.</p>
+        <a className="btn-primary" href={episode.officialUrl} target="_blank" rel="noopener noreferrer">Watch on creator&apos;s site ↗</a>
+      </div>
+      : <div className="flex aspect-video items-center justify-center rounded-2xl border border-bg4 bg-bg2 font-noto text-muted">No approved episodes yet</div>}
+    <p className="font-noto text-sm text-muted">{series.synopsis}</p>
+    {episode && <h2 className="font-syne text-xl text-text">Ep {episode.episodeNumber}: {episode.title}</h2>}
+    <div className="grid gap-5 lg:grid-cols-[1fr_280px]">
+      <section className="space-y-2">
+        <h3 className="font-syne font-semibold text-text">Episodes ({episodes.length})</h3>
+        {episodes.map(item => <button key={item.id} type="button" onClick={() => setSelected(item.id)}
+          className={`block w-full rounded-xl border p-4 text-left font-noto text-sm ${item.id===selected?"border-gold bg-gold/10 text-text":"border-bg4 bg-bg2 text-muted hover:border-gold"}`}>
+          {item.episodeNumber}. {item.title} <span className="float-right text-xs text-gold">Free</span>
+        </button>)}
+      </section>
+      <aside className="space-y-3 rounded-2xl border border-bg4 bg-bg2 p-4">
+        <h3 className="font-syne text-sm font-semibold text-text">Rights & credits</h3>
+        <p className="font-noto text-xs text-muted">By {series.creatorName}</p>
+        <p className="font-noto text-xs text-muted">{series.attribution || "Original creator-owned animation"}</p>
+        <p className="font-noto text-xs text-muted">Rights: {series.rightsBasis}{series.license ? " · "+series.license : ""}</p>
+        {series.licenseUrl && <a href={series.licenseUrl} className="block text-xs text-gold underline" target="_blank" rel="noopener noreferrer">View license terms</a>}
+        {series.rightsEvidenceUrl && <a href={series.rightsEvidenceUrl} className="block text-xs text-gold underline" target="_blank" rel="noopener noreferrer">Original source / permission evidence</a>}
+        <button type="button" onClick={() => void reportCopyright()} disabled={reporting} className="rounded-xl border border-clay/30 p-2 text-left font-noto text-xs text-clay2">
+          {reporting ? "Submitting…" : "Report copyright infringement"}
+        </button>
+        <p className="font-noto text-[11px] text-muted">Downloading and screen recording cannot be completely prevented by a browser. Please respect the creators.</p>
+      </aside>
+    </div>
+  </div>;
+}

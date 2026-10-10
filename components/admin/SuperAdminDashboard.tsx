@@ -24,6 +24,7 @@ const AdminGroupReportsTab = dynamic(() => import("./AdminGroupReportsTab"), { s
 const AdminOverviewTab = dynamic(() => import("./AdminOverviewTab"), { ssr: false });
 const AdminReportsTab = dynamic(() => import("./AdminReportsTab"), { ssr: false });
 const AdminWorksTab = dynamic(() => import("./AdminWorksTab"), { ssr: false });
+const AdminAnimationReview = dynamic(() => import("./AdminAnimationReview"), { ssr: false });
 const AdminVerificationTab = dynamic(() => import("./AdminVerificationTab"), { ssr: false });
 const UsersTable = dynamic(() => import("./UsersTable"), { ssr: false });
 const SuperRoleManager = dynamic(() => import("./SuperRoleManager"), { ssr: false });
@@ -33,6 +34,7 @@ type SuperAdminTab =
   | "overview"
   | "users"
   | "works"
+  | "animation"
   | "feed"
   | "reports"
   | "groupReports"
@@ -102,6 +104,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
     { label: "Overview", value: "overview" },
     { label: "Users", value: "users" },
     { label: "Works", value: "works" },
+    { label: "Animation", value: "animation" },
     { label: "Feed", value: "feed" },
     { label: "Reports", value: "reports" },
     { label: pendingGroupReports > 0 ? `Group Reports (${pendingGroupReports})` : "Group Reports", value: "groupReports" },
@@ -181,6 +184,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
             ))}
 
           {tab === "works" && <AdminWorksTab users={users} />}
+          {tab === "animation" && <AdminAnimationReview />}
 
           {tab === "feed" && <AdminFeedTab />}
 
