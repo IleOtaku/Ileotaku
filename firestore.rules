@@ -619,7 +619,26 @@ service cloud.firestore {
       // match create/update once Part 12's deleteWork()/updateChapter() needed the work's own
       // author to be able to remove their own chapters, not just an admin.
       match /chapters/{chapterId} {
-        allow read: if true;
+        // Lists reveal entire Firestore documents, not only titles. Public
+        // readers use /api/chapters/content (metadata-only list) instead.
+        allow list: if isSignedIn()
+          && (isAdmin() || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
+            && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid));
+        allow get: if (resource.data.get('status', 'published') != 'draft'
+          && (
+            resource.data.get('coinPrice', 0) == 0
+            || resource.data.get('chapterNumber', 0) <= 5
+            || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
+              && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.get('isClassic', false) == true)
+            || !authorCanPriceChapters(seriesId)
+          ))
+          || (isSignedIn() && (
+            isAdmin()
+            || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
+              && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
+            || exists(/databases/$(database)/documents/users/$(request.auth.uid)/unlocked/$(chapterId))
+            || exists(/databases/$(database)/documents/users/$(request.auth.uid)/unlocked/$("creator:" + seriesId + ":" + chapterId))
+          ));
         // Error log bug: "Missing or insufficient permissions" on incrementChapterReads, for
         // every logged-out reader — this carve-out (like publishedSeries' own totalReads one)
         // used to require isSignedIn() around the WHOLE update, so the readCount-only branch

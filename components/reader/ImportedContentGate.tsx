@@ -36,6 +36,8 @@ export interface ImportedContentGateProps {
    * `children`, not this component). */
   firstPageUrl?: string;
   children: ReactNode;
+  /** Called after verified access to allow the parent to fetch the chapter payload. */
+  onOpened?: (chapterId: string) => void;
 }
 
 type GateState =
@@ -61,6 +63,7 @@ export default function ImportedContentGate({
   chapterLabel,
   firstPageUrl,
   children,
+  onOpened,
 }: ImportedContentGateProps) {
   const [state, setState] = useState<GateState>({ status: "checking" });
   const [balance, setBalance] = useState(userProfile?.coins ?? 0);
@@ -96,6 +99,10 @@ export default function ImportedContentGate({
       cancelled = true;
     };
   }, [mangaId, chapterId, chapterIndex, source, userProfile, creatorChapterCoinPrice]);
+
+  useEffect(() => {
+    if (state.status === "open") onOpened?.(chapterId);
+  }, [state.status, chapterId, onOpened]);
 
   if (state.status === "checking") {
     return (

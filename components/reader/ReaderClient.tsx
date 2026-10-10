@@ -90,6 +90,13 @@ export default function ReaderClient() {
   const [chapterIndex, setChapterIndex] = useState(0);
   const [pages, setPages] = useState<string[]>([]);
   const [pagesLoading, setPagesLoading] = useState(false);
+  const [accessStamp, setAccessStamp] = useState(0);
+  const accessRetried = useRef<Set<string>>(new Set());
+  const handleChapterOpened = useCallback((chapterId: string) => {
+    if (accessRetried.current.has(chapterId)) return;
+    accessRetried.current.add(chapterId);
+    setAccessStamp((v) => v + 1);
+  }, []);
   // Sprint 10 — how far the reader has scrolled into the current chapter (0-100), fed up from
   // ReaderPages; drives the between-chapters ad/auto-advance card once it hits 95%.
   const [pageProgress, setPageProgress] = useState(0);
@@ -351,7 +358,7 @@ export default function ReaderClient() {
     return () => {
       cancelled = true;
     };
-  }, [currentChapter]);
+  }, [currentChapter, accessStamp]);
 
   // ---- Counts this as a read of the series (bumps publishedSeries.totalReads, which feeds
   // Explore's Trending rail and every work card's read count) once its pages have actually
@@ -468,7 +475,7 @@ export default function ReaderClient() {
           />
 
           <div className="relative flex min-h-0 flex-1 flex-col">
-          {isCreatorSource && detail && currentChapter && !detailLoading && !pagesLoading ? (
+          {isCreatorSource && detail && currentChapter && !detailLoading ? (
             <ImportedContentGate
               mangaId={detail.id ?? selectedId ?? ""}
               chapterId={currentChapter.id}
@@ -479,6 +486,7 @@ export default function ReaderClient() {
               mangaTitle={detail.title}
               chapterLabel={currentChapter.chapter}
               firstPageUrl={pages[0]}
+              onOpened={handleChapterOpened}
             >
               <ReaderPages
                 detail={detail}

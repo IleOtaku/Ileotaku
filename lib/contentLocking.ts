@@ -140,7 +140,12 @@ export async function getLockConfig(
   userProfile: Pick<UserProfile, "isPlatinum"> | null | undefined,
   creatorChapterCoinPrice?: number
 ): Promise<LockConfig> {
-  if (userProfile?.isPlatinum) return { locked: false, reason: "platinum" };
+  // Expired Platinum must not bypass the UI lock while server access denies
+  // the same chapter. Founder/admin access is permanent.
+  const premium = userProfile as (Pick<UserProfile, "isPlatinum"> & Partial<Pick<UserProfile, "platinumUntil" | "isFounder" | "isAdmin">>) | null | undefined;
+  const until = premium?.platinumUntil ? new Date(premium.platinumUntil).getTime() : 0;
+  if (premium?.isFounder || premium?.isAdmin || (premium?.isPlatinum && until > Date.now()))
+    return { locked: false, reason: "platinum" };
   if (source === "creator" || source === "african") {
     // Chapter prices are NOT authoritative: author verification can be revoked
     // after a chapter is published. Always check the live user document.
