@@ -55,6 +55,9 @@ jobs:
               exit 1
             fi
           fi
+          # A valid service account for another Firebase project must not
+          # silently apply production imports/deploys to the wrong database.
+          node -e 'const a=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);if(a.project_id!=="ileotaku-17a2d"){console.error("Unexpected Firebase project ID");process.exit(1)}'
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-credentials.json"
           chmod 600 "$RUNNER_TEMP/firebase-credentials.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-credentials.json" >> "$GITHUB_ENV"
