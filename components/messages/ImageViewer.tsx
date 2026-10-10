@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, MessageSquareText, X } from "lucide-react";
 import { downloadMediaDirect } from "@/lib/videoDownload";
 
 const MIN_SCALE = 1;
@@ -20,6 +20,7 @@ export default function ImageViewer({
   onClose,
   allowDownload = true,
   privacyViewerUid,
+  onViewInChat,
 }: {
   urls: string[];
   startIndex?: number;
@@ -28,6 +29,8 @@ export default function ImageViewer({
    * right-click "Save image as" menu. Defaults to true. */
   allowDownload?: boolean;
   privacyViewerUid?: string;
+  /** Shared-media gallery: jump to the original message for the currently viewed image. */
+  onViewInChat?: (index: number) => void;
 }) {
   const [index, setIndex] = useState(startIndex);
   const [scale, setScale] = useState(1);
@@ -193,6 +196,12 @@ export default function ImageViewer({
           <X className="h-6 w-6" />
         </button>
         {urls.length > 1 && <span className="font-noto text-sm tabular-nums">{index + 1} / {urls.length}</span>}
+        <div className="flex items-center gap-2">
+        {onViewInChat && (
+          <button type="button" onClick={() => onViewInChat(index)} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 font-noto text-xs text-white hover:bg-white/20" data-testid="media-go-to-chat">
+            <MessageSquareText className="h-4 w-4" /> View in chat
+          </button>
+        )}
         {allowDownload && (
           <button
             type="button"
@@ -203,6 +212,7 @@ export default function ImageViewer({
             <Download className="h-4 w-4" /> Download
           </button>
         )}
+        </div>
       </div>
 
       <div
