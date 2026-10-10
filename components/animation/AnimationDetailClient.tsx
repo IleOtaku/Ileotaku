@@ -81,8 +81,8 @@ export default function AnimationDetailClient({ id }: { id: string }) {
       onTimeUpdate={(e) => onProgressWatch(episode.id, e.currentTarget.currentTime)}
       controlsList="nodownload" className="aspect-video w-full rounded-2xl bg-black" />
       : episode?.officialUrl ? <div className="flex aspect-video flex-col items-center justify-center gap-4 rounded-2xl border border-bg4 bg-bg2 p-5 text-center">
-        <p className="max-w-lg font-noto text-sm text-muted">This open-source anime episode is available on its creator's official website. ÍléOtaku links to the authorized original rather than rehosting its soundtrack or release.</p>
-        <a className="btn-primary" href={episode.officialUrl} target="_blank" rel="noopener noreferrer">Watch on creator's site ↗</a>
+        <p className="max-w-lg font-noto text-sm text-muted">This open-source anime episode is available on its creator&apos;s official website. ÍléOtaku links to the authorized original rather than rehosting its soundtrack or release.</p>
+        <a className="btn-primary" href={episode.officialUrl} target="_blank" rel="noopener noreferrer">Watch on creator&apos;s site ↗</a>
       </div>
       : <div className="flex aspect-video items-center justify-center rounded-2xl border border-bg4 bg-bg2 font-noto text-muted">No approved episodes yet</div>}
     <p className="font-noto text-sm text-muted">{series.synopsis}</p>
