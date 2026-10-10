@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import { Eye, Send, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
@@ -277,10 +278,11 @@ export default function StoryViewer({ uids, startUid, storiesByUid, onClose, onA
     return null;
   }
 
-  return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black">
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="Story viewer" className="fixed inset-0 z-[1100] flex h-[100dvh] w-screen items-center justify-center overflow-hidden bg-black">
       <div
-        className="relative flex h-full w-full max-w-md flex-col"
+        className="relative flex h-full min-h-0 w-full max-w-md flex-col overflow-hidden bg-black"
         onMouseEnter={pause}
         onMouseLeave={resume}
         onMouseDown={pause}
@@ -343,13 +345,13 @@ export default function StoryViewer({ uids, startUid, storiesByUid, onClose, onA
         {/* Beta feedback: "story videos should fit the viewport... and the reply should always be on
             the video." The media layer now fills the WHOLE card (absolute inset-0) instead of sharing
             it with the reply bar below, and that bar is overlaid on the bottom of the media. */}
-        <div onClick={handleTap} className="absolute inset-0 cursor-pointer">
+        <div onClick={handleTap} className="absolute inset-0 min-h-0 cursor-pointer overflow-hidden">
           {story.mediaType === "text" ? (
             <div
-              className="flex h-full w-full items-center justify-center p-8"
+              className="flex h-full min-h-0 w-full items-center justify-center overflow-hidden px-5 pb-20 pt-16 sm:px-8"
               style={{ background: story.backgroundColor || "#1a1510" }}
             >
-              <p className="text-center font-cinzel text-2xl text-white">{story.textContent}</p>
+              <p className="max-h-full w-full overflow-y-auto overscroll-contain whitespace-pre-wrap break-words text-center font-cinzel text-[clamp(1rem,4.2vw,1.7rem)] leading-relaxed text-white [overflow-wrap:anywhere]">{story.textContent}</p>
             </div>
           ) : story.mediaType === "video" ? (
             <>
@@ -361,7 +363,7 @@ export default function StoryViewer({ uids, startUid, storiesByUid, onClose, onA
                 playsInline
                 // Portrait/square clips fill the screen (cover); landscape ones stay whole (contain)
                 // rather than being cropped to a sliver.
-                className={`h-full w-full ${videoFit}`}
+                className={`h-full max-h-full w-full ${videoFit}`}
                 onLoadedMetadata={(e) => {
                   const el = e.currentTarget;
                   setVideoFit(el.videoWidth > 0 && el.videoWidth <= el.videoHeight ? "object-cover" : "object-contain");
@@ -433,7 +435,7 @@ export default function StoryViewer({ uids, startUid, storiesByUid, onClose, onA
                 if (e.key === "Enter") handleSendReply();
               }}
               placeholder="Reply..."
-              className="flex-1 rounded-full border border-white/30 bg-black/40 px-4 py-2 font-noto text-sm text-white placeholder:text-white/50 focus:outline-none"
+              className="min-w-0 flex-1 rounded-full border border-white/30 bg-black/40 px-4 py-2 font-noto text-sm text-white placeholder:text-white/50 focus:outline-none"
             />
             <button type="button" onClick={handleSendReply} disabled={!reply.trim() || sendingReply} aria-label="Send reply" className="text-white disabled:opacity-40">
               <Send className="h-5 w-5" />
@@ -466,6 +468,7 @@ export default function StoryViewer({ uids, startUid, storiesByUid, onClose, onA
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
