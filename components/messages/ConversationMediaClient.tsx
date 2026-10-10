@@ -18,17 +18,21 @@ export interface ConversationMediaClientProps {
 export default function ConversationMediaClient({ conversationId }: ConversationMediaClientProps) {
   const [media, setMedia] = useState<DMMessage[]>([]);
   const [loading, setLoading] = useState(true);
+  const [mediaError, setMediaError] = useState(false);
   const [imageViewer, setImageViewer] = useState<number | null>(null);
   const [videoViewer, setVideoViewer] = useState<DMMessage | null>(null);
   const imageMessages = media.filter((m) => m.mediaType !== "video");
 
   useEffect(() => {
     let cancelled = false;
-    getConversationMedia(conversationId, 500).then((result) => {
-      if (!cancelled) {
-        setMedia(result);
-        setLoading(false);
-      }
+    setLoading(true);
+    setMediaError(false);
+    getConversationMedia(conversationId, 500).then(result => {
+      if (!cancelled) setMedia(result);
+    }).catch(() => {
+      if (!cancelled) setMediaError(true);
+    }).finally(() => {
+      if (!cancelled) setLoading(false);
     });
     return () => {
       cancelled = true;
@@ -45,6 +49,8 @@ export default function ConversationMediaClient({ conversationId }: Conversation
         <div className="flex justify-center py-16">
           <Loader2 className="h-6 w-6 animate-spin text-muted" />
         </div>
+      ) : mediaError ? (
+        <p role="alert" className="py-16 text-center font-noto text-sm text-clay2">Could not load shared media. Check your connection and reopen the gallery.</p>
       ) : media.length === 0 ? (
         <p className="py-16 text-center font-noto text-sm text-muted">No shared media in this conversation yet.</p>
       ) : (
