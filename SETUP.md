@@ -14,6 +14,47 @@ library records, and **Firebase Authentication Admin**
 Firestore Rules Admin alone does not grant these rights. For a read-only
 library audit, the narrower Datastore Viewer role is sufficient.
 
+### Existing Firebase Auth admin account without an email inbox
+
+If Firebase Authentication already has `admin@ileotaku.com`, **do not**
+create another account or seed a random replacement. A working mailbox is
+not required to rotate the password via Firebase Admin SDK.
+
+1. In Google Cloud IAM for project `ileotaku-17a2d`, grant the dedicated
+   GitHub Actions service account **Firebase Authentication Admin**
+   (`roles/firebaseauth.admin`) if it does not already have this permission.
+2. In GitHub repository **Settings → Environments → production → Secrets**,
+   save your privately chosen, strong 16–128-character new password as
+   `ILEOTAKU_ADMIN_NEW_PASSWORD`. Never put it in workflow inputs, chat,
+   PR comments, logs or Git history.
+3. After merging, run **Firebase release operations** on `main`, operation
+   `rotate-admin-password`, setting `admin_uid` to the UID shown in Firebase
+   Authentication for the existing `admin@ileotaku.com` user. Enter
+   `CONFIRM-ILEOTAKU-PRODUCTION` as confirmation.
+4. The operation verifies that the given UID belongs to the admin email,
+   changes only that user's Firebase Auth password, and revokes its old
+   refresh tokens. Sign in at `/auth/login` with your new password.
+5. Delete the temporary `ILEOTAKU_ADMIN_NEW_PASSWORD` GitHub secret
+   after successful rotation.
+
+### Diagnose inaccessible or missing chapters
+
+Run **Firebase release operations → inspect-book-chapters** with
+`work_id` equal to the book ID from its URL. This reads public-series
+summary metadata and counts chapter documents/drafts but **does not
+delete, republish, overwrite, or print chapter text**.
+
+A GitHub Actions `library-status` error of `PERMISSION_DENIED` is a
+**Google Cloud IAM** issue, not an empty catalog: that exact service account
+needs at least **Cloud Datastore Viewer** (`roles/datastore.viewer`) for
+data reads on `ileotaku-17a2d`. Future imports additionally require
+**Cloud Datastore User** (`roles/datastore.user`). Firestore Security Rules
+Admin only deploys rules; it cannot read data. Your Vercel Firebase Admin
+service account may be a different account and independently needs data-read
+IAM permissions for the public chapter-list API.
+
+---
+
 ### Create the admin@ileotaku.com login
 
 1. In Firebase Console → Authentication → Users, choose **Add user**, enter

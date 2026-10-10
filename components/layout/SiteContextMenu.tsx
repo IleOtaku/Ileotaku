@@ -12,6 +12,7 @@ interface MenuState {
   x: number;
   y: number;
   selection: string;
+  editable: HTMLInputElement | HTMLTextAreaElement | HTMLElement | null;
   pageUrl: string;
   linkUrl: string | null;
   mediaUrl: string | null;
@@ -31,19 +32,23 @@ export default function SiteContextMenu() {
   const [menu, setMenu] = useState<MenuState | null>(null);
 
   const onContextMenu = useCallback((event: MouseEvent) => {
-    // Shift-right-click is an explicit escape hatch to the browser menu.
-    // Editing fields retain native spellcheck, copy, paste, and accessibility.
-    if (event.shiftKey || event.defaultPrevented) return;
+    // Within the document, Shift and ordinary right-click both use our menu.
+    // A website cannot override browser chrome, OS menus or some browser shortcuts.
+    if (event.defaultPrevented) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (target.closest("input, textarea, select, [contenteditable], [data-native-context-menu]")) return;
 
     const anchor = target.closest("a[href]") as HTMLAnchorElement | null;
     const image = target.closest("img") as HTMLImageElement | null;
     const media = target.closest("video, audio") as HTMLMediaElement | null;
     const mediaUrl = safeUrl(image?.currentSrc || image?.src || media?.currentSrc || media?.src);
     const linkUrl = safeUrl(anchor?.href);
-    const selection = window.getSelection()?.toString().trim().slice(0, 4000) || "";
+    const editable = target.closest('input:not([type="hidden"]), textarea, [contenteditable="true"]') as HTMLInputElement | HTMLTextAreaElement | HTMLElement | null;
+    const passwordField = editable instanceof HTMLInputElement && editable.type === "password";
+    const selection = passwordField ? "" :
+      editable instanceof HTMLInputElement || editable instanceof HTMLTextAreaElement
+        ? editable.value.slice(editable.selectionStart ?? 0, editable.selectionEnd ?? 0).slice(0, 4000)
+        : window.getSelection()?.toString().trim().slice(0, 4000) || "";
 
     event.preventDefault();
     const maxWidth = 262;
@@ -52,7 +57,7 @@ export default function SiteContextMenu() {
       x: Math.min(event.clientX, Math.max(8, window.innerWidth - maxWidth - 8)),
       y: Math.min(event.clientY, Math.max(8, window.innerHeight - maxHeight - 8)),
       pageUrl: window.location.href,
-      selection, linkUrl, mediaUrl,
+      selection, editable, linkUrl, mediaUrl,
       mediaType: image ? "image" : media?.tagName.toLowerCase() === "video" ? "video" : media ? "audio" : null,
       video: media,
     });
@@ -89,7 +94,7 @@ export default function SiteContextMenu() {
       await navigator.clipboard.writeText(text);
       toast.success(label + " copied");
     } catch {
-      toast.error("Clipboard access is unavailable. Try Shift + right-click.");
+      toast.error("Clipboard access is unavailable. Try Ctrl/⌘ + C.");
     }
   }
 
@@ -138,6 +143,31 @@ export default function SiteContextMenu() {
     });
   }
   if (menu.selection) actions.push({ label: "Copy selected text", icon: ClipboardCopy, fn: () => { void copy(menu.selection, "Text"); } });
+  if (menu.editable) {
+    actions.push({ label: "Select all", icon: ClipboardCopy, fn: () => {
+      const field = menu.editable!;
+      field.focus();
+      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.select();
+      else {
+        const range = document.createRange();
+        range.selectNodeContents(field);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+    } });
+    actions.push({ label: "Paste text", icon: ClipboardCopy, fn: () => {
+      const field = menu.editable!;
+      field.focus();
+      navigator.clipboard.readText().then(value => {
+        if (!value) return;
+        // insertText participates in editing events/undo of controlled React inputs.
+        const applied = document.execCommand("insertText", false, value);
+        if (!applied) toast.error("Paste is unavailable. Use Ctrl/⌘ + V.");
+      }).catch(() => toast.error("Use Ctrl/⌘ + V to paste in this browser."));
+    } });
+  }
+
   actions.push(
     { label: "Back", icon: ArrowLeft, fn: () => window.history.back() },
     { label: "Forward", icon: ArrowRight, fn: () => window.history.forward() },
@@ -173,7 +203,7 @@ export default function SiteContextMenu() {
           {action.label}
         </button>;
       })}
-      <p className="border-t border-bg4 px-3 py-2 font-noto text-[10px] text-muted">Shift + right-click for browser options</p>
+      <p className="border-t border-bg4 px-3 py-2 font-noto text-[10px] text-muted">ÍléOtaku · Site actions</p>
     </div>,
     document.body
   );

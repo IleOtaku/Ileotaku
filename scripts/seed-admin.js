@@ -25,6 +25,7 @@ const { getFirestore } = require("firebase-admin/firestore");
 
 const ADMIN_EMAIL = "admin@ileotaku.com";
 const ADMIN_PASSWORD = process.env.ILEOTAKU_ADMIN_INITIAL_PASSWORD;
+const EXPECTED_ADMIN_UID = (process.env.EXPECTED_ADMIN_UID || "").trim();
 const ADMIN_DISPLAY_NAME = "ÍléOtaku Admin";
 
 function initAdminApp() {
@@ -54,6 +55,8 @@ async function seedAdmin() {
   let userRecord;
   try {
     userRecord = await auth.getUserByEmail(ADMIN_EMAIL);
+    if (EXPECTED_ADMIN_UID && userRecord.uid !== EXPECTED_ADMIN_UID)
+      throw new Error("Admin email belongs to a different Firebase Auth UID. Refusing to change roles.");
     console.log(`ℹ️  Admin auth user already exists (${userRecord.uid}); preserving its existing password.`);
     // Never reset a live admin's password when re-seeding account metadata.
     await auth.updateUser(userRecord.uid, {
@@ -61,6 +64,7 @@ async function seedAdmin() {
     });
   } catch (error) {
     if (error.code !== "auth/user-not-found") throw error;
+    if (EXPECTED_ADMIN_UID) throw new Error("Expected existing admin UID but no matching account exists for admin@ileotaku.com. Refusing to create a replacement.");
     if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < 16) {
       throw new Error("Set ILEOTAKU_ADMIN_INITIAL_PASSWORD (16+ characters) only when creating a brand-new admin.");
     }
