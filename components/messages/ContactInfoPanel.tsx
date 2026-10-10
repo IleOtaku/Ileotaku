@@ -107,6 +107,7 @@ export default function ContactInfoPanel({
   const [status, setStatus] = useState<OnlineStatus | null>(null);
   const [media, setMedia] = useState<DMMessage[]>([]);
   const [mediaLoading, setMediaLoading] = useState(true);
+  const [mediaError, setMediaError] = useState(false);
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
   const [bubbleStyleOpen, setBubbleStyleOpen] = useState(false);
   const [editingNickname, setEditingNickname] = useState(false);
@@ -163,9 +164,13 @@ export default function ContactInfoPanel({
   useEffect(() => {
     if (!open) return;
     setMediaLoading(true);
+    let cancelled = false;
+    setMediaError(false);
     getConversationMedia(conversation.id)
-      .then(setMedia)
-      .finally(() => setMediaLoading(false));
+      .then(result => { if (!cancelled) setMedia(result); })
+      .catch(() => { if (!cancelled) setMediaError(true); })
+      .finally(() => { if (!cancelled) setMediaLoading(false); });
+    return () => { cancelled = true; };
   }, [open, conversation.id]);
 
   async function handleSaveNickname() {
@@ -320,6 +325,8 @@ export default function ContactInfoPanel({
                   <div className="flex justify-center py-4">
                     <div className="h-4 w-4 animate-spin rounded-full border-2 border-muted border-t-transparent" />
                   </div>
+                ) : mediaError ? (
+                  <p role="alert" className="font-noto text-xs text-clay2">Shared media could not load. Close and reopen to retry.</p>
                 ) : media.length === 0 ? (
                   <p className="font-noto text-xs text-muted">No shared media yet.</p>
                 ) : (
