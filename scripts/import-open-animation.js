@@ -22,6 +22,18 @@ const FILMS = [
   { id: "open-sintel-blender", filename: "Sintel movie 4K.webm", title: "Sintel",
     author: "Blender Foundation / Durian Open Movie Project", synopsis: "A young woman searches a fantastical world for a lost dragon. A freely reusable independent fantasy animation.", license: "CC BY 3.0", credit: "© Blender Foundation / Durian Open Movie Project | durian.blender.org", source: "https://durian.blender.org/about/" },
 ];
+const MOREVNA = {
+  id: "open-morevna-anime", title: "Morevna: Open-Source Anime",
+  author: "Morevna Project / Konstantin Dmitriev",
+  synopsis: "Independent open-source anime-style fantasy films produced with Synfig, Krita and Blender. Episodes link to the official creator release with its original soundtrack and credits.",
+  license: "CC BY-SA 4.0", credit: "© Morevna Project and contributors; read the official episode credits.",
+  source: "https://morevnaproject.org/anime/episodes-anime/",
+  episodes: [
+    { n: 3, title: "Episode 3", source: "https://morevnaproject.org/anime/episode-3/" },
+    { n: 4, title: "Death(Less)", source: "https://morevnaproject.org/anime/episode-4_old/" },
+  ],
+};
+// Linked official episodes, not rehosted or falsely represented as platform-owned.
 const LICENSE_BASE = "https://creativecommons.org/licenses/by/";
 
 async function fileInfo(entry) {
@@ -50,6 +62,7 @@ async function run() {
     checked.push({ film, media });
     console.log("VERIFIED", film.title, film.license, film.source, media.url);
   }
+  console.log("OPEN ANIME LINK SOURCES:", MOREVNA.episodes.map(ep => ep.source));
   if (!APPLY) { console.log("DRY RUN ONLY. No Firestore writes."); return; }
   const secret = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!secret) throw new Error("Missing FIREBASE_SERVICE_ACCOUNT.");
@@ -82,6 +95,31 @@ async function run() {
       });
       await batch.commit();
       console.log("IMPORTED", film.id);
+    }
+    const morevnaRef = db.collection("animationSeries").doc(MOREVNA.id);
+    if (!(await morevnaRef.get()).exists) {
+      const time = new Date().toISOString();
+      const batch = db.batch();
+      batch.create(morevnaRef, {
+        title: MOREVNA.title, synopsis: MOREVNA.synopsis,
+        authorId: "open-license-library", creatorName: MOREVNA.author,
+        posterUrl: "", source: "open_license", status: "approved",
+        rightsBasis: "cc-by-sa", rightsEvidenceUrl: MOREVNA.source,
+        license: MOREVNA.license, licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+        attribution: MOREVNA.credit, createdAt: time, updatedAt: time,
+        reviewedBy: "licensed-importer", monetizationEnabled: false,
+      });
+      for (const item of MOREVNA.episodes) {
+        batch.create(morevnaRef.collection("episodes").doc("episode-" + String(item.n).padStart(4,"0")), {
+          seriesId: MOREVNA.id, authorId: "open-license-library",
+          episodeNumber: item.n, title: item.title,
+          videoUrl: "", officialUrl: item.source, posterUrl: "",
+          status: "approved", coins: 0, rightsEvidenceUrl: item.source,
+          attribution: MOREVNA.credit, createdAt: time, reviewedBy: "licensed-importer",
+        });
+      }
+      await batch.commit();
+      console.log("LINKED official Morevna open anime:", MOREVNA.id);
     }
     console.log("Open licensed animation import complete.");
   } finally { await app.delete(); }
