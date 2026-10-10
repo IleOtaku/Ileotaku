@@ -140,6 +140,7 @@ export default function Footer() {
 
       <div className="border-t border-bg4 px-4 py-4 text-center font-noto text-xs text-muted sm:px-6">
         <p>© {new Date().getFullYear()} ÍléOtaku. {t("rights")}</p>
+        <p className="mt-1 font-medium text-gold/90">ÍléOtaku is a project of Console Villa, owned by Isaac Gold (Zamyilton).</p>
         <p className="mt-1">
           Every story on ÍléOtaku is published by{" "}
           <Link href="/creator" className="transition-colors hover:text-gold">
