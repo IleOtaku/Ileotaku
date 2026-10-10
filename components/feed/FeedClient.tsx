@@ -343,7 +343,9 @@ export default function FeedClient() {
             </div>
           ) : visiblePosts.length === 0 ? (
             <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-white">
-              {tab === "following" ? (
+              {feedFilter !== "all" && posts.length > 0 ? (
+                <><Sparkles className="h-8 w-8 text-white/50" /><p className="font-cinzel text-lg">No matching posts</p><p className="font-noto text-sm text-white/60">Your current filter hides these posts.</p><button type="button" className="btn-primary" onClick={() => setFeedFilter("all")}>Clear filter</button></>
+              ) : tab === "following" ? (
                 <>
                   <UsersRound className="h-8 w-8 text-white/50" />
                   <p className="font-cinzel text-lg">Nobody here yet</p>
