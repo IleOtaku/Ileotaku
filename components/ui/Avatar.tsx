@@ -39,7 +39,7 @@ export function Avatar({ uid, photoURL, displayName, size = 36, className }: Ava
   const stories = useAvatarStories(uid);
   const active = stories.length > 0;
   const ring = active ? "ring-2 ring-gold ring-offset-2 ring-offset-bg" : "";
-  function openStory(e: React.MouseEvent) {
+  function openStory(e: { preventDefault(): void; stopPropagation(): void }) {
     if (!uid || !active) return;
     e.preventDefault();
     e.stopPropagation();
