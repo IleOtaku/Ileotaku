@@ -25,6 +25,13 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       await setDoc(doc(db,"publishedSeries","work"), {
         authorId: "creator", isClassic: false, source: "creator", chapterCount: 6,
       });
+      await setDoc(doc(db,"publishedSeries","mature"), {
+        authorId:"creator", source:"creator", ageRating:"R", chapterCount:1,
+      });
+      await setDoc(doc(db,"series","mature","chapters","first"), {
+        chapterNumber:1, status:"published", coinPrice:0,
+        content:"restricted story", images:[],
+      });
       await setDoc(doc(db,"series","work","chapters","first"), {
         chapterNumber: 1, status: "published", coinPrice: 0, content: "free story", images: [],
       });
@@ -43,6 +50,8 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     const admin = env.authenticatedContext("admin").firestore();
 
     await assertSucceeds(getDoc(doc(anon,"series","work","chapters","first")));
+    await assertFails(getDoc(doc(anon,"series","mature","chapters","first")));
+    await assertFails(getDoc(doc(reader,"series","mature","chapters","first")));
     await assertFails(getDoc(doc(anon,"series","work","chapters","paid")));
     await assertFails(getDoc(doc(reader,"series","work","chapters","paid")));
     await assertSucceeds(getDoc(doc(creator,"series","work","chapters","paid")));

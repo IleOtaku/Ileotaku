@@ -536,6 +536,16 @@ service cloud.firestore {
           get(/databases/$(database)/documents/users/$(authorId)).data.get('verifiedType', null) in ['creator', 'publisher']));
     }
 
+    // Restrict direct client reads as well as the chapter API. A reader
+    // cannot bypass an R-rated work's age gate through raw Firestore URLs.
+    function chapterAudienceAllowed(seriesId) {
+      let work = get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data;
+      return work.get('ageRating', 'G') != 'R' ||
+        (isSignedIn()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isAdult', false) == true);
+    }
+
     function validChapterPricing(seriesId, chapter) {
       let price = chapter.get('coinPrice', -1);
       let number = chapter.get('chapterNumber', 0);
@@ -652,6 +662,7 @@ service cloud.firestore {
           && (isAdmin() || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
             && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid));
         allow get: if (resource.data.get('status', 'published') != 'draft'
+          && chapterAudienceAllowed(seriesId)
           && (
             resource.data.get('coinPrice', 0) == 0
             || resource.data.get('chapterNumber', 0) <= 5
@@ -663,8 +674,9 @@ service cloud.firestore {
             isAdmin()
             || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
               && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
-            || exists(/databases/$(database)/documents/users/$(request.auth.uid)/unlocked/$(chapterId))
-            || exists(/databases/$(database)/documents/users/$(request.auth.uid)/unlocked/$("creator:" + seriesId + ":" + chapterId))
+            || (chapterAudienceAllowed(seriesId)
+              && (exists(/databases/$(database)/documents/users/$(request.auth.uid)/unlocked/$(chapterId))
+                || exists(/databases/$(database)/documents/users/$(request.auth.uid)/unlocked/$("creator:" + seriesId + ":" + chapterId))))
           ));
         // Error log bug: "Missing or insufficient permissions" on incrementChapterReads, for
         // every logged-out reader — this carve-out (like publishedSeries' own totalReads one)
