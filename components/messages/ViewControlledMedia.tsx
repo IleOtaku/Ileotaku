@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import { Calendar, Clock, Eye, FileText, Lock, Mic } from "lucide-react";
 import { recordMessageView, isMessageViewable } from "@/lib/dms";
 import type { DMMessage } from "@/types";
@@ -61,6 +62,7 @@ export default function ViewControlledMedia({
   onRevealed,
 }: DMMediaContentProps & { conversationId: string; viewerUid: string; onRevealed?: (messageId: string) => void }) {
   const [revealed, setRevealed] = useState(false);
+  const [opening, setOpening] = useState(false);
   // Best-effort screenshot deterrent for view-once content: switching away from the tab hides the
   // revealed media behind the lock card again (without touching `revealed` itself, so coming back
   // doesn't re-trigger recordMessageView or fall foul of isMessageViewable already being spent).
@@ -70,14 +72,33 @@ export default function ViewControlledMedia({
 
   useEffect(() => {
     if (!revealed || !isViewOnce) return;
-    function onVisibilityChange() {
-      setTabHidden(document.hidden);
-    }
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+    const hide = () => setTabHidden(true);
+    const check = () => setTabHidden(document.hidden || !document.hasFocus());
+    check();
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("blur", hide);
+    window.addEventListener("focus", check);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("blur", hide);
+      window.removeEventListener("focus", check);
+    };
   }, [revealed, isViewOnce]);
 
-  if (!settings || isOwn) return <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} onForward={onForward} />;
+  async function revealMedia() {
+    if (opening || revealed || !settings) return;
+    setOpening(true);
+    try {
+      await recordMessageView(conversationId, m.id, viewerUid, m);
+      setRevealed(true);
+      onRevealed?.(m.id);
+    } catch {
+      toast.error("Could not record this view. Please retry.");
+    } finally { setOpening(false); }
+  }
+
+  if (!settings) return <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} onForward={onForward} />;
+  if (isOwn) return <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} allowDownload={false} />;
 
   const viewable = revealed || isMessageViewable(m, viewerUid);
   if (!viewable) {
@@ -89,23 +110,16 @@ export default function ViewControlledMedia({
     return (
       <button
         type="button"
-        onClick={() => {
-          setRevealed(true);
-          recordMessageView(conversationId, m.id, viewerUid, m).catch(() => {});
-          // Beta feedback bug fix: "view-once deletes too fast." Actual expiry is deferred until
-          // the viewer leaves this chat — see MessagesClient's pendingViewOnceRef, which is what
-          // this notifies, and lib/dms.ts's markViewOnceExpired for what runs at that point.
-          onRevealed?.(m.id);
-        }}
+        onClick={() => void revealMedia()}
+        disabled={opening}
+        data-ileotaku-private-media
         className="relative mb-1 flex h-40 w-56 flex-col items-center justify-center gap-2 overflow-hidden rounded-xl bg-black/40 text-ivory"
       >
-        {(m.mediaUrl || m.mediaUrls?.[0]) && (m.mediaType === "image" || m.mediaType === "video") && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img loading="lazy" src={m.mediaUrls?.[0] ?? m.mediaUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40 blur-xl" />
-        )}
+        {/* The locked placeholder must not load the private media itself. */}
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#38231c] via-black to-[#12110f]" />
         <Lock className="relative h-6 w-6" />
         <span className="relative flex items-center gap-1.5 font-noto text-xs font-semibold">
-          <Icon className="h-3.5 w-3.5" /> {lockedLabel(settings)}
+          <Icon className="h-3.5 w-3.5" /> {opening ? "Opening…" : lockedLabel(settings)}
         </span>
       </button>
     );
@@ -113,7 +127,7 @@ export default function ViewControlledMedia({
 
   if (isViewOnce && tabHidden) {
     return (
-      <div className="relative mb-1 flex h-40 w-56 flex-col items-center justify-center gap-2 overflow-hidden rounded-xl bg-black/60 text-ivory">
+      <div data-ileotaku-private-media className="relative mb-1 flex h-40 w-56 flex-col items-center justify-center gap-2 overflow-hidden rounded-xl bg-black/60 text-ivory">
         <Lock className="h-6 w-6" />
         <span className="font-noto text-xs font-semibold">Hidden while the app is in the background</span>
       </div>
@@ -122,12 +136,22 @@ export default function ViewControlledMedia({
 
   return (
     <div
-      className="relative"
+      className="relative overflow-hidden"
+      onDragStart={e => { if (isViewOnce) e.preventDefault(); }}
+      onCopy={e => { if (isViewOnce) e.preventDefault(); }}
+      data-ileotaku-private-media={isViewOnce ? "true" : undefined}
       style={isViewOnce ? { userSelect: "none", WebkitUserSelect: "none" } : undefined}
       onContextMenu={(e) => { if (isViewOnce) e.preventDefault(); }}
       data-view-once={isViewOnce ? "true" : undefined}
     >
-      <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} onForward={onForward} allowDownload={false} />
+      <DMMediaContent message={m} isOwn={isOwn} accentColor={accentColor} allowDownload={false} />
+      {isViewOnce && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 flex select-none flex-col justify-around overflow-hidden text-center font-noto text-[10px] font-semibold tracking-widest text-white/35 [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">
+          <span className="-rotate-12">VIEW ONCE · {viewerUid.slice(0, 10)} · ÍLÉOTAKU</span>
+          <span className="-rotate-12">PRIVATE · {viewerUid.slice(0, 10)} · NO SAVING</span>
+          <span className="-rotate-12">VIEW ONCE · {viewerUid.slice(0, 10)} · ÍLÉOTAKU</span>
+        </div>
+      )}
       {settings.mode === "timed" && settings.expiresAt && <CountdownBadge expiresAt={settings.expiresAt} />}
     </div>
   );
