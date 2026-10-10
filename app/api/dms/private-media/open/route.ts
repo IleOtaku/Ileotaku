@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       });
     }
 
-    return Response.json({ urls: assets.map(a => downloadUrl(a, credentials)), expiresInSeconds: 120 },
+    return Response.json({ urls: assets.map(a => downloadUrl(a, credentials)), expiresInSeconds: assets.some(a => a.resourceType === "video") ? 600 : 120 },
       { headers: { "Cache-Control": "private, no-store", "Pragma": "no-cache" } });
   });
 }
