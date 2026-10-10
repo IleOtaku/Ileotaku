@@ -117,11 +117,11 @@ export function Avatar({ uid, photoURL, displayName, size = 36, className, story
   return (
     <>
     <div
-      onClick={openStory}
-      role={active ? "button" : undefined}
-      tabIndex={active ? 0 : undefined}
-      onKeyDown={(e) => { if (active && (e.key === "Enter" || e.key === " ")) openStory(e); }}
-      className={cn("flex shrink-0 items-center justify-center rounded-full font-bold text-white", ring, active && "cursor-pointer", className)}
+      onClick={openAvatarMenu}
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      onKeyDown={(e) => { if (interactive && (e.key === "Enter" || e.key === " ")) openAvatarMenu(e); }}
+      className={cn("flex shrink-0 items-center justify-center rounded-full font-bold text-white", ring, interactive && "cursor-pointer", className)}
       style={{ width: size, height: size, background: color, fontSize: size * 0.35 }}
     >
       {text}
