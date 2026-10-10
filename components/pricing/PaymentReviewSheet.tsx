@@ -48,7 +48,7 @@ export default function PaymentReviewSheet({
           </div>
         </div>
         <p className="mt-4 font-noto text-xs leading-relaxed text-muted">
-          Your selected payment method and card details are entered only in Paystack's secure checkout. Your wallet or membership is updated after server-side payment verification.
+          Your selected payment method and card details are entered only in Paystack&apos;s secure checkout. Your wallet or membership is updated after server-side payment verification.
         </p>
         <button type="button" onClick={onConfirm} disabled={loading}
           className="btn-gold mt-5 flex w-full items-center justify-center gap-2 py-3 text-sm" data-testid="payment-review-confirm">
