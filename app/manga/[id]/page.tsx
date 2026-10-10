@@ -1,7 +1,6 @@
 import { seoWork, workPath, SITE_URL } from "@/lib/server/publicSeo";
 import type { Metadata } from "next";
 import MangaDetailClient from "@/components/manga/MangaDetailClient";
-import { getMangaDetail } from "@/lib/manga-api";
 
 interface MangaPageProps {
   params: Promise<{ id: string }>;
