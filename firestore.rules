@@ -673,9 +673,17 @@ service cloud.firestore {
         // incrementChapterReads() is called with no `if (user)` gate). readCount-only writes no
         // longer require signing in at all; the author/admin branches still do.
         allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(["readCount"])
-          || (isSignedIn() && validChapterPricing(seriesId, request.resource.data)
+          || (isSignedIn()
             && (isAdmin()
-              || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid));
+              || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
+            && (
+              validChapterPricing(seriesId, request.resource.data)
+              // A revoked creator can still edit their chapter's text/title while
+              // preserving an old price value. Readers treat the chapter as free,
+              // and the backfill will later reset that stored price to zero.
+              || (request.resource.data.get('coinPrice', 0) == resource.data.get('coinPrice', 0)
+                && request.resource.data.get('chapterNumber', 0) == resource.data.get('chapterNumber', 0))
+            ));
         allow create: if isSignedIn() && validChapterPricing(seriesId, request.resource.data)
           && (isAdmin()
             || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid);
@@ -698,7 +706,9 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
             || (exists(/databases/$(database)/documents/creatorWorks/$(seriesId))
               && get(/databases/$(database)/documents/creatorWorks/$(seriesId)).data.creatorId == request.auth.uid));
-        allow create, update: if request.resource.data.get('coinPrice', -1) == 0
+        allow create, update: if (request.resource.data.get('coinPrice', -1) == 0
+            || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
+              && validChapterPricing(seriesId, request.resource.data)))
           && isSignedIn()
           && (isAdmin()
             || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
