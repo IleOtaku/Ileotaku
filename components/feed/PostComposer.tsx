@@ -508,7 +508,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-[210] flex items-end justify-center bg-black/80 sm:items-center"
-            onClick={resetComposer}
+            onClick={requestClose}
           >
             <motion.div
               initial={{ y: "100%" }}
@@ -535,7 +535,24 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                 </button>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+              {discardConfirm && (
+                <div role="alertdialog" aria-modal="true" aria-label="Discard post" className="border-b border-clay/30 bg-bg3 p-4">
+                  <p className="mb-3 font-noto text-sm text-text">Discard this post? Unsaved changes will be lost.</p>
+                  <div className="flex flex-wrap gap-3">
+                    <button type="button" className="rounded-lg border border-bg4 px-3 py-2 text-xs text-text" onClick={() => setDiscardConfirm(false)}>Keep editing</button>
+                    <button type="button" className="rounded-lg bg-clay px-3 py-2 text-xs font-semibold text-ivory" onClick={resetComposer}>Discard post</button>
+                  </div>
+                </div>
+              )}
+              {previewMode && (
+                <section aria-label="Post preview" className="border-b border-bg4 bg-bg2 px-6 py-4">
+                  <p className="mb-2 font-syne text-xs font-semibold text-gold">Post preview</p>
+                  <p className="whitespace-pre-wrap break-words font-noto text-sm leading-relaxed text-text">{content || "Your caption will appear here…"}</p>
+                  {images.length > 0 && <p className="mt-2 text-xs text-muted">{images.length} photo(s) attached</p>}
+                  {video && <p className="mt-2 text-xs text-muted">Video attached</p>}
+                </section>
+              )}
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-8">
                 <div className="flex items-center justify-between">
                   <button
                     type="button"
