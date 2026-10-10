@@ -129,7 +129,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
                 {greeting}, <span className="text-gold">{name}</span>
               </h1>
               <p className="mt-3 max-w-lg font-noto text-sm leading-relaxed text-ivory/65">
-                One home for stories worth staying up for, creators worth following, and chapters you can't put down.
+                One home for stories worth staying up for, creators worth following, and chapters you cannot put down.
               </p>
               <div className="mt-6 flex flex-wrap gap-2">
                 <Link href="/explore" className="inline-flex items-center gap-2 rounded-full bg-clay px-4 py-2.5 font-syne text-xs font-semibold text-ivory hover:bg-clay2">
