@@ -59,14 +59,14 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
     <ProfileVisitRecorder profileUid={profile.uid} />
     <div className="relative">
       <div
-        className="relative aspect-[3/1] max-h-64 w-full overflow-hidden bg-bg2" data-testid="profile-cover"
+        className="relative h-40 w-full overflow-hidden bg-bg2 sm:h-auto sm:aspect-[3/1] sm:max-h-64" data-testid="profile-cover"
         style={getCoverBackgroundStyle(profile.coverStyle, profile.coverPhotoURL)}
       >
         <div className="kente-bar absolute inset-x-0 top-0" />
       </div>
 
-      <div className="relative z-10 mx-auto -mt-12 max-w-3xl px-4 pb-16 sm:px-6">
-      <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-end sm:text-left">
+      <div className="relative z-10 mx-auto -mt-10 w-full min-w-0 max-w-3xl px-3 pb-16 sm:-mt-12 sm:px-6">
+      <div className="flex min-w-0 flex-col items-center gap-3 text-center sm:flex-row sm:items-end sm:gap-4 sm:text-left">
         <AvatarLightbox
           uid={profile.uid}
           photoURL={profile.photoURL}
@@ -75,9 +75,9 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
           className="border-4 border-bg font-cinzel text-2xl"
         />
 
-        <div className="flex-1">
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-            <h1 className="font-cinzel text-2xl text-text">{profile.displayName}</h1>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center justify-center gap-2 sm:justify-start">
+            <h1 className="min-w-0 break-words font-cinzel text-xl leading-tight text-text sm:text-2xl">{profile.displayName}</h1>
             <VerificationBadge user={profile} size={20} />
             <PlatinumBadge isPlatinum={profile.isPlatinum} className="h-5 w-5" />
             {profile.isPlatinum && <span className="badge-plat">Platinum</span>}
@@ -94,7 +94,7 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-2 sm:w-auto">
           <FollowButton targetUid={profile.uid} initialFollowerCount={followerCount} hideCount />
           <MessageButton targetUid={profile.uid} />
           <ReportButton targetType="user" targetId={profile.uid} targetUserId={profile.uid} compact />
@@ -103,7 +103,7 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
       </div>
 
       {profile.bio && (
-        <p className="mt-6 max-w-2xl text-center font-noto text-sm text-muted sm:text-left">
+        <p className="mt-6 max-w-2xl whitespace-pre-wrap break-words text-center font-noto text-sm leading-relaxed text-muted sm:text-left">
           {profile.bio}
         </p>
       )}
@@ -123,7 +123,7 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
         </div>
       )}
 
-      <div className="mt-8 grid grid-cols-3 gap-4 border-y border-bg4 py-6 text-center sm:grid-cols-5">
+      <div className="mt-8 grid grid-cols-2 gap-2 border-y border-bg4 py-6 text-center min-[420px]:grid-cols-3 sm:grid-cols-5 sm:gap-4">
         <div>
           <p className="font-cinzel text-lg text-text">{(profile.chaptersRead ?? 0).toLocaleString()}</p>
           <p className="font-noto text-xs text-muted">Chapters Read</p>
