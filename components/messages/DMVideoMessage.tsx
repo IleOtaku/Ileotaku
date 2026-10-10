@@ -194,9 +194,11 @@ export function DMVideoMessage({ url, posterUrl, duration, width, height, captio
                 className="max-w-[62px] cursor-pointer rounded-md bg-black/40 px-1 py-1 font-mono text-[10px] text-white outline-none focus-visible:ring-2 focus-visible:ring-gold">
                 {[0.5, 0.75, 1, 1.25, 1.5, 2].map(rate => <option key={rate} value={rate}>{rate}×</option>)}
               </select>
-              <button type="button" onClick={fullscreen} aria-label="Fullscreen" className="rounded-full p-1.5 transition-colors hover:bg-white/15">
+              {allowDownload && (
+                <button type="button" onClick={fullscreen} aria-label="Fullscreen" className="rounded-full p-1.5 transition-colors hover:bg-white/15">
                   <Maximize2 className="h-4 w-4" />
                 </button>
+              )}
               {allowDownload && (
                 <button type="button" className="rounded-full p-1.5 transition-colors hover:bg-white/15" onClick={(e) => { e.stopPropagation(); void downloadMediaDirect(url, "video.mp4"); }} aria-label="Download video">
                   <Download className="h-4 w-4" />
