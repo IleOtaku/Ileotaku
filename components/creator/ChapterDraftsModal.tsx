@@ -90,7 +90,7 @@ export default function ChapterDraftsModal({ open, onClose, workId, onPublished 
                   {d.content !== undefined ? countWords(d.content).toLocaleString() + " words" : d.images.length + " pages"} · {d.coinPrice === 0 ? "Free" : d.coinPrice + " coins"}
                 </p>
               </div>
-              <Link href={"/creator/studio/" + encodeURIComponent(workId) + "?draft=" + encodeURIComponent(d.id)} onClick={onClose} className="inline-flex items-center gap-1 rounded-xl border border-bg4 px-3 py-2 font-syne text-xs text-text hover:border-clay/60"><FilePenLine className="h-3.5 w-3.5" /> Edit</Link>
+              <Link href={"/creator/studio/" + encodeURIComponent(workId!) + "?draft=" + encodeURIComponent(d.id)} onClick={onClose} className="inline-flex items-center gap-1 rounded-xl border border-bg4 px-3 py-2 font-syne text-xs text-text hover:border-clay/60"><FilePenLine className="h-3.5 w-3.5" /> Edit</Link>
               <button
                 type="button"
                 onClick={() => handleDelete(d)}
