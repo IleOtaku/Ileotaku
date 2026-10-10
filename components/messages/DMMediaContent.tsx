@@ -20,6 +20,8 @@ export interface DMMediaContentProps {
    * download affordance on the rendered media, since that content is meant to disappear rather
    * than be saved out to a device. Defaults to true for ordinary messages. */
   allowDownload?: boolean;
+  /** Viewer watermark for view-once photo fullscreen portal. */
+  privacyViewerUid?: string;
 }
 
 /** Visible always on mobile, only on hover on desktop — same "sm:opacity-0 sm:group-hover:opacity-100"
@@ -54,7 +56,7 @@ function formatBytes(bytes?: number): string {
  * — everything else about the bubble (bubble shape/color, timestamp, reactions, reply quote)
  * stays exactly as MessagesClient already renders it around this. Returns null for a plain text
  * message, so callers can render this unconditionally right before MentionText. */
-export default function DMMediaContent({ message: m, isOwn, accentColor, onForward, allowDownload = true }: DMMediaContentProps) {
+export default function DMMediaContent({ message: m, isOwn, accentColor, onForward, allowDownload = true, privacyViewerUid }: DMMediaContentProps) {
 
   if (m.sharedMangaId) {
     return (
@@ -107,6 +109,7 @@ export default function DMMediaContent({ message: m, isOwn, accentColor, onForwa
             width={m.mediaWidth}
             height={m.mediaHeight}
             allowDownload={allowDownload}
+            privacyViewerUid={privacyViewerUid}
           />
           {onForward && <ForwardOverlayButton onForward={onForward} className="right-3 top-2" />}
         </div>

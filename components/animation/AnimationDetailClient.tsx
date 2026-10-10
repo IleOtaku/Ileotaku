@@ -4,6 +4,7 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import type { AnimationSeries, AnimationEpisode } from "@/lib/animationCatalog";
+import CinematicPlayer from "./CinematicPlayer";
 
 export default function AnimationDetailClient({ id }: { id: string }) {
   const { user } = useAuth();
@@ -75,11 +76,11 @@ export default function AnimationDetailClient({ id }: { id: string }) {
   return <div className="mx-auto min-h-screen max-w-6xl space-y-6 px-4 py-10 sm:px-6">
     <Link href="/animation" className="font-noto text-xs text-gold">← Animation Library</Link>
     <h1 className="font-cinzel text-3xl text-text">{series.title}</h1>
-    {episode?.videoUrl ? <video key={episode.id} src={episode.videoUrl}
-      poster={episode.posterUrl || series.posterUrl || undefined} controls playsInline preload="metadata"
+    {episode?.videoUrl ? <CinematicPlayer key={episode.id} src={episode.videoUrl}
+      poster={episode.posterUrl || series.posterUrl || undefined}
+      title={`${series.title} · ${episode.title}`}
       onPlay={() => onStartWatch(episode.id)}
-      onTimeUpdate={(e) => onProgressWatch(episode.id, e.currentTarget.currentTime)}
-      controlsList="nodownload" className="aspect-video w-full rounded-2xl bg-black" />
+      onTimeUpdate={(seconds) => onProgressWatch(episode.id, seconds)} />
       : episode?.officialUrl ? <div className="flex aspect-video flex-col items-center justify-center gap-4 rounded-2xl border border-bg4 bg-bg2 p-5 text-center">
         <p className="max-w-lg font-noto text-sm text-muted">
           {series.source === "official_external"

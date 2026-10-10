@@ -1445,7 +1445,7 @@ export default function MessagesClient() {
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
-    return messages.filter((m) => !m.isSystem && !m.isDeleted && m.text?.toLowerCase().includes(q)).map((m) => m.id);
+    return messages.filter((m) => !m.isSystem && !m.isDeleted && !m.viewSettings && m.text?.toLowerCase().includes(q)).map((m) => m.id);
   }, [messages, searchQuery]);
 
   useEffect(() => {
@@ -1600,7 +1600,7 @@ export default function MessagesClient() {
   }
 
   return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden bg-bg">
+    <div data-ileotaku-dm-area className="flex h-[100dvh] flex-col overflow-hidden bg-bg">
       {/* Beta feedback: "make the whole page the dm thing, redo the UI... make everything
           responsive too." A slim, borderless top bar — SiteChrome no longer renders the site
           Navbar on this route (same immersive treatment /feed and /reader already get), so this
@@ -2359,6 +2359,7 @@ export default function MessagesClient() {
                             onTouchMove={handleTouchEnd}
                             style={bubbleInlineStyle}
                             data-testid="dm-bubble"
+                            data-ileotaku-dm-bubble
                             data-message-id={m.id}
                             className={`relative w-full font-noto text-sm ${
                               isVisualMedia
@@ -2430,7 +2431,7 @@ export default function MessagesClient() {
                                   onForward={m.mediaType ? () => setForwardingMessage(m) : undefined}
                                   onRevealed={(messageId) => pendingViewOnceRef.current.add(messageId)}
                                 />
-                                {m.text && !captionInMedia && (
+                                {m.text && !captionInMedia && (!m.viewSettings || isOwn) && (
                                   isSearchOpen && searchQuery.trim() ? (
                                     <p className="whitespace-pre-wrap">{highlightText(m.text, searchQuery.trim())}</p>
                                   ) : (
@@ -2440,7 +2441,7 @@ export default function MessagesClient() {
                                 {/* Beta feedback: "Links should be clickable, show the preview
                                     and should be formatted to be shorter." Clickable+shortened is
                                     MentionText's own job above; this is the preview itself. */}
-                                {m.text && !captionInMedia && extractFirstUrl(m.text) && (
+                                {m.text && !captionInMedia && (!m.viewSettings || isOwn) && extractFirstUrl(m.text) && (
                                   <LinkPreviewCard url={extractFirstUrl(m.text)!} className="mt-1.5" />
                                 )}
                                 <span className={`flex items-center gap-1 text-[10px] ${isVisualMedia ? "px-3 pb-1.5 pt-0.5" : "mt-1"}`}>
@@ -2570,7 +2571,7 @@ export default function MessagesClient() {
                               >
                                 <Reply className="h-4 w-4" /> Reply
                               </button>
-                              {!m.isSystem && (
+                              {!m.isSystem && !m.viewSettings?.mode && (
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -2583,13 +2584,13 @@ export default function MessagesClient() {
                                   <Forward className="h-4 w-4" /> Forward
                                 </button>
                               )}
-                              <button
+                              {!m.viewSettings?.mode && <button
                                 type="button"
                                 onClick={() => handleCopy(m)}
                                 className="flex items-center gap-2 rounded-lg px-3 py-2 text-left font-noto text-sm text-text hover:bg-bg4"
                               >
                                 <Copy className="h-4 w-4" /> Copy
-                              </button>
+                              </button>}
                               {/* Download — media only, always the plain original (never watermarked).
                                   Never offered for view-controlled messages (view-once, timed,
                                   multi-view, daily): that content is meant to disappear, not be saved. */}
@@ -2605,7 +2606,7 @@ export default function MessagesClient() {
                                   </button>
                                 )}
                               {/* Keep Message — ONLY in conversations with disappearing messages on. */}
-                              {selected?.disappearingMessages?.enabled && !m.isSystem && (
+                              {selected?.disappearingMessages?.enabled && !m.isSystem && !m.viewSettings?.mode && (
                                 <button
                                   type="button"
                                   onClick={() => handleToggleKeep(m)}

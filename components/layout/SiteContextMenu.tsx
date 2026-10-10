@@ -32,16 +32,23 @@ export default function SiteContextMenu() {
   const [menu, setMenu] = useState<MenuState | null>(null);
 
   const onContextMenu = useCallback((event: MouseEvent) => {
-    // Within the document, Shift and ordinary right-click both use our menu.
-    // A website cannot override browser chrome, OS menus or some browser shortcuts.
-    if (event.defaultPrevented) return;
+    // Capture phase makes prevention consistent even when child components
+    // call stopPropagation(). It cannot override browser chrome or the OS.
+    // Do not stop propagation: message bubbles need to open their EXISTING
+    // DM-specific context menu in the React bubble handler.
+    event.preventDefault();
     const target = event.target;
     if (!(target instanceof Element)) return;
+    if (target.closest('[data-ileotaku-menu], [data-ileotaku-dm-area], [data-ileotaku-private-media]')) {
+      setMenu(null);
+      return;
+    }
 
     const anchor = target.closest("a[href]") as HTMLAnchorElement | null;
     const image = target.closest("img") as HTMLImageElement | null;
     const media = target.closest("video, audio") as HTMLMediaElement | null;
-    const mediaUrl = safeUrl(image?.currentSrc || image?.src || media?.currentSrc || media?.src);
+    const suppressMediaActions = !!target.closest("[data-ileotaku-no-media-menu]");
+    const mediaUrl = suppressMediaActions ? null : safeUrl(image?.currentSrc || image?.src || media?.currentSrc || media?.src);
     const linkUrl = safeUrl(anchor?.href);
     const editable = target.closest('input:not([type="hidden"]), textarea, [contenteditable="true"]') as HTMLInputElement | HTMLTextAreaElement | HTMLElement | null;
     const passwordField = editable instanceof HTMLInputElement && editable.type === "password";
@@ -50,7 +57,6 @@ export default function SiteContextMenu() {
         ? editable.value.slice(editable.selectionStart ?? 0, editable.selectionEnd ?? 0).slice(0, 4000)
         : window.getSelection()?.toString().trim().slice(0, 4000) || "";
 
-    event.preventDefault();
     const maxWidth = 262;
     const maxHeight = 490;
     setMenu({
@@ -59,13 +65,13 @@ export default function SiteContextMenu() {
       pageUrl: window.location.href,
       selection, editable, linkUrl, mediaUrl,
       mediaType: image ? "image" : media?.tagName.toLowerCase() === "video" ? "video" : media ? "audio" : null,
-      video: media,
+      video: suppressMediaActions ? null : media,
     });
   }, []);
 
   useEffect(() => {
-    document.addEventListener("contextmenu", onContextMenu);
-    return () => document.removeEventListener("contextmenu", onContextMenu);
+    document.addEventListener("contextmenu", onContextMenu, true);
+    return () => document.removeEventListener("contextmenu", onContextMenu, true);
   }, [onContextMenu]);
 
   useEffect(() => {
