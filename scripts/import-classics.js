@@ -9,6 +9,11 @@ const { getFirestore } = require("firebase-admin/firestore");
 const APPLY = process.argv.includes("--apply");
 const requested = process.argv.find((arg) => arg.startsWith("--limit="));
 const TARGET = requested ? Math.min(50, Math.max(1, Number(requested.split("=")[1]) || 50)) : 50;
+const GUTENDEX_ORIGIN = (process.env.GUTENDEX_API_ORIGIN || "https://gutendex.com").replace(/\/$/, "");
+const GUTENDEX_URL = new URL(GUTENDEX_ORIGIN);
+if (!["https:", "http:"].includes(GUTENDEX_URL.protocol) ||
+    (GUTENDEX_URL.protocol === "http:" && !["localhost", "127.0.0.1"].includes(GUTENDEX_URL.hostname)))
+  throw new Error("Gutendex origin must use HTTPS (or local HTTP).");
 const MAX_CANDIDATES = 150;
 const BRAND = /project\s+gutenberg|gutenberg\.org|gutenberg\s+(ebook|license|trademark)/i;
 const START = /\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*\*\*\*/i;
@@ -78,11 +83,12 @@ function split(body) {
   return {chapters,realHeadings};
 }
 async function getCandidates() {
-  let next = "https://gutendex.com/books?languages=en%2Cfr&copyright=false&sort=popular";
+  let next = GUTENDEX_ORIGIN + "/books?languages=en%2Cfr&copyright=false&sort=popular";
   const result = [], seen = new Set();
   for(let page=0; next && page<60 && result.length<MAX_CANDIDATES; page++){
     const url = new URL(next);
-    if (url.protocol!=="https:" || url.hostname!=="gutendex.com") throw new Error("Unsafe API URL");
+    if (url.origin !== GUTENDEX_URL.origin || !["/books","/books/"].includes(url.pathname))
+      throw new Error("Unsafe API URL");
     const resp = await fetch(url, {signal:AbortSignal.timeout(30000)});
     if (!resp.ok) throw new Error("Gutendex HTTP " + resp.status);
     const json = await resp.json();

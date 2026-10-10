@@ -5,7 +5,10 @@ export interface ClassicBook {
   subjects: string[]; formats: Record<string, string>; copyright: boolean | null; download_count: number;
 }
 interface Page { next: string | null; results: ClassicBook[] }
-const ROOT = "https://gutendex.com";
+// Set this to an accessible self-hosted Gutendex API when the shared
+// gutendex.com service returns 403. Never use an arbitrary untrusted URL.
+const ROOT = (process.env.NEXT_PUBLIC_GUTENDEX_API_ORIGIN || "https://gutendex.com").replace(/\/$/, "");
+const ORIGIN = new URL(ROOT).origin;
 
 export function isEligibleClassic(book: ClassicBook): boolean {
   return book.copyright === false && book.authors.length > 0 &&
@@ -14,7 +17,7 @@ export function isEligibleClassic(book: ClassicBook): boolean {
 }
 async function load(url: string): Promise<Page> {
   const u = new URL(url, ROOT);
-  if (u.protocol !== "https:" || u.hostname !== "gutendex.com" || u.pathname !== "/books") throw new Error("Invalid Gutendex URL");
+  if (u.origin !== ORIGIN || (u.pathname !== "/books" && u.pathname !== "/books/")) throw new Error("Invalid Gutendex URL");
   const response = await fetch(u.toString(), { next: { revalidate: 3600 } });
   if (!response.ok) throw new Error("Gutendex request failed: " + response.status);
   return response.json() as Promise<Page>;

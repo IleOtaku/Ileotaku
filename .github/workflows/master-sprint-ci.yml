@@ -59,7 +59,12 @@ jobs:
         run: npx --yes firebase-tools@14.23.0 emulators:exec --only firestore --project demo-ileotaku "node scripts/test-firestore-rules.cjs"
 
   classics-spotcheck:
+    # The public Gutendex host currently serves 403 to automated runners.
+    # Run manually after configuring GUTENDEX_API_ORIGIN for a self-hosted instance.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    env:
+      GUTENDEX_API_ORIGIN: ${{ vars.GUTENDEX_API_ORIGIN }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
