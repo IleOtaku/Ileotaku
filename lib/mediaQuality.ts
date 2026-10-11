@@ -56,7 +56,9 @@ export function tierImageUrl(url: string, tier: ImageTier | undefined): string {
 export function tierVideoUrl(url: string, tier: VideoTier | undefined): string {
   if (!url || !tier) return url;
   const h = VIDEO_TIER_HEIGHT[tier];
-  return insertTransform(url, `if_h_gt_${h}/c_limit,h_${h}/if_end`) ?? url;
+  // Limit the LONG edge so portrait and landscape footage get equivalent quality caps.
+  const longEdge = Math.round(h * 16 / 9);
+  return insertTransform(url, `c_limit,w_${longEdge},h_${longEdge}`) ?? url;
 }
 
 /** Asks Cloudinary to generate a photo's tier version right now (the AI upscale takes several seconds the

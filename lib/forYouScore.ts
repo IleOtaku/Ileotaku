@@ -44,6 +44,9 @@ export interface ForYouUserContext {
    * as followsAuthor/hasInteractedBefore, since which tags a given viewer follows is exactly the
    * kind of per-viewer signal the stored forYouScore can't bake in. */
   followedTags?: string[];
+  /** Device-local watched/liked topics and creators; no server profile needed. */
+  interestTags?: Record<string, number>;
+  interestCreators?: Record<string, number>;
 }
 
 /**
@@ -116,6 +119,11 @@ export function calculateForYouScore(post: ScoreInput, userContext?: ForYouUserC
   const followedTagBoost =
     userContext?.followedTags?.length && post.hashtags?.some((t) => userContext.followedTags!.includes(t)) ? 15 : 0;
 
+  const affinity = userContext ? Math.max(-40, Math.min(40,
+    (userContext.interestCreators?.[post.uid] ?? 0) * 1.3 +
+    (post.hashtags ?? []).reduce((sum, tag) => sum + (userContext.interestTags?.[tag.toLowerCase()] ?? 0), 0) * 0.8
+  )) : 0;
+
   const recencyBonus = ageHours < 2 ? 50 : ageHours < 6 ? 20 : 0;
 
   const decay = Math.pow(ageHours + 2, 1.2);
@@ -131,7 +139,8 @@ export function calculateForYouScore(post: ScoreInput, userContext?: ForYouUserC
       followedTagBoost +
       recencyBonus +
       verificationBoost +
-      platinumBoost) /
+      platinumBoost +
+      affinity) /
       decay) *
     boostMultiplier;
 

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowUp, Plus, Sparkles, UsersRound } from "lucide-react";
+import { ArrowLeft, ArrowUp, Plus, Search, Sparkles, UsersRound } from "lucide-react";
+import FeedSearch from "./FeedSearch";
 import TikTokFeedItem from "./TikTokFeedItem";
 import NativeAdCard from "@/components/ads/NativeAdCard";
 import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
@@ -11,6 +12,7 @@ import PostComposer from "./PostComposer";
 import FeedSoundToggle from "./FeedSoundToggle";
 import { useAuth } from "@/hooks/useAuth";
 import { getBlockedUsers } from "@/lib/blocking";
+import { getFeedInterests, recordFeedSignal } from "@/lib/feedPreferences";
 import {
   expireBoosts,
   getFollowingFeed,
@@ -51,9 +53,12 @@ export default function FeedClient() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [pendingPosts, setPendingPosts] = useState<CreatorPost[]>([]);
   const [blockedUids, setBlockedUids] = useState<Set<string>>(new Set());
+  const [dismissedPostIds, setDismissedPostIds] = useState<Set<string>>(new Set());
   const [followedTags, setFollowedTags] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [composerOpen, setComposerOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [feedActive, setFeedActive] = useState(true);
   const [fanArtSeries, setFanArtSeries] = useState<{ id: string; title: string } | undefined>(undefined);
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -69,6 +74,26 @@ export default function FeedClient() {
   // means the callback's identity — and the refetch — now only changes when the follow list
   // actually does.
   const followingKey = followingIds.join(",");
+
+  useEffect(() => {
+    setDismissedPostIds(new Set(getFeedInterests(user?.uid).hiddenPostIds));
+  }, [user?.uid]);
+
+  // Pausing on a background tab also stops attached audio and watch-time accrual.
+  useEffect(() => {
+    const sync = () => setFeedActive(document.visibilityState === "visible" && document.hasFocus());
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("blur", sync);
+    window.addEventListener("focus", sync);
+    window.addEventListener("pagehide", sync);
+    sync();
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("blur", sync);
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("pagehide", sync);
+    };
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -111,7 +136,7 @@ export default function FeedClient() {
   }, [user]);
 
   const visiblePosts = useMemo(() => {
-    const unblocked = posts.filter((p) => !blockedUids.has(p.uid));
+    const unblocked = posts.filter((p) => !blockedUids.has(p.uid) && !dismissedPostIds.has(p.id));
     switch (feedFilter) {
       case "hasSound":
         return unblocked.filter((p) => !!p.soundId);
@@ -124,7 +149,7 @@ export default function FeedClient() {
       default:
         return unblocked;
     }
-  }, [posts, blockedUids, feedFilter]);
+  }, [posts, blockedUids, dismissedPostIds, feedFilter]);
 
   const loadFirstPage = useCallback(
     async (activeTab: FeedTab) => {
@@ -219,6 +244,33 @@ export default function FeedClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cursor, hasMore, loadingMore, tab]);
 
+  function handleNotInterested(post: CreatorPost) {
+    recordFeedSignal(user?.uid, post, "notInterested");
+    setDismissedPostIds(current => new Set([...current, post.id]));
+  }
+
+  useEffect(() => {
+    if (composerOpen || searchOpen) return;
+    function navigate(e: KeyboardEvent) {
+      if (!["ArrowDown", "ArrowUp"].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input,textarea,select,[contenteditable=true],[role=dialog]")) return;
+      const root = scrollContainerRef.current;
+      if (!root) return;
+      const slides = Array.from(root.querySelectorAll<HTMLElement>("[data-feed-slide]"));
+      if (!slides.length) return;
+      const top = root.getBoundingClientRect().top;
+      const current = slides.reduce((best, slide, index) => Math.abs(slide.getBoundingClientRect().top - top) <
+        Math.abs(slides[best].getBoundingClientRect().top - top) ? index : best, 0);
+      const next = Math.max(0, Math.min(slides.length - 1, current + (e.key === "ArrowDown" ? 1 : -1)));
+      if (next === current) return;
+      e.preventDefault();
+      slides[next].scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+    window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
+  }, [composerOpen, searchOpen, visiblePosts.length]);
+
   function handleDeleted(postId: string) {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
   }
@@ -231,6 +283,7 @@ export default function FeedClient() {
         <Link href="/" className="flex items-center gap-1.5 font-cinzel text-lg font-bold text-gold">
           <ArrowLeft className="h-4 w-4" /> ÍléOtaku
         </Link>
+        <button type="button" onClick={() => setSearchOpen(true)} className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 font-noto text-sm text-white/80 hover:border-gold/40 hover:text-white" aria-label="Search Feed"><Search className="h-4 w-4 text-gold"/> Search Feed</button>
         <div className="flex flex-col gap-1">
           <button
             type="button"
@@ -287,6 +340,7 @@ export default function FeedClient() {
         </Link>
 
         <div className="absolute right-3 top-3 z-30 flex items-center gap-2 lg:hidden">
+          <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search Feed" className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-white/15"><Search className="h-4 w-4"/></button>
           <FeedSoundToggle />
           {/* Beta feedback bug: this used to float at bottom-right, directly overlapping
               TikTokFeedItem's own like/comment/share/save rail in that same corner ("the create
@@ -306,6 +360,8 @@ export default function FeedClient() {
         <div className="absolute right-3 top-3 z-30 hidden lg:flex">
           <FeedSoundToggle />
         </div>
+
+        <FeedSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
 
         {/* Mobile-only top tab row (desktop uses the left sidebar instead). */}
         <div className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 gap-1 rounded-full bg-black/40 p-1 backdrop-blur lg:hidden">
@@ -338,6 +394,7 @@ export default function FeedClient() {
 
         <div
           ref={scrollContainerRef}
+          data-feed-scroll
           className="h-full w-full snap-y snap-mandatory overflow-y-scroll md:my-4 md:max-w-[480px] md:rounded-2xl"
         >
           {loading ? (
@@ -374,7 +431,7 @@ export default function FeedClient() {
             <>
               {visiblePosts.map((post, index) => (
                 <div key={post.id} className="contents">
-                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} />
+                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} onNotInterested={() => handleNotInterested(post)} feedActive={feedActive && !composerOpen && !searchOpen} />
                   {(index + 1) % 6 === 0 && <NativeAdCard location="feed" />}
                 </div>
               ))}

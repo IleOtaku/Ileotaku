@@ -82,6 +82,29 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     await assertSucceeds(getDoc(doc(creator,"series","work","chapters","paid")));
     await assertFails(getDocs(query(collection(reader,"series","work","chapters"),orderBy("chapterNumber"))));
 
+    // Feed delivery tiers: browsers cannot grant themselves high-resolution processing.
+    await assertSucceeds(setDoc(doc(reader,"creatorFeed","reader-standard"), {
+      uid:"reader",forYouEligible:true,boostLevel:0,boostExpiresAt:null,videoResolution:"480p"
+    }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","reader-fake-4k"), {
+      uid:"reader",forYouEligible:true,boostLevel:0,boostExpiresAt:null,videoResolution:"4k"
+    }));
+    await assertFails(setDoc(doc(creator,"creatorFeed","creator-fake-photo-2k"), {
+      uid:"creator",forYouEligible:true,boostLevel:0,boostExpiresAt:null,imageResolution:"2k"
+    }));
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"users","platinum-publisher"), {
+        isPlatinum:true,isBanned:false,coins:0,role:"reader",tier:"free"
+      });
+    });
+    const platinum = env.authenticatedContext("platinum-publisher").firestore();
+    await assertSucceeds(setDoc(doc(platinum,"creatorFeed","platinum-4k"), {
+      uid:"platinum-publisher",forYouEligible:true,boostLevel:0,boostExpiresAt:null,videoResolution:"4k"
+    }));
+
+    await assertFails(updateDoc(doc(reader,"creatorFeed","reader-standard"), { videoResolution:"4k" }));
+    await assertSucceeds(updateDoc(doc(platinum,"creatorFeed","platinum-4k"), { videoResolution:"2k" }));
+
     await assertFails(updateDoc(doc(reader,"users","reader"), { coins: 99999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralCount: 99 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralCoins: 999 }));

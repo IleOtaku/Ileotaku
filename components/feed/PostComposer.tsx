@@ -27,6 +27,7 @@ import DraftsModal from "./DraftsModal";
 import EditingAppBadge from "./EditingAppBadge";
 import ResolutionPicker from "./ResolutionPicker";
 import SoundPicker from "./SoundPicker";
+import SoundClipEditor from "./SoundClipEditor";
 import VideoUploader from "./VideoUploader";
 import { isSuspended, suspensionMessage } from "@/lib/suspension";
 import {
@@ -128,6 +129,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   const [videoResolution, setVideoResolution] = useState<CreatorPost["videoResolution"]>("480p");
   const [editingApp, setEditingApp] = useState<EditingApp | "">("");
   const [sound, setSound] = useState<Sound | null>(null);
+  const [soundStartSec, setSoundStartSec] = useState(0);
+  const [soundEndSec, setSoundEndSec] = useState<number | undefined>(undefined);
   const [soundPickerOpen, setSoundPickerOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
@@ -239,6 +242,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     setVideoResolution("480p");
     setEditingApp("");
     setSound(null);
+    setSoundStartSec(0);
+    setSoundEndSec(undefined);
     setDraftId(null);
     setEmojiOpen(false);
     setExpanded(false);
@@ -348,6 +353,14 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
       toast.error("Fan art needs an image.");
       return;
     }
+    if (!profile.isPlatinum && ((mediaKind === "photo" && (imageResolution === "4k" || imageResolution === "2k")) || (mediaKind === "video" && (videoResolution === "4k" || videoResolution === "2k")))) {
+      toast.error("2K and 4K delivery require Platinum.");
+      return;
+    }
+    if (mediaKind === "video" && videoResolution !== "480p" && video?.sourceShortEdge && video.sourceShortEdge < ({ "480p": 480, "720p": 720, "1080p": 1080, "2k": 1440, "4k": 2160 }[videoResolution ?? "480p"] * 0.92)) {
+      toast.error("This video does not contain enough native detail for the selected resolution.");
+      return;
+    }
     setPosting(true);
     try {
       const attachments = mediaKind === "photo" ? await uploadPendingImages() : [];
@@ -364,11 +377,14 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         badges: buildBadges(),
         handle: profile.handle,
         sound,
+        soundStartSec,
+        soundEndSec,
         attachments,
         imageResolution: mediaKind === "photo" ? imageResolution : undefined,
         videoUrl: mediaKind === "video" ? video?.url : undefined,
         videoPosterUrl: mediaKind === "video" ? video?.posterUrl : undefined,
         videoDuration: mediaKind === "video" ? video?.duration : undefined,
+        videoSourceShortEdge: mediaKind === "video" ? video?.sourceShortEdge : undefined,
         videoResolution: mediaKind === "video" ? videoResolution : undefined,
         videoPublicId: mediaKind === "video" ? video?.publicId : undefined,
         editingApp: mediaKind === "video" ? (editingApp || null) : undefined,
@@ -424,11 +440,14 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         badges: buildBadges(),
         handle: profile.handle,
         sound,
+        soundStartSec,
+        soundEndSec,
         attachments,
         imageResolution: mediaKind === "photo" ? imageResolution : undefined,
         videoUrl: mediaKind === "video" ? video?.url : undefined,
         videoPosterUrl: mediaKind === "video" ? video?.posterUrl : undefined,
         videoDuration: mediaKind === "video" ? video?.duration : undefined,
+        videoSourceShortEdge: mediaKind === "video" ? video?.sourceShortEdge : undefined,
         videoResolution: mediaKind === "video" ? videoResolution : undefined,
         videoPublicId: mediaKind === "video" ? video?.publicId : undefined,
         editingApp: mediaKind === "video" ? (editingApp || null) : undefined,
@@ -454,13 +473,15 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     setVideoResolution(draft.videoResolution ?? "480p");
     setVideo(
       draft.videoUrl
-        ? { url: draft.videoUrl, posterUrl: draft.videoPosterUrl ?? "", duration: draft.videoDuration ?? 0, publicId: draft.videoPublicId ?? "" }
+        ? { url: draft.videoUrl, posterUrl: draft.videoPosterUrl ?? "", duration: draft.videoDuration ?? 0, sourceShortEdge: draft.videoSourceShortEdge, publicId: draft.videoPublicId ?? "" }
         : null
     );
     setMediaKind(draft.mediaType === "video" ? "video" : draft.mediaType === "image" || draft.mediaType === "images" ? "photo" : "none");
     // Reconstructed from the draft's own denormalized soundXxx fields, not a fresh lookup — good
     // enough to publish with (createPost only ever reads id/title/url/source/duration off this),
     // even though a couple of fields here are best-effort filler rather than the real Sound doc.
+    setSoundStartSec(draft.soundStartSec ?? 0);
+    setSoundEndSec(draft.soundEndSec);
     setSound(
       draft.soundId
         ? ({
@@ -745,6 +766,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                   </div>
                 )}
 
+                {sound && <SoundClipEditor src={sound.url} start={soundStartSec} end={soundEndSec} onChange={(start, end) => { setSoundStartSec(start); setSoundEndSec(end); }} />}
+
                 {mediaKind === "photo" && (
                   <div className="mt-3 flex flex-col gap-2">
                     {images.length > 0 && (
@@ -774,14 +797,14 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                         )}
                       </div>
                     )}
-                    <ResolutionPicker kind="image" value={imageResolution} onChange={setImageResolution} />
+                    <ResolutionPicker kind="image" value={imageResolution} onChange={setImageResolution} isPlatinum={profile?.isPlatinum === true} />
                   </div>
                 )}
 
                 {mediaKind === "video" && (
                   <div className="mt-3 flex flex-col gap-2">
                     <VideoUploader value={video} onChange={setVideo} />
-                    <ResolutionPicker kind="video" value={videoResolution} onChange={setVideoResolution} />
+                    <ResolutionPicker kind="video" value={videoResolution} onChange={setVideoResolution} isPlatinum={profile?.isPlatinum === true} sourceVideoShortEdge={video?.sourceShortEdge} />
                     <div className="flex items-center gap-2">
                       <span className="font-noto text-xs font-semibold text-muted">Edited with</span>
                       <select
@@ -875,7 +898,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
           of these used the shared Modal's z-100 default, so they rendered BEHIND it and were
           untappable. Same z-[130]/[131]-vs-Modal-z-100 issue found and fixed elsewhere this
           session (see ReportGroupModal.tsx). */}
-      <SoundPicker open={soundPickerOpen} onClose={() => setSoundPickerOpen(false)} selected={sound} onSelect={setSound} zIndex={220} />
+      <SoundPicker open={soundPickerOpen} onClose={() => setSoundPickerOpen(false)} selected={sound} onSelect={next => { setSound(next); setSoundStartSec(0); setSoundEndSec(undefined); }} zIndex={220} />
       <DraftsModal
         open={draftsOpen}
         onClose={() => {

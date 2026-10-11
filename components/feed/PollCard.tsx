@@ -46,7 +46,7 @@ export default function PollCard({ post, onVoted }: PollCardProps) {
   const showResults = hasVoted || expired;
 
   return (
-    <div className="mt-3 flex flex-col gap-2 rounded-xl border border-bg4 bg-bg2 p-3">
+    <div className="mt-3 flex flex-col gap-2 rounded-xl border border-bg4 bg-bg2 p-3" onClick={(e) => e.stopPropagation()}>
       <p className="font-syne text-sm font-semibold text-text">{post.content}</p>
       <div className="flex flex-col gap-1.5">
         {options.map((opt, i) => {
@@ -57,7 +57,7 @@ export default function PollCard({ post, onVoted }: PollCardProps) {
               key={i}
               type="button"
               onClick={() => handleVote(i)}
-              disabled={voting || expired || showResults}
+              disabled={voting || expired || isMine || !user}
               className={`relative overflow-hidden rounded-lg border px-3 py-2 text-left font-noto text-sm transition-colors ${
                 isMine ? "border-clay text-clay2" : "border-bg4 text-text"
               } ${!showResults ? "hover:border-clay" : ""}`}
@@ -81,6 +81,7 @@ export default function PollCard({ post, onVoted }: PollCardProps) {
       </div>
       <p className="font-noto text-[11px] text-muted">
         {totalVotes.toLocaleString()} vote{totalVotes === 1 ? "" : "s"}
+        {hasVoted && !expired ? " · Tap another answer to change your vote" : ""}
         {expired ? " · Poll closed" : post.expiresAt ? ` · Ends ${new Date(post.expiresAt).toLocaleDateString()}` : ""}
       </p>
     </div>

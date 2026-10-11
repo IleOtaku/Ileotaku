@@ -12,6 +12,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   setDoc,
   startAfter,
   updateDoc,
@@ -32,6 +33,7 @@ import { NotificationType, type CreatorPost, type CreatorPostType, type EditingA
 
 import { interleaveFeedAuthors, isConsistentPoster, reachTierOf, viewerSees } from "./feedAlgorithm";
 import { calculateForYouScore, type ScoreInput } from "./forYouScore";
+import { getFeedInterests } from "./feedPreferences";
 
 const FEED = "creatorFeed";
 
@@ -161,6 +163,8 @@ export interface UploadedVideo {
   posterUrl: string;
   /** Seconds. */
   duration: number;
+  /** Shortest dimension, for honest native-resolution selection on portrait and landscape clips. */
+  sourceShortEdge?: number;
   /** Cloudinary public_id — threaded through to createPost so it can derive this video's
    * audio-only URL for saveSoundFromVideo. */
   publicId: string;
@@ -172,7 +176,7 @@ export interface UploadedVideo {
  * lib/cloudinary.ts), so that manual capture-and-separately-upload step is gone; one upload now
  * produces both the video and its poster. Mirrors lib/sounds.ts's probeDuration for the same
  * "no server-side media pipeline" reason. */
-function probeVideoDuration(file: File): Promise<number> {
+function probeVideoMetadata(file: File): Promise<{ duration: number; sourceShortEdge: number }> {
   return new Promise((resolve) => {
     const video = document.createElement("video");
     video.preload = "metadata";
@@ -180,11 +184,11 @@ function probeVideoDuration(file: File): Promise<number> {
     const cleanup = () => URL.revokeObjectURL(url);
     video.addEventListener("loadedmetadata", () => {
       cleanup();
-      resolve(Number.isFinite(video.duration) ? Math.round(video.duration) : 0);
+      resolve({ duration: Number.isFinite(video.duration) ? Math.round(video.duration) : 0, sourceShortEdge: Math.min(video.videoWidth, video.videoHeight) });
     });
     video.addEventListener("error", () => {
       cleanup();
-      resolve(0);
+      resolve({ duration: 0, sourceShortEdge: 0 });
     });
     video.src = url;
   });
@@ -207,12 +211,12 @@ export async function uploadPostVideo(
     throw new Error("Videos must be under 100MB.");
   }
 
-  const [duration, { secureUrl, publicId }] = await Promise.all([
-    probeVideoDuration(file),
+  const [metadata, { secureUrl, publicId }] = await Promise.all([
+    probeVideoMetadata(file),
     uploadVideo(file, `feed/videos/${uid}`, onProgress),
   ]);
 
-  return { url: secureUrl, posterUrl: getVideoThumbnail(secureUrl), duration, publicId };
+  return { url: secureUrl, posterUrl: getVideoThumbnail(secureUrl), ...metadata, publicId };
 }
 
 /* ---------------------------- Create / read ---------------------------- */
@@ -226,11 +230,14 @@ export interface CreatePostInput {
   type: CreatorPostType;
   badges?: CreatorPostBadges;
   sound?: Sound | null;
+  soundStartSec?: number;
+  soundEndSec?: number;
   attachments?: string[];
   imageResolution?: CreatorPost["imageResolution"];
   videoUrl?: string;
   videoPosterUrl?: string;
   videoDuration?: number;
+  videoSourceShortEdge?: number;
   videoResolution?: CreatorPost["videoResolution"];
   /** Cloudinary public_id of the uploaded video — needed to derive its audio-only URL for
    * saveSoundFromVideo (see createPost's own use of it below). */
@@ -273,11 +280,14 @@ export async function createPost(input: CreatePostInput): Promise<string> {
     type,
     badges = {},
     sound,
+    soundStartSec,
+    soundEndSec,
     attachments = [],
     imageResolution,
     videoUrl,
     videoPosterUrl,
     videoDuration,
+    videoSourceShortEdge,
     videoResolution,
     videoPublicId,
     editingApp,
@@ -378,6 +388,8 @@ export async function createPost(input: CreatePostInput): Promise<string> {
             soundUrl: sound.url,
             soundTitle: sound.title,
             soundSource: sound.source,
+            ...(Number.isFinite(soundStartSec) && soundStartSec! >= 0 ? { soundStartSec } : {}),
+            ...(Number.isFinite(soundEndSec) && soundEndSec! > (soundStartSec ?? 0) ? { soundEndSec } : {}),
             ...(sound.duration != null ? { soundDuration: sound.duration } : {}),
           }
         : {}),
@@ -388,6 +400,7 @@ export async function createPost(input: CreatePostInput): Promise<string> {
             videoUrl,
             ...(videoPosterUrl ? { videoPosterUrl } : {}),
             ...(videoDuration !== undefined ? { videoDuration } : {}),
+            ...(videoSourceShortEdge ? { videoSourceShortEdge } : {}),
             ...(videoResolution ? { videoResolution } : {}),
           }
         : {}),
@@ -498,6 +511,7 @@ export async function getForYouFeed(
     const followingIds = userContext?.followingIds ?? [];
     const viewerUid = userContext?.viewerUid;
     const followedTags = userContext?.followedTags ?? [];
+    const interests = getFeedInterests(viewerUid);
 
     // The candidate pool is every eligible post, best score first; the reach algorithm (lib/feedAlgorithm.ts)
     // then decides per viewer which of them this viewer is actually allowed to see. That can drop most of a
@@ -535,11 +549,15 @@ export async function getForYouFeed(
               followsAuthor: followingIds.includes(b.uid),
               hasInteractedBefore: b.likes.includes(viewerUid),
               followedTags,
+              interestTags: interests.tags,
+              interestCreators: interests.creators,
             }) -
             calculateForYouScore(a, {
               followsAuthor: followingIds.includes(a.uid),
               hasInteractedBefore: a.likes.includes(viewerUid),
               followedTags,
+              interestTags: interests.tags,
+              interestCreators: interests.creators,
             })
         )
       : posts;
@@ -634,19 +652,24 @@ export async function likePost(uid: string, postId: string, currentlyLiked: bool
 export async function votePoll(postId: string, optionIndex: number, uid: string): Promise<void> {
   try {
     const ref = doc(db, FEED, postId);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
-    const post = toPost(snap as QueryDocumentSnapshot<DocumentData>);
-    const options = post.options;
-    if (!options || !options[optionIndex]) return;
-    if (post.expiresAt && new Date(post.expiresAt).getTime() < Date.now()) return;
-
-    const nextOptions = options.map((opt, i) => {
-      const votedBy = opt.votedBy.filter((u) => u !== uid);
-      if (i === optionIndex) votedBy.push(uid);
-      return { ...opt, votedBy, votes: votedBy.length };
+    // A transaction prevents two viewers voting simultaneously from overwriting one another.
+    // Firestore security rules continue to limit this public interaction to "options" only.
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error("Poll is no longer available.");
+      const data = snap.data();
+      if (data.type !== "poll" || !Array.isArray(data.options) || !data.options[optionIndex])
+        throw new Error("Invalid poll choice.");
+      if (data.expiresAt && new Date(data.expiresAt).getTime() <= Date.now())
+        throw new Error("Poll has ended.");
+      const options = data.options as NonNullable<CreatorPost["options"]>;
+      const nextOptions = options.map((opt, i) => {
+        const votedBy = (opt.votedBy ?? []).filter((v) => v !== uid);
+        if (i === optionIndex) votedBy.push(uid);
+        return { ...opt, votedBy, votes: votedBy.length };
+      });
+      tx.update(ref, { options: nextOptions });
     });
-    await updateDoc(ref, { options: nextOptions });
   } catch (error) {
     await logError(error, { operation: "creatorFeed.votePoll", postId, optionIndex, uid });
     throw error;
