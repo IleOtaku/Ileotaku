@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowUp, Plus, Search, Sparkles, UsersRound } from "lucide-react";
 import FeedSearch from "./FeedSearch";
+import { useUiText } from "@/lib/uiCopy";
 import TikTokFeedItem from "./TikTokFeedItem";
 import NativeAdCard from "@/components/ads/NativeAdCard";
 import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
@@ -42,6 +43,7 @@ const FEED_FILTERS: { value: FeedFilter; label: string }[] = [
 
 export default function FeedClient() {
   const { user, profile, loading: authLoading } = useAuth();
+  const ui = useUiText();
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<FeedTab>(() =>
     searchParams.get("tab") === "following" ? "following" : "forYou"
@@ -283,7 +285,7 @@ export default function FeedClient() {
         <Link href="/" className="flex items-center gap-2 font-cinzel text-lg font-bold tracking-wide text-gold transition-colors hover:text-gold2">
           <ArrowLeft className="h-4 w-4" /> ÍléOtaku
         </Link>
-        <button type="button" onClick={() => setSearchOpen(true)} className="group flex items-center gap-3 rounded-2xl border border-gold/20 bg-white/[0.06] px-3.5 py-3 font-noto text-sm text-white/70 shadow-sm transition-all hover:border-gold/50 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold" aria-label="Search Feed"><Search className="h-4 w-4 text-gold"/> Search Feed</button>
+        <button type="button" onClick={() => setSearchOpen(true)} className="group flex items-center gap-3 rounded-2xl border border-gold/20 bg-white/[0.06] px-3.5 py-3 font-noto text-sm text-white/70 shadow-sm transition-all hover:border-gold/50 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold" aria-label={ui("Search Feed")}><Search className="h-4 w-4 text-gold"/> {ui("Search Feed")}</button>
         <div className="flex flex-col gap-1">
           <button
             type="button"
@@ -302,7 +304,7 @@ export default function FeedClient() {
         </div>
 
         <div>
-          <p className="mb-3 pl-1 font-syne text-[10px] font-bold uppercase tracking-[0.22em] text-gold/75">Filter</p>
+          <p className="mb-3 pl-1 font-syne text-[10px] font-bold uppercase tracking-[0.22em] text-gold/75">{ui("Filter")}</p>
           <div className="flex flex-col gap-1">
             {FEED_FILTERS.map((f) => (
               <button
@@ -313,7 +315,7 @@ export default function FeedClient() {
                   feedFilter === f.value ? "bg-white/10 font-semibold text-ivory" : "text-white/50 hover:bg-white/5 hover:text-white"
                 }`}
               >
-                {f.label}
+                {ui(f.label)}
               </button>
             ))}
           </div>
@@ -333,7 +335,7 @@ export default function FeedClient() {
             it for mobile, top-left, always visible above the scrolling posts. */}
         <Link
           href="/"
-          aria-label="Back to home"
+          aria-label={ui("Back to home")}
           className="absolute left-3 top-3 z-30 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur lg:hidden"
         >
           <ArrowLeft className="h-5 w-5" />
@@ -350,7 +352,7 @@ export default function FeedClient() {
             <button
               type="button"
               onClick={() => setComposerOpen(true)}
-              aria-label="Create post"
+              aria-label={ui("Create post")}
               className="flex h-9 w-9 items-center justify-center rounded-full bg-clay text-ivory shadow-lg"
             >
               <Plus className="h-5 w-5" />
@@ -404,12 +406,12 @@ export default function FeedClient() {
           ) : visiblePosts.length === 0 ? (
             <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-white">
               {feedFilter !== "all" && posts.length > 0 ? (
-                <><Sparkles className="h-8 w-8 text-white/50" /><p className="font-cinzel text-lg">No matching posts</p><p className="font-noto text-sm text-white/60">Your current filter hides these posts.</p><button type="button" className="btn-primary" onClick={() => setFeedFilter("all")}>Clear filter</button></>
+                <><Sparkles className="h-8 w-8 text-white/50" /><p className="font-cinzel text-lg">{ui("No matching posts")}</p><p className="font-noto text-sm text-white/60">Your current filter hides these posts.</p><button type="button" className="btn-primary" onClick={() => setFeedFilter("all")}>Clear filter</button></>
               ) : tab === "following" ? (
                 <>
                   <UsersRound className="h-8 w-8 text-white/50" />
-                  <p className="font-cinzel text-lg">Nobody here yet</p>
-                  <p className="font-noto text-sm text-white/60">Follow creators to see their posts.</p>
+                  <p className="font-cinzel text-lg">{ui("Nobody here yet")}</p>
+                  <p className="font-noto text-sm text-white/60">{ui("Follow creators to see their posts.")}</p>
                   <Link href="/search?tab=people&filter=creators" className="btn-primary">
                     Browse Creators
                   </Link>
@@ -417,8 +419,8 @@ export default function FeedClient() {
               ) : (
                 <>
                   <Sparkles className="h-8 w-8 text-white/50" />
-                  <p className="font-cinzel text-lg">Be the first</p>
-                  <p className="font-noto text-sm text-white/60">No posts yet — create one!</p>
+                  <p className="font-cinzel text-lg">{ui("Be the first")}</p>
+                  <p className="font-noto text-sm text-white/60">{ui("No posts yet — create one!")}</p>
                   {user && (
                     <button type="button" onClick={() => setComposerOpen(true)} className="btn-primary">
                       Share an Update
