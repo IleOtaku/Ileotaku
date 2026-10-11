@@ -47,7 +47,7 @@ export default function CreatorSection() {
         <Reveal delay={0.15}>
           <div className="glass rounded-2xl p-6">
             <p className="font-syne text-xs uppercase tracking-[0.2em] text-muted">
-              Where every coin goes
+              {ui("Where every coin goes")}
             </p>
             <EarningsChart />
           </div>
