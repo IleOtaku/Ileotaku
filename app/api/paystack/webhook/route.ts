@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/server/firebaseAdmin";
 import { deriveRunStatus, notifyUser } from "@/lib/server/payoutHelpers";
 import { formatNGN, periodLabel } from "@/lib/earningsConfig";
+import { settlePaystackReference, SettlementError } from "@/lib/server/settlePaystackCharge";
 import type { PayoutRun } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return NextResponse.json({ ok: false }, { status: 401 });
 
-  let event: { event?: string; data?: { reference?: string; reason?: string; status?: string } };
+  let event: { event?: string; data?: { reference?: string; reason?: string; status?: string; metadata?: { uid?: string; type?: string } } };
   try {
     event = JSON.parse(raw);
   } catch {
@@ -32,6 +33,29 @@ export async function POST(request: Request) {
 
   const kind = event.event;
   const reference = event.data?.reference;
+  // Browser callbacks are not reliable after redirects, tab closure or network
+  // loss. Paystack retries this signed charge-success notification instead.
+  if (kind === "charge.success") {
+    const uid = event.data?.metadata?.uid;
+    if (typeof reference !== "string" || typeof uid !== "string" ||
+        !["coin_purchase", "platinum_subscription", "verification"].includes(event.data?.metadata?.type ?? "")) {
+      return NextResponse.json({ ok: true, ignored: true });
+    }
+    try {
+      const result = await settlePaystackReference(uid, reference);
+      return NextResponse.json({ ok: true, settled: true, alreadySettled: !!result.alreadySettled });
+    } catch (error) {
+      // An upstream outage, missing profile, or missing server credentials
+      // should return non-2xx so Paystack can retry. Permanent invalid
+      // transactions do not deserve infinite retries.
+      if (error instanceof SettlementError && [400, 403, 402].includes(error.status)) {
+        console.warn("[paystack webhook] Invalid charge ignored:", error.message);
+        return NextResponse.json({ ok: true, ignored: true });
+      }
+      console.error("[paystack webhook] Settlement deferred:", error);
+      return NextResponse.json({ ok: false, retry: true }, { status: 503 });
+    }
+  }
   if (!reference || !kind || !["transfer.success", "transfer.failed", "transfer.reversed"].includes(kind)) {
     return NextResponse.json({ ok: true, ignored: true }); // not ours — always 200 so Paystack stops retrying
   }
