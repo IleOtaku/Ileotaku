@@ -24,6 +24,10 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       await setDoc(doc(db,"creatorWorks","work"), { creatorId: "creator", status: "published", title: "Demo" });
       await setDoc(doc(db,"creatorWorks","pending-work"), { creatorId: "creator", status: "pending", title: "Private" });
       await setDoc(doc(db,"series","pending-work","draftChapters","sample"), { chapterNumber:1, title:"Review draft", images:[], content:"Draft", coinPrice:0, savedAt:"2026-10-10" });
+      await setDoc(doc(db,"creatorFeed","poll-security"), {
+        uid:"creator",type:"poll",content:"Who wins?",forYouEligible:false,
+        options:[{text:"A", votes:0, votedBy:[]},{text:"B", votes:0, votedBy:[]}]
+      });
       await setDoc(doc(db,"conversations","group"), {
         type:"group", creatorUid:"creator", participants:["creator","reader"],
         adminUids:["creator"], participantNames:{creator:"Creator",reader:"Reader"},
@@ -58,6 +62,12 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     const reader = env.authenticatedContext("reader").firestore();
     const creator = env.authenticatedContext("creator").firestore();
     const admin = env.authenticatedContext("admin").firestore();
+
+    // Poll votes must pass through the authenticated server endpoint.
+    const maliciousOptions = [{text:"A",votes:9999,votedBy:["reader","admin"]},{text:"B",votes:0,votedBy:[]}];
+    await assertFails(updateDoc(doc(reader,"creatorFeed","poll-security"), {options:maliciousOptions}));
+    await assertFails(updateDoc(doc(creator,"creatorFeed","poll-security"), {options:maliciousOptions}));
+    await assertSucceeds(updateDoc(doc(admin,"creatorFeed","poll-security"), {options:maliciousOptions}));
 
     // No public access to pending submissions or review chapters.
     await assertFails(getDoc(doc(anon,"creatorWorks","pending-work")));
