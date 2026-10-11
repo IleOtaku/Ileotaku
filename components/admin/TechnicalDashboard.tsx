@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CheckCircle2, Shield } from "lucide-react";
+import { useUiText } from "@/lib/uiCopy";
 import { Tabs } from "@/components/ui";
 import AdminBugReportsTab from "./AdminBugReportsTab";
 import AdminErrorLogsTab from "./AdminErrorLogsTab";
@@ -24,6 +25,7 @@ export interface TechnicalDashboardProps {
 /** Technical admin console: Error Logs / Bug Reports / Maintenance / API Health. Technical
  * staff can submit maintenance requests but can't approve them — only Super/Sub-Admin can. */
 export default function TechnicalDashboard({ adminName }: TechnicalDashboardProps) {
+  const ui = useUiText();
   const [tab, setTab] = useState<TechTab>("errors");
 
   return (
@@ -34,8 +36,8 @@ export default function TechnicalDashboard({ adminName }: TechnicalDashboardProp
           <Shield className="h-5 w-5" />
         </span>
         <div>
-          <h1 className="font-cinzel text-2xl text-text">Technical Dashboard</h1>
-          <p className="font-noto text-sm text-muted">Welcome back, {adminName}.</p>
+          <h1 className="font-cinzel text-2xl text-text">{ui("Technical Dashboard")}</h1>
+          <p className="font-noto text-sm text-muted">{ui("Welcome back")}, {adminName}.</p>
         </div>
       </div>
 
