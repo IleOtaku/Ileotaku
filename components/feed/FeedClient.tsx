@@ -292,14 +292,14 @@ export default function FeedClient() {
             onClick={() => setTab("forYou")}
             className={`rounded-xl border px-3.5 py-3 text-left font-syne text-sm font-semibold transition-all ${tab === "forYou" ? "border-clay/30 bg-clay/15 text-ivory shadow-[inset_3px_0_0_#c4622d]" : "border-transparent text-white/55 hover:border-white/10 hover:bg-white/5 hover:text-white"}`}
           >
-            For You
+            {ui("For You")}
           </button>
           <button
             type="button"
             onClick={() => setTab("following")}
             className={`rounded-xl border px-3.5 py-3 text-left font-syne text-sm font-semibold transition-all ${tab === "following" ? "border-clay/30 bg-clay/15 text-ivory shadow-[inset_3px_0_0_#c4622d]" : "border-transparent text-white/55 hover:border-white/10 hover:bg-white/5 hover:text-white"}`}
           >
-            Following
+            {ui("Following")}
           </button>
         </div>
 
@@ -372,14 +372,14 @@ export default function FeedClient() {
             onClick={() => setTab("forYou")}
             className={`rounded-full px-3 py-1 font-syne text-xs font-semibold ${tab === "forYou" ? "bg-white text-black" : "text-white/70"}`}
           >
-            For You
+            {ui("For You")}
           </button>
           <button
             type="button"
             onClick={() => setTab("following")}
             className={`rounded-full px-3 py-1 font-syne text-xs font-semibold ${tab === "following" ? "bg-white text-black" : "text-white/70"}`}
           >
-            Following
+            {ui("Following")}
           </button>
         </div>
 
