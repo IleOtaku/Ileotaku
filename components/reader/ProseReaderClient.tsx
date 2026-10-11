@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { LANGUAGE_OPTIONS } from "@/lib/i18n";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { AnimatePresence, motion } from "framer-motion";
@@ -129,6 +131,8 @@ function renderParagraph(
 export default function ProseReaderClient({ workId, initialChapterNumber }: ProseReaderClientProps) {
   const router = useRouter();
   const { user, profile } = useAuth();
+  const tReader = useTranslations("reader");
+  const tCatalog = useTranslations("catalog");
 
   const [series, setSeries] = useState<PublishedSeries | null>(null);
   const [chapters, setChapters] = useState<PublishedChapter[]>([]);
@@ -478,9 +482,9 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
     return (
       <div role="alert" className="flex min-h-screen flex-col items-center justify-center gap-4 bg-bg p-6 text-center text-text">
         <BookOpen className="h-10 w-10 text-clay" />
-        <h1 className="font-cinzel text-xl">Could not load chapters</h1>
+        <h1 className="font-cinzel text-xl">{tReader("couldNotLoad")}</h1>
         <p className="max-w-lg font-noto text-sm text-muted">{chapterIndexError}</p>
-        <button type="button" className="btn-primary" onClick={() => setChapterIndexRetry((n) => n + 1)}>Retry chapters</button>
+        <button type="button" className="btn-primary" onClick={() => setChapterIndexRetry((n) => n + 1)}>{tReader("retry")}</button>
         <Link href={`/story/${workId}`} className="font-noto text-sm text-clay2 hover:underline">Back to story</Link>
       </div>
     );
@@ -498,13 +502,17 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
     );
   }
 
-  const chapterLabel = currentChapter.title || `Chapter ${currentChapter.chapterNumber}`;
+  const chapterLabel = currentChapter.title || `${tReader("chapter")} ${currentChapter.chapterNumber}`;
   const percentComplete = chapters.length > 0 ? Math.round(((chapterIndex + 1) / chapters.length) * 100) : 0;
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: palette.bg, color: palette.text }}>
       <div className="kente-bar" />
       {series.isClassic && <PropellerAdsScript />}
+      <p className="mx-auto max-w-2xl px-4 pt-2 font-noto text-xs text-muted" title={tReader("languageNotice")}>
+        {tReader("original")}: {LANGUAGE_OPTIONS.find(l => l.value === (series.language ?? "").toLowerCase())?.label ?? series.language ?? "English"}
+        <span className="ml-2 opacity-75">· {tCatalog("originalText")}</span>
+      </p>
 
       {/* Beta feedback: "bring back the side banner ads for free users in prose... they should
           just be on the sides, not imposing." Fixed, narrow, large-screens-only rails — AdSlot
@@ -529,7 +537,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
         <div className="min-w-0 flex-1">
           <p className="truncate font-syne text-sm font-semibold text-text">{series.title}</p>
           <p className="truncate font-noto text-xs text-muted">
-            Chapter {chapterIndex + 1} of {chapters.length} · {percentComplete}% complete
+            {tReader("chapterOf", { number: chapterIndex + 1, total: chapters.length })} · {tReader("complete", { percent: percentComplete })}
           </p>
         </div>
         <button
@@ -543,7 +551,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
         <button
           type="button"
           onClick={() => setSettingsOpen((o) => !o)}
-          aria-label="Reading settings"
+          aria-label={tReader("settings")}
           className="shrink-0 rounded-full p-2 text-text hover:bg-bg3 hover:text-clay2"
         >
           {settingsOpen ? <X className="h-5 w-5" /> : <Settings2 className="h-5 w-5" />}
@@ -554,7 +562,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
         <div className="border-b border-bg4 bg-bg2 px-4 py-4">
           <div className="mx-auto flex max-w-2xl flex-col gap-4">
             <div>
-              <p className="mb-1.5 font-syne text-xs font-semibold uppercase tracking-wide text-muted">Font Size</p>
+              <p className="mb-1.5 font-syne text-xs font-semibold uppercase tracking-wide text-muted">{tReader("fontSize")}</p>
               <div className="flex gap-2">
                 {(["sm", "md", "lg", "xl"] as FontSize[]).map((size) => (
                   <button
@@ -571,7 +579,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
               </div>
             </div>
             <div>
-              <p className="mb-1.5 font-syne text-xs font-semibold uppercase tracking-wide text-muted">Line Spacing</p>
+              <p className="mb-1.5 font-syne text-xs font-semibold uppercase tracking-wide text-muted">{tReader("lineSpacing")}</p>
               <div className="flex gap-2">
                 {(["compact", "normal", "relaxed"] as LineSpacing[]).map((spacing) => (
                   <button
@@ -588,7 +596,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
               </div>
             </div>
             <div>
-              <p className="mb-1.5 font-syne text-xs font-semibold uppercase tracking-wide text-muted">Background</p>
+              <p className="mb-1.5 font-syne text-xs font-semibold uppercase tracking-wide text-muted">{tReader("readingTheme")}</p>
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -660,17 +668,17 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
                     <Coins className="h-3.5 w-3.5 text-gold" /> Your balance: {balance} coins
                   </p>
                   <button type="button" onClick={handleUnlock} disabled={unlocking} className="btn-primary">
-                    {unlocking ? <Loader2 className="h-4 w-4 animate-spin" /> : `Unlock for ${gate.config?.coinPrice ?? 0} 🪙`}
+                    {unlocking ? <Loader2 className="h-4 w-4 animate-spin" /> : tReader("unlock", { price: gate.config?.coinPrice ?? 0 })}
                   </button>
                   <Link href="/pricing" className="font-noto text-xs font-semibold text-plat2 hover:underline">
-                    Or go Platinum for unlimited reading 💎
+                    {tReader("goPlatinum")} 💎
                   </Link>
                 </div>
               </div>
             ) : bodyLoading ? (
-              <div className="flex items-center justify-center gap-2 py-20"><Loader2 className="h-5 w-5 animate-spin" /> Loading chapter…</div>
+              <div className="flex items-center justify-center gap-2 py-20"><Loader2 className="h-5 w-5 animate-spin" /> {tReader("loading")}</div>
             ) : bodyError ? (
-              <p className="py-20 text-center font-noto text-sm">This chapter could not be loaded. Refresh to retry.</p>
+              <p className="py-20 text-center font-noto text-sm">{tReader("couldNotLoad")}</p>
             ) : (
               <div
                 ref={contentRef}
@@ -689,7 +697,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
             disabled={isFirstChapter}
             className="inline-flex items-center justify-center gap-2 rounded-full border-2 border-clay px-5 py-2.5 font-syne font-semibold text-clay2 transition-colors hover:bg-clay/10 disabled:opacity-40 disabled:pointer-events-none"
           >
-            <ChevronLeft className="h-4 w-4" /> Previous Chapter
+            <ChevronLeft className="h-4 w-4" /> {tReader("previous")}
           </button>
           <button
             type="button"
