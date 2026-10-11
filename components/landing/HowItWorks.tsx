@@ -1,4 +1,7 @@
+"use client";
+
 import { BookOpen, Compass, MessageCircle, Sparkles } from "lucide-react";
+import { useUiText } from "@/lib/uiCopy";
 import { SectionEyebrow } from "@/components/ui";
 import Reveal from "./Reveal";
 
@@ -26,13 +29,14 @@ const STEPS = [
 ];
 
 export default function HowItWorks() {
+  const ui = useUiText();
   return (
     <section className="bg-bg2 px-4 py-20 sm:px-6">
       <div className="mx-auto max-w-7xl">
         <Reveal>
-          <SectionEyebrow>How It Works</SectionEyebrow>
+          <SectionEyebrow>{ui("How It Works")}</SectionEyebrow>
           <h2 className="mb-12 font-cinzel text-2xl text-text sm:text-3xl">
-            From first page to fandom
+            {ui("From first page to fandom")}
           </h2>
         </Reveal>
 
@@ -47,7 +51,7 @@ export default function HowItWorks() {
                   <div>
                     <div className="flex items-center gap-2">
                       <step.icon className="h-4 w-4 text-gold" />
-                      <h3 className="font-syne text-base font-semibold text-text">{step.title}</h3>
+                      <h3 className="font-syne text-base font-semibold text-text">{ui(step.title)}</h3>
                     </div>
                     <p className="mt-1 font-noto text-sm text-muted">{step.text}</p>
                   </div>

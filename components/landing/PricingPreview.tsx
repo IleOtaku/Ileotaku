@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useUiText } from "@/lib/uiCopy";
 import { Check, Coins, Crown, Sparkles } from "lucide-react";
 import Reveal from "./Reveal";
 
@@ -51,6 +54,7 @@ const PLANS = [
 ];
 
 export default function PricingPreview() {
+  const ui = useUiText();
   return (
     <section className="bg-bg2 px-4 py-20 sm:px-6">
       <div className="mx-auto max-w-6xl">
@@ -59,10 +63,10 @@ export default function PricingPreview() {
             <div className="mb-3 flex items-center justify-center gap-2">
               <span className="h-1.5 w-1.5 rounded-full bg-clay" />
               <span className="font-syne text-xs font-bold uppercase tracking-[0.2em] text-gold">
-                Pricing
+                {ui("Pricing")}
               </span>
             </div>
-            <h2 className="font-cinzel text-2xl text-text sm:text-3xl">Read your way</h2>
+            <h2 className="font-cinzel text-2xl text-text sm:text-3xl">{ui("Read your way")}</h2>
           </div>
         </Reveal>
 
@@ -75,16 +79,16 @@ export default function PricingPreview() {
                 }`}
               >
                 <plan.icon className={`h-6 w-6 ${plan.accent}`} />
-                <h3 className="mt-3 font-syne text-lg font-bold text-text">{plan.name}</h3>
+                <h3 className="mt-3 font-syne text-lg font-bold text-text">{ui(plan.name)}</h3>
                 <p className="mt-1 font-cinzel text-2xl text-text">
-                  {plan.price}
-                  <span className="ml-1 font-noto text-xs text-muted">{plan.period}</span>
+                  {ui(plan.price)}
+                  <span className="ml-1 font-noto text-xs text-muted">{ui(plan.period)}</span>
                 </p>
                 <ul className="mt-5 flex flex-1 flex-col gap-2.5">
                   {plan.features.map((f) => (
                     <li key={f} className="flex items-start gap-2 font-noto text-sm text-muted">
                       <Check className="mt-0.5 h-4 w-4 shrink-0 text-green2" />
-                      {f}
+                      {ui(f)}
                     </li>
                   ))}
                 </ul>
@@ -94,7 +98,7 @@ export default function PricingPreview() {
                     plan.featured ? "btn-gold mt-6 justify-center" : "btn-ghost mt-6 justify-center"
                   }
                 >
-                  {plan.cta.label}
+                  {ui(plan.cta.label)}
                 </Link>
               </div>
             </Reveal>

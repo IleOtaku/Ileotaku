@@ -40,7 +40,8 @@ import { getHistory, getUserProfile, updateUserPrefs } from "@/lib/firestore";
 import { ensureReferralCode, referralLink } from "@/lib/referrals";
 import { getMyBugReports } from "@/lib/admin";
 import { LANGUAGE_OPTIONS, setStoredLocale, type AppLocale } from "@/lib/i18n";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { useUiText } from "@/lib/uiCopy";
 import {
   getNotificationPermissionStatus,
   requestNotificationPermission,
@@ -102,6 +103,7 @@ function formatBlockedDate(value: unknown): string {
  * all read from and write to Firestore. */
 export default function SettingsTab() {
   const { user, profile } = useAuth();
+  const ui = useUiText();
   const router = useRouter();
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
@@ -143,6 +145,7 @@ export default function SettingsTab() {
   const notifPrefs: NotificationCategoryPreferences = profile?.notificationPreferences ?? {};
   const isPlatinum = profile?.isPlatinum === true;
   const tLanguage = useTranslations("settings");
+  const activeLocale = useLocale();
   const [myBugReports, setMyBugReports] = useState<BugReport[]>([]);
   const [pushStatus, setPushStatus] = useState<NotificationPermissionStatus>("default");
   const [requestingPush, setRequestingPush] = useState(false);
@@ -553,10 +556,10 @@ export default function SettingsTab() {
   return (
     <div className="flex flex-col gap-10">
       <section>
-        <h3 className="mb-4 font-syne text-sm font-semibold text-text">Account</h3>
+        <h3 className="mb-4 font-syne text-sm font-semibold text-text">{ui("Account")}</h3>
         <div className="flex flex-col gap-3 rounded-2xl border border-bg4 bg-bg2 p-5">
           <div className="flex items-center justify-between">
-            <span className="font-noto text-sm text-muted">Email</span>
+            <span className="font-noto text-sm text-muted">{ui("Email")}</span>
             <span className="font-noto text-sm text-text">{user?.email}</span>
           </div>
           <button
@@ -660,7 +663,7 @@ export default function SettingsTab() {
       </section>
 
       <section>
-        <h3 className="mb-4 font-syne text-sm font-semibold text-text">Reading Activity</h3>
+        <h3 className="mb-4 font-syne text-sm font-semibold text-text">{ui("Reading Activity")}</h3>
         <div className="flex flex-col gap-3 rounded-2xl border border-bg4 bg-bg2 p-5">
           <Toggle
             checked={profile?.showReadingActivity !== false}
@@ -700,7 +703,7 @@ export default function SettingsTab() {
         <div className="rounded-2xl border border-bg4 bg-bg2 p-5">
           <Select
             label={tLanguage("language")}
-            value={profile?.language ?? "en"}
+            value={activeLocale}
             onChange={async (e) => {
               const next = e.target.value as AppLocale;
               setStoredLocale(next);
@@ -716,7 +719,7 @@ export default function SettingsTab() {
       </section>
 
       <section>
-        <h3 className="mb-4 font-syne text-sm font-semibold text-text">Reading Preferences</h3>
+        <h3 className="mb-4 font-syne text-sm font-semibold text-text">{ui("Reading Preferences")}</h3>
         <div className="grid gap-4 rounded-2xl border border-bg4 bg-bg2 p-5 sm:grid-cols-2">
           <Select
             label="Default reading mode"
@@ -944,7 +947,7 @@ export default function SettingsTab() {
       )}
 
       <section>
-        <h3 className="mb-4 font-syne text-sm font-semibold text-text">Notifications</h3>
+        <h3 className="mb-4 font-syne text-sm font-semibold text-text">{ui("Notifications")}</h3>
         <div className="flex flex-col gap-5 rounded-2xl border border-bg4 bg-bg2 p-5">
           <div>
             <p className="mb-3 flex items-center gap-1.5 font-syne text-xs font-semibold uppercase tracking-wide text-muted">
@@ -952,7 +955,7 @@ export default function SettingsTab() {
             </p>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="font-syne text-sm font-semibold text-text">Enable Device Notifications</p>
+                <p className="font-syne text-sm font-semibold text-text">{ui("Enable Device Notifications")}</p>
                 <p className="font-noto text-xs text-muted">
                   Status:{" "}
                   {pushStatus === "granted"
@@ -1166,11 +1169,11 @@ export default function SettingsTab() {
           <div className="flex gap-6 border-t border-bg4 pt-4">
             <div>
               <p className="font-cinzel text-lg text-gold">{profile?.referralCount ?? profile?.referralStats?.referred.length ?? 0}</p>
-              <p className="font-noto text-xs text-muted">Referrals</p>
+              <p className="font-noto text-xs text-muted">{ui("Referrals")}</p>
             </div>
             <div>
               <p className="font-cinzel text-lg text-gold2">{profile?.referralCoins ?? profile?.referralStats?.totalCoins ?? 0}</p>
-              <p className="font-noto text-xs text-muted">Coins earned</p>
+              <p className="font-noto text-xs text-muted">{ui("Coins earned")}</p>
             </div>
           </div>
         </div>
@@ -1269,7 +1272,7 @@ export default function SettingsTab() {
           <div className="flex flex-col gap-4 rounded-2xl border border-bg4 bg-bg2 p-5">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="font-noto text-sm font-semibold text-text">Send Feedback</p>
+                <p className="font-noto text-sm font-semibold text-text">{ui("Send Feedback")}</p>
                 <p className="mt-0.5 font-noto text-xs text-muted">Having issues or ideas? We read everything.</p>
               </div>
               <button type="button" onClick={() => setFeedbackOpen(true)} className="btn-ghost shrink-0 px-3 py-1.5 text-sm text-clay2">
@@ -1293,11 +1296,11 @@ export default function SettingsTab() {
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
 
       <section>
-        <h3 className="mb-4 font-syne text-sm font-semibold text-clay2">Danger Zone</h3>
+        <h3 className="mb-4 font-syne text-sm font-semibold text-clay2">{ui("Danger Zone")}</h3>
         <div className="flex flex-col gap-4 rounded-2xl border border-clay/30 bg-clay/5 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="font-syne text-sm font-semibold text-text">Export your data</p>
+              <p className="font-syne text-sm font-semibold text-text">{ui("Export your data")}</p>
               <p className="font-noto text-xs text-muted">
                 Download your profile and reading history as JSON.
               </p>
@@ -1310,7 +1313,7 @@ export default function SettingsTab() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-clay/20 pt-4">
             <div>
-              <p className="font-syne text-sm font-semibold text-text">Delete account</p>
+              <p className="font-syne text-sm font-semibold text-text">{ui("Delete account")}</p>
               <p className="font-noto text-xs text-muted">
                 This permanently deletes your account and all your data.
               </p>

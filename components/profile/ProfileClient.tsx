@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
+import { useUiText } from "@/lib/uiCopy";
 import { updateProfile } from "firebase/auth";
 import { AnimatePresence, motion } from "framer-motion";
 import { Camera, Crown, LogOut, Palette, Pencil, X } from "lucide-react";
@@ -57,6 +58,7 @@ const VALID_TABS: ProfileTab[] = TABS.map((t) => t.value);
 /** Client half of the profile page — needs metadata on the server, so app/profile/page.tsx wraps this. */
 export default function ProfileClient() {
   const { user, profile, loading } = useAuth();
+  const ui = useUiText();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<ProfileTab>(() => {
@@ -106,7 +108,7 @@ export default function ProfileClient() {
     input.value = "";
     if (!file || !user) return;
     if (!file.type.startsWith("image/")) {
-      toast.error("Please choose an image file.");
+      toast.error(ui("Please choose an image file."));
       return;
     }
     setAvatarCropFile(file);
@@ -138,9 +140,9 @@ export default function ProfileClient() {
       useAuth.getState().setUser(auth.currentUser);
       const fresh = await getUserProfile(user.uid);
       useAuth.getState().setProfile(fresh);
-      toast.success("Avatar updated!");
+      toast.success(ui("Avatar updated!"));
     } catch {
-      toast.error("Couldn't update your avatar. Please try again.");
+      toast.error(ui("Couldn't update your avatar. Please try again."));
     } finally {
       setUploadingAvatar(false);
     }
@@ -214,7 +216,7 @@ export default function ProfileClient() {
           <button
             type="button"
             onClick={() => setCoverPickerOpen(true)}
-            aria-label="Change cover"
+            aria-label={ui("Change cover")}
             className="btn-ghost bg-bg/40 text-xs backdrop-blur"
           >
             <Palette className="h-3.5 w-3.5" /> Cover
@@ -236,7 +238,7 @@ export default function ProfileClient() {
               <button
                 type="button"
                 onClick={() => setAvatarViewerOpen(true)}
-                aria-label="View full-size photo"
+                aria-label={ui("View full-size photo")}
                 className="block h-20 w-20 rounded-full sm:h-24 sm:w-24"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -259,7 +261,7 @@ export default function ProfileClient() {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploadingAvatar}
-              aria-label="Upload avatar"
+              aria-label={ui("Upload avatar")}
               className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full bg-clay text-ivory ring-2 ring-bg transition-colors hover:bg-clay2"
             >
               <Camera className="h-3.5 w-3.5" />
@@ -281,7 +283,7 @@ export default function ProfileClient() {
               {isPlatinum ? (
                 <span className="badge-plat">Platinum</span>
               ) : (
-                <span className="badge-free">Free</span>
+                <span className="badge-free">{ui("Free")}</span>
               )}
               <BirthdayBadge birthday={profile?.birthday} size={20} />
             </div>
@@ -376,7 +378,7 @@ export default function ProfileClient() {
             <button
               type="button"
               onClick={() => setAvatarViewerOpen(false)}
-              aria-label="Close"
+              aria-label={ui("Close")}
               className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
             >
               <X className="h-5 w-5" />

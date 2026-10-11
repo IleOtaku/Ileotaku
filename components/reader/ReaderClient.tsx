@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useUiText } from "@/lib/uiCopy";
 import { AnimatePresence, motion } from "framer-motion";
 import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
 import Navbar from "@/components/layout/Navbar";
@@ -627,6 +628,7 @@ function MobileDetailsSheet({
    * read (clearing the unread dot on ReaderToolbar's info button). */
   onChatOpened: () => void;
 }) {
+  const ui = useUiText();
   const [tab, setTab] = useState<DetailsSheetTab>("details");
   const vvHeight = useVisualViewportHeight();
   const currentChapter = chapters[chapterIndex];
@@ -677,7 +679,7 @@ function MobileDetailsSheet({
                     tab === t.key ? "bg-clay text-ivory" : "bg-bg3 text-muted"
                   }`}
                 >
-                  {t.label}
+                  {ui(t.label)}
                 </button>
               ))}
             </div>
@@ -732,7 +734,7 @@ function MobileDetailsSheet({
                     </button>
                   ))}
                   {chapters.length === 0 && (
-                    <p className="px-3 py-2 font-noto text-xs text-muted">No chapters yet.</p>
+                    <p className="px-3 py-2 font-noto text-xs text-muted">{ui("No chapters yet.")}</p>
                   )}
                 </div>
               </div>

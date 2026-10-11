@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useUiText } from "@/lib/uiCopy";
 import toast from "react-hot-toast";
 import { Check, Coins, Loader2, Settings2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -77,6 +78,7 @@ function PackCard({ pack, owned, onAdded }: { pack: StickerPack; owned: boolean;
  * creator-submitted, once approved), and add them to your own collection. */
 export default function StickerStoreClient() {
   const { user } = useAuth();
+  const ui = useUiText();
   const [free, setFree] = useState<StickerPack[]>([]);
   const [premium, setPremium] = useState<StickerPack[]>([]);
   const [ownedIds, setOwnedIds] = useState<Set<string>>(new Set());
@@ -107,9 +109,9 @@ export default function StickerStoreClient() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
       <div className="mb-8 flex items-center justify-between">
-        <h1 className="font-cinzel text-3xl text-text">Sticker Store 🎭</h1>
+        <h1 className="font-cinzel text-3xl text-text">{ui("Sticker Store")} 🎭</h1>
         <Link href="/stickers/my" className="btn-ghost text-sm">
-          <Settings2 className="h-4 w-4" /> Manage My Stickers
+          <Settings2 className="h-4 w-4" /> {ui("Manage My Stickers")}
         </Link>
       </div>
 
@@ -120,9 +122,9 @@ export default function StickerStoreClient() {
       ) : (
         <div className="flex flex-col gap-10">
           <section>
-            <h2 className="mb-4 font-syne text-lg font-semibold text-text">Free Packs</h2>
+            <h2 className="mb-4 font-syne text-lg font-semibold text-text">{ui("Free Packs")}</h2>
             {free.length === 0 ? (
-              <p className="font-noto text-sm text-muted">No free packs available right now.</p>
+              <p className="font-noto text-sm text-muted">{ui("No free packs available right now.")}</p>
             ) : (
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
                 {free.map((pack) => (
@@ -133,9 +135,9 @@ export default function StickerStoreClient() {
           </section>
 
           <section>
-            <h2 className="mb-4 font-syne text-lg font-semibold text-text">Premium Packs</h2>
+            <h2 className="mb-4 font-syne text-lg font-semibold text-text">{ui("Premium Packs")}</h2>
             {premium.length === 0 ? (
-              <p className="font-noto text-sm text-muted">No premium packs yet — check back soon.</p>
+              <p className="font-noto text-sm text-muted">{ui("No premium packs yet — check back soon.")}</p>
             ) : (
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
                 {premium.map((pack) => (

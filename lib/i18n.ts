@@ -18,6 +18,7 @@ export const LANGUAGE_OPTIONS: Array<{ value: AppLocale; label: string }> = [
 ];
 
 export const LOCALE_STORAGE_KEY = "ileotaku_language";
+export const LOCALE_CHANGE_EVENT = "ileotaku:locale-change";
 
 export function isAppLocale(value: string | null | undefined): value is AppLocale {
   return value === "en" || value === "fr" || value === "yo" || value === "sw" || value === "ha";
@@ -38,6 +39,7 @@ export function getStoredLocale(): AppLocale {
 export function setStoredLocale(locale: AppLocale): void {
   try {
     localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    window.dispatchEvent(new CustomEvent(LOCALE_CHANGE_EVENT, { detail: locale }));
   } catch {
     // Storage unavailable — the choice just won't persist across visits.
   }
