@@ -43,7 +43,7 @@ export default function Hero() {
         <div className="mx-auto max-w-4xl text-center">
           <p className="font-syne text-sm uppercase tracking-[0.25em] text-gold">{ui("Welcome back")}</p>
           <h1 className="mt-3 font-cinzel text-3xl text-text sm:text-4xl">
-            {profile?.displayName ?? user.displayName ?? "Reader"}, your next chapter is waiting.
+            {profile?.displayName ?? user.displayName ?? "Reader"}, {ui("your next chapter is waiting.")}
           </h1>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
             <Link href="/reader" className="btn-primary">
@@ -71,7 +71,7 @@ export default function Hero() {
           animate={{ opacity: 1, y: 0 }}
           className="font-syne text-sm uppercase tracking-[0.25em] text-gold"
         >
-          Africa&apos;s Manga &amp; Comics Platform
+          {ui("Africa\'s Manga & Comics Platform")}
         </motion.p>
         <motion.h1
           initial={{ opacity: 0, y: 16 }}
@@ -79,7 +79,7 @@ export default function Hero() {
           transition={{ delay: 0.1 }}
           className="mt-4 font-cinzel text-4xl font-bold leading-tight text-text sm:text-5xl md:text-6xl"
         >
-          Stories Born From <span className="text-gold">the Motherland</span>
+          {ui("Stories Born From")} <span className="text-gold">{ui("the Motherland")}</span>
         </motion.h1>
         <motion.p
           initial={{ opacity: 0, y: 16 }}
@@ -98,10 +98,10 @@ export default function Hero() {
           className="mt-8 flex flex-wrap items-center justify-center gap-4"
         >
           <Link href="/auth/signup" className="btn-primary">
-            Start Reading Free <ArrowRight className="h-4 w-4" />
+            {ui("Start Reading Free")} <ArrowRight className="h-4 w-4" />
           </Link>
           <Link href="/reader" className="btn-ghost">
-            <Play className="h-4 w-4" /> Explore the Catalog
+            <Play className="h-4 w-4" /> {ui("Explore the Catalog")}
           </Link>
         </motion.div>
 
@@ -114,7 +114,7 @@ export default function Hero() {
           {STATS.map((stat) => (
             <div key={stat.label}>
               <p className="font-cinzel text-xl text-gold sm:text-2xl">{stat.value}</p>
-              <p className="font-noto text-xs text-muted">{stat.label}</p>
+              <p className="font-noto text-xs text-muted">{ui(stat.label)}</p>
             </div>
           ))}
         </motion.div>
