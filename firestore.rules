@@ -960,7 +960,15 @@ service cloud.firestore {
             // Read receipts (Platinum) — markMessageSeen/markAllMessagesSeen, lib/dms.ts. Any
             // participant; trusts the calling app to only ever arrayUnion its own uid, same
             // precedent as the reactions branch just above (no per-entry validation there either).
-            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["seenBy"])
+            || (resource.data.senderId != request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["seenBy"])
+              // Only append YOUR OWN receipt; do not overwrite earlier viewers
+              // or forge another participant's read confirmation.
+              && request.resource.data.seenBy is list
+              && request.resource.data.seenBy.size() == resource.data.get("seenBy", []).size() + 1
+              && request.resource.data.seenBy.hasAll(resource.data.get("seenBy", []))
+              && request.resource.data.seenBy[request.resource.data.seenBy.size() - 1].uid == request.auth.uid
+              && request.resource.data.seenBy[request.resource.data.seenBy.size() - 1].seenAt is string)
             // View-once/timed/multi-view/daily bookkeeping (recordMessageView) — any participant,
             // since the recipient opening it is exactly who needs to write this.
             || (resource.data.get("privateMedia", null) == null
