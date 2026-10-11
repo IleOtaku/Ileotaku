@@ -9,8 +9,9 @@ export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request);
     const body = await request.json().catch(() => ({})) as { postId?: unknown; optionIndex?: unknown };
+    const optionIndex = body.optionIndex;
     if (typeof body.postId !== "string" || !/^[\w-]{1,160}$/.test(body.postId)
-      || !Number.isInteger(body.optionIndex) || typeof body.optionIndex !== "number")
+      || typeof optionIndex !== "number" || !Number.isInteger(optionIndex))
       throw new HttpError(400, "Invalid poll choice.");
     const ref = adminDb().collection("creatorFeed").doc(body.postId);
     const result = await adminDb().runTransaction(async tx => {
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
       const post = snap.data()!;
       if (post.type !== "poll" || !Array.isArray(post.options) ||
           post.options.length < 2 || post.options.length > 20 ||
-          body.optionIndex! < 0 || body.optionIndex! >= post.options.length)
+          optionIndex < 0 || optionIndex >= post.options.length)
         throw new HttpError(400, "Invalid poll choice.");
       // Invalid/unknown expiry is not a free pass to extend a closed poll.
       if (post.expiresAt) {
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
         const voters = Array.isArray(option.votedBy)
           ? [...new Set(option.votedBy.filter((v): v is string => typeof v === "string" && v !== caller.uid))]
           : [];
-        if (i === body.optionIndex) voters.push(caller.uid);
+        if (i === optionIndex) voters.push(caller.uid);
         return { ...option, votedBy: voters, votes: voters.length };
       });
       tx.update(ref, { options });
