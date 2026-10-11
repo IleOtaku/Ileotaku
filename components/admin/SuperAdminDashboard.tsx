@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { Shield } from "lucide-react";
+import { useUiText } from "@/lib/uiCopy";
 import { getAllUsers } from "@/lib/firestore";
 import { getFeedback, subscribeToPendingAppealCount, sweepInactiveVerifiedAccounts } from "@/lib/admin";
 import { subscribeToGroupReports } from "@/lib/groupReports";
@@ -56,6 +57,7 @@ export interface SuperAdminDashboardProps {
  * Feedback. SubAdminDashboard renders this same component with isSuperAdmin=false, which hides
  * the Finance and Announcements tabs and the admin-role-management actions. */
 export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: SuperAdminDashboardProps) {
+  const ui = useUiText();
   const [tab, setTab] = useState<SuperAdminTab>("overview");
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [usersLoading, setUsersLoading] = useState(true);
@@ -140,7 +142,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
           <Shield className="h-5 w-5" />
         </span>
         <div>
-          <h1 className="font-cinzel text-2xl text-text">Admin Panel</h1>
+          <h1 className="font-cinzel text-2xl text-text">{ui("Admin Panel")}</h1>
           <p className="font-noto text-sm text-muted">Welcome back, {adminName}.</p>
         </div>
       </div>
