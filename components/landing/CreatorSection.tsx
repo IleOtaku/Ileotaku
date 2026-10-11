@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useUiText } from "@/lib/uiCopy";
 import { ArrowRight, BadgeCheck, LineChart, ShieldCheck, Wallet } from "lucide-react";
 import { SectionEyebrow } from "@/components/ui";
 import EarningsChart from "@/components/creator/EarningsChart";
@@ -12,12 +15,13 @@ const FEATURE_CHIPS = [
 ];
 
 export default function CreatorSection() {
+  const ui = useUiText();
   return (
     <section className="px-4 py-20 sm:px-6">
       <div className="mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-2">
         <Reveal>
-          <SectionEyebrow>For Creators</SectionEyebrow>
-          <h2 className="font-cinzel text-2xl text-text sm:text-3xl">Your stories. Your revenue.</h2>
+          <SectionEyebrow>{ui("For Creators")}</SectionEyebrow>
+          <h2 className="font-cinzel text-2xl text-text sm:text-3xl">{ui("Your stories. Your revenue.")}</h2>
           <p className="mt-4 max-w-md font-noto text-sm text-muted">
             Publish directly to millions of readers across the continent and keep earning as your
             series grows — with full copyright protection and transparent payouts.
@@ -36,7 +40,7 @@ export default function CreatorSection() {
           </div>
 
           <Link href="/creator" className="btn-primary mt-8 inline-flex">
-            Become a Creator <ArrowRight className="h-4 w-4" />
+            {ui("Become a Creator")} <ArrowRight className="h-4 w-4" />
           </Link>
         </Reveal>
 
