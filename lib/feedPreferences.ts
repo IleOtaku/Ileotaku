@@ -1,5 +1,3 @@
-"use client";
-
 import type { CreatorPost } from "@/types";
 
 /** Lightweight private preference model. Only the signed-in browser sees it: no
