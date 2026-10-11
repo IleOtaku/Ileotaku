@@ -111,7 +111,7 @@ export default function StickerStoreClient() {
       <div className="mb-8 flex items-center justify-between">
         <h1 className="font-cinzel text-3xl text-text">{ui("Sticker Store")} 🎭</h1>
         <Link href="/stickers/my" className="btn-ghost text-sm">
-          <Settings2 className="h-4 w-4" /> Manage My Stickers
+          <Settings2 className="h-4 w-4" /> {ui("Manage My Stickers")}
         </Link>
       </div>
 
