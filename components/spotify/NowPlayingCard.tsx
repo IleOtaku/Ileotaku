@@ -208,10 +208,10 @@ function FullCardBody({
         <p className="truncate font-noto text-xs text-muted" title={artistName}>{artistName}</p>
         {hasCurrentTrack && data.durationMs && data.durationMs > 0 ? (
           <div className="mt-3">
-            <div data-testid="spotify-progress" className="relative h-2 w-full overflow-hidden rounded-full bg-white/15" role="progressbar"
+            <div data-testid="spotify-progress" className="relative h-2.5 w-full overflow-hidden rounded-full bg-white/25" role="progressbar"
               aria-label="Current song progress" aria-valuemin={0} aria-valuemax={data.durationMs}
               aria-valuenow={Math.round(displayProgress)} aria-valuetext={`${durationLabel(displayProgress)} of ${durationLabel(data.durationMs)}`}>
-              <div className="h-full rounded-full bg-green-500 shadow-[0_0_14px_rgba(29,185,84,.5)]"
+              <div className="h-full rounded-full bg-white shadow-[0_0_12px_rgba(255,255,255,.5)]"
                 style={{ width: `${pct}%` }} />
             </div>
             <div className="mt-1.5 flex justify-between font-mono text-[11px] tabular-nums text-muted">
