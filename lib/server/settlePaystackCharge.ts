@@ -1,0 +1,137 @@
+import "server-only";
+import { adminDb } from "@/lib/server/firebaseAdmin";
+import { COIN_PACKS, PLATINUM_PLANS, WHITE_VERIFICATION_DAYS, WHITE_VERIFICATION_PRICE_NGN } from "@/lib/catalog";
+
+interface PaystackVerifyResponse {
+  data?: {
+    status?: string;
+    amount?: number;
+    currency?: string;
+    metadata?: Record<string, unknown>;
+  };
+}
+
+/** What a verified charge entitles the payer to, derived from its own metadata + the catalog. */
+type Entitlement =
+  | { kind: "coins"; coins: number; description: string; expectedNGN: number }
+  | { kind: "platinum"; tier: string; months: number; description: string; expectedNGN: number }
+  | { kind: "verification"; description: string; expectedNGN: number };
+
+function resolveEntitlement(metadata: Record<string, unknown>): Entitlement | null {
+  const type = typeof metadata.type === "string" ? metadata.type : "";
+
+  if (type === "coin_purchase") {
+    const pack = COIN_PACKS.find((p) => p.id === metadata.packId);
+    if (!pack) return null;
+    return {
+      kind: "coins",
+      coins: pack.coins + pack.bonus,
+      description: `Purchased ${pack.label}`,
+      expectedNGN: pack.priceNGN,
+    };
+  }
+
+  if (type === "platinum_subscription") {
+    const plan = PLATINUM_PLANS.find((p) => p.tier === metadata.tier);
+    if (!plan) return null;
+    return {
+      kind: "platinum",
+      tier: plan.tier,
+      months: plan.months,
+      description: `Subscribed to Platinum (${plan.label})`,
+      expectedNGN: plan.priceNGN,
+    };
+  }
+
+  if (type === "verification") {
+    // Only the white badge is ever sold (Part A) — a creator/publisher badge is free and
+    // admin-granted, so a charge claiming one is not a thing that can be settled.
+    if (metadata.tier && metadata.tier !== "white") return null;
+    return {
+      kind: "verification",
+      description: `Verification (${WHITE_VERIFICATION_DAYS} days)`,
+      expectedNGN: WHITE_VERIFICATION_PRICE_NGN,
+    };
+  }
+
+  return null;
+}
+
+
+export class SettlementError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+/** Both browser checkout and HMAC-signed charge.success settle through this
+ * same server-verified path. The payment reference is a unique transaction
+ * key, so Paystack retries and a concurrent browser response cannot double-pay. */
+export async function settlePaystackReference(uid: string, reference: string): Promise<{ success: true; alreadySettled?: boolean }> {
+  if (!/^[A-Za-z0-9_.-]{6,160}$/.test(reference)) throw new SettlementError(400, "Invalid payment reference.");
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  if (!secret) throw new SettlementError(503, "Paystack isn't configured.");
+
+  let verified: NonNullable<PaystackVerifyResponse["data"]>;
+  try {
+    const response = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), {
+      headers: { Authorization: "Bearer " + secret }, cache: "no-store",
+      signal: AbortSignal.timeout(12000),
+    });
+    const body = await response.json() as PaystackVerifyResponse;
+    if (!response.ok || body.data?.status !== "success") throw new SettlementError(402, "Payment is not completed.");
+    verified = body.data;
+  } catch (error) {
+    if (error instanceof SettlementError) throw error;
+    throw new SettlementError(502, "Paystack verification temporarily unavailable.");
+  }
+  const metadata = verified.metadata ?? {};
+  if (metadata.uid !== uid) throw new SettlementError(403, "Payment belongs to another account.");
+  if (verified.currency !== "NGN") throw new SettlementError(400, "Invalid payment currency.");
+  const entitlement = resolveEntitlement(metadata);
+  if (!entitlement) throw new SettlementError(400, "Unknown paid product.");
+  if (verified.amount !== entitlement.expectedNGN * 100) throw new SettlementError(400, "Payment amount does not match product.");
+
+  const db = adminDb();
+  const chargeRef = db.collection("paystackCharges").doc(reference);
+  const userRef = db.collection("users").doc(uid);
+  return db.runTransaction(async tx => {
+    const [charge, buyer] = await Promise.all([tx.get(chargeRef), tx.get(userRef)]);
+    if (charge.exists) {
+      if (charge.data()?.uid !== uid) throw new SettlementError(403, "Reference belongs to another buyer.");
+      return { success: true as const, alreadySettled: true };
+    }
+    if (!buyer.exists) throw new SettlementError(404, "Buyer profile not found.");
+    const profile = buyer.data()!;
+    const now = new Date();
+    const previous = typeof profile.coins === "number" ? profile.coins : 0;
+    let balanceAfter = previous;
+    const ledger: Record<string, unknown> = {
+      userId: uid, type: "purchase", amount: 0,
+      description: entitlement.description, amountNGN: entitlement.expectedNGN,
+      paystackRef: reference, serverVerified: true, createdAt: now.toISOString(),
+    };
+    if (entitlement.kind === "coins") {
+      balanceAfter = previous + entitlement.coins;
+      tx.update(userRef, { coins: balanceAfter });
+      ledger.amount = entitlement.coins; ledger.category = "coins";
+    } else if (entitlement.kind === "platinum") {
+      const expiry = profile.platinumUntil ? Date.parse(String(profile.platinumUntil)) : NaN;
+      const base = Number.isFinite(expiry) && expiry > now.getTime() ? new Date(expiry) : now;
+      const until = new Date(base);
+      until.setMonth(until.getMonth() + entitlement.months);
+      tx.update(userRef, { isPlatinum: true, platinumTier: entitlement.tier, platinumUntil: until.toISOString() });
+      ledger.category = "platinum";
+    } else {
+      const expiry = profile.verificationExpiresAt ? Date.parse(String(profile.verificationExpiresAt)) : NaN;
+      const base = Number.isFinite(expiry) && expiry > now.getTime() ? expiry : now.getTime();
+      tx.update(userRef, { isVerified: true, verifiedType: null, verificationExpiresAt: new Date(base + WHITE_VERIFICATION_DAYS * 86400000).toISOString() });
+      ledger.category = "verification";
+    }
+    ledger.balanceAfter = balanceAfter;
+    tx.set(userRef.collection("transactions").doc(), ledger);
+    tx.create(chargeRef, {
+      reference, uid, kind: entitlement.kind, amountNGN: entitlement.expectedNGN,
+      settledAt: now.toISOString(), settledVia: "verified-paystack",
+    });
+    return { success: true as const };
+  });
+}
