@@ -91,7 +91,9 @@ export function organicReach(post: { id: string } & Partial<ReachBadges> & { rea
   }
   if (tier === "none") {
     // Unverified: followers only, unless the author has been posting back-to-back AND this post wins the draw.
-    return post.reachConsistent && hash01(`${post.id}:lucky`) < LUCKY_PICK_CHANCE ? LUCKY_PICK_REACH : 0;
+    // Every creator gets a small discovery audience, even on their very first post.
+    // Consistent creators also get periodic wider testing; engagement must earn longevity.
+    return post.reachConsistent && hash01(`${post.id}:lucky`) < LUCKY_PICK_CHANCE ? LUCKY_PICK_REACH : 0.045;
   }
   // Purple has no consistency requirement; Blue / White only get outside reach while they keep posting.
   if (tier !== "purple" && post.reachConsistent === false) return 0;
