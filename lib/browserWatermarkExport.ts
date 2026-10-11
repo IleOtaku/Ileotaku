@@ -7,6 +7,8 @@ const MAX_EXPORT_SECONDS = 180;
 export interface ExportSoundtrack { url?: string; start?: number; end?: number }
 
 function waitMedia(el: HTMLMediaElement, event: string): Promise<void> {
+  // Cached tracks may have fired loadedmetadata before a listener is attached.
+  if (event === "loadedmetadata" && el.readyState >= HTMLMediaElement.HAVE_METADATA) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const timeout = window.setTimeout(() => { cleanup(); reject(new Error("Media timed out during export.")); }, 25000);
     function cleanup() { window.clearTimeout(timeout); el.removeEventListener(event, ok); el.removeEventListener("error", fail); }
@@ -38,6 +40,11 @@ export async function exportVideoInBrowser(
   video.src = url;
   const icon = new Image();
   icon.crossOrigin = "anonymous";
+  // Attach listeners before setting src to handle fast cached image loads.
+  const iconReady = new Promise<void>((resolve, reject) => {
+    icon.onload = () => resolve();
+    icon.onerror = () => reject(new Error("Could not load ÍléOtaku brand icon."));
+  });
   icon.src = "/icon.png";
   let soundEl: HTMLAudioElement | null = null;
   let audioContext: AudioContext | null = null;
@@ -46,10 +53,7 @@ export async function exportVideoInBrowser(
   try {
     await Promise.all([
       video.readyState >= HTMLMediaElement.HAVE_METADATA ? Promise.resolve() : waitMedia(video, "loadedmetadata"),
-      icon.complete && icon.naturalWidth ? Promise.resolve() : new Promise<void>((resolve, reject) => {
-        icon.onload = () => resolve();
-        icon.onerror = () => reject(new Error("Could not load ÍléOtaku's brand icon."));
-      }),
+      icon.complete && icon.naturalWidth > 0 ? Promise.resolve() : iconReady,
     ]);
     if (!Number.isFinite(video.duration) || video.duration <= 0 || video.duration > MAX_EXPORT_SECONDS) {
       throw new Error("This clip is too long for browser export. Retry using the supported video encoder.");
@@ -130,7 +134,7 @@ export async function exportVideoInBrowser(
     const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 3_000_000 });
     const finished = new Promise<Blob>((resolve, reject) => {
       recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-      recorder.onerror = () => reject(new Error("Video recording failed."));
+      recorder.onerror = () => reject(new Error("This browser failed to encode the watermarked video."));
       recorder.onstop = () => {
         const blob = new Blob(chunks, { type: mimeType });
         if (blob.size < 1024) reject(new Error("Video watermark recording is empty."));
