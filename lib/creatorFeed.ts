@@ -33,6 +33,7 @@ import { NotificationType, type CreatorPost, type CreatorPostType, type EditingA
 
 import { interleaveFeedAuthors, isConsistentPoster, reachTierOf, viewerSees } from "./feedAlgorithm";
 import { calculateForYouScore, type ScoreInput } from "./forYouScore";
+import { getFeedInterests } from "./feedPreferences";
 
 const FEED = "creatorFeed";
 
@@ -510,6 +511,7 @@ export async function getForYouFeed(
     const followingIds = userContext?.followingIds ?? [];
     const viewerUid = userContext?.viewerUid;
     const followedTags = userContext?.followedTags ?? [];
+    const interests = getFeedInterests(viewerUid);
 
     // The candidate pool is every eligible post, best score first; the reach algorithm (lib/feedAlgorithm.ts)
     // then decides per viewer which of them this viewer is actually allowed to see. That can drop most of a
@@ -547,11 +549,15 @@ export async function getForYouFeed(
               followsAuthor: followingIds.includes(b.uid),
               hasInteractedBefore: b.likes.includes(viewerUid),
               followedTags,
+              interestTags: interests.tags,
+              interestCreators: interests.creators,
             }) -
             calculateForYouScore(a, {
               followsAuthor: followingIds.includes(a.uid),
               hasInteractedBefore: a.likes.includes(viewerUid),
               followedTags,
+              interestTags: interests.tags,
+              interestCreators: interests.creators,
             })
         )
       : posts;
