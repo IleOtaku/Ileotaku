@@ -37,8 +37,11 @@ export async function POST(request: Request) {
   // loss. Paystack retries this signed charge-success notification instead.
   if (kind === "charge.success") {
     const uid = event.data?.metadata?.uid;
+    // The signed event may omit its product type even though transaction/verify
+    // returns the full metadata. Only the VERIFIED Paystack response may decide
+    // which item is credited.
     if (typeof reference !== "string" || typeof uid !== "string" ||
-        !["coin_purchase", "platinum_subscription", "verification"].includes(event.data?.metadata?.type ?? "")) {
+        !/^[A-Za-z0-9_.-]{6,160}$/.test(reference) || !uid.trim()) {
       return NextResponse.json({ ok: true, ignored: true });
     }
     try {
@@ -48,7 +51,9 @@ export async function POST(request: Request) {
       // An upstream outage, missing profile, or missing server credentials
       // should return non-2xx so Paystack can retry. Permanent invalid
       // transactions do not deserve infinite retries.
-      if (error instanceof SettlementError && [400, 403, 402].includes(error.status)) {
+      // 402 is NOT permanently invalid: Paystack may send charge.success
+      // before transaction/verify reflects success. Ask for another delivery.
+      if (error instanceof SettlementError && [400, 403].includes(error.status)) {
         console.warn("[paystack webhook] Invalid charge ignored:", error.message);
         return NextResponse.json({ ok: true, ignored: true });
       }
