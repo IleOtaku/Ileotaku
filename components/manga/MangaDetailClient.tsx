@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useUiText } from "@/lib/uiCopy";
 import Link from "next/link";
 import { notFound, useRouter } from "next/navigation";
 import { ArrowLeft, Star } from "lucide-react";
@@ -114,6 +115,7 @@ export interface MangaDetailClientProps {
  * handles generateMetadata, since that has no client-side equivalent.
  */
 export default function MangaDetailClient({ id, from }: MangaDetailClientProps) {
+  const ui = useUiText();
   const router = useRouter();
   const { profile } = useAuth();
   const [status, setStatus] = useState<"loading" | "ready" | "not-found">("loading");
@@ -328,8 +330,8 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
                   {detail.description}
                 </p>
                 <summary className="mt-2 inline-block cursor-pointer font-noto text-xs font-semibold text-gold [&::-webkit-details-marker]:hidden">
-                  <span className="group-open:hidden">Read more</span>
-                  <span className="hidden group-open:inline">Show less</span>
+                  <span className="group-open:hidden">{ui("Read more")}</span>
+                  <span className="hidden group-open:inline">{ui("Show less")}</span>
                 </summary>
               </details>
             )}
@@ -352,7 +354,7 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
 
         <div className="mt-12 grid grid-cols-1 gap-10 overflow-x-hidden lg:grid-cols-[1fr_280px]">
           <div className="min-w-0">
-            <h2 className="mb-4 font-cinzel text-xl text-text">Chapters</h2>
+            <h2 className="mb-4 font-cinzel text-xl text-text">{ui("Chapters")}</h2>
             <ChapterList mangaId={id} chapters={chapters} />
 
             <div id="comments" className="w-full scroll-mt-20">
