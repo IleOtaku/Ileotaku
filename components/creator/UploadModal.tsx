@@ -7,6 +7,8 @@ import { Modal } from "@/components/ui";
 import { uploadImage } from "@/lib/cloudinary";
 import { submitWork } from "@/lib/firestore";
 import { GENRES } from "@/lib/utils";
+import { LANGUAGE_OPTIONS, type AppLocale } from "@/lib/i18n";
+import { useTranslations } from "next-intl";
 import type { CreatorWork, WorkFormat } from "@/types";
 
 export interface UploadModalProps {
@@ -29,6 +31,8 @@ const FORMAT_OPTIONS: { value: WorkFormat; label: string; hint: string }[] = [
  * text editor (AddProseChapterModal) — and where it's read: /manga/[id] vs /story/[id]. */
 export default function UploadModal({ open, onClose, creatorId, onUploaded }: UploadModalProps) {
   const [format, setFormat] = useState<WorkFormat>("manga");
+  const [language, setLanguage] = useState<AppLocale>("en");
+  const catalogT = useTranslations("catalog");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [genres, setGenres] = useState<string[]>([]);
@@ -58,6 +62,7 @@ export default function UploadModal({ open, onClose, creatorId, onUploaded }: Up
 
   function resetForm() {
     setFormat("manga");
+    setLanguage("en");
     setTitle("");
     setDescription("");
     setGenres([]);
@@ -97,6 +102,7 @@ export default function UploadModal({ open, onClose, creatorId, onUploaded }: Up
         coverURL,
         genres,
         format,
+        language,
         status: "pending",
         views: 0,
         earnings: 0,
@@ -139,6 +145,14 @@ export default function UploadModal({ open, onClose, creatorId, onUploaded }: Up
           </div>
         </div>
 
+        <div>
+          <label htmlFor="work-original-language" className="mb-1.5 block font-syne text-xs font-semibold text-muted">{catalogT("workLanguage")}</label>
+          <select id="work-original-language" value={language} onChange={e => setLanguage(e.target.value as AppLocale)}
+            className="input-base w-full" required>
+            {LANGUAGE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+          <p className="mt-1 font-noto text-xs text-muted">{catalogT("originalText")}: {LANGUAGE_OPTIONS.find(l => l.value === language)?.label}</p>
+        </div>
         <div>
           <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">Title</label>
           <input

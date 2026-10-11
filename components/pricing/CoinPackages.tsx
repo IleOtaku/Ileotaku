@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import toast from "react-hot-toast";
 import { Coins, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -13,6 +14,7 @@ import PaymentReviewSheet from "./PaymentReviewSheet";
 /** Coin bundle grid, wired to real Paystack checkout via purchaseCoins. */
 export default function CoinPackages() {
   const { user, profile } = useAuth();
+  const tPricing = useTranslations("pricing");
   const [purchasingId, setPurchasingId] = useState<string | null>(null);
   const [selectedPack, setSelectedPack] = useState<CoinPack | null>(null);
 
@@ -42,7 +44,7 @@ export default function CoinPackages() {
     <section id="coins" className="scroll-mt-24 px-4 py-20 sm:px-6">
       <div className="mx-auto max-w-5xl">
         <div className="mb-3 text-center">
-          <h2 className="font-cinzel text-2xl text-text sm:text-3xl">Buy Coins</h2>
+          <h2 className="font-cinzel text-2xl text-text sm:text-3xl">{tPricing("buyCoins")}</h2>
           <p className="mt-2 font-noto text-sm text-muted">
             Unlock individual premium chapters or tip a creator directly — no subscription
             required. Use coins to unlock premium manga chapters at 3–15 coins each, based on how
@@ -92,7 +94,7 @@ export default function CoinPackages() {
                   {purchasingId === pack.id ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    "Buy Now"
+                    tPricing("buyNow")
                   )}
                 </button>
               ) : (

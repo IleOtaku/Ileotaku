@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Toaster } from "react-hot-toast";
 import AuthProvider from "@/components/layout/AuthProvider";
+import GlobalSpotifyPlayer from "@/components/spotify/GlobalSpotifyPlayer";
 import BannedGate from "@/components/layout/BannedGate";
 import ErrorBoundary from "@/components/layout/ErrorBoundary";
 import I18nProvider from "@/components/layout/I18nProvider";
@@ -123,6 +124,7 @@ export default function RootLayout({
               <GroupCallHost />
               <GiftPopup />
               <ShakeReporter />
+              <GlobalSpotifyPlayer />
             </FeedAudioProvider>
             </I18nProvider>
           </AuthProvider>

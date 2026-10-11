@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import toast from "react-hot-toast";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -103,6 +104,8 @@ export default function ContactInfoPanel({
   onUnblocked,
 }: ContactInfoPanelProps) {
   const { user, profile } = useAuth();
+  const tChat = useTranslations("chat");
+  const locale = useLocale();
   const isPlatinum = profile?.isPlatinum === true;
   const [status, setStatus] = useState<OnlineStatus | null>(null);
   const [media, setMedia] = useState<DMMessage[]>([]);
@@ -311,7 +314,7 @@ export default function ContactInfoPanel({
                 <div className="rounded-xl border border-bg4 bg-bg p-3 text-center">
                   <Calendar className="mx-auto h-4 w-4 text-gold" />
                   <p className="mt-1 font-cinzel text-sm text-text">
-                    {otherProfile?.createdAt ? new Date(otherProfile.createdAt).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "—"}
+                    {otherProfile?.createdAt ? new Date(otherProfile.createdAt).toLocaleDateString(locale, { month: "short", year: "numeric" }) : "—"}
                   </p>
                   <p className="font-noto text-[11px] text-muted">Joined</p>
                 </div>
@@ -320,7 +323,7 @@ export default function ContactInfoPanel({
               {/* ---- Shared media ---- */}
               <div className="border-b border-bg4 px-4 py-4">
                 <div className="mb-2 flex items-center justify-between">
-                  <p className="font-syne text-xs font-semibold uppercase tracking-wide text-muted">Shared Media</p>
+                  <p className="font-syne text-xs font-semibold uppercase tracking-wide text-muted">{tChat("sharedMedia")}</p>
                   <Link href={`/messages/${conversation.id}/media`} className="font-noto text-[11px] font-semibold text-gold hover:underline">
                     See all media
                   </Link>
@@ -332,13 +335,13 @@ export default function ContactInfoPanel({
                 ) : mediaError ? (
                   <p role="alert" className="font-noto text-xs text-clay2">Shared media could not load. Close and reopen to retry.</p>
                 ) : media.length === 0 ? (
-                  <p className="font-noto text-xs text-muted">No shared media yet.</p>
+                  <p className="font-noto text-xs text-muted">{tChat("emptyMedia")}</p>
                 ) : (
                   <div className="grid grid-cols-4 gap-1.5">
                     {media.map((m) => (
-                      <Link key={m.id} href={`/messages?open=${encodeURIComponent(conversation.id)}&message=${encodeURIComponent(m.id)}`} onClick={onClose} title="View in chat" className="group relative aspect-square overflow-hidden rounded-lg bg-bg3">
+                      <Link key={m.id} href={`/messages?open=${encodeURIComponent(conversation.id)}&message=${encodeURIComponent(m.id)}`} onClick={onClose} title={tChat("viewInChat")} className="group relative aspect-square overflow-hidden rounded-lg bg-bg3">
                         <SharedMediaThumbnail url={m.mediaUrl} isVideo={m.mediaType === "video"} />
-                        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent py-1 text-center font-noto text-[10px] text-white opacity-0 transition-opacity group-hover:opacity-100">View in chat</span>
+                        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent py-1 text-center font-noto text-[10px] text-white opacity-0 transition-opacity group-hover:opacity-100">{tChat("viewInChat")}</span>
                       </Link>
                     ))}
                   </div>

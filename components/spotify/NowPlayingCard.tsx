@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { ExternalLink, Headphones, Link2, Pause, Radio, RefreshCw } from "lucide-react";
 import ListenAlongPanel from "./ListenAlongPanel";
 import { useAuth } from "@/hooks/useAuth";
@@ -33,11 +34,12 @@ export function EqualizerBars({ playing }: { playing: boolean }) {
 }
 
 export function CompactNowPlayingRow({ data, onClick }: { data: NowPlaying; onClick?: () => void }) {
+  const t = useTranslations("spotify");
   const label = data.trackName
-    ? `${data.isPlaying ? "Listening" : "Paused"} · ${data.trackName} · ${data.artistName ?? ""}`
+    ? `${data.isPlaying ? t("listening") : t("pausedShort")} · ${data.trackName} · ${data.artistName ?? ""}`
     : data.lastTrackName
-      ? `Last played · ${data.lastTrackName} · ${data.lastArtistName ?? ""}`
-      : "Not playing anything";
+      ? `${t("lastPlayed")} · ${data.lastTrackName} · ${data.lastArtistName ?? ""}`
+      : t("nothing");
   const className = `flex min-w-0 items-center gap-1.5 font-noto text-xs text-muted ${onClick ? "hover:text-text" : ""}`;
   const inner = <><SpotifyGlyph /><span className="min-w-0 truncate">{label}</span><EqualizerBars playing={data.isPlaying} /></>;
   return onClick
@@ -59,6 +61,7 @@ function durationLabel(ms: number): string {
  * advances between snapshots. This displays status; Spotify controls actual playback. */
 export default function NowPlayingCard({ uid, compact = false }: NowPlayingCardProps) {
   const { user: viewer } = useAuth();
+  const t = useTranslations("spotify");
   const [targetProfile, setTargetProfile] = useState<UserProfile | null>(null);
   const [data, setData] = useState<NowPlaying | null>(null);
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -153,7 +156,7 @@ export default function NowPlayingCard({ uid, compact = false }: NowPlayingCardP
 
   return (
     <section data-testid="spotify-now-playing-card"
-      className="relative overflow-hidden rounded-3xl border border-green-500/20 bg-[radial-gradient(circle_at_top_right,rgba(29,185,84,.13),transparent_50%),linear-gradient(120deg,rgba(18,24,19,.98),rgba(15,12,10,.98))] p-4 shadow-[0_18px_55px_rgba(0,0,0,.2)] sm:p-5" aria-label="Spotify activity">
+      className="relative overflow-hidden rounded-3xl border border-green-500/20 bg-[radial-gradient(circle_at_top_right,rgba(29,185,84,.13),transparent_50%),linear-gradient(120deg,rgba(18,24,19,.98),rgba(15,12,10,.98))] p-4 shadow-[0_18px_55px_rgba(0,0,0,.2)] sm:p-5" aria-label={t("nowPlaying")}>
       <div className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-green-500/5 blur-3xl" />
       {body}
       {listenPanel}
@@ -172,6 +175,7 @@ function FullCardBody({
   canListenAlong: boolean;
   onListenAlong: () => void;
 }) {
+  const t = useTranslations("spotify");
   const hasCurrentTrack = Boolean(data.trackName);
   const trackName = data.trackName || data.lastTrackName || "";
   const artistName = data.artistName || data.lastArtistName || "";
@@ -179,7 +183,7 @@ function FullCardBody({
   const trackUrl = data.trackUrl || data.lastTrackUrl;
   if (!trackName) return (
     <div className="flex items-center gap-3 text-sm text-muted">
-      <SpotifyGlyph className="h-7 w-7" /><span>Nothing playing on Spotify right now.</span>
+      <SpotifyGlyph className="h-7 w-7" /><span>{t("nothing")}</span>
     </div>
   );
   const isPlaying = hasCurrentTrack && data.isPlaying && !stale;
@@ -200,7 +204,7 @@ function FullCardBody({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-syne text-[11px] font-semibold uppercase tracking-[.13em]">
           <SpotifyGlyph />
           <span className={isPlaying ? "text-green-400" : "text-muted"} data-testid="spotify-playback-status">
-            {stale ? "Sync delayed" : isPlaying ? "Now playing" : paused ? "Paused" : "Last played"}
+            {stale ? t("syncDelayed") : isPlaying ? t("nowPlaying") : paused ? t("pausedShort") : t("lastPlayed")}
           </span>
           {isPlaying ? <EqualizerBars playing /> : paused ? <Pause className="h-3 w-3 text-gold" /> : <Radio className="h-3 w-3 text-muted" />}
         </div>
@@ -208,47 +212,47 @@ function FullCardBody({
         <p className="truncate font-noto text-xs text-muted" title={artistName}>{artistName}</p>
         {hasCurrentTrack && data.durationMs && data.durationMs > 0 ? (
           <div className="mt-3">
-            <div data-testid="spotify-progress" className="relative h-2 w-full overflow-hidden rounded-full bg-white/15" role="progressbar"
-              aria-label="Current song progress" aria-valuemin={0} aria-valuemax={data.durationMs}
+            <div data-testid="spotify-progress" className="relative h-2.5 w-full overflow-hidden rounded-full bg-white/25" role="progressbar"
+              aria-label={t("seek")} aria-valuemin={0} aria-valuemax={data.durationMs}
               aria-valuenow={Math.round(displayProgress)} aria-valuetext={`${durationLabel(displayProgress)} of ${durationLabel(data.durationMs)}`}>
-              <div className="h-full rounded-full bg-green-500 shadow-[0_0_14px_rgba(29,185,84,.5)]"
+              <div className="h-full rounded-full bg-white shadow-[0_0_12px_rgba(255,255,255,.5)]"
                 style={{ width: `${pct}%` }} />
             </div>
             <div className="mt-1.5 flex justify-between font-mono text-[11px] tabular-nums text-muted">
               <span>{durationLabel(displayProgress)}</span><span>{durationLabel(data.durationMs)}</span>
             </div>
-            <p className="sr-only">This progress reflects Spotify playback; seeking is controlled in Spotify.</p>
+            <p className="sr-only">{t("progressNotice")}</p>
           </div>
         ) : data.lastPlayedAt ? (
           <p className="mt-2 font-noto text-[11px] text-muted">Last heard {formatTime(data.lastPlayedAt)}</p>
         ) : null}
         {stale && hasCurrentTrack && (
           <p className="mt-1 flex items-center gap-1 text-[11px] text-gold/80">
-            <RefreshCw className="h-3 w-3" /> Waiting for fresh playback data.
+            <RefreshCw className="h-3 w-3" /> {t("waiting")}
           </p>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {jamUrl && (
             <a href={jamUrl} target="_blank" rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-full bg-green-600 px-3 py-2 font-syne text-xs font-semibold text-white transition-colors hover:bg-green-500">
-              <Headphones className="h-3.5 w-3.5" /> {isOwnProfile ? "Open my Jam" : "Join Spotify Jam"}
+              <Headphones className="h-3.5 w-3.5" /> {isOwnProfile ? t("openJam") : t("jam")}
             </a>
           )}
           {canListenAlong && hasCurrentTrack && data.isPlaying && !stale && data.previewUrl && !jamUrl && (
             <button type="button" onClick={onListenAlong}
               className="inline-flex items-center gap-1 rounded-full border border-green-500/30 px-3 py-2 font-syne text-xs text-green-400 hover:bg-green-500/10">
-              <Headphones className="h-3.5 w-3.5" /> Listen to preview
+              <Headphones className="h-3.5 w-3.5" /> {t("preview")}
             </button>
           )}
           {trackUrl && (
             <a href={trackUrl} target="_blank" rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-2 font-noto text-xs text-muted transition-colors hover:border-green-500/40 hover:text-green-400">
-              <ExternalLink className="h-3.5 w-3.5" /> Open in Spotify
+              <ExternalLink className="h-3.5 w-3.5" /> {t("openSpotify")}
             </a>
           )}
           {isOwnProfile && !jamUrl && (
             <Link href="/profile?tab=settings" className="inline-flex items-center gap-1 font-noto text-xs text-green-400 hover:underline">
-              <Link2 className="h-3.5 w-3.5" /> Add Jam invite
+              <Link2 className="h-3.5 w-3.5" /> {t("addJam")}
             </Link>
           )}
         </div>

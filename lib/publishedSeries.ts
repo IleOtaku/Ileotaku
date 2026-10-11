@@ -103,6 +103,7 @@ function toMangaListItem(series: PublishedSeries): MangaListItem {
     view: series.totalReads ? String(series.totalReads) : undefined,
     source: "creator",
     format: series.format,
+    language: series.language,
     ageRating: series.ageRating,
   };
 }
