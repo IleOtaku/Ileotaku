@@ -65,6 +65,18 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
 
     // Poll votes must pass through the authenticated server endpoint.
     const maliciousOptions = [{text:"A",votes:9999,votedBy:["reader","admin"]},{text:"B",votes:0,votedBy:[]}];
+    await assertFails(setDoc(doc(reader,"creatorFeed","poll-forged-at-creation"), {
+      uid:"reader", type:"poll", forYouEligible:true, options:maliciousOptions
+    }));
+    await assertSucceeds(setDoc(doc(reader,"creatorFeed","poll-clean-at-creation"), {
+      uid:"reader", type:"poll", forYouEligible:true,
+      options:[{text:"A", votes:0, votedBy:[]}, {text:"B", votes:0, votedBy:[]}]
+    }));
+    // A text post cannot smuggle in fake options and later switch its type to poll.
+    await assertSucceeds(setDoc(doc(reader,"creatorFeed","poll-smuggled-as-text"), {
+      uid:"reader", type:"text", forYouEligible:true, options:maliciousOptions
+    }));
+    await assertFails(updateDoc(doc(reader,"creatorFeed","poll-smuggled-as-text"), {type:"poll"}));
     await assertFails(updateDoc(doc(reader,"creatorFeed","poll-security"), {options:maliciousOptions}));
     await assertFails(updateDoc(doc(creator,"creatorFeed","poll-security"), {options:maliciousOptions}));
     await assertSucceeds(updateDoc(doc(admin,"creatorFeed","poll-security"), {options:maliciousOptions}));

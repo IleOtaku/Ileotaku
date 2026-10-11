@@ -14,5 +14,7 @@ assert.ok(route.includes("Date.parse(String(post.expiresAt))"), "Poll expiry mus
 assert.ok(route.includes("!Number.isFinite(expiresAt) || expiresAt <= Date.now()"), "Expired or invalid poll deadlines must fail closed.");
 assert.ok(client.includes('fetch("/api/feed/vote"'), "Browser must call trusted vote endpoint.");
 assert.ok(!rules.includes('hasOnly(["options"])'), "No direct-client vote-array rewrite.");
+assert.ok(rules.includes("cleanInitialPollOptions(request.resource.data.get('options', []))"), "Poll creation must start with zero votes and no forged voters.");
+assert.ok(rules.includes("resource.data.get('type', '') == 'poll'"), "Cannot smuggle forged options through type changes.");
 assert.ok(rules.includes('!request.resource.data.diff(resource.data).affectedKeys().hasAny(["options"])'), "Even poll authors cannot forge votes.");
 console.log("Server-authoritative Feed poll vote guards passed.");

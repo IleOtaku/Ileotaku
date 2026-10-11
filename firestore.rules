@@ -162,6 +162,26 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isBanned', false) != true;
     }
 
+    // A fresh poll must start with honest zeroed votes. The browser may choose
+    // option text, but may never seed voter IDs or counts before the first vote.
+    // The composer has 2-4 options; historical polls with more options remain
+    // readable/votable through the server route.
+    function cleanInitialPollOption(option) {
+      return option is map
+        && option.get('text', null) is string
+        && option.get('votes', -1) == 0
+        && option.get('votedBy', null) == [];
+    }
+
+    function cleanInitialPollOptions(options) {
+      return options is list
+        && options.size() >= 2 && options.size() <= 4
+        && cleanInitialPollOption(options[0])
+        && cleanInitialPollOption(options[1])
+        && (options.size() < 3 || cleanInitialPollOption(options[2]))
+        && (options.size() < 4 || cleanInitialPollOption(options[3]));
+    }
+
     // ---------------------------- handles (username reservation) ----------------------------
     // handles/{handle} (doc id is the LOWERCASED handle — see HandleReservation's own doc
     // comment in types/index.ts for why) is a pure reservation record, {uid, createdAt}, written
@@ -1136,7 +1156,9 @@ service cloud.firestore {
           && !(request.resource.data.get('videoResolution', '') in ['2k', '4k'])
           || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
               && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isPlatinum', false) == true)
-        );
+        )
+        && (request.resource.data.get('type', '') != 'poll'
+            || cleanInitialPollOptions(request.resource.data.get('options', [])));
       // Beyond the post's own author (full edit rights) and an admin (moderation), narrow
       // any-signed-in-user carve-outs mirror what the client actually writes without its own
       // uid: liking someone else's post (`likes` — also touching `forYouScore` in the same call,
@@ -1164,6 +1186,11 @@ service cloud.firestore {
           || !request.resource.data.diff(resource.data).affectedKeys().hasAny(["boostLevel", "boostExpiresAt"])
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["boostLevel", "boostExpiresAt", "forYouScore"])
             && request.resource.data.boostLevel == 0 && request.resource.data.boostExpiresAt == null))
+        // A malformed non-poll draft with fabricated options cannot be converted
+        // into a poll later to bypass the clean-create rule.
+        && (request.resource.data.get('type', '') != 'poll'
+            || resource.data.get('type', '') == 'poll'
+            || cleanInitialPollOptions(request.resource.data.get('options', [])))
         && ((resource.data.uid == request.auth.uid
              && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["options"]))
           || isAdmin()
