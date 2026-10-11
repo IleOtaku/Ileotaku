@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useUiText } from "@/lib/uiCopy";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
@@ -97,6 +98,7 @@ function StatCard({ icon: Icon, label, value }: { icon: LucideIcon; label: strin
 
 export default function CreatorDashboardClient() {
   const { user, profile, loading } = useAuth();
+  const ui = useUiText();
   const router = useRouter();
   const [activating, setActivating] = useState(false);
   const [works, setWorks] = useState<CreatorWork[]>([]);
@@ -220,7 +222,7 @@ export default function CreatorDashboardClient() {
     <div className="mx-auto w-full min-w-0 max-w-7xl px-3 py-7 sm:px-6 sm:py-14">
       <section className="flex flex-col items-start justify-between gap-6 border-b border-bg4 pb-10 sm:flex-row sm:items-end">
         <div>
-          <SectionEyebrow>Creator Studio</SectionEyebrow>
+          <SectionEyebrow>{ui("Creator Studio")}</SectionEyebrow>
           <h1 className="font-cinzel text-3xl text-text">
             {isCreator ? "Your creator dashboard" : "Publish your stories on ÍléOtaku"}
           </h1>
@@ -256,10 +258,10 @@ export default function CreatorDashboardClient() {
       {!isCreator ? (
         <section className="mt-12 grid gap-10 lg:grid-cols-2">
           <div>
-            <h2 className="font-syne text-lg font-semibold text-text">Why publish with us</h2>
+            <h2 className="font-syne text-lg font-semibold text-text">{ui("Why publish with us")}</h2>
             <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {FEATURE_CHIPS.map((chip) => (
-                <div key={chip.label} className="rounded-xl border border-bg4 bg-bg2 p-4">
+                <div key={ui(chip.label)} className="rounded-xl border border-bg4 bg-bg2 p-4">
                   <chip.icon className="h-5 w-5 text-gold" />
                   <p className="mt-2 font-syne text-sm font-semibold text-text">{chip.label}</p>
                   <p className="mt-1 font-noto text-xs text-muted">{chip.text}</p>
