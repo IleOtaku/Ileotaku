@@ -57,7 +57,8 @@ export function usePostDownload(post: DownloadablePost) {
         toast.success("Downloaded with the ÍléOtaku watermark.", { id: toastId });
       } catch (error) {
         console.error("[download] watermark failed:", error);
-        toast.error("Couldn't add the ÍléOtaku watermark. Please try again.", { id: toastId });
+        const detail = error instanceof Error ? error.message : "Unknown export error";
+        toast.error(`Watermarked download failed: ${detail}`, { id: toastId, duration: 6000 });
       }
     } catch {
       toast.error("Couldn't download this.", { id: toastId });
