@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { useUiText } from "@/lib/uiCopy";
 import FeedbackModal, { BETA_FEEDBACK_CUTOFF } from "@/components/feedback/FeedbackModal";
 import BugReportModal from "./BugReportModal";
 
@@ -41,6 +42,7 @@ const COMPANY_LINKS = [
 /** Four-column site footer: brand + tagline, then Explore / Creators / Company link columns. */
 export default function Footer() {
   const t = useTranslations("footer");
+  const ui = useUiText();
   const [bugModalOpen, setBugModalOpen] = useState(false);
 
   // Beta feedback: "Remove floating feedback button, add to footer" — this used to be
@@ -66,7 +68,7 @@ export default function Footer() {
         </div>
 
         <div>
-          <h3 className="mb-3 font-syne text-sm font-semibold text-text">Explore</h3>
+          <h3 className="mb-3 font-syne text-sm font-semibold text-text">{ui("Explore")}</h3>
           <ul className="flex flex-col gap-2">
             {EXPLORE_LINKS.map((link) => (
               <li key={link.label}>
@@ -74,7 +76,7 @@ export default function Footer() {
                   href={link.href}
                   className="font-noto text-sm text-muted transition-colors hover:text-gold"
                 >
-                  {link.label}
+                  {ui(link.label)}
                 </Link>
               </li>
             ))}
@@ -82,7 +84,7 @@ export default function Footer() {
         </div>
 
         <div>
-          <h3 className="mb-3 font-syne text-sm font-semibold text-text">Creators</h3>
+          <h3 className="mb-3 font-syne text-sm font-semibold text-text">{ui("Creators")}</h3>
           <ul className="flex flex-col gap-2">
             {CREATOR_LINKS.map((link) => (
               <li key={link.label}>
@@ -98,7 +100,7 @@ export default function Footer() {
         </div>
 
         <div>
-          <h3 className="mb-3 font-syne text-sm font-semibold text-text">Company</h3>
+          <h3 className="mb-3 font-syne text-sm font-semibold text-text">{ui("Company")}</h3>
           <ul className="flex flex-col gap-2">
             {COMPANY_LINKS.map((link) => (
               <li key={link.label}>
@@ -106,7 +108,7 @@ export default function Footer() {
                   href={link.href}
                   className="font-noto text-sm text-muted transition-colors hover:text-gold"
                 >
-                  {"key" in link ? t(link.key) : link.label}
+                  {"key" in link ? t(link.key) : ui(link.label)}
                 </Link>
               </li>
             ))}
@@ -116,7 +118,7 @@ export default function Footer() {
                 onClick={() => setBugModalOpen(true)}
                 className="font-noto text-sm text-muted transition-colors hover:text-gold"
               >
-                Report a Bug
+                {ui("Report a Bug")}
               </button>
             </li>
             {feedbackWindowOpen && (
@@ -126,7 +128,7 @@ export default function Footer() {
                   onClick={() => setFeedbackOpen(true)}
                   className="text-left font-noto text-sm text-muted/60 transition-colors hover:text-muted"
                 >
-                  Send Feedback
+                  {ui("Send Feedback")}
                 </button>
               </li>
             )}
@@ -144,7 +146,7 @@ export default function Footer() {
         <p className="mt-1">
           Every story on ÍléOtaku is published by{" "}
           <Link href="/creator" className="transition-colors hover:text-gold">
-            our creators
+            {ui("our creators")}
           </Link>
           .
         </p>
