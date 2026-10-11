@@ -13,7 +13,7 @@ const review = read("components/pricing/PaymentReviewSheet.tsx");
 const globalSpotify = read("components/spotify/GlobalSpotifyPlayer.tsx");
 const spotifyRoute = read("app/api/spotify/remote/route.ts");
 const spotify = read("lib/spotify.ts");
-const app = read("components/layout/AuthProvider.tsx");
+const app = read("app/layout.tsx");
 
 assert.match(gallery, /goToMessage\(videoViewer\.id\)/);
 assert.match(gallery, /onViewInChat=/);
