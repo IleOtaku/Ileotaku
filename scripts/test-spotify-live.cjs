@@ -27,7 +27,7 @@ assert.match(card, /data-testid="spotify-playback-status"/);
 assert.match(card, /aria-valuenow=/);
 assert.match(card, /t\("pausedShort"\)/, "Paused playback status must use the selected language");
 assert.match(card, /data\.syncedAtMs/);
-assert.match(card, /Join Spotify Jam/);
+assert.match(card, /t\("jam"\)/, "Jam invite action must use the selected language");
 assert.match(card, /api\/spotify\/live/);
 assert.match(card, /viewer!\.getIdToken\(\)/);
 assert.match(publicRefresh, /await authenticate\(request\)/);
