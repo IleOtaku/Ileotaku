@@ -42,7 +42,7 @@ export default function TechnicalDashboard({ adminName }: TechnicalDashboardProp
       </div>
 
       <div className="mt-10">
-        <Tabs tabs={TABS} value={tab} onChange={(v) => setTab(v as TechTab)} />
+        <Tabs tabs={TABS.map(item => ({ ...item, label: ui(item.label) }))} value={tab} onChange={(v) => setTab(v as TechTab)} />
 
         <div className="mt-8">
           {tab === "errors" && <AdminErrorLogsTab />}
