@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import toast from "react-hot-toast";
@@ -29,6 +30,7 @@ const CHEAPEST_COIN_PACK = COIN_PACKS[0];
 /** Pricing hero: kente bar, headline, billing toggle, and the three plan cards it drives. */
 export default function HeroAndPlans() {
   const { user, profile } = useAuth();
+  const tPricing = useTranslations("pricing");
   const router = useRouter();
   const [billing, setBilling] = useState<Billing>("monthly");
   const [subscribing, setSubscribing] = useState(false);
@@ -184,7 +186,7 @@ export default function HeroAndPlans() {
             <Crown className="h-3 w-3" /> Most Popular
           </span>
           <Crown className="h-6 w-6 text-plat2" />
-          <h3 className="mt-3 font-syne text-lg font-bold text-text">Platinum</h3>
+          <h3 className="mt-3 font-syne text-lg font-bold text-text">{tPricing("platinum")}</h3>
           <p className="mt-1 font-cinzel text-2xl text-text">
             {formatDualPrice(platinumMonthlyNGN, platinumMonthlyUSD)}
             <span className="ml-1 font-noto text-xs text-muted">{platinumPeriod}</span>
@@ -215,9 +217,9 @@ export default function HeroAndPlans() {
           </ul>
           {alreadyPlatinum ? (
             <div className="mt-6 flex flex-col gap-2 rounded-2xl border border-green-500/25 bg-green-500/10 p-4 text-center">
-              <p className="flex items-center justify-center gap-2 font-syne text-sm font-semibold text-green-400"><Check className="h-4 w-4" /> Your Platinum membership is active</p>
-              <p className="font-noto text-xs text-muted">Thanks for supporting ÍléOtaku. Your perks are already unlocked.</p>
-              <Link href="/profile?tab=settings" className="mt-1 text-xs text-gold hover:underline">Manage in Profile Settings</Link>
+              <p className="flex items-center justify-center gap-2 font-syne text-sm font-semibold text-green-400"><Check className="h-4 w-4" /> {tPricing("active")}</p>
+              <p className="font-noto text-xs text-muted">{tPricing("activeDescription")}</p>
+              <Link href="/profile?tab=settings" className="mt-1 text-xs text-gold hover:underline">{tPricing("manage")}</Link>
             </div>
           ) : (<>
           <button
@@ -226,7 +228,7 @@ export default function HeroAndPlans() {
             disabled={subscribing || payingWithCoins}
             className="btn-gold mt-6 justify-center"
           >
-            {subscribing ? <Loader2 className="h-4 w-4 animate-spin" /> : "Go Platinum"}
+            {subscribing ? <Loader2 className="h-4 w-4 animate-spin" /> : tPricing("goPlatinum")}
           </button>
           <button
             type="button"
@@ -239,13 +241,13 @@ export default function HeroAndPlans() {
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <>
-                <Coins className="h-4 w-4" /> Pay with Coins
+                <Coins className="h-4 w-4" /> {tPricing("payCoins")}
               </>
             )}
           </button>
           {user && coinBalance < platinumCoinPrice && (
             <Link href="/pricing#coins" className="mt-1 text-center font-noto text-xs text-muted hover:text-gold hover:underline">
-              You need {(platinumCoinPrice - coinBalance).toLocaleString()} more coins
+              {tPricing("coinsNeeded", { amount: (platinumCoinPrice - coinBalance).toLocaleString() })}
             </Link>
           )}
           </>)}
