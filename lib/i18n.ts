@@ -9,7 +9,7 @@
  */
 export type AppLocale = "en" | "fr" | "yo" | "sw" | "ha";
 
-export const LANGUAGE_OPTIONS: ReadonlyArray<{ value: AppLocale; label: string }> = [
+export const LANGUAGE_OPTIONS: Array<{ value: AppLocale; label: string }> = [
   { value: "en", label: "English" },
   { value: "fr", label: "Français" },
   { value: "yo", label: "Yorùbá" },
