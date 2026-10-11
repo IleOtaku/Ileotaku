@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowUp, Plus, Sparkles, UsersRound } from "lucide-react";
+import { ArrowLeft, ArrowUp, Plus, Search, Sparkles, UsersRound } from "lucide-react";
+import FeedSearch from "./FeedSearch";
 import TikTokFeedItem from "./TikTokFeedItem";
 import NativeAdCard from "@/components/ads/NativeAdCard";
 import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
@@ -54,6 +55,7 @@ export default function FeedClient() {
   const [followedTags, setFollowedTags] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [composerOpen, setComposerOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [feedActive, setFeedActive] = useState(true);
   const [fanArtSeries, setFanArtSeries] = useState<{ id: string; title: string } | undefined>(undefined);
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
@@ -248,6 +250,7 @@ export default function FeedClient() {
         <Link href="/" className="flex items-center gap-1.5 font-cinzel text-lg font-bold text-gold">
           <ArrowLeft className="h-4 w-4" /> ÍléOtaku
         </Link>
+        <button type="button" onClick={() => setSearchOpen(true)} className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 font-noto text-sm text-white/80 hover:border-gold/40 hover:text-white" aria-label="Search Feed"><Search className="h-4 w-4 text-gold"/> Search Feed</button>
         <div className="flex flex-col gap-1">
           <button
             type="button"
@@ -304,6 +307,7 @@ export default function FeedClient() {
         </Link>
 
         <div className="absolute right-3 top-3 z-30 flex items-center gap-2 lg:hidden">
+          <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search Feed" className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-white/15"><Search className="h-4 w-4"/></button>
           <FeedSoundToggle />
           {/* Beta feedback bug: this used to float at bottom-right, directly overlapping
               TikTokFeedItem's own like/comment/share/save rail in that same corner ("the create
@@ -323,6 +327,8 @@ export default function FeedClient() {
         <div className="absolute right-3 top-3 z-30 hidden lg:flex">
           <FeedSoundToggle />
         </div>
+
+        <FeedSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
 
         {/* Mobile-only top tab row (desktop uses the left sidebar instead). */}
         <div className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 gap-1 rounded-full bg-black/40 p-1 backdrop-blur lg:hidden">
@@ -391,7 +397,7 @@ export default function FeedClient() {
             <>
               {visiblePosts.map((post, index) => (
                 <div key={post.id} className="contents">
-                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} feedActive={feedActive && !composerOpen} />
+                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} feedActive={feedActive && !composerOpen && !searchOpen} />
                   {(index + 1) % 6 === 0 && <NativeAdCard location="feed" />}
                 </div>
               ))}
