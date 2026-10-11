@@ -651,25 +651,16 @@ export async function likePost(uid: string, postId: string, currentlyLiked: bool
  * one consistent write. */
 export async function votePoll(postId: string, optionIndex: number, uid: string): Promise<void> {
   try {
-    const ref = doc(db, FEED, postId);
-    // A transaction prevents two viewers voting simultaneously from overwriting one another.
-    // Firestore security rules continue to limit this public interaction to "options" only.
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists()) throw new Error("Poll is no longer available.");
-      const data = snap.data();
-      if (data.type !== "poll" || !Array.isArray(data.options) || !data.options[optionIndex])
-        throw new Error("Invalid poll choice.");
-      if (data.expiresAt && new Date(data.expiresAt).getTime() <= Date.now())
-        throw new Error("Poll has ended.");
-      const options = data.options as NonNullable<CreatorPost["options"]>;
-      const nextOptions = options.map((opt, i) => {
-        const votedBy = (opt.votedBy ?? []).filter((v) => v !== uid);
-        if (i === optionIndex) votedBy.push(uid);
-        return { ...opt, votedBy, votes: votedBy.length };
-      });
-      tx.update(ref, { options: nextOptions });
+    const current = auth.currentUser;
+    if (!current || current.uid !== uid) throw new Error("Sign in to vote.");
+    const token = await current.getIdToken();
+    const res = await fetch("/api/feed/vote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ postId, optionIndex }),
     });
+    const data = await res.json() as { message?: string; success?: boolean };
+    if (!res.ok || !data.success) throw new Error(data.message ?? "Vote failed. Try again.");
   } catch (error) {
     await logError(error, { operation: "creatorFeed.votePoll", postId, optionIndex, uid });
     throw error;
