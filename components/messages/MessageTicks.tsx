@@ -39,10 +39,6 @@ export default function MessageTicks({ message, isGroup, participants, bubbleCol
     const others = (participants ?? []).filter((uid) => uid !== message.senderId);
     const seenByAll = others.length > 0 && others.every((uid) => seenUids.has(uid));
     seen = seenByAll;
-    // Groups have no real per-recipient delivery signal (unlike 1:1's presence-based
-    // `isOtherOnline`) — a persisted group message counts as delivered to everyone the moment it
-    // exists, same approximation the beta feedback spec itself calls for.
-    delivered = false; // Device delivery is not confirmed by server persistence.
   } else {
     seen = seenUids.size > 0;
 
