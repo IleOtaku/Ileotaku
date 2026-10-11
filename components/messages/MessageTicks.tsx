@@ -20,7 +20,7 @@ export interface MessageTicksProps {
 }
 
 /** Beta feedback: "Update tick colors... seen ticks are now light purple instead of blue." */
-const SEEN_COLOR = "#c4b5fd";
+const SEEN_COLOR = "#7dd3fc";
 const SEEN_COLOR_ON_LIGHT_BUBBLE = "#ffffff";
 const DEFAULT_COLOR = "#6b7280";
 
@@ -51,14 +51,14 @@ export default function MessageTicks({ message, isSenderPlatinum, isOtherOnline,
   if (isGroup) {
     const others = (participants ?? []).filter((uid) => uid !== message.senderId);
     const seenByAll = others.length > 0 && others.every((uid) => seenUids.has(uid));
-    seen = isSenderPlatinum && seenByAll;
+    seen = seenByAll;
     // Groups have no real per-recipient delivery signal (unlike 1:1's presence-based
     // `isOtherOnline`) — a persisted group message counts as delivered to everyone the moment it
     // exists, same approximation the beta feedback spec itself calls for.
-    delivered = others.length > 0;
+    delivered = false; // Device delivery is not confirmed by server persistence.
   } else {
-    seen = isSenderPlatinum && seenUids.size > 0;
-    delivered = !!isOtherOnline;
+    seen = seenUids.size > 0;
+    delivered = false; // Presence is not proof of delivery.
   }
 
   const seenColor = isLightPurpleBubble(bubbleColor) ? SEEN_COLOR_ON_LIGHT_BUBBLE : SEEN_COLOR;
