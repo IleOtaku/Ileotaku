@@ -17,4 +17,6 @@ assert.ok(webhook.includes("settlePaystackReference(uid, reference)"), "Webhook 
 assert.ok(webhook.includes('request.headers.get("x-paystack-signature")'), "Webhook HMAC verification required.");
 assert.ok(webhook.indexOf('kind === "charge.success"') > webhook.indexOf("timingSafeEqual"), "Webhook cannot credit before HMAC verification.");
 assert.ok(webhook.includes("status: 503"), "Transient failures should trigger provider retry.");
+assert.ok(webhook.includes("[400, 403].includes(error.status)"), "Unconfirmed 402 must be retryable, not acknowledged.");
+assert.ok(!webhook.includes('"verification"].includes(event.data?.metadata?.type'), "Webhook must use verified metadata for entitlement.");
 console.log("Verified, idempotent Paystack webhook settlement contract passed.");
