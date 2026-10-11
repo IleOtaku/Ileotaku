@@ -7,7 +7,7 @@ import { downloadMediaDirect, downloadWatermarkedVideo } from "@/lib/videoDownlo
 import { getUserProfile } from "@/lib/firestore";
 import type { CreatorPost } from "@/types";
 
-type DownloadablePost = Pick<CreatorPost, "id" | "uid" | "handle" | "content" | "videoUrl" | "videoDuration" | "attachments" | "disableDownloads">;
+type DownloadablePost = Pick<CreatorPost, "id" | "uid" | "handle" | "content" | "videoUrl" | "videoDuration" | "soundUrl" | "soundStartSec" | "soundEndSec" | "attachments" | "disableDownloads">;
 
 function safeName(post: DownloadablePost): string {
   const base = post.content
@@ -51,11 +51,14 @@ export function usePostDownload(post: DownloadablePost) {
 
       toast.loading("Preparing download...", { id: toastId });
       try {
-        await downloadWatermarkedVideo(post.videoUrl, safeName(post), post.videoDuration);
+        await downloadWatermarkedVideo(post.videoUrl, safeName(post), post.videoDuration, post.soundUrl ? {
+          url: post.soundUrl, start: post.soundStartSec, end: post.soundEndSec,
+        } : undefined);
         toast.success("Downloaded with the ÍléOtaku watermark.", { id: toastId });
       } catch (error) {
         console.error("[download] watermark failed:", error);
-        toast.error("Couldn't add the ÍléOtaku watermark. Please try again.", { id: toastId });
+        const detail = error instanceof Error ? error.message : "Unknown export error";
+        toast.error(`Watermarked download failed: ${detail}`, { id: toastId, duration: 6000 });
       }
     } catch {
       toast.error("Couldn't download this.", { id: toastId });

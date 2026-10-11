@@ -3,19 +3,29 @@
 import { useState } from "react";
 import { CheckCircle2, Loader2, Mail } from "lucide-react";
 
-/** Email capture for the African Originals "Coming Soon" hero — no backend yet, so this simulates the request. */
+/** African Originals opt-in form backed by a real, deduplicated server signup. */
 export default function EmailSignupForm() {
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [website, setWebsite] = useState("");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!email.trim()) return;
     setSubmitting(true);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    setSubmitting(false);
-    setSubmitted(true);
+    setError("");
+    try {
+      const res = await fetch("/api/waitlist", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, consent, website }) });
+      const data = await res.json() as { success?: boolean; message?: string };
+      if (!res.ok || !data.success) throw new Error(data.message ?? "Signup failed. Please try again.");
+      setSubmitted(true);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Signup failed.");
+    } finally { setSubmitting(false); }
   }
 
   if (submitted) {
@@ -28,7 +38,7 @@ export default function EmailSignupForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full max-w-md flex-col gap-2 sm:flex-row">
+    <form onSubmit={handleSubmit} className="flex w-full max-w-md flex-col gap-3">
       <div className="relative flex-1">
         <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
         <input
@@ -40,7 +50,13 @@ export default function EmailSignupForm() {
           className="input-base pl-9"
         />
       </div>
-      <button type="submit" disabled={submitting} className="btn-gold shrink-0">
+      <label className="flex items-start gap-2 font-noto text-xs text-muted">
+        <input type="checkbox" required checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-0.5 accent-clay" />
+        Email me about the launch of African Originals. I can unsubscribe from future updates.
+      </label>
+      <input aria-hidden="true" tabIndex={-1} type="text" name="website" value={website} onChange={e => setWebsite(e.target.value)} className="hidden" autoComplete="off" />
+      {error && <p role="alert" className="font-noto text-xs text-red-400">{error}</p>}
+      <button type="submit" disabled={submitting || !consent} className="btn-gold shrink-0">
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Notify Me"}
       </button>
     </form>

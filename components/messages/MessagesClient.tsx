@@ -491,7 +491,7 @@ export default function MessagesClient() {
         lastSeenMessageIdRef.current = newest?.id ?? null;
 
         setMessages(msgs);
-        if (user) markDMRead(selectedId, user.uid).catch(() => {});
+        if (user && document.visibilityState === "visible") markDMRead(selectedId, user.uid).catch(() => {});
         // Beta feedback: "Where's the platinum members read receipts feature?" Auto-marks seen —
         // on open AND on every new message while this conversation stays the one on screen (same
         // snapshot this effect already re-fires markDMRead from) — but only while the tab is
@@ -508,7 +508,7 @@ export default function MessagesClient() {
       },
       () => setMessages([])
     );
-    if (user) markDMRead(selectedId, user.uid).catch(() => {});
+    if (user && document.visibilityState === "visible") markDMRead(selectedId, user.uid).catch(() => {});
     return unsub;
   }, [selectedId, user]);
 
@@ -537,6 +537,7 @@ export default function MessagesClient() {
   useEffect(() => {
     function onVisible() {
       if (document.visibilityState !== "visible" || !user || !selectedId) return;
+      markDMRead(selectedId, user.uid).catch(() => {});
       markAllMessagesSeen(
         selectedId,
         user.uid,

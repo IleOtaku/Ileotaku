@@ -2,12 +2,9 @@ import type { DMMessage } from "@/types";
 
 export interface MessageTicksProps {
   message: Pick<DMMessage, "senderId" | "seenBy">;
-  /** Read receipts are the SENDER's paid feature — a non-Platinum sender only ever gets the
-   * grey ticks, regardless of what seenBy actually says (seenBy is only ever written at all for a
-   * Platinum sender's message in the first place — see lib/dms.ts's shouldRecordSeen). */
+  /** Retained for compatibility with existing message UI callers. */
   isSenderPlatinum: boolean;
-  /** 1:1 only — whether the other participant is online right now ("delivered" = they currently
-   * have the app open, not a persisted delivery event; see lib/dms.ts's own doc comment on why). */
+  /** Present for legacy callers; online status is not a delivery receipt. */
   isOtherOnline?: boolean;
   isGroup: boolean;
   /** Group chats only — every participant uid in the conversation (including the sender), used for
@@ -20,7 +17,7 @@ export interface MessageTicksProps {
 }
 
 /** Beta feedback: "Update tick colors... seen ticks are now light purple instead of blue." */
-const SEEN_COLOR = "#c4b5fd";
+const SEEN_COLOR = "#7dd3fc";
 const SEEN_COLOR_ON_LIGHT_BUBBLE = "#ffffff";
 const DEFAULT_COLOR = "#6b7280";
 
@@ -33,32 +30,18 @@ function isLightPurpleBubble(bubbleColor?: string): boolean {
   return Number.isFinite(value) && value > 0x9090ff;
 }
 
-/**
- * Beta feedback: "Where's the platinum members read receipts feature?" ✓ sent (grey), ✓✓ delivered
- * (grey), ✓✓ seen (light purple, or white on a bubble color close enough to wash it out) — seen
- * ticks are Platinum-sender-only.
- *
- * Beta feedback bug: "group chat ticks logic" — a group used to go double-tick the moment ANY one
- * member had seen/received it, which reads as "everyone's seen this" the instant the fastest
- * reader opens it. Now all-or-nothing: single tick until it's accounted for by every OTHER member,
- * double grey once it is, double purple only once every other member has actually opened it.
- */
-export default function MessageTicks({ message, isSenderPlatinum, isOtherOnline, isGroup, participants, bubbleColor, className }: MessageTicksProps) {
+/** One grey tick = message sent; two accent ticks = recipients actually read it. */
+export default function MessageTicks({ message, isGroup, participants, bubbleColor, className }: MessageTicksProps) {
   const seenUids = new Set((message.seenBy ?? []).map((s) => s.uid));
 
   let seen: boolean;
-  let delivered: boolean;
   if (isGroup) {
     const others = (participants ?? []).filter((uid) => uid !== message.senderId);
     const seenByAll = others.length > 0 && others.every((uid) => seenUids.has(uid));
-    seen = isSenderPlatinum && seenByAll;
-    // Groups have no real per-recipient delivery signal (unlike 1:1's presence-based
-    // `isOtherOnline`) — a persisted group message counts as delivered to everyone the moment it
-    // exists, same approximation the beta feedback spec itself calls for.
-    delivered = others.length > 0;
+    seen = seenByAll;
   } else {
-    seen = isSenderPlatinum && seenUids.size > 0;
-    delivered = !!isOtherOnline;
+    seen = seenUids.size > 0;
+
   }
 
   const seenColor = isLightPurpleBubble(bubbleColor) ? SEEN_COLOR_ON_LIGHT_BUBBLE : SEEN_COLOR;
@@ -68,14 +51,6 @@ export default function MessageTicks({ message, isSenderPlatinum, isOtherOnline,
       <svg width="16" height="11" viewBox="0 0 20 11" fill="none" className={className} data-testid="tick-seen">
         <path d="M1 6L5 10L15 1" stroke={seenColor} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         <path d="M6 6L10 10L20 1" stroke={seenColor} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    );
-  }
-  if (delivered) {
-    return (
-      <svg width="16" height="11" viewBox="0 0 20 11" fill="none" className={className} data-testid="tick-delivered">
-        <path d="M1 6L5 10L15 1" stroke={DEFAULT_COLOR} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M6 6L10 10L20 1" stroke={DEFAULT_COLOR} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     );
   }

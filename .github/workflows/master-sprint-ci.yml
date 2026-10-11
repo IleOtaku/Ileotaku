@@ -50,14 +50,15 @@ jobs:
           node scripts/test-ui-localization.cjs
           node scripts/test-feed-overhaul.cjs
           node scripts/test-feed-watermark-context.cjs
+          node scripts/test-launch-hardening.cjs
+          node scripts/test-paystack-webhook-recovery.cjs
+          node scripts/test-paystack-settlement-behavior.cjs
           node scripts/test-reader-username-dm-polish.cjs
           node scripts/test-dm-private-media-responsive.cjs
           node scripts/test-official-free-anime.cjs
           node scripts/import-open-animation.js
           node --check scripts/import-open-animation.js
           node scripts/test-admin-review-revenue.cjs
-          node scripts/test-paystack-webhook-recovery.cjs
-          node scripts/test-paystack-settlement-behavior.cjs
           node scripts/test-admin-search.cjs
           node scripts/test-super-role-appointments.cjs
       - name: ESLint 9 compatibility

@@ -902,15 +902,15 @@ export async function markDMRead(conversationId: string, uid: string): Promise<v
   await updateDoc(doc(db, CONVERSATIONS, conversationId), { [`unreadCounts.${uid}`]: 0 });
 }
 
-/* ============================== Read receipts (Platinum) ============================== */
+/* ============================== Telegram-style message read receipts ============================== */
 
 /** A message only ever gets a `seenBy` write when its SENDER is Platinum — read receipts are that
  * sender's paid feature, not something a free recipient's own status affects. Within that, the
  * VIEWER's own "Send read receipts" toggle (Platinum-only setting; a free viewer has no such
  * choice and always sends) can still suppress the write. */
-function shouldRecordSeen(message: Pick<DMMessage, "senderId" | "seenBy">, viewerUid: string, senderIsPlatinum: boolean, viewerSendsReceipts: boolean): boolean {
+function shouldRecordSeen(message: Pick<DMMessage, "senderId" | "seenBy">, viewerUid: string, viewerSendsReceipts: boolean): boolean {
   if (message.senderId === viewerUid) return false;
-  if (!senderIsPlatinum || !viewerSendsReceipts) return false;
+  if (!viewerSendsReceipts) return false;
   return !message.seenBy?.some((s) => s.uid === viewerUid);
 }
 
@@ -936,10 +936,10 @@ export async function markAllMessagesSeen(
   conversationId: string,
   viewerUid: string,
   messages: DMMessage[],
-  isPlatinumSender: (senderId: string) => boolean,
+  _isPlatinumSender: (senderId: string) => boolean,
   viewerSendsReceipts: boolean
 ): Promise<void> {
-  const unseen = messages.filter((m) => shouldRecordSeen(m, viewerUid, isPlatinumSender(m.senderId), viewerSendsReceipts));
+  const unseen = messages.filter((m) => shouldRecordSeen(m, viewerUid, viewerSendsReceipts));
   if (unseen.length === 0) return;
   const batch = writeBatch(db);
   const seenAt = new Date().toISOString();

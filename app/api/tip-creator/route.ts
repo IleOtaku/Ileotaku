@@ -2,6 +2,7 @@ import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { NotificationType } from "@/types";
+import { CREATOR_SPLITS } from "@/lib/earningsConfig";
 
 export const dynamic = "force-dynamic";
 
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
       const creator = creatorSnap.data()!;
       if ((sender.coins ?? 0) < coins) throw new Error("INSUFFICIENT_BALANCE");
 
-      const creatorShare = Math.round(coins * 0.65 * 100) / 100;
+      const creatorShare = Math.round(coins * CREATOR_SPLITS.tips * 100) / 100;
       const senderBalance = sender.coins - coins;
       const creatorBalance = (creator.coins ?? 0) + creatorShare;
 
