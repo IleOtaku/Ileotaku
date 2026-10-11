@@ -32,7 +32,9 @@ export async function exportVideoInBrowser(
   video.crossOrigin = "anonymous"; // never taint the canvas
   video.preload = "auto";
   video.playsInline = true;
-  video.muted = true;
+  // Audio is routed solely into MediaStreamDestination below, not to speakers.
+  // Muting the element itself could mute what the recorder captures.
+  video.muted = false;
   video.src = url;
   const icon = new Image();
   icon.crossOrigin = "anonymous";
