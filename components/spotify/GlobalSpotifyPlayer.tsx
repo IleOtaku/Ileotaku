@@ -20,30 +20,40 @@ export default function GlobalSpotifyPlayer() {
   const common = useTranslations("common");
   const [playing, setPlaying] = useState<NowPlaying | null>(null);
   const [shown, setShown] = useState(false);
+  const [announcementId, setAnnouncementId] = useState(0);
   const [pinned, setPinned] = useState(false);
   const [confirmUnpin, setConfirmUnpin] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [queue, setQueue] = useState<QueueTrack[]>([]);
   const [queueLoading, setQueueLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const previousTrack = useRef<string | null>(null);
+  const previousTrack = useRef<{ uid: string; key: string } | null>(null);
+  const [visibleForUid, setVisibleForUid] = useState<string | null>(null);
 
   const uid = user?.uid;
   useEffect(() => {
     if (!uid || !profile?.spotifyConnected || profile.showNowPlaying === false) return;
     return subscribeToNowPlaying(uid, current => {
       setPlaying(current);
-      const key = current?.trackUrl || current?.trackName || "";
-      if (previousTrack.current === null) {
-        previousTrack.current = key || "idle";
+      // Ignore missing/idle snapshots. Reconnects, pauses and polling updates
+      // must not announce the same song again.
+      const key = current?.trackUrl || (current?.trackName ? `${current.trackName}::${current.artistName ?? ""}` : "");
+      if (!key) return;
+      const previous = previousTrack.current;
+      if (!previous || previous.uid !== uid) {
+        // Initial snapshot establishes the baseline, not a fake track-change toast.
+        previousTrack.current = { uid, key };
         return;
       }
-      if (key && key !== previousTrack.current && current?.isPlaying) {
+      if (key === previous.key) return;
+      previousTrack.current = { uid, key };
+      if (current?.isPlaying) {
+        setVisibleForUid(uid);
         setShown(true);
         setExpanded(true);
         setConfirmUnpin(false);
+        setAnnouncementId((id) => id + 1);
       }
-      previousTrack.current = key || "idle";
     });
   }, [uid, profile?.spotifyConnected, profile?.showNowPlaying]);
 
@@ -51,7 +61,7 @@ export default function GlobalSpotifyPlayer() {
     if (!shown || pinned) return;
     const timeout = setTimeout(() => { setShown(false); setExpanded(false); }, 9000);
     return () => clearTimeout(timeout);
-  }, [shown, pinned, playing?.trackUrl]);
+  }, [shown, pinned, announcementId]);
 
   useEffect(() => {
     if (!shown || !expanded || !user) return;
@@ -75,14 +85,10 @@ export default function GlobalSpotifyPlayer() {
     return () => { active = false; };
   }, [shown, expanded, user, playing?.trackUrl]);
 
-  if (!user || !profile?.spotifyConnected || profile.showNowPlaying === false || !playing?.trackName) return null;
-  if (!shown) return (
-    <button type="button" onClick={() => { setShown(true); setExpanded(true); setPinned(true); setConfirmUnpin(false); }}
-      className="fixed bottom-5 right-4 z-[115] inline-flex items-center gap-2 rounded-full border border-green-500/40 bg-[#101b15] px-3.5 py-2 font-syne text-xs text-green-300 shadow-xl transition-all hover:border-green-400 hover:bg-[#172b1d] sm:bottom-auto sm:right-5 sm:top-28"
-      aria-label={t("openMini")} data-testid="spotify-mini-open">
-      <Headphones className="h-4 w-4" /> Spotify <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
-    </button>
-  );
+  // No permanent Spotify pill after dismissal/auto-hide. Only a NEW track
+  // can make the global toast visible again, and not for a different account.
+  if (!user || !profile?.spotifyConnected || profile.showNowPlaying === false || !playing?.trackName || visibleForUid !== uid) return null;
+  if (!shown) return null;
 
   async function command(action: "pause" | "resume" | "previous" | "next") {
     if (!user || busy) return;
@@ -119,7 +125,7 @@ export default function GlobalSpotifyPlayer() {
             className="rounded-full px-2 py-1 font-noto text-[10px] text-green-300 hover:bg-white/10">{pinned ? t("pinned") : t("pin")}</button>
           <button type="button" onClick={() => setExpanded(v => !v)} aria-label={expanded ? t("collapse") : t("showQueue")}
             className="rounded-full p-1.5 hover:bg-white/10">{expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</button>
-          <button type="button" onClick={() => { setShown(false); setPinned(false); setConfirmUnpin(false); }} aria-label={t("close")} className="rounded-full p-1.5 hover:bg-white/10"><X className="h-4 w-4" /></button>
+          <button type="button" onClick={() => { setShown(false); setExpanded(false); setPinned(false); setConfirmUnpin(false); }} aria-label={t("close")} className="rounded-full p-1.5 hover:bg-white/10"><X className="h-4 w-4" /></button>
         </div>
       </div>
       {confirmUnpin && (
