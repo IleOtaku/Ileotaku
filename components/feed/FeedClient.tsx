@@ -249,6 +249,28 @@ export default function FeedClient() {
     setDismissedPostIds(current => new Set([...current, post.id]));
   }
 
+  useEffect(() => {
+    if (composerOpen || searchOpen) return;
+    function navigate(e: KeyboardEvent) {
+      if (!["ArrowDown", "ArrowUp"].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input,textarea,select,[contenteditable=true],[role=dialog]")) return;
+      const root = scrollContainerRef.current;
+      if (!root) return;
+      const slides = Array.from(root.querySelectorAll<HTMLElement>("[data-feed-slide]"));
+      if (!slides.length) return;
+      const top = root.getBoundingClientRect().top;
+      const current = slides.reduce((best, slide, index) => Math.abs(slide.getBoundingClientRect().top - top) <
+        Math.abs(slides[best].getBoundingClientRect().top - top) ? index : best, 0);
+      const next = Math.max(0, Math.min(slides.length - 1, current + (e.key === "ArrowDown" ? 1 : -1)));
+      if (next === current) return;
+      e.preventDefault();
+      slides[next].scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+    window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
+  }, [composerOpen, searchOpen, visiblePosts.length]);
+
   function handleDeleted(postId: string) {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
   }
