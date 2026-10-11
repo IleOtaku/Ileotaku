@@ -49,6 +49,7 @@ jobs:
           node scripts/test-spotify-languages.cjs
           node scripts/test-ui-localization.cjs
           node scripts/test-feed-overhaul.cjs
+          node scripts/test-feed-poll-security.cjs
           node scripts/test-feed-watermark-context.cjs
           node scripts/test-reader-username-dm-polish.cjs
           node scripts/test-dm-private-media-responsive.cjs
