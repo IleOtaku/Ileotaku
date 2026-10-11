@@ -499,8 +499,8 @@ export const UI_COPY = {
 export type UiPhrase = keyof typeof UI_COPY.en;
 
 /** Fast, deterministic, offline-friendly translations for fixed interface labels. */
-export function useUiText(): (phrase: UiPhrase) => string {
+export function useUiText(): (phrase: string) => string {
   const current = useLocale();
   const locale: AppLocale = isAppLocale(current) ? current : "en";
-  return (phrase: UiPhrase) => UI_COPY[locale][phrase] || UI_COPY.en[phrase];
+  return (phrase: string) => (UI_COPY[locale] as Record<string, string>)[phrase] || (UI_COPY.en as Record<string, string>)[phrase] || phrase;
 }
