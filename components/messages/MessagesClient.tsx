@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
+import { useUiText } from "@/lib/uiCopy";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
@@ -152,6 +153,7 @@ export default function MessagesClient() {
   const { user, profile, loading: authLoading } = useAuth();
   const tChat = useTranslations("chat");
   const locale = useLocale();
+  const ui = useUiText();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -1649,12 +1651,12 @@ export default function MessagesClient() {
           is also this page's only way back to the rest of the site now. */}
       <div className={`flex shrink-0 items-center justify-between gap-4 border-b border-gold/10 bg-gradient-to-r from-bg2 via-bg to-bg2 px-3 py-3 shadow-sm sm:px-5 ${selectedId ? "hidden sm:flex" : "flex"}`}>
         <div className="flex items-center gap-3">
-          <Link href="/" aria-label="Back to home" className="text-muted hover:text-text">
+          <Link href="/" aria-label={ui("Back to home")} className="text-muted hover:text-text">
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <div className="flex items-center gap-2"><h1 className="font-cinzel text-xl text-text">{tChat("messages")}</h1>{totalUnreadThreads > 0 && <span className="rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 font-syne text-[10px] font-bold text-gold">{totalUnreadThreads} new</span>}</div>
         </div>
-        <button type="button" onClick={() => setComposeOpen(true)} className="btn-primary text-sm" aria-label="New message">
+        <button type="button" onClick={() => setComposeOpen(true)} className="btn-primary text-sm" aria-label={ui("New message")}>
           <Plus className="h-4 w-4" /> New
         </button>
       </div>
@@ -1700,8 +1702,8 @@ export default function MessagesClient() {
           ) : conversations.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
               <span className="text-4xl">💬</span>
-              <p className="font-cinzel text-sm text-text">No conversations yet</p>
-              <p className="font-noto text-xs text-muted">Find someone to message</p>
+              <p className="font-cinzel text-sm text-text">{ui("No conversations yet")}</p>
+              <p className="font-noto text-xs text-muted">{ui("Find someone to message")}</p>
               <Link href="/search?tab=people" className="btn-primary mt-2 text-xs">
                 Search
               </Link>
@@ -1712,7 +1714,7 @@ export default function MessagesClient() {
                 {inboxFilter === "unread" ? "You're all caught up" : inboxFilter === "groups" ? "No groups here" : "No matching conversations"}
               </p>
               <p className="font-noto text-xs text-muted">{inboxFilter === "unread" ? "New messages will appear here." : "Try another search or filter."}</p>
-              <button type="button" onClick={() => { setInboxFilter("all"); setSidebarQuery(""); }} className="btn-ghost text-xs">Show all chats</button>
+              <button type="button" onClick={() => { setInboxFilter("all"); setSidebarQuery(""); }} className="btn-ghost text-xs">{ui("Show all chats")}</button>
             </div>
           ) : (
             filteredConversations.map((c) => {
@@ -1765,7 +1767,7 @@ export default function MessagesClient() {
                     )}
                     {!isGroup && statusByUid[other]?.isOnline && (
                       <span
-                        aria-label="Online"
+                        aria-label={ui("Online")}
                         className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-bg2 bg-gold"
                       />
                     )}
@@ -1899,7 +1901,7 @@ export default function MessagesClient() {
         <div className={`h-full min-h-0 flex-col overflow-hidden ${selectedId ? "flex" : "hidden sm:flex"}`}>
           {!selectedId ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-              <p className="font-noto text-sm text-muted">Select a conversation or start a new one.</p>
+              <p className="font-noto text-sm text-muted">{ui("Select a conversation or start a new one.")}</p>
               <button type="button" onClick={() => setComposeOpen(true)} className="btn-primary text-sm">
                 <Search className="h-4 w-4" /> Find someone
               </button>
@@ -1955,7 +1957,7 @@ export default function MessagesClient() {
                     <button
                       type="button"
                       onClick={() => setIsSearchOpen((s) => !s)}
-                      aria-label="Search messages"
+                      aria-label={ui("Search messages")}
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-transparent text-muted transition-colors hover:border-gold/20 hover:bg-gold/10 hover:text-gold"
                     >
                       <Search className="h-4 w-4" />
@@ -1963,7 +1965,7 @@ export default function MessagesClient() {
                     <button
                       type="button"
                       onClick={() => setGroupInfoOpen(true)}
-                      aria-label="Group info"
+                      aria-label={ui("Group info")}
                       className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text"
                     >
                       <ChevronRight className="h-4 w-4" />
@@ -2000,7 +2002,7 @@ export default function MessagesClient() {
                         )}
                       </Link>
                       {typingUids.length > 0 ? (
-                        <p className="truncate font-noto text-xs italic text-clay2">typing...</p>
+                        <p className="truncate font-noto text-xs italic text-clay2">{ui("typing...")}</p>
                       ) : (
                         otherUid && (
                           <p className="truncate font-noto text-xs text-muted" data-testid="dm-header-sub">
@@ -2021,7 +2023,7 @@ export default function MessagesClient() {
                       <button
                         type="button"
                         onClick={() => handleStartCall(otherUid, otherName, otherPhoto)}
-                        aria-label="Voice call"
+                        aria-label={ui("Voice call")}
                         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text"
                       >
                         <Phone className="h-4 w-4" />
@@ -2043,7 +2045,7 @@ export default function MessagesClient() {
                       <button
                         type="button"
                         onClick={() => setContactInfoOpen(true)}
-                        aria-label="Contact info"
+                        aria-label={ui("Contact info")}
                         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text"
                       >
                         <ChevronRight className="h-4 w-4" />
@@ -2155,7 +2157,7 @@ export default function MessagesClient() {
                     autoFocus
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search messages..."
+                    placeholder={ui("Search messages...")}
                     className="flex-1 bg-transparent font-noto text-sm text-text placeholder:text-muted outline-none"
                   />
                   {searchQuery.trim() && (
@@ -2222,7 +2224,7 @@ export default function MessagesClient() {
               >
                 {composerDragActive && (
                   <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-gold bg-bg/90">
-                    <p className="font-cinzel text-sm text-gold">Drop to send</p>
+                    <p className="font-cinzel text-sm text-gold">{ui("Drop to send")}</p>
                   </div>
                 )}
                 {/* Beta feedback bug: "the blur moves alongside chats, it should be static." The
@@ -3057,7 +3059,7 @@ export default function MessagesClient() {
                 autoFocus
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
-                placeholder="Group name"
+                placeholder={ui("Group name")}
                 className="input-base flex-1"
               />
             </div>
@@ -3084,7 +3086,7 @@ export default function MessagesClient() {
               <input
                 value={composeQuery}
                 onChange={(e) => setComposeQuery(e.target.value)}
-                placeholder="Add members..."
+                placeholder={ui("Add members...")}
                 className="input-base w-full pl-9"
               />
             </div>
