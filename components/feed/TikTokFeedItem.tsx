@@ -110,7 +110,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   // bar that appears on tap and fades after 2s idle.
   const [manuallyPaused, setManuallyPaused] = useState(false);
   const [showPauseIcon, setShowPauseIcon] = useState(false);
-  const [seekBarVisible, setSeekBarVisible] = useState(false);
+  const [, setSeekBarVisible] = useState(false);
   const [seekProgress, setSeekProgress] = useState(0);
   const [seekTimeLabel, setSeekTimeLabel] = useState("0:00 / 0:00");
   const [scrubbing, setScrubbing] = useState(false);
