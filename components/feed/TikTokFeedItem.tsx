@@ -32,6 +32,7 @@ import MentionText from "@/components/ui/MentionText";
 import { useAuth } from "@/hooks/useAuth";
 import { useFeedAudio } from "@/lib/audioContext";
 import { getVideoThumbnail } from "@/lib/cloudinary";
+import { audioUrlFromVideo } from "@/lib/sounds";
 import {
   deletePost,
   incrementViewCount,
@@ -121,7 +122,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const soundtrackRef = useRef<HTMLAudioElement>(null);
   const soundtrackStartsAt = Math.max(0, post.soundStartSec ?? 0);
   const soundtrackStopsAt = post.soundEndSec && post.soundEndSec > soundtrackStartsAt ? post.soundEndSec : null;
-  const externalSound = !!post.soundUrl && post.soundSource !== "video_upload";
+  const externalSound = !!post.soundUrl && (!post.videoUrl || post.soundSource !== "video_upload" || post.soundUrl !== audioUrlFromVideo(post.videoUrl));
   const seekBarRef = useRef<HTMLDivElement>(null);
   const lastTapRef = useRef(0);
   const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -130,6 +131,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const completedRef = useRef(false);
   const watchTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const burstKeyRef = useRef(0);
+  const lastVideoTimeRef = useRef(0);
 
   const liked = !!user && likes.includes(user.uid);
   const isOwnPost = user?.uid === post.uid;
@@ -176,7 +178,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
     if (!videoEl) return;
     if (isPlayingVideo && inView && feedActive && !manuallyPaused) {
       videoEl.play().catch(() => {});
-      watchTimer.current = setInterval(() => trackWatchTime(post.id, 5), 5000);
+      watchTimer.current = setInterval(() => { if (!videoEl.paused && !document.hidden) trackWatchTime(post.id, 5); }, 5000);
     } else {
       videoEl.pause();
       if (watchTimer.current) {
@@ -233,11 +235,14 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   useEffect(() => {
     const videoEl = videoRef.current;
     if (videoEl) { videoEl.volume = volume; videoEl.playbackRate = speed; }
+    if (soundtrackRef.current) { soundtrackRef.current.volume = volume; soundtrackRef.current.playbackRate = speed; }
   }, [volume, speed]);
 
   function handleTimeUpdate() {
     const v = videoRef.current;
     if (!v || !v.duration) return;
+    if (lastVideoTimeRef.current > v.duration * 0.65 && v.currentTime < 0.25 && completedRef.current) trackVideoReplay(post.id);
+    lastVideoTimeRef.current = v.currentTime;
     if (!completedRef.current && v.currentTime / v.duration >= 0.8) {
       completedRef.current = true;
       trackVideoCompleted(post.id);
