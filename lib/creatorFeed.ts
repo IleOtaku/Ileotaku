@@ -162,6 +162,8 @@ export interface UploadedVideo {
   posterUrl: string;
   /** Seconds. */
   duration: number;
+  /** Shortest dimension, for honest native-resolution selection on portrait and landscape clips. */
+  sourceShortEdge?: number;
   /** Cloudinary public_id — threaded through to createPost so it can derive this video's
    * audio-only URL for saveSoundFromVideo. */
   publicId: string;
@@ -173,7 +175,7 @@ export interface UploadedVideo {
  * lib/cloudinary.ts), so that manual capture-and-separately-upload step is gone; one upload now
  * produces both the video and its poster. Mirrors lib/sounds.ts's probeDuration for the same
  * "no server-side media pipeline" reason. */
-function probeVideoDuration(file: File): Promise<number> {
+function probeVideoMetadata(file: File): Promise<{ duration: number; sourceShortEdge: number }> {
   return new Promise((resolve) => {
     const video = document.createElement("video");
     video.preload = "metadata";
@@ -181,11 +183,11 @@ function probeVideoDuration(file: File): Promise<number> {
     const cleanup = () => URL.revokeObjectURL(url);
     video.addEventListener("loadedmetadata", () => {
       cleanup();
-      resolve(Number.isFinite(video.duration) ? Math.round(video.duration) : 0);
+      resolve({ duration: Number.isFinite(video.duration) ? Math.round(video.duration) : 0, sourceShortEdge: Math.min(video.videoWidth, video.videoHeight) });
     });
     video.addEventListener("error", () => {
       cleanup();
-      resolve(0);
+      resolve({ duration: 0, sourceShortEdge: 0 });
     });
     video.src = url;
   });
@@ -208,12 +210,12 @@ export async function uploadPostVideo(
     throw new Error("Videos must be under 100MB.");
   }
 
-  const [duration, { secureUrl, publicId }] = await Promise.all([
-    probeVideoDuration(file),
+  const [metadata, { secureUrl, publicId }] = await Promise.all([
+    probeVideoMetadata(file),
     uploadVideo(file, `feed/videos/${uid}`, onProgress),
   ]);
 
-  return { url: secureUrl, posterUrl: getVideoThumbnail(secureUrl), duration, publicId };
+  return { url: secureUrl, posterUrl: getVideoThumbnail(secureUrl), ...metadata, publicId };
 }
 
 /* ---------------------------- Create / read ---------------------------- */
@@ -234,6 +236,7 @@ export interface CreatePostInput {
   videoUrl?: string;
   videoPosterUrl?: string;
   videoDuration?: number;
+  videoSourceShortEdge?: number;
   videoResolution?: CreatorPost["videoResolution"];
   /** Cloudinary public_id of the uploaded video — needed to derive its audio-only URL for
    * saveSoundFromVideo (see createPost's own use of it below). */
@@ -283,6 +286,7 @@ export async function createPost(input: CreatePostInput): Promise<string> {
     videoUrl,
     videoPosterUrl,
     videoDuration,
+    videoSourceShortEdge,
     videoResolution,
     videoPublicId,
     editingApp,
@@ -395,6 +399,7 @@ export async function createPost(input: CreatePostInput): Promise<string> {
             videoUrl,
             ...(videoPosterUrl ? { videoPosterUrl } : {}),
             ...(videoDuration !== undefined ? { videoDuration } : {}),
+            ...(videoSourceShortEdge ? { videoSourceShortEdge } : {}),
             ...(videoResolution ? { videoResolution } : {}),
           }
         : {}),
