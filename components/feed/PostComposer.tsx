@@ -375,6 +375,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         videoUrl: mediaKind === "video" ? video?.url : undefined,
         videoPosterUrl: mediaKind === "video" ? video?.posterUrl : undefined,
         videoDuration: mediaKind === "video" ? video?.duration : undefined,
+        videoSourceShortEdge: mediaKind === "video" ? video?.sourceShortEdge : undefined,
+        videoSourceShortEdge: mediaKind === "video" ? video?.sourceShortEdge : undefined,
         videoResolution: mediaKind === "video" ? videoResolution : undefined,
         videoPublicId: mediaKind === "video" ? video?.publicId : undefined,
         editingApp: mediaKind === "video" ? (editingApp || null) : undefined,
@@ -462,7 +464,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     setVideoResolution(draft.videoResolution ?? "480p");
     setVideo(
       draft.videoUrl
-        ? { url: draft.videoUrl, posterUrl: draft.videoPosterUrl ?? "", duration: draft.videoDuration ?? 0, publicId: draft.videoPublicId ?? "" }
+        ? { url: draft.videoUrl, posterUrl: draft.videoPosterUrl ?? "", duration: draft.videoDuration ?? 0, sourceShortEdge: draft.videoSourceShortEdge, publicId: draft.videoPublicId ?? "" }
         : null
     );
     setMediaKind(draft.mediaType === "video" ? "video" : draft.mediaType === "image" || draft.mediaType === "images" ? "photo" : "none");
@@ -782,14 +784,14 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                         )}
                       </div>
                     )}
-                    <ResolutionPicker kind="image" value={imageResolution} onChange={setImageResolution} />
+                    <ResolutionPicker kind="image" value={imageResolution} onChange={setImageResolution} isPlatinum={profile?.isPlatinum === true} />
                   </div>
                 )}
 
                 {mediaKind === "video" && (
                   <div className="mt-3 flex flex-col gap-2">
                     <VideoUploader value={video} onChange={setVideo} />
-                    <ResolutionPicker kind="video" value={videoResolution} onChange={setVideoResolution} />
+                    <ResolutionPicker kind="video" value={videoResolution} onChange={setVideoResolution} isPlatinum={profile?.isPlatinum === true} sourceVideoShortEdge={video?.sourceShortEdge} />
                     <div className="flex items-center gap-2">
                       <span className="font-noto text-xs font-semibold text-muted">Edited with</span>
                       <select
