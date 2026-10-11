@@ -91,7 +91,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
   }
 
   const name = profile?.displayName ?? user.displayName ?? "Reader";
-  const greeting = timeOfDayGreeting();
+  const greeting = ui(timeOfDayGreeting());
   const readingList = profile?.readingList ?? [];
   const following = profile?.following ?? [];
   const isPlatinum = profile?.isPlatinum === true;
@@ -136,10 +136,10 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
               </p>
               <div className="mt-6 flex flex-wrap gap-2">
                 <Link href="/explore" className="inline-flex items-center gap-2 rounded-full bg-clay px-4 py-2.5 font-syne text-xs font-semibold text-ivory hover:bg-clay2">
-                  <Compass className="h-4 w-4" /> Discover stories
+                  <Compass className="h-4 w-4" /> {ui("Discover stories")}
                 </Link>
                 <Link href="/feed" className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/5 px-4 py-2.5 font-syne text-xs font-semibold text-ivory hover:bg-white/10">
-                  <Users className="h-4 w-4" /> Community feed
+                  <Users className="h-4 w-4" /> {ui("Community feed")}
                 </Link>
               </div>
             </div>
