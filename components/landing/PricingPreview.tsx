@@ -79,16 +79,16 @@ export default function PricingPreview() {
                 }`}
               >
                 <plan.icon className={`h-6 w-6 ${plan.accent}`} />
-                <h3 className="mt-3 font-syne text-lg font-bold text-text">{plan.name}</h3>
+                <h3 className="mt-3 font-syne text-lg font-bold text-text">{ui(plan.name)}</h3>
                 <p className="mt-1 font-cinzel text-2xl text-text">
-                  {plan.price}
-                  <span className="ml-1 font-noto text-xs text-muted">{plan.period}</span>
+                  {ui(plan.price)}
+                  <span className="ml-1 font-noto text-xs text-muted">{ui(plan.period)}</span>
                 </p>
                 <ul className="mt-5 flex flex-1 flex-col gap-2.5">
                   {plan.features.map((f) => (
                     <li key={f} className="flex items-start gap-2 font-noto text-sm text-muted">
                       <Check className="mt-0.5 h-4 w-4 shrink-0 text-green2" />
-                      {f}
+                      {ui(f)}
                     </li>
                   ))}
                 </ul>
