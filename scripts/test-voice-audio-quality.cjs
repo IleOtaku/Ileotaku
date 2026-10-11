@@ -28,4 +28,7 @@ assert.match(groups, /audioPreset: AudioPresets.music/);
 assert.match(groups, /dtx: false, red: true/);
 assert.match(groups, /audioCaptureDefaults: \{ echoCancellation: true, noiseSuppression: false, autoGainControl: false \}/);
 assert.match(captureBody(groups, "LiveKit preflight"), /noiseSuppression: false/);
+assert.match(groups, /document.body.appendChild\(el\)/, "Group remote audio must be mounted to play.");
+assert.match(groups, /el.play\(\).catch/, "Group audio autoplay failures must be handled.");
+assert.match(calls, /event.streams\[0\]\?\.getAudioTracks\(\) \?\? \[event.track\]/, "Support streamless WebRTC remote tracks.");
 console.log("Audio capture defaults: unprocessed voice notes, echo-safe calls, network-friendly Opus and LiveKit.");

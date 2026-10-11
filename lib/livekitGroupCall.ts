@@ -119,6 +119,14 @@ export class LiveKitGroupCallManager {
       if (track.kind !== Track.Kind.Audio) return;
       const el = track.attach();
       el.muted = !this.speakerOn;
+      // track.attach() creates an audio element, but does NOT mount it in the DOM.
+      // Detached <audio> elements are unreliable across browsers; mount it invisibly
+      // and clean it up on unsubscribe/disconnect below.
+      el.style.display = "none";
+      document.body.appendChild(el);
+      void el.play().catch(() => {
+        console.warn("[livekit] Remote audio playback blocked; user interaction may be required.");
+      });
       const list = this.remoteAudioEls.get(p.identity) ?? [];
       list.push(el);
       this.remoteAudioEls.set(p.identity, list);

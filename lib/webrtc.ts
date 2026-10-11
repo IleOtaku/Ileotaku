@@ -242,7 +242,13 @@ export class WebRTCCall {
     const remoteStream = new MediaStream();
     this.pc.ontrack = (event) => {
       console.log("[webrtc] remote track received:", event.track.kind);
-      event.streams[0]?.getTracks().forEach((track) => remoteStream.addTrack(track));
+      // Safari and some WebRTC stacks fire a streamless ontrack event.
+      const received = event.streams[0]?.getAudioTracks() ?? [event.track];
+      received.forEach(track => {
+        if (track.kind === "audio" && !remoteStream.getAudioTracks().some(t => t.id === track.id)) {
+          remoteStream.addTrack(track);
+        }
+      });
       this.remoteStreamCallback?.(remoteStream);
     };
   }
