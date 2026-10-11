@@ -1319,6 +1319,8 @@ export interface CreatorPost {
   videoPosterUrl?: string;
   /** Seconds. */
   videoDuration?: number;
+  /** Native source short-edge dimensions (used to avoid advertising artificial 4K). */
+  videoSourceShortEdge?: number;
   videoResolution?: "480p" | "720p" | "1080p" | "2k" | "4k";
   /** Cloudinary public_id of the uploaded video — only ever persisted on a DRAFT (see saveDraft in
    * lib/creatorFeed.ts), so resuming one still has what createPost needs to derive its
