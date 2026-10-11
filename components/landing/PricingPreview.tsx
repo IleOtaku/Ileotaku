@@ -63,7 +63,7 @@ export default function PricingPreview() {
             <div className="mb-3 flex items-center justify-center gap-2">
               <span className="h-1.5 w-1.5 rounded-full bg-clay" />
               <span className="font-syne text-xs font-bold uppercase tracking-[0.2em] text-gold">
-                Pricing
+                {ui("Pricing")}
               </span>
             </div>
             <h2 className="font-cinzel text-2xl text-text sm:text-3xl">{ui("Read your way")}</h2>
@@ -98,7 +98,7 @@ export default function PricingPreview() {
                     plan.featured ? "btn-gold mt-6 justify-center" : "btn-ghost mt-6 justify-center"
                   }
                 >
-                  {plan.cta.label}
+                  {ui(plan.cta.label)}
                 </Link>
               </div>
             </Reveal>
