@@ -61,7 +61,8 @@ export async function exportVideoInBrowser(
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) throw new Error("Video watermark canvas is unavailable.");
     const render = () => {
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      else { context.fillStyle = "#000"; context.fillRect(0, 0, canvas.width, canvas.height); }
       const unit = Math.max(0.5, Math.min(canvas.width / 720, canvas.height / 1280));
       const imageSize = Math.max(25, Math.round(54 * unit));
       const xMargin = Math.round(22 * unit);
