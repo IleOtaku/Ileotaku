@@ -112,6 +112,9 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const [seekProgress, setSeekProgress] = useState(0);
   const [seekTimeLabel, setSeekTimeLabel] = useState("0:00 / 0:00");
   const [scrubbing, setScrubbing] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [autoScroll, setAutoScroll] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -229,8 +232,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
 
   useEffect(() => {
     const videoEl = videoRef.current;
-    if (videoEl) videoEl.volume = volume;
-  }, [volume]);
+    if (videoEl) { videoEl.volume = volume; videoEl.playbackRate = speed; }
+  }, [volume, speed]);
 
   function handleTimeUpdate() {
     const v = videoRef.current;
@@ -244,13 +247,16 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
     // Keeps the seek bar's fill advancing during ordinary playback, not just while actively
     // dragging it — skipped while the viewer is mid-drag so their own finger position isn't
     // fought over by the video's own natural playback progress.
-    if (seekBarVisible && !scrubbing) {
+    if (!scrubbing) {
       setSeekProgress((v.currentTime / v.duration) * 100);
       setSeekTimeLabel(`${formatClock(v.currentTime)} / ${formatClock(v.duration)}`);
     }
   }
 
   function handleVideoLooped() {
+    if (autoScroll) {
+      containerRef.current?.closest("[data-feed-scroll]")?.scrollBy({ top: containerRef.current.clientHeight, behavior: "smooth" });
+    }
     // A loop is a "replay" once the viewer has already watched it through once this session.
     if (completedRef.current) trackVideoReplay(post.id);
   }
@@ -404,6 +410,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
       data-feed-slide
       className="relative h-[100dvh] w-full shrink-0 snap-start overflow-hidden bg-black md:h-full md:rounded-2xl"
       onClick={handleContainerClick}
+      onContextMenu={e => { if (!isVideo) return; e.preventDefault(); const rect = e.currentTarget.getBoundingClientRect(); setContextMenu({ x: Math.max(8, Math.min(e.clientX - rect.left, rect.width - 238)), y: Math.max(8, Math.min(e.clientY - rect.top, rect.height - 310)) }); }}
     >
       {/* ---------------------------- Media layer ---------------------------- */}
       {externalSound && <audio ref={soundtrackRef} src={post.soundUrl} preload="metadata" loop muted={effectiveMuted} onTimeUpdate={loopSoundSegment} aria-hidden="true" /> }
@@ -415,7 +422,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
           poster={post.videoUrl ? getVideoThumbnail(post.videoUrl) : post.videoPosterUrl}
           className="absolute inset-0 h-full w-full object-contain"
           muted={effectiveMuted || externalSound}
-          loop
+          loop={!autoScroll}
           playsInline
           onTimeUpdate={handleTimeUpdate}
           onSeeked={syncSoundToVideo}
@@ -437,10 +444,10 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
             </span>
           </div>
 
-          {/* Seek bar — thin, clay-colored, appears on tap and fades after 2s idle. */}
+          {/* Persistent accessible seek control with a larger touch target and live progress. */}
           <div
             className="absolute inset-x-0 bottom-0 z-20 px-3 pb-1 transition-opacity duration-300"
-            style={{ opacity: seekBarVisible ? 1 : 0, pointerEvents: seekBarVisible ? "auto" : "none" }}
+            style={{ opacity: 1, pointerEvents: "auto" }}
             onClick={(e) => e.stopPropagation()}
           >
             {scrubbing && (
@@ -448,7 +455,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
             )}
             <div
               ref={seekBarRef}
-              className="relative h-2 w-full cursor-pointer touch-none"
+              className="relative h-5 w-full cursor-pointer touch-none"
               onMouseDown={(e) => {
                 setScrubbing(true);
                 handleSeek(e);
@@ -471,11 +478,17 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
               }}
               onTouchEnd={() => setScrubbing(false)}
             >
-              <div className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-white/30" />
+              <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/40" />
               <div
-                className="absolute top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-clay"
+                className="pointer-events-none absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-white"
                 style={{ width: `${seekProgress}%` }}
               />
+              <input type="range" aria-label="Seek feed video" data-testid="feed-video-seek"
+                className="absolute inset-0 h-5 w-full cursor-pointer opacity-0" min={0} max={100} step={0.1}
+                value={Math.min(100, seekProgress)} onPointerDown={e => { e.stopPropagation(); setScrubbing(true); revealSeekBar(); }}
+                onPointerUp={e => { e.stopPropagation(); setScrubbing(false); }}
+                onClick={e => e.stopPropagation()}
+                onChange={e => { const v = videoRef.current; if (!v || !Number.isFinite(v.duration)) return; v.currentTime = v.duration * Number(e.target.value) / 100; setSeekProgress(Number(e.target.value)); syncSoundToVideo(); revealSeekBar(); }} />
             </div>
           </div>
         </>
@@ -650,6 +663,33 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         </div>
       </div>
 
+      {contextMenu && (
+        <>
+          <button aria-label="Dismiss video menu" type="button" className="absolute inset-0 z-[55] cursor-default" onClick={e => { e.stopPropagation(); setContextMenu(null); }} />
+          <div role="menu" aria-label="Video options" onClick={e => e.stopPropagation()}
+            className="absolute z-[56] w-[232px] max-w-[90vw] rounded-2xl border border-white/20 bg-[#242222]/95 p-3 text-white shadow-2xl backdrop-blur-xl"
+            style={{ left: contextMenu.x, top: contextMenu.y }}>
+            <p className="mb-2 font-syne text-xs text-white/75">Playback speed</p>
+            <div className="mb-3 flex gap-1">
+              {[0.75, 1, 1.25, 1.5, 2].map(rate =>
+                <button type="button" key={rate} onClick={() => setSpeed(rate)} className={`flex-1 rounded-full px-1 py-1.5 font-mono text-[10px] ${speed === rate ? "bg-white text-black" : "bg-white/10 text-white"}`}>{rate}×</button>)}
+            </div>
+            <label className="mb-2 flex cursor-pointer items-center justify-between gap-2 rounded-lg px-1 py-2 font-noto text-xs hover:bg-white/10">
+              Auto scroll to next video
+              <input type="checkbox" className="accent-clay" checked={autoScroll} onChange={e => setAutoScroll(e.target.checked)} />
+            </label>
+            <button type="button" className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs hover:bg-white/10" onClick={() => {
+              const v = videoRef.current;
+              if (v && "requestPictureInPicture" in v) void v.requestPictureInPicture().catch(() => toast.error("Floating player unavailable."));
+              else toast.error("Your browser does not support floating video.");
+              setContextMenu(null);
+            }}>Floating player</button>
+            <button type="button" onClick={() => { setShareOpen(true); setContextMenu(null); }} className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs hover:bg-white/10">Share video</button>
+            <button type="button" onClick={() => { void navigator.clipboard.writeText(window.location.origin + "/feed/" + post.id).then(() => toast.success("Link copied")).catch(() => toast.error("Couldn't copy link.")); setContextMenu(null); }} className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs hover:bg-white/10">Copy link</button>
+            <button type="button" onClick={() => { onNotInterested?.(); setContextMenu(null); }} className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs text-clay2 hover:bg-white/10">Not interested</button>
+          </div>
+        </>
+      )}
       <FeedCommentSheet postId={post.id} postAuthorUid={post.uid} open={commentsOpen} onClose={() => setCommentsOpen(false)} />
       <FeedShareSheet post={post} open={shareOpen} onClose={() => setShareOpen(false)} />
       <TipModal
