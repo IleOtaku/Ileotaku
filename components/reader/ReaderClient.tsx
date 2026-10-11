@@ -679,7 +679,7 @@ function MobileDetailsSheet({
                     tab === t.key ? "bg-clay text-ivory" : "bg-bg3 text-muted"
                   }`}
                 >
-                  {t.label}
+                  {ui(t.label)}
                 </button>
               ))}
             </div>
