@@ -64,7 +64,6 @@ const DEFAULT_PREFS: ReadingPreferences = {
 
 /** Main reader client: owns all state, wires the four reader panels together, handles mobile chrome. */
 export default function ReaderClient() {
-  const ui = useUiText();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, profile } = useAuth();
@@ -629,6 +628,7 @@ function MobileDetailsSheet({
    * read (clearing the unread dot on ReaderToolbar's info button). */
   onChatOpened: () => void;
 }) {
+  const ui = useUiText();
   const [tab, setTab] = useState<DetailsSheetTab>("details");
   const vvHeight = useVisualViewportHeight();
   const currentChapter = chapters[chapterIndex];
