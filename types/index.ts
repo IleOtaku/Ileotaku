@@ -1296,6 +1296,10 @@ export interface CreatorPost {
   soundArtist?: string;
   soundSource?: SoundSource;
   soundDuration?: number;
+  /** Seconds into the selected soundtrack when playback should begin. */
+  soundStartSec?: number;
+  /** Optional selected soundtrack endpoint; loops back to start after this point. */
+  soundEndSec?: number;
   /** Also denormalized at post time (beyond the fields the composer directly needs) so the
    * feed's category filter chip ("African Beats") can filter client-side without a per-post
    * sound lookup. Absent for Spotify-sourced sounds, which don't carry one of our categories. */
