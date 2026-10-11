@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useUiText } from "@/lib/uiCopy";
 import { Check, Coins, Crown, Sparkles } from "lucide-react";
 import Reveal from "./Reveal";
 
@@ -51,6 +54,7 @@ const PLANS = [
 ];
 
 export default function PricingPreview() {
+  const ui = useUiText();
   return (
     <section className="bg-bg2 px-4 py-20 sm:px-6">
       <div className="mx-auto max-w-6xl">
@@ -62,7 +66,7 @@ export default function PricingPreview() {
                 Pricing
               </span>
             </div>
-            <h2 className="font-cinzel text-2xl text-text sm:text-3xl">Read your way</h2>
+            <h2 className="font-cinzel text-2xl text-text sm:text-3xl">{ui("Read your way")}</h2>
           </div>
         </Reveal>
 
