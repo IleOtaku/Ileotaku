@@ -12,6 +12,7 @@ const code = ts.transpileModule(source, {
 const moduleObject = { exports: {} };
 const invocations = [];
 let settlementError;
+class MockSettlementError extends Error { constructor(status, message) { super(message); this.status = status; } }
 let settlementOutcome = { success: true };
 const context = vm.createContext({
   module: moduleObject, exports: moduleObject.exports,
@@ -23,11 +24,11 @@ const context = vm.createContext({
     if (id === "@/lib/server/payoutHelpers") return { deriveRunStatus: () => ({}), notifyUser: async () => {} };
     if (id === "@/lib/earningsConfig") return { formatNGN: n => n, periodLabel: x => x };
     if (id === "@/lib/server/settlePaystackCharge") return {
-      SettlementError: class SettlementError extends Error { constructor(status, message) { super(message); this.status = status; } },
+      SettlementError: MockSettlementError,
       async settlePaystackReference(uid, reference) {
         invocations.push({ uid, reference });
         if (settlementError != null) {
-          const error = new SettlementError(settlementError, "Mock settlement failure");
+          const error = new MockSettlementError(settlementError, "Mock settlement failure");
           throw error;
         }
         return settlementOutcome;
