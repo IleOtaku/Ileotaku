@@ -7,12 +7,20 @@
  * (components/layout/I18nProvider.tsx) whose `locale`/`messages` come from here, switched at
  * runtime with no URL change — the same "toggle in Settings" model the spec describes.
  */
-export type AppLocale = "en" | "fr";
+export type AppLocale = "en" | "fr" | "yo" | "sw" | "ha";
+
+export const LANGUAGE_OPTIONS: ReadonlyArray<{ value: AppLocale; label: string }> = [
+  { value: "en", label: "English" },
+  { value: "fr", label: "Français" },
+  { value: "yo", label: "Yorùbá" },
+  { value: "sw", label: "Kiswahili" },
+  { value: "ha", label: "Hausa" },
+];
 
 export const LOCALE_STORAGE_KEY = "ileotaku_language";
 
 export function isAppLocale(value: string | null | undefined): value is AppLocale {
-  return value === "en" || value === "fr";
+  return value === "en" || value === "fr" || value === "yo" || value === "sw" || value === "ha";
 }
 
 /** Logged-out visitors keep their choice in localStorage only; a signed-in reader's choice lives
