@@ -24,6 +24,8 @@ for (const lang of langs) {
 const assertContains = (file, match) => assert.match(root(file), match);
 assertContains("lib/i18n.ts", /"yo" \| "sw" \| "ha"/);
 assertContains("components/layout/I18nProvider.tsx", /document\.documentElement\.lang = locale/);
+assertContains("app/layout.tsx", /<GlobalSpotifyPlayer \/>/);
+assert.doesNotMatch(root("components/layout/AuthProvider.tsx"), /<GlobalSpotifyPlayer \/>/, "Localized player must render inside the i18n provider");
 assertContains("components/profile/SettingsTab.tsx", /options=\{LANGUAGE_OPTIONS\}/);
 assertContains("components/spotify/NowPlayingCard.tsx", /h-full rounded-full bg-white shadow/);
 const popup = root("components/spotify/GlobalSpotifyPlayer.tsx");
