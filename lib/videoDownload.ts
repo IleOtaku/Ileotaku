@@ -41,7 +41,9 @@ const MAX_TIMED_STEPS = 24;
 
 /** Cloudinary requires base64 (not percent-encoding) for remote image layer URLs. */
 function encodeRemoteImageUrl(url: string): string {
-  if (typeof btoa === "function") return btoa(url);
+  // Cloudinary l_fetch accepts URL-SAFE base64, not raw btoa with slashes,
+  // plus signs and padding that can corrupt the transformation URL.
+  if (typeof btoa === "function") return btoa(url).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   // In environments without btoa the watermark cannot be constructed safely.
   throw new Error("The browser cannot encode the ÍléOtaku watermark.");
 }
@@ -102,14 +104,24 @@ export function getWatermarkedVideoUrl(cloudinaryUrl: string, duration?: number)
 }
 
 /** Never hand an unbranded copy to the browser if the branded export fails. */
-export async function downloadWatermarkedVideo(videoUrl: string, filename: string, duration?: number): Promise<void> {
+export async function downloadWatermarkedVideo(videoUrl: string, filename: string, duration?: number, sound?: import("./browserWatermarkExport").ExportSoundtrack): Promise<void> {
+  const { exportVideoInBrowser } = await import("./browserWatermarkExport");
+  // Cloudinary overlays do not mix separate feed sounds. Use the local
+  // encoder for soundtrack posts so the download matches what viewers hear.
+  if (sound?.url) return exportVideoInBrowser(videoUrl, filename, sound);
+  try {
   const watermarked = getWatermarkedVideoUrl(videoUrl, duration);
   if (watermarked === videoUrl) throw new Error("This source cannot be watermarked by Cloudinary.");
-  const response = await fetch(watermarked);
+  const response = await fetch(watermarked, { signal: AbortSignal.timeout(35000) });
   if (!response.ok) throw new Error(`Couldn't render the branded video (HTTP ${response.status}).`);
   const blob = await response.blob();
   if (blob.size < 1024 || (!blob.type.includes("video") && blob.type !== "application/octet-stream")) {
     throw new Error("The branded video did not render as a playable media file.");
   }
   saveBlob(blob, `${filename}_ileotaku.mp4`);
+  } catch (cloudinaryError) {
+    // Branded fallback stays branded. Never silently hand out a clean original.
+    console.warn("[watermark] Remote encoding unavailable; trying browser export:", cloudinaryError);
+    await exportVideoInBrowser(videoUrl, filename, sound);
+  }
 }
