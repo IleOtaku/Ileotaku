@@ -35,6 +35,7 @@ export default function CreatorAgreementPage() {
       <div className="prose mt-12 flex max-w-none flex-col gap-10">
         <Section title="Revenue Split">
           <p>What you keep from every way your work earns on ÍléOtaku:</p>
+          <p>Platinum reads are allocated from a subscription revenue pool, not directly from every subscription. The allocation percentage is published separately before payouts.</p>
           <div className="overflow-hidden rounded-2xl border border-bg4">
             <table className="w-full border-collapse text-left">
               <thead>
