@@ -21,6 +21,8 @@ export interface MangaListItem {
   /** The work's WorkFormat ("manga"/"manhwa"/"manhua"/"prose") — Browse's All Works tab uses
    * this to route a prose result to /story/[id] instead of loading it into the manga reader. */
   format?: string;
+  /** Original language of the published work, never a machine-translation promise. */
+  language?: string;
   /** Missing Features sprint, Part 18 — the age gate's Browse-side filter needs this on every
    * list item; see PublishedSeries.ageRating's own doc comment. */
   ageRating?: "G" | "PG" | "PG-13" | "R";
