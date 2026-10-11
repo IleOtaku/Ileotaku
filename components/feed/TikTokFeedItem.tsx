@@ -75,6 +75,7 @@ export interface TikTokFeedItemProps {
   post: CreatorPost;
   isSaved: boolean;
   onDeleted: (postId: string) => void;
+  feedActive?: boolean;
 }
 
 /**
@@ -83,7 +84,7 @@ export interface TikTokFeedItemProps {
  * Instagram-style lists on creator/profile pages), which stays muted-by-default and doesn't need
  * any of the double-tap/action-stack/comment-sheet chrome this needs.
  */
-function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
+function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true }: TikTokFeedItemProps) {
   const { user, profile } = useAuth();
   const { effectiveMuted, volume, currentVideoId, playVideo, pauseVideo } = useFeedAudio();
 
@@ -112,6 +113,10 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const soundtrackRef = useRef<HTMLAudioElement>(null);
+  const soundtrackStartsAt = Math.max(0, post.soundStartSec ?? 0);
+  const soundtrackStopsAt = post.soundEndSec && post.soundEndSec > soundtrackStartsAt ? post.soundEndSec : null;
+  const externalSound = !!post.soundUrl && post.soundSource !== "video_upload";
   const seekBarRef = useRef<HTMLDivElement>(null);
   const lastTapRef = useRef(0);
   const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -164,7 +169,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
   useEffect(() => {
     const videoEl = videoRef.current;
     if (!videoEl) return;
-    if (isPlayingVideo && inView && !manuallyPaused) {
+    if (isPlayingVideo && inView && feedActive && !manuallyPaused) {
       videoEl.play().catch(() => {});
       watchTimer.current = setInterval(() => trackWatchTime(post.id, 5), 5000);
     } else {
@@ -180,7 +185,38 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
         watchTimer.current = null;
       }
     };
-  }, [isPlayingVideo, inView, manuallyPaused, post.id]);
+  }, [isPlayingVideo, inView, feedActive, manuallyPaused, post.id]);
+
+  // The selected music is a separate audio file, not the video track. Keep it in time
+  // with video seeking/looping, and also play it on image/text/poll slides.
+  useEffect(() => {
+    const audio = soundtrackRef.current;
+    if (!audio || !externalSound) return;
+    const shouldPlay = inView && feedActive && !manuallyPaused && (!isVideo || isPlayingVideo);
+    if (shouldPlay) {
+      if (audio.paused) {
+        audio.currentTime = soundtrackStartsAt + (isVideo ? (videoRef.current?.currentTime ?? 0) % Math.max(0.1, (soundtrackStopsAt ?? audio.duration ?? 60) - soundtrackStartsAt) : 0);
+        void audio.play().catch(() => {});
+      }
+    } else audio.pause();
+    return () => { audio.pause(); };
+  }, [externalSound, inView, feedActive, manuallyPaused, isPlayingVideo, isVideo, soundtrackStartsAt, soundtrackStopsAt]);
+
+  function syncSoundToVideo() {
+    const video = videoRef.current;
+    const audio = soundtrackRef.current;
+    if (!video || !audio || !externalSound) return;
+    const duration = (soundtrackStopsAt ?? (Number.isFinite(audio.duration) ? audio.duration : 0)) - soundtrackStartsAt;
+    if (duration <= 0) return;
+    const desired = soundtrackStartsAt + (video.currentTime % duration);
+    if (Math.abs(audio.currentTime - desired) > 0.55) audio.currentTime = desired;
+  }
+
+  function loopSoundSegment() {
+    const audio = soundtrackRef.current;
+    if (!audio || !externalSound || !inView || !feedActive) return;
+    if (soundtrackStopsAt && audio.currentTime >= soundtrackStopsAt - 0.04) audio.currentTime = soundtrackStartsAt;
+  }
 
   // A manual pause only holds while this slide stays in view — scrolling away and back resets
   // it, matching TikTok/Instagram's own behavior, so a post doesn't stay silently paused forever
@@ -201,6 +237,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
       completedRef.current = true;
       trackVideoCompleted(post.id);
     }
+    syncSoundToVideo();
     // Keeps the seek bar's fill advancing during ordinary playback, not just while actively
     // dragging it — skipped while the viewer is mid-drag so their own finger position isn't
     // fought over by the video's own natural playback progress.
@@ -254,7 +291,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
   }
 
   function handleTogglePlayPause() {
-    if (!isVideo) return;
+    if (!isVideo && !externalSound) return;
     setManuallyPaused((p) => !p);
     flashPauseIcon();
     if (isVideo) revealSeekBar();
@@ -293,6 +330,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
     const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
     const position = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     v.currentTime = position * v.duration;
+    syncSoundToVideo();
     setSeekProgress(position * 100);
     setSeekTimeLabel(`${formatClock(v.currentTime)} / ${formatClock(v.duration)}`);
   }
@@ -363,6 +401,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
       onClick={handleContainerClick}
     >
       {/* ---------------------------- Media layer ---------------------------- */}
+      {externalSound && <audio ref={soundtrackRef} src={post.soundUrl} preload="metadata" loop muted={effectiveMuted} onTimeUpdate={loopSoundSegment} aria-hidden="true" /> }
       {isVideo ? (
         // eslint-disable-next-line jsx-a11y/media-has-caption
         <video
@@ -370,10 +409,12 @@ function TikTokFeedItem({ post, isSaved, onDeleted }: TikTokFeedItemProps) {
           src={post.videoUrl}
           poster={post.videoUrl ? getVideoThumbnail(post.videoUrl) : post.videoPosterUrl}
           className="absolute inset-0 h-full w-full object-contain"
-          muted={effectiveMuted}
+          muted={effectiveMuted || externalSound}
           loop
           playsInline
           onTimeUpdate={handleTimeUpdate}
+          onSeeked={syncSoundToVideo}
+          onLoadedMetadata={updateSeekLabel}
           onEnded={handleVideoLooped}
         />
       ) : null}
