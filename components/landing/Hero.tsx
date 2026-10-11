@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useUiText } from "@/lib/uiCopy";
 import { motion } from "framer-motion";
 import { ArrowRight, Play } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -34,18 +35,19 @@ const FLOATING_CARDS: FloatingCard[] = [
 /** Landing hero: full pitch for logged-out visitors, a personalised "keep reading" prompt for members. */
 export default function Hero() {
   const { user, profile, loading } = useAuth();
+  const ui = useUiText();
 
   if (!loading && user) {
     return (
       <section className="relative overflow-hidden bg-bg px-4 py-20 sm:px-6">
         <div className="mx-auto max-w-4xl text-center">
-          <p className="font-syne text-sm uppercase tracking-[0.25em] text-gold">Welcome back</p>
+          <p className="font-syne text-sm uppercase tracking-[0.25em] text-gold">{ui("Welcome back")}</p>
           <h1 className="mt-3 font-cinzel text-3xl text-text sm:text-4xl">
             {profile?.displayName ?? user.displayName ?? "Reader"}, your next chapter is waiting.
           </h1>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
             <Link href="/reader" className="btn-primary">
-              Continue Reading <ArrowRight className="h-4 w-4" />
+              {ui("Continue Reading")} <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         </div>
