@@ -48,6 +48,7 @@ import {
   unsavePost,
 } from "@/lib/creatorFeed";
 import { getUserProfile } from "@/lib/firestore";
+import { downloadMediaDirect } from "@/lib/videoDownload";
 import { recordFeedSignal } from "@/lib/feedPreferences";
 import { formatPostTimestamp, getUserProfileUrl, stringToColor } from "@/lib/utils";
 import type { CreatorPost } from "@/types";
@@ -680,6 +681,9 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
                       <label className="flex items-center justify-between gap-1 py-2 text-[11px] text-white">
                         Auto scroll <input type="checkbox" checked={autoScroll} onChange={e => setAutoScroll(e.target.checked)} className="accent-clay" />
                       </label>
+                      {!post.disableDownloads && post.videoUrl && (
+                        <button type="button" className="w-full py-2 text-left text-[11px] text-white hover:text-gold" onClick={() => { void downloadMediaDirect(post.videoUrl!, "ileotaku-video.mp4"); setMenuOpen(false); }}>Download video</button>
+                      )}
                       <button type="button" className="w-full py-2 text-left text-[11px] text-white hover:text-gold" onClick={() => {
                         const v = videoRef.current;
                         if (v && "requestPictureInPicture" in v) void v.requestPictureInPicture().catch(() => toast.error("Floating player unavailable."));
@@ -716,6 +720,10 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
               else toast.error("Your browser does not support floating video.");
               setContextMenu(null);
             }}>Floating player</button>
+            {!post.disableDownloads && post.videoUrl && (
+              <button type="button" onClick={() => { void downloadMediaDirect(post.videoUrl!, "ileotaku-video.mp4"); setContextMenu(null); }}
+                className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs hover:bg-white/10">Download video</button>
+            )}
             <button type="button" onClick={() => { setShareOpen(true); setContextMenu(null); }} className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs hover:bg-white/10">Share video</button>
             <button type="button" onClick={() => { void navigator.clipboard.writeText(window.location.origin + "/feed/" + post.id).then(() => toast.success("Link copied")).catch(() => toast.error("Couldn't copy link.")); setContextMenu(null); }} className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs hover:bg-white/10">Copy link</button>
             <button type="button" onClick={() => { onNotInterested?.(); setContextMenu(null); }} className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs text-clay2 hover:bg-white/10">Not interested</button>
