@@ -12,6 +12,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   setDoc,
   startAfter,
   updateDoc,
@@ -634,19 +635,24 @@ export async function likePost(uid: string, postId: string, currentlyLiked: bool
 export async function votePoll(postId: string, optionIndex: number, uid: string): Promise<void> {
   try {
     const ref = doc(db, FEED, postId);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
-    const post = toPost(snap as QueryDocumentSnapshot<DocumentData>);
-    const options = post.options;
-    if (!options || !options[optionIndex]) return;
-    if (post.expiresAt && new Date(post.expiresAt).getTime() < Date.now()) return;
-
-    const nextOptions = options.map((opt, i) => {
-      const votedBy = opt.votedBy.filter((u) => u !== uid);
-      if (i === optionIndex) votedBy.push(uid);
-      return { ...opt, votedBy, votes: votedBy.length };
+    // A transaction prevents two viewers voting simultaneously from overwriting one another.
+    // Firestore security rules continue to limit this public interaction to "options" only.
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error("Poll is no longer available.");
+      const data = snap.data();
+      if (data.type !== "poll" || !Array.isArray(data.options) || !data.options[optionIndex])
+        throw new Error("Invalid poll choice.");
+      if (data.expiresAt && new Date(data.expiresAt).getTime() <= Date.now())
+        throw new Error("Poll has ended.");
+      const options = data.options as NonNullable<CreatorPost["options"]>;
+      const nextOptions = options.map((opt, i) => {
+        const votedBy = (opt.votedBy ?? []).filter((v) => v !== uid);
+        if (i === optionIndex) votedBy.push(uid);
+        return { ...opt, votedBy, votes: votedBy.length };
+      });
+      tx.update(ref, { options: nextOptions });
     });
-    await updateDoc(ref, { options: nextOptions });
   } catch (error) {
     await logError(error, { operation: "creatorFeed.votePoll", postId, optionIndex, uid });
     throw error;
