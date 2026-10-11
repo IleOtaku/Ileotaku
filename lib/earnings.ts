@@ -230,7 +230,7 @@ export function computeCreatorEarnings(data: PeriodData, uid: string): CreatorEa
 
   const coinUnlocksGross = coinUnlocksCoins * COIN_TO_NGN;
   const coinUnlocksNGN = round2(coinUnlocksGross * CREATOR_SPLITS.coinUnlocks);
-  // Tips are already the creator's 65% cut in coins — convert, don't re-split. Gross is derived back.
+  // Tips already contain the creator's share at each tip's historical rate; convert without applying a second cut.
   const tipsNGN = round2(tipsCoins * COIN_TO_NGN);
   const tipsGross = tipsNGN / CREATOR_SPLITS.tips;
   const adRevenueNGN = round2(adGross * CREATOR_SPLITS.adRevenue);

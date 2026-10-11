@@ -50,7 +50,12 @@ jobs:
           node scripts/test-ui-localization.cjs
           node scripts/test-feed-overhaul.cjs
           node scripts/test-feed-poll-security.cjs
+          node scripts/test-voice-audio-quality.cjs
           node scripts/test-feed-watermark-context.cjs
+          node scripts/test-launch-hardening.cjs
+          node scripts/test-paystack-webhook-recovery.cjs
+          node scripts/test-paystack-settlement-behavior.cjs
+          node scripts/test-paystack-webhook-behavior.cjs
           node scripts/test-reader-username-dm-polish.cjs
           node scripts/test-dm-private-media-responsive.cjs
           node scripts/test-official-free-anime.cjs

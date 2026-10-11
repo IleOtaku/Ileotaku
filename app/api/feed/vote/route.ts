@@ -21,8 +21,12 @@ export async function POST(request: Request) {
           post.options.length < 2 || post.options.length > 20 ||
           body.optionIndex! < 0 || body.optionIndex! >= post.options.length)
         throw new HttpError(400, "Invalid poll choice.");
-      if (post.expiresAt && Date.parse(String(post.expiresAt)) <= Date.now())
-        throw new HttpError(409, "Poll has ended.");
+      // Invalid/unknown expiry is not a free pass to extend a closed poll.
+      if (post.expiresAt) {
+        const expiresAt = Date.parse(String(post.expiresAt));
+        if (!Number.isFinite(expiresAt) || expiresAt <= Date.now())
+          throw new HttpError(409, "Poll has ended.");
+      }
       if (caller.profile.isBanned === true || caller.profile.isSuspended === true)
         throw new HttpError(403, "Account cannot vote.");
       const options = (post.options as Array<{ text?: string; votes?: number; votedBy?: string[] }>).map((option, i) => {

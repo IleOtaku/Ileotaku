@@ -1,0 +1,31 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const read = path => fs.readFileSync(path, "utf8");
+const voice = read("lib/voiceRecorder.ts");
+const calls = read("lib/webrtc.ts");
+const groups = read("lib/livekitGroupCall.ts");
+function captureBody(src, label) {
+  const start = src.indexOf("getUserMedia({");
+  assert.ok(start !== -1, label + " must request the microphone");
+  return src.slice(start, start + 850);
+}
+const voiceMic = captureBody(voice, "Voice recorder");
+assert.match(voiceMic, /echoCancellation: false/);
+assert.match(voiceMic, /noiseSuppression: false/);
+assert.match(voiceMic, /autoGainControl: false/);
+assert.doesNotMatch(voiceMic, /sampleRate: 48000|sampleSize: 16/, "Do not force a mic resample");
+assert.match(voice, /audioBitsPerSecond: 160000/);
+const callMic = captureBody(calls, "WebRTC voice call");
+assert.match(callMic, /echoCancellation: true/);
+assert.match(callMic, /noiseSuppression: false/);
+assert.match(callMic, /autoGainControl: false/);
+assert.doesNotMatch(callMic, /sampleRate: 48000|sampleSize: 16/);
+assert.match(calls, /maxaveragebitrate=64000/);
+assert.match(calls, /maxBitrate: 64000/);
+assert.match(calls, /useinbandfec=1/);
+assert.match(groups, /audioPreset: AudioPresets.music/);
+assert.match(groups, /dtx: false, red: true/);
+assert.match(groups, /audioCaptureDefaults: \{ echoCancellation: true, noiseSuppression: false, autoGainControl: false \}/);
+assert.match(captureBody(groups, "LiveKit preflight"), /noiseSuppression: false/);
+console.log("Audio capture defaults: unprocessed voice notes, echo-safe calls, network-friendly Opus and LiveKit.");

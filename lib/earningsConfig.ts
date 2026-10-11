@@ -14,21 +14,20 @@
 export const COIN_TO_NGN = 6;
 
 /** Creator's share of each income stream. Coin unlocks / tips / Platinum follow the payout spec;
- * NOTE these do not match the published Creator Agreement page (app/creator-agreement/page.tsx:
- * 70% unlocks, 85% tips, 60% Platinum pool, 0% feed ads) — reconcile one or the other before the
- * first real payout. */
+ * These MUST match the published Creator Agreement; historical transactions
+ * remain immutable and require explicit reconciliation if earlier splits differed. */
 export const CREATOR_SPLITS = {
   coinUnlocks: 0.7,
   /** Tips are ALREADY credited to the creator at this share when the tip is sent
    * (app/api/tip-creator/route.ts), so the tip transaction amount is used as-is, not re-split. */
-  tips: 0.65,
-  adRevenue: 0.6,
-  platinumPool: 0.7,
+  tips: 0.85,
+  adRevenue: 0, // Launch-period Feed ads and boosts stay with platform, per published Creator Agreement.
+  platinumPool: 0.6,
 } as const;
 
-/** Share of a period's Platinum subscription revenue that goes into the creator pool, divided among
- * creators in proportion to Platinum members' reads of their work. Not defined anywhere in the
- * product spec — 30% is a placeholder to be confirmed. */
+/** Portion of gross subscription receipts allocated to the monthly read-based pool
+ * before the 60% creator share. This 30% policy still needs business/legal confirmation
+ * before the first real payout. */
 export const PLATINUM_POOL_PERCENT = 0.3;
 
 export function formatNGN(amount: number): string {

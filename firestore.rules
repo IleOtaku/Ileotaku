@@ -1177,11 +1177,8 @@ service cloud.firestore {
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["boostLevel", "boostExpiresAt", "forYouScore"])
             && request.resource.data.boostLevel == 0
             && request.resource.data.boostExpiresAt == null)
-          // Missing Features sprint, Part 9 — votePoll() (lib/creatorFeed.ts) rewrites the whole
-          // `options` array to move/add the caller's own vote; any signed-in user, since a poll's
-          // whole point is other people voting on it. The vote-ownership dance itself (moving
-          // rather than duplicating a voter's entry) is enforced in application code, not here —
-          // matching this ruleset's existing trust level for engagement-counter carve-outs above.
+          // Poll voting goes exclusively through /api/feed/vote (Admin SDK); no
+          // ordinary client, including the post author, may rewrite the options array.
           // Missing Features sprint, Part 13 — featureFanArt() sets isFeaturedFanArt, but only
           // the TAGGED SERIES' own author may do it (not just any signed-in user, unlike the
           // engagement carve-outs above) — a get() on the series this fan art is tagged to.
