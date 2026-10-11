@@ -40,7 +40,7 @@ import { getHistory, getUserProfile, updateUserPrefs } from "@/lib/firestore";
 import { ensureReferralCode, referralLink } from "@/lib/referrals";
 import { getMyBugReports } from "@/lib/admin";
 import { LANGUAGE_OPTIONS, setStoredLocale, type AppLocale } from "@/lib/i18n";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   getNotificationPermissionStatus,
   requestNotificationPermission,
@@ -143,6 +143,7 @@ export default function SettingsTab() {
   const notifPrefs: NotificationCategoryPreferences = profile?.notificationPreferences ?? {};
   const isPlatinum = profile?.isPlatinum === true;
   const tLanguage = useTranslations("settings");
+  const activeLocale = useLocale();
   const [myBugReports, setMyBugReports] = useState<BugReport[]>([]);
   const [pushStatus, setPushStatus] = useState<NotificationPermissionStatus>("default");
   const [requestingPush, setRequestingPush] = useState(false);
@@ -700,7 +701,7 @@ export default function SettingsTab() {
         <div className="rounded-2xl border border-bg4 bg-bg2 p-5">
           <Select
             label={tLanguage("language")}
-            value={profile?.language ?? "en"}
+            value={activeLocale}
             onChange={async (e) => {
               const next = e.target.value as AppLocale;
               setStoredLocale(next);
