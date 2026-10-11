@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useUiText } from "@/lib/uiCopy";
 import { AnimatePresence, motion } from "framer-motion";
 import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
 import Navbar from "@/components/layout/Navbar";
@@ -63,6 +64,7 @@ const DEFAULT_PREFS: ReadingPreferences = {
 
 /** Main reader client: owns all state, wires the four reader panels together, handles mobile chrome. */
 export default function ReaderClient() {
+  const ui = useUiText();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, profile } = useAuth();
@@ -732,7 +734,7 @@ function MobileDetailsSheet({
                     </button>
                   ))}
                   {chapters.length === 0 && (
-                    <p className="px-3 py-2 font-noto text-xs text-muted">No chapters yet.</p>
+                    <p className="px-3 py-2 font-noto text-xs text-muted">{ui("No chapters yet.")}</p>
                   )}
                 </div>
               </div>
