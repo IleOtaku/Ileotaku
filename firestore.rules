@@ -1156,7 +1156,8 @@ service cloud.firestore {
           || !request.resource.data.diff(resource.data).affectedKeys().hasAny(["boostLevel", "boostExpiresAt"])
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["boostLevel", "boostExpiresAt", "forYouScore"])
             && request.resource.data.boostLevel == 0 && request.resource.data.boostExpiresAt == null))
-        && (resource.data.uid == request.auth.uid
+        && ((resource.data.uid == request.auth.uid
+             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["options"]))
           || isAdmin()
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["likes", "forYouScore"])
           // Sprint "Polish-2" Part 8: profileVisitsFromPost (trackProfileVisit's renamed field —
@@ -1181,7 +1182,6 @@ service cloud.firestore {
           // whole point is other people voting on it. The vote-ownership dance itself (moving
           // rather than duplicating a voter's entry) is enforced in application code, not here —
           // matching this ruleset's existing trust level for engagement-counter carve-outs above.
-          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["options"])
           // Missing Features sprint, Part 13 — featureFanArt() sets isFeaturedFanArt, but only
           // the TAGGED SERIES' own author may do it (not just any signed-in user, unlike the
           // engagement carve-outs above) — a get() on the series this fan art is tagged to.
