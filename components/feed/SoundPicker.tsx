@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Check, Loader2, Music, Music2, Pause, Pencil, Play, Search, Trash2, Upload, X } from "lucide-react";
 import { Modal } from "@/components/ui";
+import SoundClipEditor from "./SoundClipEditor";
+import { trimLocalAudio } from "@/lib/audioTrim";
 import { useAuth } from "@/hooks/useAuth";
 import { cn, stringToColor } from "@/lib/utils";
 import {
@@ -73,6 +75,18 @@ export default function SoundPicker({ open, onClose, selected, onSelect, zIndex 
   const [mySoundsLoading, setMySoundsLoading] = useState(true);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [uploadTrimStart, setUploadTrimStart] = useState(0);
+  const [uploadTrimEnd, setUploadTrimEnd] = useState<number | undefined>();
+  const [pendingDuration, setPendingDuration] = useState(0);
+  const [pendingUrl, setPendingUrl] = useState("");
+
+  useEffect(() => {
+    if (!pendingFile) { setPendingUrl(""); return; }
+    const url = URL.createObjectURL(pendingFile);
+    setPendingUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pendingFile]);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
 
@@ -162,21 +176,33 @@ export default function SoundPicker({ open, onClose, selected, onSelect, zIndex 
     onClose();
   }
 
-  async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !user) return;
+    if (file.size > 10 * 1024 * 1024) { toast.error("Choose a sound under 10MB."); return; }
+    setPendingFile(file);
+    setUploadTrimStart(0);
+    setUploadTrimEnd(undefined);
+  }
+
+  async function commitSoundUpload(trimmed: boolean) {
+    if (!pendingFile || !user) return;
     setUploadProgress(0);
     try {
+      const file = trimmed
+        ? await trimLocalAudio(pendingFile, uploadTrimStart, uploadTrimEnd ?? Math.min(60, pendingDuration || 60))
+        : pendingFile;
       await uploadSoundToLibrary(
         user.uid,
         file,
-        file.name.replace(/\.[^.]+$/, ""),
+        pendingFile.name.replace(/\.[^.]+$/, ""),
         profile?.displayName ?? "A creator",
         profile?.handle ?? user.uid,
         setUploadProgress
       );
-      toast.success("Sound uploaded!");
+      toast.success(trimmed ? "Trimmed sound uploaded!" : "Sound uploaded!");
+      setPendingFile(null);
       const fresh = await getCreatorSounds(user.uid);
       setMySounds(fresh);
     } catch (err) {
@@ -468,6 +494,20 @@ export default function SoundPicker({ open, onClose, selected, onSelect, zIndex 
               onChange={handleUpload}
               className="hidden"
             />
+
+            {pendingFile && pendingUrl && (
+              <div className="rounded-2xl border border-gold/30 bg-gold/5 p-3">
+                <p className="truncate font-syne text-xs text-text">{pendingFile.name}</p>
+                <audio className="hidden" src={pendingUrl} preload="metadata" onLoadedMetadata={e => { if (Number.isFinite(e.currentTarget.duration)) setPendingDuration(e.currentTarget.duration); }} />
+                <SoundClipEditor src={pendingUrl} start={uploadTrimStart} end={uploadTrimEnd}
+                  onChange={(start, end) => { setUploadTrimStart(start); setUploadTrimEnd(end); }} />
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" className="btn-primary text-xs" disabled={uploadProgress !== null} onClick={() => void commitSoundUpload(true)}>Upload trimmed clip</button>
+                  <button type="button" className="btn-ghost text-xs" disabled={uploadProgress !== null} onClick={() => void commitSoundUpload(false)}>Upload original</button>
+                  <button type="button" className="btn-ghost text-xs" onClick={() => setPendingFile(null)}>Cancel</button>
+                </div>
+              </div>
+            )}
 
             {mySoundsLoading ? (
               <div className="flex justify-center py-8">
