@@ -1,0 +1,17 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const read = file => fs.readFileSync(file, "utf8");
+const route = read("app/api/feed/vote/route.ts");
+const client = read("lib/creatorFeed.ts");
+const rules = read("firestore.rules");
+assert.ok(route.includes("authenticate(request)"));
+assert.ok(route.includes('post.type !== "poll"'));
+assert.ok(route.includes("tx.update(ref, { options })"));
+assert.ok(route.includes("v !== caller.uid"), "Must remove prior vote before moving a choice.");
+assert.ok(route.includes("voters.push(caller.uid)"), "Must attribute choice to auth user.");
+assert.ok(route.includes("Date.parse(String(post.expiresAt)) <= Date.now()"), "Expired polls must be closed.");
+assert.ok(client.includes('fetch("/api/feed/vote"'), "Browser must call trusted vote endpoint.");
+assert.ok(!rules.includes('hasOnly(["options"])'), "No direct-client vote-array rewrite.");
+assert.ok(rules.includes('!request.resource.data.diff(resource.data).affectedKeys().hasAny(["options"])'), "Even poll authors cannot forge votes.");
+console.log("Server-authoritative Feed poll vote guards passed.");
