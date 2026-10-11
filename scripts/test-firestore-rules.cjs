@@ -102,6 +102,9 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       uid:"platinum-publisher",forYouEligible:true,boostLevel:0,boostExpiresAt:null,videoResolution:"4k"
     }));
 
+    await assertFails(updateDoc(doc(reader,"creatorFeed","reader-standard"), { videoResolution:"4k" }));
+    await assertSucceeds(updateDoc(doc(platinum,"creatorFeed","platinum-4k"), { videoResolution:"2k" }));
+
     await assertFails(updateDoc(doc(reader,"users","reader"), { coins: 99999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralCount: 99 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralCoins: 999 }));
