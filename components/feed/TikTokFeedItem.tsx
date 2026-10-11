@@ -48,7 +48,7 @@ import {
   unsavePost,
 } from "@/lib/creatorFeed";
 import { getUserProfile } from "@/lib/firestore";
-import { downloadMediaDirect } from "@/lib/videoDownload";
+import { usePostDownload } from "@/hooks/usePostDownload";
 import { recordFeedSignal } from "@/lib/feedPreferences";
 import { formatPostTimestamp, getUserProfileUrl, stringToColor } from "@/lib/utils";
 import type { CreatorPost } from "@/types";
@@ -91,6 +91,7 @@ export interface TikTokFeedItemProps {
  */
 function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInterested }: TikTokFeedItemProps) {
   const { user, profile } = useAuth();
+  const { download: downloadPost, downloading: downloadingPost, canDownload } = usePostDownload(post);
   const { effectiveMuted, soundReady, volume, currentVideoId, playVideo, pauseVideo } = useFeedAudio();
 
   const [likes, setLikes] = useState(post.likes);
@@ -397,9 +398,10 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
     <div
       ref={containerRef}
       data-feed-slide
+      data-ileotaku-feed-video={isVideo ? "true" : undefined}
       className="relative isolate h-full min-h-0 w-full shrink-0 snap-start snap-always overflow-hidden bg-[#060606] md:rounded-[27px]"
       onClick={handleContainerClick}
-      onContextMenu={e => { if (!isVideo) return; e.preventDefault(); const rect = e.currentTarget.getBoundingClientRect(); setContextMenu({ x: Math.max(8, Math.min(e.clientX - rect.left, rect.width - 238)), y: Math.max(8, Math.min(e.clientY - rect.top, rect.height - 310)) }); }}
+      onContextMenu={e => { if (!isVideo) return; e.preventDefault(); e.stopPropagation(); setMenuOpen(false); const rect = e.currentTarget.getBoundingClientRect(); setContextMenu({ x: Math.max(8, Math.min(e.clientX - rect.left, rect.width - 238)), y: Math.max(8, Math.min(e.clientY - rect.top, rect.height - 310)) }); }}
     >
       {/* ---------------------------- Media layer ---------------------------- */}
       {externalSound && <audio ref={soundtrackRef} src={post.soundUrl} preload="metadata" loop muted={effectiveMuted} onTimeUpdate={loopSoundSegment} onError={() => { if (!soundErrorShownRef.current && inView) { soundErrorShownRef.current = true; toast.error("This soundtrack is unavailable."); } }} aria-hidden="true" /> }
@@ -657,8 +659,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
                       <label className="flex items-center justify-between gap-1 py-2 text-[11px] text-white">
                         Auto scroll <input type="checkbox" checked={autoScroll} onChange={e => setAutoScroll(e.target.checked)} className="accent-clay" />
                       </label>
-                      {!post.disableDownloads && post.videoUrl && (
-                        <button type="button" className="w-full py-2 text-left text-[11px] text-white hover:text-gold" onClick={() => { void downloadMediaDirect(post.videoUrl!, "ileotaku-video.mp4"); setMenuOpen(false); }}>Download video</button>
+                      {canDownload && isVideo && (
+                        <button type="button" className="w-full py-2 text-left text-[11px] text-white hover:text-gold" onClick={() => { void downloadPost(); setMenuOpen(false); }} disabled={downloadingPost}>Download video</button>
                       )}
                       <button type="button" className="w-full py-2 text-left text-[11px] text-white hover:text-gold" onClick={() => {
                         const v = videoRef.current;
@@ -697,7 +699,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
               setContextMenu(null);
             }}>Floating player</button>
             {!post.disableDownloads && post.videoUrl && (
-              <button type="button" onClick={() => { void downloadMediaDirect(post.videoUrl!, "ileotaku-video.mp4"); setContextMenu(null); }}
+              <button type="button" onClick={() => { void downloadPost(); setContextMenu(null); }} disabled={downloadingPost}
                 className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs hover:bg-white/10">Download video</button>
             )}
             <button type="button" onClick={() => { setShareOpen(true); setContextMenu(null); }} className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs hover:bg-white/10">Share video</button>
