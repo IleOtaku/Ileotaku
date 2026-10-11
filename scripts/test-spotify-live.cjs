@@ -25,7 +25,7 @@ assert.doesNotMatch(card, /startNowPlayingSync\(/, "Card must not create duplica
 assert.match(card, /data-testid="spotify-progress"/);
 assert.match(card, /data-testid="spotify-playback-status"/);
 assert.match(card, /aria-valuenow=/);
-assert.match(card, /Paused/);
+assert.match(card, /t\("pausedShort"\)/, "Paused playback status must use the selected language");
 assert.match(card, /data\.syncedAtMs/);
 assert.match(card, /Join Spotify Jam/);
 assert.match(card, /api\/spotify\/live/);
