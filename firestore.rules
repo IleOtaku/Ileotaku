@@ -960,7 +960,15 @@ service cloud.firestore {
             // Read receipts (Platinum) — markMessageSeen/markAllMessagesSeen, lib/dms.ts. Any
             // participant; trusts the calling app to only ever arrayUnion its own uid, same
             // precedent as the reactions branch just above (no per-entry validation there either).
-            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["seenBy"])
+            || (resource.data.senderId != request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["seenBy"])
+              // Only append YOUR OWN receipt; do not overwrite earlier viewers
+              // or forge another participant's read confirmation.
+              && request.resource.data.seenBy is list
+              && request.resource.data.seenBy.size() == resource.data.get("seenBy", []).size() + 1
+              && request.resource.data.seenBy.hasAll(resource.data.get("seenBy", []))
+              && request.resource.data.seenBy[request.resource.data.seenBy.size() - 1].uid == request.auth.uid
+              && request.resource.data.seenBy[request.resource.data.seenBy.size() - 1].seenAt is string)
             // View-once/timed/multi-view/daily bookkeeping (recordMessageView) — any participant,
             // since the recipient opening it is exactly who needs to write this.
             || (resource.data.get("privateMedia", null) == null
@@ -1177,8 +1185,8 @@ service cloud.firestore {
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["boostLevel", "boostExpiresAt", "forYouScore"])
             && request.resource.data.boostLevel == 0
             && request.resource.data.boostExpiresAt == null)
-          // Poll voting goes exclusively through /api/feed/vote (Admin SDK); no
-          // ordinary client, including the post author, may rewrite the options array.
+          // Poll votes use the authenticated server Admin SDK only; even post authors
+          // cannot rewrite voter lists or totals directly.
           // Missing Features sprint, Part 13 — featureFanArt() sets isFeaturedFanArt, but only
           // the TAGGED SERIES' own author may do it (not just any signed-in user, unlike the
           // engagement carve-outs above) — a get() on the series this fan art is tagged to.

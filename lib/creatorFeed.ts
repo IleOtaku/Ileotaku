@@ -644,11 +644,8 @@ export async function likePost(uid: string, postId: string, currentlyLiked: bool
   }
 }
 
-/** Missing Features sprint, Part 9 — casts (or changes) `uid`'s vote on a poll post. One vote per
- * user: voting for a different option moves it rather than adding a second vote, and voting for
- * the same option again is a no-op. Read-modify-write rather than arrayUnion/increment, since
- * moving a vote needs to touch two array entries (remove from the old option, add to the new) in
- * one consistent write. */
+/** Casts/changes a vote through a server-authorized Firestore transaction.
+ * The caller's uid and all vote tallies are decided by the server, not this client. */
 export async function votePoll(postId: string, optionIndex: number, uid: string): Promise<void> {
   try {
     const current = auth.currentUser;

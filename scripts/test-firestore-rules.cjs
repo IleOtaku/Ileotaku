@@ -23,11 +23,11 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       await setDoc(doc(db,"users","admin"), { isAdmin: true, adminType: "super", coins: 0 });
       await setDoc(doc(db,"creatorWorks","work"), { creatorId: "creator", status: "published", title: "Demo" });
       await setDoc(doc(db,"creatorWorks","pending-work"), { creatorId: "creator", status: "pending", title: "Private" });
-      await setDoc(doc(db,"series","pending-work","draftChapters","sample"), { chapterNumber:1, title:"Review draft", images:[], content:"Draft", coinPrice:0, savedAt:"2026-10-10" });
       await setDoc(doc(db,"creatorFeed","poll-security"), {
         uid:"creator",type:"poll",content:"Who wins?",forYouEligible:false,
         options:[{text:"A", votes:0, votedBy:[]},{text:"B", votes:0, votedBy:[]}]
       });
+      await setDoc(doc(db,"series","pending-work","draftChapters","sample"), { chapterNumber:1, title:"Review draft", images:[], content:"Draft", coinPrice:0, savedAt:"2026-10-10" });
       await setDoc(doc(db,"conversations","group"), {
         type:"group", creatorUid:"creator", participants:["creator","reader"],
         adminUids:["creator"], participantNames:{creator:"Creator",reader:"Reader"},
