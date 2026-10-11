@@ -666,6 +666,27 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
                       <ReportButton targetType="post" targetId={post.id} targetUserId={post.uid} label="Report post" />
                     </div>
                   )}
+                  {isVideo && (
+                    <div className="mt-2 border-t border-white/15 px-2 pt-2">
+                      <p className="mb-2 font-noto text-[10px] text-white/60">Playback speed</p>
+                      <div className="mb-2 flex gap-1">
+                        {[0.75, 1, 1.25, 1.5, 2].map(rate => (
+                          <button type="button" key={rate} onClick={() => { setSpeed(rate); setMenuOpen(false); }}
+                            aria-label={`Playback speed ${rate}x`}
+                            className={`flex-1 rounded-full py-1 font-mono text-[10px] ${speed === rate ? "bg-white text-black" : "bg-white/10 text-white"}`}>{rate}×</button>
+                        ))}
+                      </div>
+                      <label className="flex items-center justify-between gap-1 py-2 text-[11px] text-white">
+                        Auto scroll <input type="checkbox" checked={autoScroll} onChange={e => setAutoScroll(e.target.checked)} className="accent-clay" />
+                      </label>
+                      <button type="button" className="w-full py-2 text-left text-[11px] text-white hover:text-gold" onClick={() => {
+                        const v = videoRef.current;
+                        if (v && "requestPictureInPicture" in v) void v.requestPictureInPicture().catch(() => toast.error("Floating player unavailable."));
+                        else toast.error("Your browser does not support floating video.");
+                        setMenuOpen(false);
+                      }}>Floating player</button>
+                    </div>
+                  )}
                 </div>
               </>
             )}
