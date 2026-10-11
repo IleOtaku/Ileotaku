@@ -54,11 +54,11 @@ export default function SoundClipEditor({
       </div>
       <div className="grid grid-cols-2 gap-3">
         <label className="font-noto text-[11px] text-muted">Start {start.toFixed(1)}s
-          <input aria-label="Sound clip start" type="range" className="mt-1 w-full accent-clay" min={0} max={Math.max(0, upper - 1)} step={0.5}
-            value={start} onChange={e => onChange(Number(e.target.value), upper)} />
+          <input aria-label="Sound clip start" type="range" className="mt-1 w-full accent-clay" min={0} max={Math.max(0, max - 1)} step={0.5}
+            value={start} onChange={e => { const next = Number(e.target.value); onChange(next, Math.min(max, next + Math.min(maxLength, Math.max(1, upper - start)))); }} />
         </label>
         <label className="font-noto text-[11px] text-muted">End {upper.toFixed(1)}s
-          <input aria-label="Sound clip end" type="range" className="mt-1 w-full accent-clay" min={Math.min(max, start + 1)} max={max} step={0.5}
+          <input aria-label="Sound clip end" type="range" className="mt-1 w-full accent-clay" min={Math.min(max, start + 1)} max={Math.min(max, start + maxLength)} step={0.5}
             value={Math.min(upper, max)} onChange={e => onChange(start, Number(e.target.value))} />
         </label>
       </div>
