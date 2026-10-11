@@ -1,21 +1,10 @@
 /**
- * Downloads — and the ONLY place a watermark is ever applied.
- *
- * The watermark is stamped at DOWNLOAD time, via a Cloudinary text-overlay transformation baked
- * into the fetched URL — never touching the original upload, so what a creator posted stays the
- * clean file regardless of anyone's download. DM media never goes through this: use
- * `downloadMediaDirect` — private conversations stay private and unmarked.
- *
- * Beta feedback bug: "the whole watermark thing is ass.... doesnt work... the video doesnt save
- * as mp4 and it doesnt save anything, just an empty file of 0b." The previous approach re-recorded
- * the video client-side (canvas.captureStream + MediaRecorder), which silently produced zero
- * frames whenever the tab lost focus, the decode stalled, or `video.play()` didn't win the
- * browser's autoplay gate in time — a real browser-API fragility, not something worth continuing
- * to chase. A Cloudinary overlay transformation is stamped server-side: no canvas, no
- * MediaRecorder, works in a backgrounded tab, and comes back as a real MP4 in every browser.
+ * Download-time watermarking only. Uploaded videos and private DM media stay untouched.
+ * Cloudinary performs MP4 transcoding and burns the watermark into video frames; CSS
+ * overlays are never used as a substitute (they vanish in the downloaded file).
  */
 
-/** Triggers a browser save of `blob` under `filename`. */
+/** Saves a verified video blob, releasing the temporary object URL after download starts. */
 function saveBlob(blob: Blob, filename: string): void {
   const objectUrl = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -24,14 +13,10 @@ function saveBlob(blob: Blob, filename: string): void {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  // Give the browser a beat to start the save before the URL is freed.
   setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
 }
 
-/** Simple download with no processing — used for DM media and for feed posts whose creator turned the
- * watermark off. Fetches as a blob (Cloudinary URLs are cross-origin, and a browser only honours the
- * `download` attribute on same-origin resources); if the fetch itself is blocked it falls back to
- * opening the file so the person can still save it manually. */
+/** Direct downloads remain available for DM media and for authors who opt out of watermarking. */
 export async function downloadMediaDirect(url: string, filename: string): Promise<void> {
   try {
     const response = await fetch(url);
@@ -42,25 +27,89 @@ export async function downloadMediaDirect(url: string, filename: string): Promis
   }
 }
 
-/** Inserts a Cloudinary text-overlay transformation (the platform name, bottom-right, semi-
- * transparent gold) right after `/upload/` in a Cloudinary video URL. Any other host's URL is
- * returned unchanged — there's no server-side transform to apply to a file Cloudinary never
- * hosted (a voice note, a non-Cloudinary DM upload, ...), so those just download as-is. */
-export function getWatermarkedVideoUrl(cloudinaryUrl: string): string {
-  if (!cloudinaryUrl.includes("res.cloudinary.com") || !cloudinaryUrl.includes("/upload/")) return cloudinaryUrl;
-  const watermarkText = encodeURIComponent("ILEOTAKU");
-  const overlay = `l_text:Arial_32_bold:${watermarkText},co_rgb:d4a843,o_70,g_south_east,x_20,y_20`;
-  return cloudinaryUrl.replace("/upload/", `/upload/${overlay}/`);
+/**
+ * The brand icon is already shipped as public/icon.png. Referencing the live app's image
+ * lets Cloudinary fetch the CURRENT icon without adding a second upload or requiring a
+ * Cloudinary API secret. Set NEXT_PUBLIC_APP_URL to the publicly reachable app domain;
+ * local development deliberately falls back to the public Vercel host.
+ */
+const BRAND_ORIGIN = (process.env.NEXT_PUBLIC_APP_URL ?? "https://ileotaku.vercel.app").replace(/\/$/, "");
+const BRAND_ICON_URL = `${BRAND_ORIGIN}/icon.png`;
+const BRAND_NAME = "ÍLÉOTAKU";
+const WATERMARK_STEP_SECONDS = 5;
+const MAX_TIMED_STEPS = 24;
+
+/** Cloudinary requires base64 (not percent-encoding) for remote image layer URLs. */
+function encodeRemoteImageUrl(url: string): string {
+  if (typeof btoa === "function") return btoa(url);
+  // In environments without btoa the watermark cannot be constructed safely.
+  throw new Error("The browser cannot encode the ÍléOtaku watermark.");
 }
 
-/** Downloads a feed video with the ÍléOtaku watermark stamped on it — see this file's own doc
- * comment for why this is a Cloudinary URL transform rather than client-side re-encoding. Rejects
- * (falling back to `downloadMediaDirect`, same as before) only when the source isn't a Cloudinary
- * URL at all, since there's no transform to apply in that case. */
-export async function downloadWatermarkedVideo(videoUrl: string, filename: string): Promise<void> {
-  const watermarked = getWatermarkedVideoUrl(videoUrl);
-  if (watermarked === videoUrl) throw new Error("This video isn't hosted on Cloudinary — nothing to watermark.");
+function watermarkSegments(duration?: number): Array<{ start: number; end?: number; right: boolean }> {
+  // Clip metadata is normally present. When absent, alternate twice then leave the
+  // watermark visible instead of letting it disappear after the final timed segment.
+  const steps = Number.isFinite(duration) && (duration ?? 0) > 0
+    ? Math.min(MAX_TIMED_STEPS, Math.max(1, Math.ceil(duration! / WATERMARK_STEP_SECONDS)))
+    : 3;
+  return Array.from({ length: steps }, (_, index) => ({
+    start: index * WATERMARK_STEP_SECONDS,
+    end: index < steps - 1 ? (index + 1) * WATERMARK_STEP_SECONDS : undefined,
+    right: index % 2 === 1,
+  }));
+}
+
+/**
+ * Builds a branded MP4 rendition with the real ÍléOtaku eye ICON stacked above
+ * the white ÍLÉOTAKU wordmark, switching bottom corners every five seconds.
+ * Each timing slice has TWO layers: a remote PNG and a text layer. Both use the
+ * same start/end window, so they move together rather than splitting apart.
+ *
+ * Cloudinary video layer syntax: l_fetch:<base64>/.../fl_layer_apply,g_...,so_,eo_
+ * Cloudinary processes these transformations at delivery time, not in the browser.
+ */
+export function getWatermarkedVideoUrl(cloudinaryUrl: string, duration?: number): string {
+  let url: URL;
+  try { url = new URL(cloudinaryUrl); }
+  catch { return cloudinaryUrl; }
+  if (url.protocol !== "https:" || url.hostname !== "res.cloudinary.com" ||
+    !url.pathname.includes("/video/upload/")) return cloudinaryUrl;
+
+  const image = `l_fetch:${encodeRemoteImageUrl(BRAND_ICON_URL)}`;
+  const title = `l_text:Arial_18_bold:${encodeURIComponent(BRAND_NAME)}`;
+  const layers = ["f_mp4"];
+  for (const { start, end, right } of watermarkSegments(duration)) {
+    const gravity = right ? "g_south_east" : "g_south_west";
+    const timing = [
+      ...(start > 0 ? [`so_${start}`] : []),
+      ...(end !== undefined ? [`eo_${end}`] : []),
+    ].join(",");
+    const placement = (x: number, y: number) =>
+      [`fl_layer_apply`, gravity, `x_${x}`, `y_${y}`, ...(timing ? [timing] : [])].join(",");
+    layers.push(
+      image,
+      "c_scale,w_54,o_82",
+      placement(46, 53),
+      title,
+      "co_rgb:ffffff,o_90",
+      placement(20, 18),
+    );
+  }
+  url.pathname = url.pathname.replace("/video/upload/", `/video/upload/${layers.join("/")}/`);
+  // The download extension and actual encoded format must both be MP4.
+  url.pathname = url.pathname.replace(/\.(webm|mov|m4v|avi|mkv)$/i, ".mp4");
+  return url.toString();
+}
+
+/** Never hand an unbranded copy to the browser if the branded export fails. */
+export async function downloadWatermarkedVideo(videoUrl: string, filename: string, duration?: number): Promise<void> {
+  const watermarked = getWatermarkedVideoUrl(videoUrl, duration);
+  if (watermarked === videoUrl) throw new Error("This source cannot be watermarked by Cloudinary.");
   const response = await fetch(watermarked);
-  if (!response.ok) throw new Error(`Couldn't prepare the watermarked video (HTTP ${response.status}).`);
-  saveBlob(await response.blob(), `${filename}_ileotaku.mp4`);
+  if (!response.ok) throw new Error(`Couldn't render the branded video (HTTP ${response.status}).`);
+  const blob = await response.blob();
+  if (blob.size < 1024 || (!blob.type.includes("video") && blob.type !== "application/octet-stream")) {
+    throw new Error("The branded video did not render as a playable media file.");
+  }
+  saveBlob(blob, `${filename}_ileotaku.mp4`);
 }

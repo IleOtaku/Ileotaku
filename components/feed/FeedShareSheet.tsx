@@ -140,7 +140,7 @@ export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetPr
     if (!post.videoUrl || sharingWhatsApp) return;
     setSharingWhatsApp(true);
     try {
-      const transformed = getWatermarkedVideoUrl(post.videoUrl);
+      const transformed = getWatermarkedVideoUrl(post.videoUrl, Math.min(post.videoDuration ?? 30, 30));
       if (transformed === post.videoUrl) throw new Error("This video cannot be watermarked for sharing.");
       // WhatsApp Status only accepts media through the OS share sheet, not a
       // publicly available URL that forces its Status composer open.

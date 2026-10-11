@@ -7,7 +7,7 @@ import { downloadMediaDirect, downloadWatermarkedVideo } from "@/lib/videoDownlo
 import { getUserProfile } from "@/lib/firestore";
 import type { CreatorPost } from "@/types";
 
-type DownloadablePost = Pick<CreatorPost, "id" | "uid" | "handle" | "content" | "videoUrl" | "attachments" | "disableDownloads">;
+type DownloadablePost = Pick<CreatorPost, "id" | "uid" | "handle" | "content" | "videoUrl" | "videoDuration" | "attachments" | "disableDownloads">;
 
 function safeName(post: DownloadablePost): string {
   const base = post.content
@@ -21,7 +21,7 @@ function safeName(post: DownloadablePost): string {
 /** Download for a feed post's media, used by BOTH the post's three-dot menu and the share sheet so there is
  * no way to get an unmarked copy through the other door.
  *
- * Videos are watermarked (ÍléOtaku eye + name + the creator's @handle) at download time, in the browser,
+ * Videos are branded with the ÍléOtaku icon stacked over its white name at download time,
  * unless the CREATOR turned "Add watermark to downloads" off — that's the post author's setting, so it's
  * read from their profile, not the downloader's. Photos are never watermarked. The author's own
  * downloads are never blocked, and posts with downloads disabled hide the option for everyone else. */
@@ -33,7 +33,7 @@ export function usePostDownload(post: DownloadablePost) {
   const canDownload = !!mediaUrl && (!post.disableDownloads || post.uid === user?.uid);
 
   async function download() {
-    if (!mediaUrl || downloading) return;
+    if (!mediaUrl || downloading || !canDownload) return;
     setDownloading(true);
     const toastId = `download-${post.id}`;
     try {
@@ -51,12 +51,11 @@ export function usePostDownload(post: DownloadablePost) {
 
       toast.loading("Preparing download...", { id: toastId });
       try {
-        await downloadWatermarkedVideo(post.videoUrl, safeName(post));
+        await downloadWatermarkedVideo(post.videoUrl, safeName(post), post.videoDuration);
         toast.success("Downloaded with the ÍléOtaku watermark.", { id: toastId });
       } catch (error) {
         console.error("[download] watermark failed:", error);
-        toast.error("Couldn't add the watermark — downloading the original instead.", { id: toastId });
-        await downloadMediaDirect(post.videoUrl, `${safeName(post)}.mp4`);
+        toast.error("Couldn't add the ÍléOtaku watermark. Please try again.", { id: toastId });
       }
     } catch {
       toast.error("Couldn't download this.", { id: toastId });

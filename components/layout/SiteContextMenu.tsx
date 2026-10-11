@@ -32,14 +32,14 @@ export default function SiteContextMenu() {
   const [menu, setMenu] = useState<MenuState | null>(null);
 
   const onContextMenu = useCallback((event: MouseEvent) => {
-    // Capture phase makes prevention consistent even when child components
-    // call stopPropagation(). It cannot override browser chrome or the OS.
+    // Feed videos, DMs and protected media provide their own dedicated menus.
+    // The global site menu must not open on top of any of them.
     // Do not stop propagation: message bubbles need to open their EXISTING
     // DM-specific context menu in the React bubble handler.
     event.preventDefault();
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (target.closest('[data-ileotaku-menu], [data-ileotaku-dm-area], [data-ileotaku-private-media]')) {
+    if (target.closest('[data-ileotaku-menu], [data-ileotaku-dm-area], [data-ileotaku-private-media], [data-ileotaku-feed-video]')) {
       setMenu(null);
       return;
     }

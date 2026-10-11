@@ -937,7 +937,7 @@ export default function SettingsTab() {
               label="Add watermark to downloads"
             />
             <p className="font-noto text-[11px] text-muted">
-              When someone downloads one of your feed videos, the ÍléOtaku eye and your @handle are
+              When someone downloads one of your feed videos, the ÍléOtaku icon and name are
               stamped in the corner of their copy. Your uploaded video is never changed, and downloads
               from private messages are never watermarked. Turn this off to let people save the
               clean original.

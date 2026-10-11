@@ -1,0 +1,40 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const read = file => fs.readFileSync(file, "utf8");
+const globalMenu = read("components/layout/SiteContextMenu.tsx");
+const slide = read("components/feed/TikTokFeedItem.tsx");
+const card = read("components/feed/FeedPostCard.tsx");
+const hook = read("hooks/usePostDownload.ts");
+const watermark = read("lib/videoDownload.ts");
+const share = read("components/feed/FeedShareSheet.tsx");
+const settings = read("components/profile/SettingsTab.tsx");
+
+assert.match(globalMenu, /\[data-ileotaku-feed-video\]/, "The global context menu must not stack over Feed video menus.");
+assert.match(slide, /data-ileotaku-feed-video=\{isVideo \? "true" : undefined\}/);
+assert.match(card, /data-ileotaku-feed-video="true"/);
+assert.match(slide, /e\.preventDefault\(\); e\.stopPropagation\(\); setMenuOpen\(false\)/);
+assert.match(card, /e\.preventDefault\(\);\s+e\.stopPropagation\(\);\s+setMenuOpen\(true\);/);
+
+assert.match(slide, /usePostDownload\(post\)/, "All TikTok Feed downloads must go through the shared permission and branding hook.");
+assert.doesNotMatch(slide, /downloadMediaDirect|videoUrl!, "ileotaku-video/, "No direct/unwatermarked Feed video download should survive.");
+assert.match(slide, /canDownload && isVideo/, "Both context and mobile menu must respect author settings.");
+assert.match(slide, /downloadPost\(\)/);
+assert.match(card, /usePostDownload\(post\)/);
+assert.match(share, /usePostDownload\(post\)/);
+assert.match(share, /getWatermarkedVideoUrl\(post\.videoUrl, Math\.min\(/);
+assert.match(hook, /post\.videoDuration\)/, "Timed watermark must use the video's real duration.");
+assert.doesNotMatch(hook, /downloading the original instead/, "No clean fallback when watermark generation fails.");
+
+assert.match(watermark, /BRAND_ICON_URL.*icon\.png/, "Use the existing genuine ÍléOtaku icon.");
+assert.match(watermark, /l_fetch:/, "Cloudinary must burn the icon into exported video frames.");
+assert.match(watermark, /l_text:Arial_18_bold:/, "The text must appear as a second overlay under the icon.");
+assert.match(watermark, /const BRAND_NAME = "ÍLÉOTAKU"/);
+assert.match(watermark, /g_south_east.*g_south_west|right \? "g_south_east" : "g_south_west"/);
+assert.match(watermark, /so_\$\{start\}/);
+assert.match(watermark, /eo_\$\{end\}/);
+assert.match(watermark, /f_mp4/, "MP4 export is required.");
+assert.match(watermark, /blob\.size < 1024/, "Reject 0-byte and error-page downloads.");
+assert.doesNotMatch(watermark, /co_rgb:d4a843|encodeURIComponent\("ILEOTAKU"\)/, "Remove the old gold/text-only watermark.");
+assert.match(settings, /the ÍléOtaku icon and name are/);
+console.log("One Feed right-click menu, consistent gated downloads and stacked moving watermark: checks passed.");
