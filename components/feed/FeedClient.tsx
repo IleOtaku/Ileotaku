@@ -54,6 +54,7 @@ export default function FeedClient() {
   const [followedTags, setFollowedTags] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [composerOpen, setComposerOpen] = useState(false);
+  const [feedActive, setFeedActive] = useState(true);
   const [fanArtSeries, setFanArtSeries] = useState<{ id: string; title: string } | undefined>(undefined);
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -69,6 +70,22 @@ export default function FeedClient() {
   // means the callback's identity — and the refetch — now only changes when the follow list
   // actually does.
   const followingKey = followingIds.join(",");
+
+  // Pausing on a background tab also stops attached audio and watch-time accrual.
+  useEffect(() => {
+    const sync = () => setFeedActive(document.visibilityState === "visible" && document.hasFocus());
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("blur", sync);
+    window.addEventListener("focus", sync);
+    window.addEventListener("pagehide", sync);
+    sync();
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("blur", sync);
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("pagehide", sync);
+    };
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -374,7 +391,7 @@ export default function FeedClient() {
             <>
               {visiblePosts.map((post, index) => (
                 <div key={post.id} className="contents">
-                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} />
+                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} feedActive={feedActive && !composerOpen} />
                   {(index + 1) % 6 === 0 && <NativeAdCard location="feed" />}
                 </div>
               ))}
