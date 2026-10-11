@@ -7,7 +7,7 @@ import { downloadMediaDirect, downloadWatermarkedVideo } from "@/lib/videoDownlo
 import { getUserProfile } from "@/lib/firestore";
 import type { CreatorPost } from "@/types";
 
-type DownloadablePost = Pick<CreatorPost, "id" | "uid" | "handle" | "content" | "videoUrl" | "attachments" | "disableDownloads">;
+type DownloadablePost = Pick<CreatorPost, "id" | "uid" | "handle" | "content" | "videoUrl" | "videoDuration" | "attachments" | "disableDownloads">;
 
 function safeName(post: DownloadablePost): string {
   const base = post.content
@@ -51,12 +51,11 @@ export function usePostDownload(post: DownloadablePost) {
 
       toast.loading("Preparing download...", { id: toastId });
       try {
-        await downloadWatermarkedVideo(post.videoUrl, safeName(post));
+        await downloadWatermarkedVideo(post.videoUrl, safeName(post), post.videoDuration);
         toast.success("Downloaded with the ÍléOtaku watermark.", { id: toastId });
       } catch (error) {
         console.error("[download] watermark failed:", error);
-        toast.error("Couldn't add the watermark — downloading the original instead.", { id: toastId });
-        await downloadMediaDirect(post.videoUrl, `${safeName(post)}.mp4`);
+        toast.error("Couldn\'t add the ÍléOtaku watermark. Please try again.", { id: toastId });
       }
     } catch {
       toast.error("Couldn't download this.", { id: toastId });
