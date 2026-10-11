@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useUiText } from "@/lib/uiCopy";
 import { ArrowRight, BookOpen, Compass, Plus, Sparkles, Users } from "lucide-react";
 import NativeAdCard from "@/components/ads/NativeAdCard";
 import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
@@ -65,6 +66,7 @@ function HomeSkeleton() {
 /** Home page: full landing pitch when signed out, a personalised feed when signed in. */
 export default function HomeClient({ trendingSlot, africanOriginals }: HomeClientProps) {
   const { user, profile, loading } = useAuth();
+  const ui = useUiText();
   // Beta feedback: "Add a plus icon floating in our home screen so we can add stories with it
   // too." Declared here, above the early returns below, since hooks can't be called conditionally.
   const [createStoryOpen, setCreateStoryOpen] = useState(false);
@@ -97,10 +99,10 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
   return (
     <div className="relative mx-auto w-full min-w-0 max-w-7xl px-3 py-6 sm:px-6 sm:py-9">
       <PropellerAdsScript placement="home" />
-      <section className="mb-7 overflow-hidden rounded-3xl border border-gold/20 bg-bg2/50 px-3 py-4 sm:p-5" aria-label="Community stories">
+      <section className="mb-7 overflow-hidden rounded-3xl border border-gold/20 bg-bg2/50 px-3 py-4 sm:p-5" aria-label={ui("Community stories")}>
         <div className="mb-3 flex items-center gap-2">
           <span className="h-1.5 w-1.5 rounded-full bg-clay" />
-          <p className="font-syne text-[11px] font-bold uppercase tracking-[.2em] text-gold">Stories from your circle</p>
+          <p className="font-syne text-[11px] font-bold uppercase tracking-[.2em] text-gold">{ui("Stories from your circle")}</p>
         </div>
         <StoriesBar />
       </section>
@@ -109,7 +111,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       <button
         type="button"
         onClick={() => setCreateStoryOpen(true)}
-        aria-label="Add a story"
+        aria-label={ui("Add a story")}
         title="Create a story"
         className="fixed bottom-20 right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-gold/30 bg-clay text-ivory shadow-[0_8px_32px_rgba(0,0,0,.45)] transition-transform hover:scale-105 sm:bottom-6 sm:right-6"
       >
@@ -155,7 +157,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
               ) : (
                 <div className="flex aspect-[4/5] flex-col items-center justify-center gap-3 rounded-2xl border border-gold/20 bg-gradient-to-br from-clay/20 to-bg3 p-5 text-center">
                   <BookOpen className="h-14 w-14 text-gold" />
-                  <span className="font-cinzel text-xl text-ivory">Discover the next chapter</span>
+                  <span className="font-cinzel text-xl text-ivory">{ui("Discover the next chapter")}</span>
                 </div>
               )}
             </div>
@@ -173,7 +175,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
 
       <section className="mt-8 rounded-3xl border border-bg4/70 bg-bg2/40 p-4 sm:p-6">
         <div className="mb-4 flex items-center justify-between">
-          <SectionEyebrow>Continue Reading</SectionEyebrow>
+          <SectionEyebrow>{ui("Continue Reading")}</SectionEyebrow>
           <Link href="/profile" className="font-syne text-xs text-gold hover:underline">
             View All
           </Link>
@@ -184,7 +186,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       <Reveal>
         <section className="mt-8">
           <div className="mb-4 flex items-center justify-between">
-            <SectionEyebrow>Creator Updates</SectionEyebrow>
+            <SectionEyebrow>{ui("Creator Updates")}</SectionEyebrow>
             <Link href="/feed" className="font-syne text-xs text-gold hover:underline">
               View All
             </Link>
@@ -198,15 +200,15 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       <Reveal>
         <section className="mt-8 grid gap-6 sm:grid-cols-3">
           <div>
-            <SectionEyebrow>Daily Spin</SectionEyebrow>
+            <SectionEyebrow>{ui("Daily Spin")}</SectionEyebrow>
             <CoinRoulette />
           </div>
           <div>
-            <SectionEyebrow>Keep Your Streak</SectionEyebrow>
+            <SectionEyebrow>{ui("Keep Your Streak")}</SectionEyebrow>
             <StreakCard />
           </div>
           <div>
-            <SectionEyebrow>Reading Goal</SectionEyebrow>
+            <SectionEyebrow>{ui("Reading Goal")}</SectionEyebrow>
             <MonthlyChallengeCard />
           </div>
         </section>
@@ -214,7 +216,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
 
       <Reveal>
         <section className="mt-8">
-          <SectionEyebrow>Friend Activity</SectionEyebrow>
+          <SectionEyebrow>{ui("Friend Activity")}</SectionEyebrow>
           <FriendActivity />
         </section>
       </Reveal>
@@ -222,7 +224,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       <Reveal>
         <section className="mt-8">
           <div className="mb-4 flex items-center justify-between">
-            <SectionEyebrow>Recommended for You 📖</SectionEyebrow>
+            <SectionEyebrow>{ui("Recommended for You 📖")}</SectionEyebrow>
           </div>
           <RecommendedForYouSection uid={user.uid} />
         </section>
@@ -231,7 +233,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       <Reveal>
         <section className="mt-8">
           <div className="mb-4 flex items-center justify-between">
-            <SectionEyebrow>Trending Today</SectionEyebrow>
+            <SectionEyebrow>{ui("Trending Today")}</SectionEyebrow>
             <Link href="/explore" className="font-syne text-xs text-gold hover:underline">
               View All
             </Link>
@@ -243,7 +245,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       <Reveal>
         <section className="mt-8">
           <div className="mb-4 flex items-center justify-between">
-            <SectionEyebrow>African Originals</SectionEyebrow>
+            <SectionEyebrow>{ui("African Originals")}</SectionEyebrow>
             <Link href="/explore" className="font-syne text-xs text-gold hover:underline">
               View All
             </Link>
@@ -290,7 +292,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       <Reveal>
         <section className="mt-8">
           <div className="mb-4 flex items-center justify-between">
-            <SectionEyebrow>Latest from Creators You Follow</SectionEyebrow>
+            <SectionEyebrow>{ui("Latest from Creators You Follow")}</SectionEyebrow>
             <Link href="/explore" className="font-syne text-xs text-gold hover:underline">
               View All
             </Link>
