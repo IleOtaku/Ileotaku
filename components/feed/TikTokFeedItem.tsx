@@ -90,7 +90,7 @@ export interface TikTokFeedItemProps {
  */
 function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInterested }: TikTokFeedItemProps) {
   const { user, profile } = useAuth();
-  const { effectiveMuted, volume, currentVideoId, playVideo, pauseVideo } = useFeedAudio();
+  const { effectiveMuted, soundReady, volume, currentVideoId, playVideo, pauseVideo } = useFeedAudio();
 
   const [likes, setLikes] = useState(post.likes);
   const [liking, setLiking] = useState(false);
@@ -135,6 +135,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const watchTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const burstKeyRef = useRef(0);
   const lastVideoTimeRef = useRef(0);
+  const soundErrorShownRef = useRef(false);
 
   const liked = !!user && likes.includes(user.uid);
   const isOwnPost = user?.uid === post.uid;
@@ -210,7 +211,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
       }
     } else audio.pause();
     return () => { audio.pause(); };
-  }, [externalSound, inView, feedActive, manuallyPaused, isPlayingVideo, isVideo, soundtrackStartsAt, soundtrackStopsAt]);
+  }, [externalSound, inView, feedActive, soundReady, manuallyPaused, isPlayingVideo, isVideo, soundtrackStartsAt, soundtrackStopsAt]);
 
   function syncSoundToVideo() {
     const video = videoRef.current;
@@ -421,7 +422,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
       onContextMenu={e => { if (!isVideo) return; e.preventDefault(); const rect = e.currentTarget.getBoundingClientRect(); setContextMenu({ x: Math.max(8, Math.min(e.clientX - rect.left, rect.width - 238)), y: Math.max(8, Math.min(e.clientY - rect.top, rect.height - 310)) }); }}
     >
       {/* ---------------------------- Media layer ---------------------------- */}
-      {externalSound && <audio ref={soundtrackRef} src={post.soundUrl} preload="metadata" loop muted={effectiveMuted} onTimeUpdate={loopSoundSegment} aria-hidden="true" /> }
+      {externalSound && <audio ref={soundtrackRef} src={post.soundUrl} preload="metadata" loop muted={effectiveMuted} onTimeUpdate={loopSoundSegment} onError={() => { if (!soundErrorShownRef.current && inView) { soundErrorShownRef.current = true; toast.error("This soundtrack is unavailable."); } }} aria-hidden="true" /> }
       {isVideo ? (
         // eslint-disable-next-line jsx-a11y/media-has-caption
         <video
