@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { useAuth } from "@/hooks/useAuth";
-import { getStoredLocale, isAppLocale, type AppLocale } from "@/lib/i18n";
+import { getStoredLocale, isAppLocale, LOCALE_CHANGE_EVENT, setStoredLocale, type AppLocale } from "@/lib/i18n";
 import en from "@/messages/en.json";
 import fr from "@/messages/fr.json";
 import yo from "@/messages/yo.json";
@@ -21,11 +21,25 @@ export default function I18nProvider({ children }: { children: React.ReactNode }
   const [locale, setLocale] = useState<AppLocale>("en");
 
   useEffect(() => {
-    setLocale(getStoredLocale());
+    const update = () => setLocale(getStoredLocale());
+    update();
+    window.addEventListener(LOCALE_CHANGE_EVENT, update);
+    // Cross-tab changes also apply to the current session.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === "ileotaku_language") update();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, update);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   useEffect(() => {
-    if (isAppLocale(profile?.language)) setLocale(profile.language);
+    if (isAppLocale(profile?.language)) {
+      setLocale(profile.language);
+      if (getStoredLocale() !== profile.language) setStoredLocale(profile.language);
+    }
   }, [profile?.language]);
 
   useEffect(() => {
