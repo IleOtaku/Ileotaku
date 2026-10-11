@@ -18,6 +18,7 @@ export default function GlobalSpotifyPlayer() {
   const [playing, setPlaying] = useState<NowPlaying | null>(null);
   const [shown, setShown] = useState(false);
   const [pinned, setPinned] = useState(false);
+  const [confirmUnpin, setConfirmUnpin] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [queue, setQueue] = useState<QueueTrack[]>([]);
   const [queueLoading, setQueueLoading] = useState(false);
@@ -37,6 +38,7 @@ export default function GlobalSpotifyPlayer() {
       if (key && key !== previousTrack.current && current?.isPlaying) {
         setShown(true);
         setExpanded(true);
+        setConfirmUnpin(false);
       }
       previousTrack.current = key || "idle";
     });
@@ -72,7 +74,7 @@ export default function GlobalSpotifyPlayer() {
 
   if (!user || !profile?.spotifyConnected || profile.showNowPlaying === false || !playing?.trackName) return null;
   if (!shown) return (
-    <button type="button" onClick={() => { setShown(true); setExpanded(true); setPinned(true); }}
+    <button type="button" onClick={() => { setShown(true); setExpanded(true); setPinned(true); setConfirmUnpin(false); }}
       className="fixed bottom-5 right-4 z-[115] inline-flex items-center gap-2 rounded-full border border-green-500/40 bg-[#101b15] px-3.5 py-2 font-syne text-xs text-green-300 shadow-xl transition-all hover:border-green-400 hover:bg-[#172b1d] sm:bottom-auto sm:right-5 sm:top-28"
       aria-label="Open Spotify mini player" data-testid="spotify-mini-open">
       <Headphones className="h-4 w-4" /> Spotify <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
@@ -108,13 +110,24 @@ export default function GlobalSpotifyPlayer() {
           <Headphones className="h-3.5 w-3.5" /> {playing.isPlaying ? "Now playing" : "Paused on Spotify"}
         </span>
         <div className="flex gap-1">
-          <button type="button" onClick={() => setPinned(p => !p)} title={pinned ? "Auto hide" : "Keep visible"}
-            aria-label={pinned ? "Unpin player" : "Pin player"} className="rounded-full px-2 py-1 font-noto text-[10px] text-green-300 hover:bg-white/10">{pinned ? "Pinned" : "Pin"}</button>
+          <button type="button" onClick={() => pinned ? setConfirmUnpin(true) : (setPinned(true), setConfirmUnpin(false))}
+            title={pinned ? "Unpin player" : "Keep visible"}
+            aria-label={pinned ? "Unpin player" : "Pin player"} aria-pressed={pinned}
+            className="rounded-full px-2 py-1 font-noto text-[10px] text-green-300 hover:bg-white/10">{pinned ? "Pinned" : "Pin"}</button>
           <button type="button" onClick={() => setExpanded(v => !v)} aria-label={expanded ? "Collapse player" : "Show upcoming tracks"}
             className="rounded-full p-1.5 hover:bg-white/10">{expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</button>
-          <button type="button" onClick={() => { setShown(false); setPinned(false); }} aria-label="Close player" className="rounded-full p-1.5 hover:bg-white/10"><X className="h-4 w-4" /></button>
+          <button type="button" onClick={() => { setShown(false); setPinned(false); setConfirmUnpin(false); }} aria-label="Close player" className="rounded-full p-1.5 hover:bg-white/10"><X className="h-4 w-4" /></button>
         </div>
       </div>
+      {confirmUnpin && (
+        <div role="alertdialog" aria-label="Unpin Spotify player" className="flex flex-col gap-2 border-b border-green-500/25 bg-[#18271d] p-3">
+          <p className="font-noto text-xs text-white/90">Unpin the player? It will auto-hide after a short time.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setConfirmUnpin(false)} className="rounded-full border border-white/20 px-3 py-1.5 font-noto text-xs text-white" data-testid="spotify-unpin-cancel">Cancel</button>
+            <button type="button" onClick={() => { setPinned(false); setConfirmUnpin(false); }} className="rounded-full bg-green-500 px-3 py-1.5 font-noto text-xs text-black" data-testid="spotify-unpin-confirm">Unpin</button>
+          </div>
+        </div>
+      )}
       <div className="flex items-center gap-3 p-3">
         {playing.albumArt ? (
           // eslint-disable-next-line @next/next/no-img-element
