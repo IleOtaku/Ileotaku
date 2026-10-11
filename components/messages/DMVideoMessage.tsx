@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Download, Maximize2, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import MentionText from "@/components/ui/MentionText";
 import { getVideoThumbnail } from "@/lib/cloudinary";
@@ -34,6 +35,7 @@ const CONTROLS_HIDE_MS = 2500;
  * - Controls: play/pause, mute, current / total time, a scrubbable seek bar, fullscreen, and Download.
  *   Download is ALWAYS the plain original — private conversations are never watermarked. */
 export function DMVideoMessage({ url, posterUrl, duration, width, height, caption, isOwn, allowDownload = true }: DMVideoMessageProps) {
+  const tChat = useTranslations("chat");
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -170,7 +172,7 @@ export function DMVideoMessage({ url, posterUrl, duration, width, height, captio
           <div className="relative mb-2 flex items-center" onClick={e => e.stopPropagation()}>
             <input type="range" min={0} max={total || 1} step={0.1} value={Math.min(current, total || 1)}
               onChange={e => seekTo(Number(e.target.value))}
-              aria-label="Seek video" data-testid="dm-video-seek"
+              aria-label={tChat("seek")} data-testid="dm-video-seek"
               className="relative z-10 h-2 w-full cursor-pointer accent-clay outline-none focus-visible:ring-2 focus-visible:ring-gold"
               style={{ background: `linear-gradient(to right, #c4622d 0%, #c4622d ${progress}%, rgba(255,255,255,.28) ${progress}%, rgba(255,255,255,.28) 100%)` }}
             />
@@ -189,7 +191,7 @@ export function DMVideoMessage({ url, posterUrl, duration, width, height, captio
               </span>
             </div>
             <div className="flex items-center gap-1">
-              <select aria-label="Playback speed" value={speed} data-testid="dm-video-speed"
+              <select aria-label={tChat("videoSpeed")} value={speed} data-testid="dm-video-speed"
                 onClick={e => e.stopPropagation()} onChange={e => changeSpeed(Number(e.target.value))}
                 className="max-w-[62px] cursor-pointer rounded-md bg-black/40 px-1 py-1 font-mono text-[10px] text-white outline-none focus-visible:ring-2 focus-visible:ring-gold">
                 {[0.5, 0.75, 1, 1.25, 1.5, 2].map(rate => <option key={rate} value={rate}>{rate}×</option>)}
