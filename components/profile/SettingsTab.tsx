@@ -39,7 +39,8 @@ import { subscribeToBlockedUsers, unblockUser } from "@/lib/blocking";
 import { getHistory, getUserProfile, updateUserPrefs } from "@/lib/firestore";
 import { ensureReferralCode, referralLink } from "@/lib/referrals";
 import { getMyBugReports } from "@/lib/admin";
-import { setStoredLocale, type AppLocale } from "@/lib/i18n";
+import { LANGUAGE_OPTIONS, setStoredLocale, type AppLocale } from "@/lib/i18n";
+import { useTranslations } from "next-intl";
 import {
   getNotificationPermissionStatus,
   requestNotificationPermission,
@@ -141,6 +142,7 @@ export default function SettingsTab() {
   const prefs = profile?.preferences ?? DEFAULT_PREFS;
   const notifPrefs: NotificationCategoryPreferences = profile?.notificationPreferences ?? {};
   const isPlatinum = profile?.isPlatinum === true;
+  const tLanguage = useTranslations("settings");
   const [myBugReports, setMyBugReports] = useState<BugReport[]>([]);
   const [pushStatus, setPushStatus] = useState<NotificationPermissionStatus>("default");
   const [requestingPush, setRequestingPush] = useState(false);
@@ -694,10 +696,10 @@ export default function SettingsTab() {
       </section>
 
       <section>
-        <h3 className="mb-4 font-syne text-sm font-semibold text-text">Language</h3>
+        <h3 className="mb-4 font-syne text-sm font-semibold text-text">{tLanguage("language")}</h3>
         <div className="rounded-2xl border border-bg4 bg-bg2 p-5">
           <Select
-            label="Language"
+            label={tLanguage("language")}
             value={profile?.language ?? "en"}
             onChange={async (e) => {
               const next = e.target.value as AppLocale;
@@ -708,10 +710,7 @@ export default function SettingsTab() {
                 useAuth.getState().setProfile(fresh);
               }
             }}
-            options={[
-              { label: "English", value: "en" },
-              { label: "Français", value: "fr" },
-            ]}
+            options={LANGUAGE_OPTIONS}
           />
         </div>
       </section>
