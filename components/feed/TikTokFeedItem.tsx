@@ -32,6 +32,7 @@ import MentionText from "@/components/ui/MentionText";
 import { useAuth } from "@/hooks/useAuth";
 import { useFeedAudio } from "@/lib/audioContext";
 import { getVideoThumbnail } from "@/lib/cloudinary";
+import { tierVideoUrl } from "@/lib/mediaQuality";
 import { audioUrlFromVideo } from "@/lib/sounds";
 import {
   deletePost,
@@ -114,6 +115,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const [seekTimeLabel, setSeekTimeLabel] = useState("0:00 / 0:00");
   const [scrubbing, setScrubbing] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [videoTierFailed, setVideoTierFailed] = useState(false);
   const [autoScroll, setAutoScroll] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
@@ -423,7 +425,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         // eslint-disable-next-line jsx-a11y/media-has-caption
         <video
           ref={videoRef}
-          src={post.videoUrl}
+          src={videoTierFailed ? post.videoUrl : tierVideoUrl(post.videoUrl ?? "", post.videoResolution)}
+          onError={() => setVideoTierFailed(true)}
           poster={post.videoUrl ? getVideoThumbnail(post.videoUrl) : post.videoPosterUrl}
           className="absolute inset-0 h-full w-full object-contain"
           muted={effectiveMuted || externalSound}
