@@ -12,6 +12,7 @@ import PostComposer from "./PostComposer";
 import FeedSoundToggle from "./FeedSoundToggle";
 import { useAuth } from "@/hooks/useAuth";
 import { getBlockedUsers } from "@/lib/blocking";
+import { getFeedInterests, recordFeedSignal } from "@/lib/feedPreferences";
 import {
   expireBoosts,
   getFollowingFeed,
@@ -52,6 +53,7 @@ export default function FeedClient() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [pendingPosts, setPendingPosts] = useState<CreatorPost[]>([]);
   const [blockedUids, setBlockedUids] = useState<Set<string>>(new Set());
+  const [dismissedPostIds, setDismissedPostIds] = useState<Set<string>>(new Set());
   const [followedTags, setFollowedTags] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [composerOpen, setComposerOpen] = useState(false);
@@ -72,6 +74,10 @@ export default function FeedClient() {
   // means the callback's identity — and the refetch — now only changes when the follow list
   // actually does.
   const followingKey = followingIds.join(",");
+
+  useEffect(() => {
+    setDismissedPostIds(new Set(getFeedInterests(user?.uid).hiddenPostIds));
+  }, [user?.uid]);
 
   // Pausing on a background tab also stops attached audio and watch-time accrual.
   useEffect(() => {
@@ -130,7 +136,7 @@ export default function FeedClient() {
   }, [user]);
 
   const visiblePosts = useMemo(() => {
-    const unblocked = posts.filter((p) => !blockedUids.has(p.uid));
+    const unblocked = posts.filter((p) => !blockedUids.has(p.uid) && !dismissedPostIds.has(p.id));
     switch (feedFilter) {
       case "hasSound":
         return unblocked.filter((p) => !!p.soundId);
@@ -143,7 +149,7 @@ export default function FeedClient() {
       default:
         return unblocked;
     }
-  }, [posts, blockedUids, feedFilter]);
+  }, [posts, blockedUids, dismissedPostIds, feedFilter]);
 
   const loadFirstPage = useCallback(
     async (activeTab: FeedTab) => {
@@ -237,6 +243,11 @@ export default function FeedClient() {
     return () => observer.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cursor, hasMore, loadingMore, tab]);
+
+  function handleNotInterested(post: CreatorPost) {
+    recordFeedSignal(user?.uid, post, "notInterested");
+    setDismissedPostIds(current => new Set([...current, post.id]));
+  }
 
   function handleDeleted(postId: string) {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
@@ -361,6 +372,7 @@ export default function FeedClient() {
 
         <div
           ref={scrollContainerRef}
+          data-feed-scroll
           className="h-full w-full snap-y snap-mandatory overflow-y-scroll md:my-4 md:max-w-[480px] md:rounded-2xl"
         >
           {loading ? (
@@ -397,7 +409,7 @@ export default function FeedClient() {
             <>
               {visiblePosts.map((post, index) => (
                 <div key={post.id} className="contents">
-                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} feedActive={feedActive && !composerOpen && !searchOpen} />
+                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} onNotInterested={() => handleNotInterested(post)} feedActive={feedActive && !composerOpen && !searchOpen} />
                   {(index + 1) % 6 === 0 && <NativeAdCard location="feed" />}
                 </div>
               ))}
