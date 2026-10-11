@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
@@ -131,14 +132,15 @@ function statusLabel(status: OnlineStatus | null): string {
 
 /** "Today" / "Yesterday" / a weekday name / a short date — for the separators between messages
  * sent on different days, same bucketing every chat app uses. */
-function dayLabel(iso: string): string {
+function dayLabel(iso: string, locale: string): string {
   const d = new Date(iso);
   const startOf = (dt: Date) => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
   const diffDays = Math.round((startOf(new Date()) - startOf(d)) / 86_400_000);
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays > 1 && diffDays < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
-  return d.toLocaleDateString(undefined, {
+  if (diffDays === 0 || diffDays === 1) {
+    return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-diffDays, "day");
+  }
+  if (diffDays > 1 && diffDays < 7) return d.toLocaleDateString(locale, { weekday: "long" });
+  return d.toLocaleDateString(locale, {
     month: "short",
     day: "numeric",
     year: diffDays >= 365 ? "numeric" : undefined,
@@ -148,6 +150,8 @@ function dayLabel(iso: string): string {
 /** Full DM page: conversation list + message thread. Protected — redirects to login if signed out. */
 export default function MessagesClient() {
   const { user, profile, loading: authLoading } = useAuth();
+  const tChat = useTranslations("chat");
+  const locale = useLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -1629,7 +1633,7 @@ export default function MessagesClient() {
   const messageItems: ({ kind: "separator"; label: string; key: string } | { kind: "message"; message: DMMessage })[] = [];
   let lastDay = "";
   for (const m of visibleMessages) {
-    const label = dayLabel(m.createdAt);
+    const label = dayLabel(m.createdAt, locale);
     if (label !== lastDay) {
       messageItems.push({ kind: "separator", label, key: `sep-${m.id}` });
       lastDay = label;
@@ -1648,7 +1652,7 @@ export default function MessagesClient() {
           <Link href="/" aria-label="Back to home" className="text-muted hover:text-text">
             <ArrowLeft className="h-5 w-5" />
           </Link>
-          <div className="flex items-center gap-2"><h1 className="font-cinzel text-xl text-text">Messages</h1>{totalUnreadThreads > 0 && <span className="rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 font-syne text-[10px] font-bold text-gold">{totalUnreadThreads} new</span>}</div>
+          <div className="flex items-center gap-2"><h1 className="font-cinzel text-xl text-text">{tChat("messages")}</h1>{totalUnreadThreads > 0 && <span className="rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 font-syne text-[10px] font-bold text-gold">{totalUnreadThreads} new</span>}</div>
         </div>
         <button type="button" onClick={() => setComposeOpen(true)} className="btn-primary text-sm" aria-label="New message">
           <Plus className="h-4 w-4" /> New
@@ -1663,7 +1667,7 @@ export default function MessagesClient() {
                 ref={sidebarInputRef}
                 value={sidebarQuery}
                 onChange={(e) => setSidebarQuery(e.target.value)}
-                placeholder="Search chats, people and groups"
+                placeholder={tChat("search")}
                 className="input-base w-full rounded-2xl border-gold/20 bg-bg/75 pl-9 text-[16px] shadow-inner focus:border-gold/50 sm:text-sm"
               />
             </div>
@@ -2771,7 +2775,7 @@ export default function MessagesClient() {
                           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-clay text-ivory">
                             <Users className="h-3.5 w-3.5" />
                           </span>
-                          <span className="truncate font-noto text-sm font-semibold text-text">All</span>
+                          <span className="truncate font-noto text-sm font-semibold text-text">{tChat("all")}</span>
                         </button>
                       )}
                       {/* Beta feedback bug: "Past group members show up in the @". `participantNames` is deliberately
