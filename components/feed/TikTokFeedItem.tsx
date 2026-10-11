@@ -46,6 +46,7 @@ import {
   unsavePost,
 } from "@/lib/creatorFeed";
 import { getUserProfile } from "@/lib/firestore";
+import { recordFeedSignal } from "@/lib/feedPreferences";
 import { formatPostTimestamp, getUserProfileUrl, stringToColor } from "@/lib/utils";
 import type { CreatorPost } from "@/types";
 
@@ -76,6 +77,7 @@ export interface TikTokFeedItemProps {
   isSaved: boolean;
   onDeleted: (postId: string) => void;
   feedActive?: boolean;
+  onNotInterested?: () => void;
 }
 
 /**
@@ -84,7 +86,7 @@ export interface TikTokFeedItemProps {
  * Instagram-style lists on creator/profile pages), which stays muted-by-default and doesn't need
  * any of the double-tap/action-stack/comment-sheet chrome this needs.
  */
-function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true }: TikTokFeedItemProps) {
+function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInterested }: TikTokFeedItemProps) {
   const { user, profile } = useAuth();
   const { effectiveMuted, volume, currentVideoId, playVideo, pauseVideo } = useFeedAudio();
 
@@ -236,6 +238,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true }: TikTokF
     if (!completedRef.current && v.currentTime / v.duration >= 0.8) {
       completedRef.current = true;
       trackVideoCompleted(post.id);
+      recordFeedSignal(user?.uid, post, "completion");
     }
     syncSoundToVideo();
     // Keeps the seek bar's fill advancing during ordinary playback, not just while actively
@@ -256,6 +259,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true }: TikTokF
     if (!user || liking) return;
     setLiking(true);
     const wasLiked = liked;
+    if (!wasLiked) recordFeedSignal(user.uid, post, "like");
     setLikes((prev) => (wasLiked ? prev.filter((id) => id !== user.uid) : [...prev, user.uid]));
     try {
       await likePost(user.uid, post.id, wasLiked);
@@ -344,7 +348,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true }: TikTokF
     const next = !saved;
     setSaved(next);
     try {
-      if (next) await savePost(user.uid, post);
+      if (next) { await savePost(user.uid, post); recordFeedSignal(user.uid, post, "save"); }
       else await unsavePost(user.uid, post.id);
     } catch {
       setSaved(!next);
@@ -397,6 +401,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true }: TikTokF
   return (
     <div
       ref={containerRef}
+      data-feed-slide
       className="relative h-[100dvh] w-full shrink-0 snap-start overflow-hidden bg-black md:h-full md:rounded-2xl"
       onClick={handleContainerClick}
     >
@@ -634,6 +639,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true }: TikTokF
                     </>
                   ) : (
                     <div className="px-1 py-1">
+                      <button type="button" onClick={() => { onNotInterested?.(); setMenuOpen(false); }} className="mb-2 w-full rounded-lg px-3 py-2 text-left text-sm text-white hover:bg-white/10">Not interested · Show less like this</button>
                       <ReportButton targetType="post" targetId={post.id} targetUserId={post.uid} label="Report post" />
                     </div>
                   )}
