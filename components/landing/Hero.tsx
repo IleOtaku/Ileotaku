@@ -71,7 +71,7 @@ export default function Hero() {
           animate={{ opacity: 1, y: 0 }}
           className="font-syne text-sm uppercase tracking-[0.25em] text-gold"
         >
-          {ui("Africa\'s Manga & Comics Platform")}
+          {ui("Africa's Manga & Comics Platform")}
         </motion.p>
         <motion.h1
           initial={{ opacity: 0, y: 16 }}
