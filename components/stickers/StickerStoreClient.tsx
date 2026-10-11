@@ -12,7 +12,6 @@ import type { StickerPack } from "@/types";
 
 function PackCard({ pack, owned, onAdded }: { pack: StickerPack; owned: boolean; onAdded: (packId: string) => void }) {
   const { user } = useAuth();
-  const ui = useUiText();
   const [busy, setBusy] = useState(false);
 
   async function handleAdd() {
@@ -79,6 +78,7 @@ function PackCard({ pack, owned, onAdded }: { pack: StickerPack; owned: boolean;
  * creator-submitted, once approved), and add them to your own collection. */
 export default function StickerStoreClient() {
   const { user } = useAuth();
+  const ui = useUiText();
   const [free, setFree] = useState<StickerPack[]>([]);
   const [premium, setPremium] = useState<StickerPack[]>([]);
   const [ownedIds, setOwnedIds] = useState<Set<string>>(new Set());
