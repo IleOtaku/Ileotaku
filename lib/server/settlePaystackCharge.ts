@@ -77,7 +77,10 @@ export async function settlePaystackReference(uid: string, reference: string): P
       signal: AbortSignal.timeout(12000),
     });
     const body = await response.json() as PaystackVerifyResponse;
-    if (!response.ok || body.data?.status !== "success") throw new SettlementError(402, "Payment is not completed.");
+    // A gateway outage is retryable; acknowledging its webhook as a permanent
+    // invalid payment would leave genuine buyers uncredited.
+    if (!response.ok) throw new SettlementError(502, "Paystack verification temporarily unavailable.");
+    if (body.data?.status !== "success") throw new SettlementError(402, "Payment has not yet been confirmed.");
     verified = body.data;
   } catch (error) {
     if (error instanceof SettlementError) throw error;
