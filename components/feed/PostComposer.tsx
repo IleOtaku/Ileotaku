@@ -27,6 +27,7 @@ import DraftsModal from "./DraftsModal";
 import EditingAppBadge from "./EditingAppBadge";
 import ResolutionPicker from "./ResolutionPicker";
 import SoundPicker from "./SoundPicker";
+import SoundClipEditor from "./SoundClipEditor";
 import VideoUploader from "./VideoUploader";
 import { isSuspended, suspensionMessage } from "@/lib/suspension";
 import {
@@ -352,6 +353,14 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
       toast.error("Fan art needs an image.");
       return;
     }
+    if (!profile.isPlatinum && (imageResolution === "4k" || imageResolution === "2k" || videoResolution === "4k" || videoResolution === "2k")) {
+      toast.error("2K and 4K delivery require Platinum.");
+      return;
+    }
+    if (mediaKind === "video" && video?.sourceShortEdge && video.sourceShortEdge < ({ "480p": 480, "720p": 720, "1080p": 1080, "2k": 1440, "4k": 2160 }[videoResolution ?? "480p"] * 0.92)) {
+      toast.error("This video does not contain enough native detail for the selected resolution.");
+      return;
+    }
     setPosting(true);
     try {
       const attachments = mediaKind === "photo" ? await uploadPendingImages() : [];
@@ -471,6 +480,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     // Reconstructed from the draft's own denormalized soundXxx fields, not a fresh lookup — good
     // enough to publish with (createPost only ever reads id/title/url/source/duration off this),
     // even though a couple of fields here are best-effort filler rather than the real Sound doc.
+    setSoundStartSec(draft.soundStartSec ?? 0);
+    setSoundEndSec(draft.soundEndSec);
     setSound(
       draft.soundId
         ? ({
@@ -755,6 +766,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                   </div>
                 )}
 
+                {sound && <SoundClipEditor src={sound.url} start={soundStartSec} end={soundEndSec} onChange={(start, end) => { setSoundStartSec(start); setSoundEndSec(end); }} />}
+
                 {mediaKind === "photo" && (
                   <div className="mt-3 flex flex-col gap-2">
                     {images.length > 0 && (
@@ -885,7 +898,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
           of these used the shared Modal's z-100 default, so they rendered BEHIND it and were
           untappable. Same z-[130]/[131]-vs-Modal-z-100 issue found and fixed elsewhere this
           session (see ReportGroupModal.tsx). */}
-      <SoundPicker open={soundPickerOpen} onClose={() => setSoundPickerOpen(false)} selected={sound} onSelect={setSound} zIndex={220} />
+      <SoundPicker open={soundPickerOpen} onClose={() => setSoundPickerOpen(false)} selected={sound} onSelect={next => { setSound(next); setSoundStartSec(0); setSoundEndSec(undefined); }} zIndex={220} />
       <DraftsModal
         open={draftsOpen}
         onClose={() => {
