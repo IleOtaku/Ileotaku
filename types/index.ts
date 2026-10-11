@@ -48,7 +48,7 @@ export interface UserProfile {
   /** Missing Features sprint, Part 17 — UI language, independent of any creator content's own
    * (untranslated) language. Persisted to Firestore for a signed-in reader; a logged-out visitor's
    * choice lives in localStorage only (see lib/i18n.ts). */
-  language?: "en" | "fr";
+  language?: "en" | "fr" | "yo" | "sw" | "ha";
   /** Missing Features sprint, Part 18 — the age gate. `birthYear` alone (not a full birthdate) is
    * what's actually collected at signup, kept for "Update age" in Settings; `isAdult` is the
    * derived boolean every R-rated-content filter actually reads. Both absent on any account that
