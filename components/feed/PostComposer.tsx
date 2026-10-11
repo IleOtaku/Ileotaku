@@ -353,11 +353,11 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
       toast.error("Fan art needs an image.");
       return;
     }
-    if (!profile.isPlatinum && (imageResolution === "4k" || imageResolution === "2k" || videoResolution === "4k" || videoResolution === "2k")) {
+    if (!profile.isPlatinum && ((mediaKind === "photo" && (imageResolution === "4k" || imageResolution === "2k")) || (mediaKind === "video" && (videoResolution === "4k" || videoResolution === "2k")))) {
       toast.error("2K and 4K delivery require Platinum.");
       return;
     }
-    if (mediaKind === "video" && video?.sourceShortEdge && video.sourceShortEdge < ({ "480p": 480, "720p": 720, "1080p": 1080, "2k": 1440, "4k": 2160 }[videoResolution ?? "480p"] * 0.92)) {
+    if (mediaKind === "video" && videoResolution !== "480p" && video?.sourceShortEdge && video.sourceShortEdge < ({ "480p": 480, "720p": 720, "1080p": 1080, "2k": 1440, "4k": 2160 }[videoResolution ?? "480p"] * 0.92)) {
       toast.error("This video does not contain enough native detail for the selected resolution.");
       return;
     }
