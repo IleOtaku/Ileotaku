@@ -1121,7 +1121,14 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.forYouEligible == computedForYouEligible()
         && request.resource.data.get('boostLevel', 0) == 0
-        && request.resource.data.get('boostExpiresAt', null) == null;
+        && request.resource.data.get('boostExpiresAt', null) == null
+        // Premium quality is enforced against the real user document, not a creator-supplied badge.
+        && (
+          !(request.resource.data.get('imageResolution', '') in ['2k', '4k'])
+          && !(request.resource.data.get('videoResolution', '') in ['2k', '4k'])
+          || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+              && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isPlatinum', false) == true)
+        );
       // Beyond the post's own author (full edit rights) and an admin (moderation), narrow
       // any-signed-in-user carve-outs mirror what the client actually writes without its own
       // uid: liking someone else's post (`likes` — also touching `forYouScore` in the same call,
