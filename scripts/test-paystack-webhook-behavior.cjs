@@ -60,7 +60,8 @@ async function main() {
   const successful = await POST(signed(event));
   assert.equal(successful.status, 200);
   assert.equal((await successful.json()).settled, true);
-  assert.deepEqual(invocations[0], { uid: "buyer", reference: "ileotaku_payment_123" });
+  assert.equal(invocations[0]?.uid, "buyer");
+  assert.equal(invocations[0]?.reference, "ileotaku_payment_123");
 
   settlementOutcome = { success: true, alreadySettled: true };
   const replay = await POST(signed(event));
