@@ -46,6 +46,7 @@ jobs:
           node scripts/test-stories-dm-media-ads-seo.cjs
           node scripts/test-spotify-live.cjs
           node scripts/test-dm-payment-spotify-ui.cjs
+          node scripts/test-spotify-languages.cjs
           node scripts/test-reader-username-dm-polish.cjs
           node scripts/test-dm-private-media-responsive.cjs
           node scripts/test-official-free-anime.cjs
