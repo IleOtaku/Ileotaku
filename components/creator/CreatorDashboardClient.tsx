@@ -343,7 +343,7 @@ export default function CreatorDashboardClient() {
                 // PART 6 — sticker packs: Platinum-only, per spec.
                 ...(profile?.isPlatinum ? [{ label: "Sticker Packs", value: "stickers" }] : []),
                 { label: "Guidelines", value: "guidelines" },
-              ]}
+              ].map(item => ({ ...item, label: ui(item.label) }))}
               value={tab}
               onChange={(v) => setTab(v as TabValue)}
             />
