@@ -128,6 +128,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   const [videoResolution, setVideoResolution] = useState<CreatorPost["videoResolution"]>("480p");
   const [editingApp, setEditingApp] = useState<EditingApp | "">("");
   const [sound, setSound] = useState<Sound | null>(null);
+  const [soundStartSec, setSoundStartSec] = useState(0);
+  const [soundEndSec, setSoundEndSec] = useState<number | undefined>(undefined);
   const [soundPickerOpen, setSoundPickerOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
@@ -239,6 +241,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     setVideoResolution("480p");
     setEditingApp("");
     setSound(null);
+    setSoundStartSec(0);
+    setSoundEndSec(undefined);
     setDraftId(null);
     setEmojiOpen(false);
     setExpanded(false);
@@ -364,6 +368,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         badges: buildBadges(),
         handle: profile.handle,
         sound,
+        soundStartSec,
+        soundEndSec,
         attachments,
         imageResolution: mediaKind === "photo" ? imageResolution : undefined,
         videoUrl: mediaKind === "video" ? video?.url : undefined,
@@ -424,6 +430,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         badges: buildBadges(),
         handle: profile.handle,
         sound,
+        soundStartSec,
+        soundEndSec,
         attachments,
         imageResolution: mediaKind === "photo" ? imageResolution : undefined,
         videoUrl: mediaKind === "video" ? video?.url : undefined,
