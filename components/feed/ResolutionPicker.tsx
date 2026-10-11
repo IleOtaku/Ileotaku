@@ -30,7 +30,7 @@ export default function ResolutionPicker(props: ResolutionPickerProps) {
       <div className="flex flex-wrap gap-1.5">
         {(tiers as (ImageRes | VideoRes)[]).map(tier => {
           const premium = tier === "2k" || tier === "4k";
-          const sourceTooSmall = kind === "video" &&
+          const sourceTooSmall = kind === "video" && tier !== "480p" &&
             (!props.sourceVideoShortEdge || props.sourceVideoShortEdge < VIDEO_SHORT_EDGE[tier as VideoRes] * 0.92);
           const locked = premium && !isPlatinum;
           const disabled = locked || sourceTooSmall;
