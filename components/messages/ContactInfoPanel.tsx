@@ -336,9 +336,10 @@ export default function ContactInfoPanel({
                 ) : (
                   <div className="grid grid-cols-4 gap-1.5">
                     {media.map((m) => (
-                      <div key={m.id} className="aspect-square overflow-hidden rounded-lg bg-bg3">
+                      <Link key={m.id} href={`/messages?open=${encodeURIComponent(conversation.id)}&message=${encodeURIComponent(m.id)}`} onClick={onClose} title="View in chat" className="group relative aspect-square overflow-hidden rounded-lg bg-bg3">
                         <SharedMediaThumbnail url={m.mediaUrl} isVideo={m.mediaType === "video"} />
-                      </div>
+                        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent py-1 text-center font-noto text-[10px] text-white opacity-0 transition-opacity group-hover:opacity-100">View in chat</span>
+                      </Link>
                     ))}
                   </div>
                 )}

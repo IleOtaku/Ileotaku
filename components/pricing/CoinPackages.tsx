@@ -8,11 +8,13 @@ import { useAuth } from "@/hooks/useAuth";
 import { getUserProfile } from "@/lib/firestore";
 import { COIN_PACKS, purchaseCoins, type CoinPack } from "@/lib/payments";
 import { formatDualPrice } from "@/lib/utils";
+import PaymentReviewSheet from "./PaymentReviewSheet";
 
 /** Coin bundle grid, wired to real Paystack checkout via purchaseCoins. */
 export default function CoinPackages() {
   const { user, profile } = useAuth();
   const [purchasingId, setPurchasingId] = useState<string | null>(null);
+  const [selectedPack, setSelectedPack] = useState<CoinPack | null>(null);
 
   async function handleBuy(pack: CoinPack) {
     if (!user) {
@@ -83,7 +85,7 @@ export default function CoinPackages() {
               {user ? (
                 <button
                   type="button"
-                  onClick={() => handleBuy(pack)}
+                  onClick={() => setSelectedPack(pack)}
                   disabled={purchasingId !== null}
                   className="btn-primary w-full justify-center"
                 >
@@ -101,7 +103,13 @@ export default function CoinPackages() {
             </div>
           ))}
         </div>
-
+        {selectedPack && (
+          <PaymentReviewSheet open title={`${selectedPack.coins + selectedPack.bonus} ÍléOtaku Coins`}
+            description="Unlock chapters and support creators. Your coins are credited automatically after Paystack verifies the charge."
+            amountNGN={selectedPack.priceNGN} loading={purchasingId !== null}
+            onClose={() => setSelectedPack(null)}
+            onConfirm={async () => { await handleBuy(selectedPack); setSelectedPack(null); }} />
+        )}
       </div>
     </section>
   );

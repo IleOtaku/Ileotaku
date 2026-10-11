@@ -174,6 +174,7 @@ export default function MessagesClient() {
   // DM Feature Overhaul (Part I): collapsed by default, per the feature spec.
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const highlightedFromLinkRef = useRef<string | null>(null);
   // Beta feedback bug fix: "notification.mp3 not playing when a DM arrives outside the active
   // thread." Mirrors `selectedId` onto the global store GlobalDMListener (app/layout.tsx) reads,
   // so it knows which conversation THIS component's own subscription is already sounding for —
@@ -647,6 +648,27 @@ export default function MessagesClient() {
     const el = messagesContainerRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, pendingSends.length]);
+
+  // A deep link from Shared Media can target any historical message; the existing
+  // live conversation subscription loads the whole thread. Don't allow the ordinary
+  // "scroll to newest" effect to win after we have found and highlighted the target.
+  useEffect(() => {
+    const messageId = searchParams.get("message");
+    const requestedConversation = searchParams.get("open") ?? searchParams.get("conversation");
+    if (!messageId || !requestedConversation || selectedId !== requestedConversation ||
+        highlightedFromLinkRef.current === requestedConversation + ":" + messageId ||
+        !messages.some(m => m.id === messageId)) return;
+    const key = requestedConversation + ":" + messageId;
+    const frame = requestAnimationFrame(() => {
+      const element = document.getElementById(`message-${messageId}`);
+      if (!element) return;
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+      setHighlightedMessageId(messageId);
+      highlightedFromLinkRef.current = key;
+      setTimeout(() => setHighlightedMessageId(v => v === messageId ? null : v), 3000);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [messages, searchParams, selectedId]);
 
   // Sidebar Spotify dots: poll every 60s rather than subscribing per-contact in real time —
   // this list can hold many conversations at once, and "roughly current" is enough for a dot.

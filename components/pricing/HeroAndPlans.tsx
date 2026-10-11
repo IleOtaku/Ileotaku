@@ -18,6 +18,7 @@ import {
 } from "@/lib/payments";
 import { loadPaystackScript } from "@/lib/paystack";
 import { formatDualPrice } from "@/lib/utils";
+import PaymentReviewSheet from "./PaymentReviewSheet";
 
 type Billing = "monthly" | "annual";
 
@@ -32,6 +33,8 @@ export default function HeroAndPlans() {
   const [billing, setBilling] = useState<Billing>("monthly");
   const [subscribing, setSubscribing] = useState(false);
   const [payingWithCoins, setPayingWithCoins] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const alreadyPlatinum = profile?.isPlatinum === true;
 
   useEffect(() => {
     loadPaystackScript().catch(() => {
@@ -51,6 +54,7 @@ export default function HeroAndPlans() {
   const platinumTier: PlatinumTier = billing === "monthly" ? "monthly" : "annual";
 
   async function handleGoPlatinum() {
+    if (alreadyPlatinum) return;
     if (!user) {
       router.push("/auth/signup");
       return;
@@ -73,6 +77,7 @@ export default function HeroAndPlans() {
   }
 
   async function handlePayWithCoins() {
+    if (alreadyPlatinum) return;
     if (!user) {
       router.push("/auth/signup");
       return;
@@ -208,9 +213,16 @@ export default function HeroAndPlans() {
               </li>
             ))}
           </ul>
+          {alreadyPlatinum ? (
+            <div className="mt-6 flex flex-col gap-2 rounded-2xl border border-green-500/25 bg-green-500/10 p-4 text-center">
+              <p className="flex items-center justify-center gap-2 font-syne text-sm font-semibold text-green-400"><Check className="h-4 w-4" /> Your Platinum membership is active</p>
+              <p className="font-noto text-xs text-muted">Thanks for supporting ÍléOtaku. Your perks are already unlocked.</p>
+              <Link href="/profile?tab=settings" className="mt-1 text-xs text-gold hover:underline">Manage in Profile Settings</Link>
+            </div>
+          ) : (<>
           <button
             type="button"
-            onClick={handleGoPlatinum}
+            onClick={() => user ? setReviewOpen(true) : router.push("/auth/signup")}
             disabled={subscribing || payingWithCoins}
             className="btn-gold mt-6 justify-center"
           >
@@ -236,6 +248,7 @@ export default function HeroAndPlans() {
               You need {(platinumCoinPrice - coinBalance).toLocaleString()} more coins
             </Link>
           )}
+          </>)}
         </div>
 
         <div className="flex flex-col rounded-2xl border border-bg4 bg-bg3/60 p-6">
@@ -260,6 +273,13 @@ export default function HeroAndPlans() {
           </a>
         </div>
       </div>
+      <PaymentReviewSheet open={reviewOpen && !alreadyPlatinum}
+        title={`Platinum · ${billing === "monthly" ? "Monthly" : "Annual"}`}
+        description={billing === "monthly" ? "One month of ad-free reading and Platinum perks." : "One year of ad-free reading and Platinum perks."}
+        amountNGN={billing === "monthly" ? MONTHLY_PLAN.priceNGN : ANNUAL_PLAN.priceNGN}
+        icon="platinum" loading={subscribing}
+        onClose={() => setReviewOpen(false)}
+        onConfirm={async () => { await handleGoPlatinum(); setReviewOpen(false); }} />
     </section>
   );
 }
