@@ -479,6 +479,7 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
         <PollCard post={{ ...post, options: pollOptions }} onVoted={setPollOptions} />
       ) : isVideo ? (
         <div
+          data-ileotaku-feed-video="true"
           className="group relative mt-3 overflow-hidden rounded-xl border border-bg4 bg-black"
           onMouseEnter={() => setShowVideoControls(true)}
           onMouseLeave={() => setShowVideoControls(false)}
@@ -487,6 +488,7 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
             // Custom right-click: the browser's native "Save video as" menu never appears — this
             // opens the same options menu (Download/Boost/Report) the "⋯" button does instead.
             e.preventDefault();
+            e.stopPropagation();
             setMenuOpen(true);
           }}
         >
