@@ -2,6 +2,7 @@
 
 import { ShieldCheck, X, ArrowRight, Loader2, Coins, CreditCard } from "lucide-react";
 import { useEffect } from "react";
+import { useTranslations } from "next-intl";
 
 export interface PaymentReviewSheetProps {
   open: boolean;
@@ -19,6 +20,7 @@ export interface PaymentReviewSheetProps {
 export default function PaymentReviewSheet({
   open, title, description, amountNGN, icon = "coins", loading, onClose, onConfirm,
 }: PaymentReviewSheetProps) {
+  const tPricing = useTranslations("pricing");
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !loading) onClose(); };
@@ -37,14 +39,14 @@ export default function PaymentReviewSheet({
           </div>
           <button type="button" disabled={loading} onClick={onClose} aria-label="Close checkout" className="rounded-full p-2 text-muted hover:bg-bg4 hover:text-text"><X className="h-5 w-5" /></button>
         </div>
-        <p className="mt-5 font-syne text-[11px] uppercase tracking-[.2em] text-gold">ÍléOtaku secure checkout</p>
+        <p className="mt-5 font-syne text-[11px] uppercase tracking-[.2em] text-gold">ÍléOtaku · {tPricing("checkout")}</p>
         <h2 id="payment-review-title" className="mt-1 font-cinzel text-xl text-text sm:text-2xl">{title}</h2>
         <p className="mt-2 font-noto text-sm leading-relaxed text-muted">{description}</p>
         <div className="mt-6 rounded-2xl border border-bg4 bg-bg p-5">
-          <div className="flex justify-between font-noto text-xs text-muted"><span>Subtotal</span><span>NGN</span></div>
+          <div className="flex justify-between font-noto text-xs text-muted"><span>{tPricing("total")}</span><span>NGN</span></div>
           <p className="mt-1 font-cinzel text-3xl font-semibold text-gold">₦{amountNGN.toLocaleString("en-NG")}</p>
           <div className="mt-4 flex items-center gap-2 border-t border-bg4 pt-4 font-noto text-xs text-muted">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-green-500" /> Secure payment handled by Paystack
+            <ShieldCheck className="h-4 w-4 shrink-0 text-green-500" /> {tPricing("paymentSecure")}
           </div>
         </div>
         <p className="mt-4 font-noto text-xs leading-relaxed text-muted">
@@ -52,9 +54,9 @@ export default function PaymentReviewSheet({
         </p>
         <button type="button" onClick={onConfirm} disabled={loading}
           className="btn-gold mt-5 flex w-full items-center justify-center gap-2 py-3 text-sm" data-testid="payment-review-confirm">
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <><span>Continue securely with Paystack</span><ArrowRight className="h-4 w-4" /></>}
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <><span>{tPricing("continuePaystack")}</span><ArrowRight className="h-4 w-4" /></>}
         </button>
-        <button type="button" onClick={onClose} disabled={loading} className="mt-3 w-full py-2 font-noto text-xs text-muted hover:text-text">Not now</button>
+        <button type="button" onClick={onClose} disabled={loading} className="mt-3 w-full py-2 font-noto text-xs text-muted hover:text-text">{tPricing("notNow")}</button>
       </section>
     </div>
   );
