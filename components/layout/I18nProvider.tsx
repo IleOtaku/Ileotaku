@@ -6,8 +6,11 @@ import { useAuth } from "@/hooks/useAuth";
 import { getStoredLocale, isAppLocale, type AppLocale } from "@/lib/i18n";
 import en from "@/messages/en.json";
 import fr from "@/messages/fr.json";
+import yo from "@/messages/yo.json";
+import sw from "@/messages/sw.json";
+import ha from "@/messages/ha.json";
 
-const MESSAGES: Record<AppLocale, typeof en> = { en, fr };
+const MESSAGES: Record<AppLocale, typeof en> = { en, fr, yo, sw, ha };
 
 /** Missing Features sprint, Part 17 — see lib/i18n.ts's doc comment for why this is a plain
  * client-side locale switch rather than next-intl's routing integration. A signed-in reader's
@@ -24,6 +27,10 @@ export default function I18nProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (isAppLocale(profile?.language)) setLocale(profile.language);
   }, [profile?.language]);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   return (
     <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone="UTC">
