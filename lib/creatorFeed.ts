@@ -227,6 +227,8 @@ export interface CreatePostInput {
   type: CreatorPostType;
   badges?: CreatorPostBadges;
   sound?: Sound | null;
+  soundStartSec?: number;
+  soundEndSec?: number;
   attachments?: string[];
   imageResolution?: CreatorPost["imageResolution"];
   videoUrl?: string;
@@ -274,6 +276,8 @@ export async function createPost(input: CreatePostInput): Promise<string> {
     type,
     badges = {},
     sound,
+    soundStartSec,
+    soundEndSec,
     attachments = [],
     imageResolution,
     videoUrl,
@@ -379,6 +383,8 @@ export async function createPost(input: CreatePostInput): Promise<string> {
             soundUrl: sound.url,
             soundTitle: sound.title,
             soundSource: sound.source,
+            ...(Number.isFinite(soundStartSec) && soundStartSec! >= 0 ? { soundStartSec } : {}),
+            ...(Number.isFinite(soundEndSec) && soundEndSec! > (soundStartSec ?? 0) ? { soundEndSec } : {}),
             ...(sound.duration != null ? { soundDuration: sound.duration } : {}),
           }
         : {}),
