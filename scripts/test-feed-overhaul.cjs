@@ -20,6 +20,15 @@ assert.match(slide,/externalSound && <audio/);
 assert.match(slide,/soundtrackStopsAt/);
 assert.match(slide,/onSeeked=\{syncSoundToVideo\}/);
 assert.match(slide,/aria-label="Seek feed video"/);
+assert.match(feed, /md:h-\[calc\(100%-2rem\)\]/, "Desktop feed must subtract its frame inset from viewport height.");
+assert.doesNotMatch(feed, /md:my-4/, "Margins outside a 100%-height feed caused bottom seek to disappear.");
+assert.match(slide, /isolate h-full min-h-0/, "Each slide must fill the bounded scroll viewport.");
+assert.doesNotMatch(slide, /h-\[100dvh\]/, "Slide must not exceed its smaller desktop scroll viewport.");
+assert.match(slide, /data-testid="feed-video-controls"/, "Seek must be mounted in the visible slide.");
+assert.match(slide, /inset-x-3 bottom-3 z-40/, "Seek should stay above the bottom edge and information overlay.");
+assert.match(slide, /pb-\[6\.5rem\]/, "Creator metadata and action buttons must clear the seek dock.");
+assert.match(slide, /onPointerCancel=\{\(\) => setScrubbing\(false\)\}/, "Cancel must end touch scrubbing.");
+
 assert.match(slide,/onContextMenu=/);
 assert.match(slide,/requestPictureInPicture/);
 assert.match(slide,/autoScroll/);

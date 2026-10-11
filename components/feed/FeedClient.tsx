@@ -276,41 +276,41 @@ export default function FeedClient() {
   }
 
   return (
-    <div className="flex h-[100dvh] w-full bg-black">
+    <div className="flex h-[100dvh] max-h-[100dvh] min-h-0 w-full overflow-hidden bg-[#080706] text-white">
       <PropellerAdsScript placement="feed" />
       {/* ---------------------------- Left sidebar (desktop) ---------------------------- */}
-      <aside className="hidden w-56 shrink-0 flex-col gap-6 overflow-y-auto border-r border-white/10 p-4 lg:flex">
-        <Link href="/" className="flex items-center gap-1.5 font-cinzel text-lg font-bold text-gold">
+      <aside className="hidden w-[244px] shrink-0 flex-col gap-6 overflow-y-auto border-r border-white/10 bg-[radial-gradient(ellipse_at_top_left,rgba(196,98,45,0.12),transparent_65%)] px-5 py-6 lg:flex">
+        <Link href="/" className="flex items-center gap-2 font-cinzel text-lg font-bold tracking-wide text-gold transition-colors hover:text-gold2">
           <ArrowLeft className="h-4 w-4" /> ÍléOtaku
         </Link>
-        <button type="button" onClick={() => setSearchOpen(true)} className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 font-noto text-sm text-white/80 hover:border-gold/40 hover:text-white" aria-label="Search Feed"><Search className="h-4 w-4 text-gold"/> Search Feed</button>
+        <button type="button" onClick={() => setSearchOpen(true)} className="group flex items-center gap-3 rounded-2xl border border-gold/20 bg-white/[0.06] px-3.5 py-3 font-noto text-sm text-white/70 shadow-sm transition-all hover:border-gold/50 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold" aria-label="Search Feed"><Search className="h-4 w-4 text-gold"/> Search Feed</button>
         <div className="flex flex-col gap-1">
           <button
             type="button"
             onClick={() => setTab("forYou")}
-            className={`rounded-lg px-3 py-2 text-left font-syne text-sm font-semibold ${tab === "forYou" ? "bg-white/10 text-white" : "text-white/50 hover:text-white"}`}
+            className={`rounded-xl border px-3.5 py-3 text-left font-syne text-sm font-semibold transition-all ${tab === "forYou" ? "border-clay/30 bg-clay/15 text-ivory shadow-[inset_3px_0_0_#c4622d]" : "border-transparent text-white/55 hover:border-white/10 hover:bg-white/5 hover:text-white"}`}
           >
             For You
           </button>
           <button
             type="button"
             onClick={() => setTab("following")}
-            className={`rounded-lg px-3 py-2 text-left font-syne text-sm font-semibold ${tab === "following" ? "bg-white/10 text-white" : "text-white/50 hover:text-white"}`}
+            className={`rounded-xl border px-3.5 py-3 text-left font-syne text-sm font-semibold transition-all ${tab === "following" ? "border-clay/30 bg-clay/15 text-ivory shadow-[inset_3px_0_0_#c4622d]" : "border-transparent text-white/55 hover:border-white/10 hover:bg-white/5 hover:text-white"}`}
           >
             Following
           </button>
         </div>
 
         <div>
-          <p className="mb-2 font-syne text-xs font-bold uppercase tracking-wide text-white/40">Filter</p>
+          <p className="mb-3 pl-1 font-syne text-[10px] font-bold uppercase tracking-[0.22em] text-gold/75">Filter</p>
           <div className="flex flex-col gap-1">
             {FEED_FILTERS.map((f) => (
               <button
                 key={f.value}
                 type="button"
                 onClick={() => setFeedFilter(f.value)}
-                className={`rounded-lg px-3 py-1.5 text-left font-noto text-xs ${
-                  feedFilter === f.value ? "bg-white/10 text-white" : "text-white/40 hover:text-white/70"
+                className={`rounded-lg px-3 py-2 text-left font-noto text-xs transition-colors ${
+                  feedFilter === f.value ? "bg-white/10 font-semibold text-ivory" : "text-white/50 hover:bg-white/5 hover:text-white"
                 }`}
               >
                 {f.label}
@@ -320,14 +320,14 @@ export default function FeedClient() {
         </div>
 
         {user && (
-          <button type="button" onClick={() => setComposerOpen(true)} className="btn-primary justify-center text-sm">
+          <button type="button" onClick={() => setComposerOpen(true)} className="btn-primary mt-auto justify-center py-3.5 text-sm shadow-[0_8px_30px_rgba(196,98,45,0.2)]">
             <Plus className="h-4 w-4" /> Create
           </button>
         )}
       </aside>
 
       {/* ---------------------------- Center feed column ---------------------------- */}
-      <div className="relative flex flex-1 justify-center overflow-hidden">
+      <div className="relative flex min-h-0 min-w-0 flex-1 justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,rgba(196,98,45,0.10),transparent_65%)]">
         {/* Beta feedback bug: mobile had no way to leave the feed at all — the desktop-only left
             sidebar (hidden below lg) is the only place a back-to-home link exists. This mirrors
             it for mobile, top-left, always visible above the scrolling posts. */}
@@ -364,7 +364,7 @@ export default function FeedClient() {
         <FeedSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
 
         {/* Mobile-only top tab row (desktop uses the left sidebar instead). */}
-        <div className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 gap-1 rounded-full bg-black/40 p-1 backdrop-blur lg:hidden">
+        <div className="absolute left-1/2 top-14 z-30 flex -translate-x-1/2 gap-1 rounded-full border border-white/15 bg-black/75 p-1 shadow-xl backdrop-blur-lg lg:hidden">
           <button
             type="button"
             onClick={() => setTab("forYou")}
@@ -385,7 +385,7 @@ export default function FeedClient() {
           <button
             type="button"
             onClick={showPendingPosts}
-            className="absolute top-12 z-30 flex items-center gap-2 self-center rounded-full border border-clay bg-clay px-4 py-1.5 font-noto text-xs font-semibold text-ivory shadow-lg"
+            className="absolute top-28 z-30 flex items-center gap-2 self-center rounded-full border border-clay bg-clay px-4 py-1.5 font-noto text-xs font-semibold text-ivory shadow-lg lg:top-12"
           >
             <ArrowUp className="h-3.5 w-3.5" />
             {pendingPosts.length === 1 ? "1 new post" : `${pendingPosts.length} new posts`}
@@ -395,7 +395,7 @@ export default function FeedClient() {
         <div
           ref={scrollContainerRef}
           data-feed-scroll
-          className="h-full w-full snap-y snap-mandatory overflow-y-scroll md:my-4 md:max-w-[480px] md:rounded-2xl"
+          className="h-full min-h-0 w-full snap-y snap-mandatory overflow-y-auto overscroll-y-contain md:my-0 md:h-[calc(100%-2rem)] md:max-w-[500px] md:self-center md:rounded-[28px] md:border md:border-white/10 md:shadow-[0_24px_70px_rgba(0,0,0,0.65)]"
         >
           {loading ? (
             <div className="flex h-full w-full items-center justify-center">

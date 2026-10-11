@@ -111,7 +111,6 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   // bar that appears on tap and fades after 2s idle.
   const [manuallyPaused, setManuallyPaused] = useState(false);
   const [showPauseIcon, setShowPauseIcon] = useState(false);
-  const [, setSeekBarVisible] = useState(false);
   const [seekProgress, setSeekProgress] = useState(0);
   const [seekTimeLabel, setSeekTimeLabel] = useState("0:00 / 0:00");
   const [scrubbing, setScrubbing] = useState(false);
@@ -127,10 +126,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const soundtrackStartsAt = Math.max(0, post.soundStartSec ?? 0);
   const soundtrackStopsAt = post.soundEndSec && post.soundEndSec > soundtrackStartsAt ? post.soundEndSec : null;
   const externalSound = !!post.soundUrl && (!post.videoUrl || post.soundSource !== "video_upload" || post.soundUrl !== audioUrlFromVideo(post.videoUrl));
-  const seekBarRef = useRef<HTMLDivElement>(null);
   const lastTapRef = useRef(0);
   const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seekBarHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const viewCountedRef = useRef(false);
   const completedRef = useRef(false);
   const watchTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -293,14 +290,9 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
     setTimeout(() => setShowPauseIcon(false), 500);
   }
 
-  /** Shows the seek bar (with the current position/duration label) and restarts its 2-second
-   * auto-hide countdown — called on every tap and on every drag movement, so it never disappears
-   * mid-interaction. */
+  /** The seek bar always stays visible; this refreshes its time after tap or drag. */
   function revealSeekBar() {
-    setSeekBarVisible(true);
     updateSeekLabel();
-    if (seekBarHideTimer.current) clearTimeout(seekBarHideTimer.current);
-    seekBarHideTimer.current = setTimeout(() => setSeekBarVisible(false), 2000);
   }
 
   function updateSeekLabel() {
@@ -340,19 +332,6 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         singleTapTimerRef.current = null;
       }, 300);
     }
-  }
-
-  function handleSeek(e: React.MouseEvent | React.TouchEvent) {
-    const bar = seekBarRef.current;
-    const v = videoRef.current;
-    if (!bar || !v || !Number.isFinite(v.duration)) return;
-    const rect = bar.getBoundingClientRect();
-    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
-    const position = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    v.currentTime = position * v.duration;
-    syncSoundToVideo();
-    setSeekProgress(position * 100);
-    setSeekTimeLabel(`${formatClock(v.currentTime)} / ${formatClock(v.duration)}`);
   }
 
   async function handleToggleSave() {
@@ -418,7 +397,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
     <div
       ref={containerRef}
       data-feed-slide
-      className="relative h-[100dvh] w-full shrink-0 snap-start overflow-hidden bg-black md:h-full md:rounded-2xl"
+      className="relative isolate h-full min-h-0 w-full shrink-0 snap-start snap-always overflow-hidden bg-[#060606] md:rounded-[27px]"
       onClick={handleContainerClick}
       onContextMenu={e => { if (!isVideo) return; e.preventDefault(); const rect = e.currentTarget.getBoundingClientRect(); setContextMenu({ x: Math.max(8, Math.min(e.clientX - rect.left, rect.width - 238)), y: Math.max(8, Math.min(e.clientY - rect.top, rect.height - 310)) }); }}
     >
@@ -455,51 +434,48 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
             </span>
           </div>
 
-          {/* Persistent accessible seek control with a larger touch target and live progress. */}
+          {/* A dedicated bottom dock, always INSIDE the viewport-height slide. */}
           <div
-            className="absolute inset-x-0 bottom-0 z-20 px-3 pb-1 transition-opacity duration-300"
-            style={{ opacity: 1, pointerEvents: "auto" }}
+            className="absolute inset-x-3 bottom-3 z-40 rounded-2xl border border-white/20 bg-black/80 px-3 pb-2 pt-2 shadow-[0_10px_35px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:inset-x-4 sm:bottom-4"
+            data-testid="feed-video-controls"
             onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
           >
-            {scrubbing && (
-              <p className="mb-1 text-center font-noto text-[11px] text-white">{seekTimeLabel}</p>
-            )}
-            <div
-              ref={seekBarRef}
-              className="relative h-5 w-full cursor-pointer touch-none"
-              onMouseDown={(e) => {
-                setScrubbing(true);
-                handleSeek(e);
-              }}
-              onMouseMove={(e) => {
-                if (e.buttons === 1) {
-                  handleSeek(e);
-                  revealSeekBar();
-                }
-              }}
-              onMouseUp={() => setScrubbing(false)}
-              onMouseLeave={() => setScrubbing(false)}
-              onTouchStart={(e) => {
-                setScrubbing(true);
-                handleSeek(e);
-              }}
-              onTouchMove={(e) => {
-                handleSeek(e);
-                revealSeekBar();
-              }}
-              onTouchEnd={() => setScrubbing(false)}
-            >
-              <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/40" />
+            <div className="flex items-center justify-between font-mono text-[11px] font-medium tabular-nums text-white/90">
+              <span>{seekTimeLabel.split(" / ")[0] ?? "0:00"}</span>
+              <span className="flex items-center gap-2">
+                <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-syne text-[10px] tracking-wide text-white/80">{speed}×</span>
+                <span>{seekTimeLabel.split(" / ")[1] ?? "0:00"}</span>
+              </span>
+            </div>
+            <div className="relative mt-1 flex h-6 items-center">
+              <div className="pointer-events-none absolute inset-x-0 h-1 rounded-full bg-white/35" />
               <div
-                className="pointer-events-none absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-white"
+                className="pointer-events-none absolute left-0 h-1 rounded-full bg-white shadow-[0_0_9px_rgba(255,255,255,0.7)]"
                 style={{ width: `${seekProgress}%` }}
               />
-              <input type="range" aria-label="Seek feed video" data-testid="feed-video-seek"
-                className="absolute inset-0 h-5 w-full cursor-pointer opacity-0" min={0} max={100} step={0.1}
-                value={Math.min(100, seekProgress)} onPointerDown={e => { e.stopPropagation(); setScrubbing(true); revealSeekBar(); }}
-                onPointerUp={e => { e.stopPropagation(); setScrubbing(false); }}
-                onClick={e => e.stopPropagation()}
-                onChange={e => { const v = videoRef.current; if (!v || !Number.isFinite(v.duration)) return; v.currentTime = v.duration * Number(e.target.value) / 100; setSeekProgress(Number(e.target.value)); syncSoundToVideo(); revealSeekBar(); }} />
+              <input
+                type="range"
+                aria-label="Seek feed video"
+                data-testid="feed-video-seek"
+                className="absolute inset-0 h-6 w-full cursor-pointer touch-pan-x opacity-0"
+                min={0} max={100} step={0.1}
+                value={Math.max(0, Math.min(100, seekProgress))}
+                onPointerDown={(e) => { e.stopPropagation(); setScrubbing(true); }}
+                onPointerUp={(e) => { e.stopPropagation(); setScrubbing(false); }}
+                onPointerCancel={() => setScrubbing(false)}
+                onBlur={() => setScrubbing(false)}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => {
+                  const video = videoRef.current;
+                  if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+                  const progress = Number(e.target.value);
+                  video.currentTime = video.duration * progress / 100;
+                  setSeekProgress(progress);
+                  setSeekTimeLabel(`${formatClock(video.currentTime)} / ${formatClock(video.duration)}`);
+                  syncSoundToVideo();
+                }}
+              />
             </div>
           </div>
         </>
@@ -533,7 +509,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         </div>
       ) : null}
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
 
       {/* ---------------------------- Double-tap heart burst ---------------------------- */}
       {likeBurst && (
@@ -545,7 +521,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
       )}
 
       {/* ---------------------------- Bottom-left info ---------------------------- */}
-      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4 pb-6 sm:p-6">
+      <div className={`absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-2 px-4 pt-4 sm:gap-3 sm:px-5 ${isVideo ? "pb-[6.5rem] sm:pb-[6.75rem]" : "pb-5 sm:pb-6"}`}>
         <div className="min-w-0 flex-1 text-ivory" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center gap-2">
             <Link href={profileHref} onClick={handleVisitProfile} className="shrink-0">
@@ -576,23 +552,23 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
           )}
 
           {post.soundTitle && (
-            <p className="mt-2 flex items-center gap-1.5 truncate font-noto text-xs text-ivory/80">
+            <p className="mt-2 flex items-center gap-1.5 truncate font-noto text-xs text-ivory/85">
               🎵 {post.soundTitle} {post.soundArtist ? `— ${post.soundArtist}` : ""}
             </p>
           )}
         </div>
 
         {/* ---------------------------- Right action stack ---------------------------- */}
-        <div className="flex shrink-0 flex-col items-center gap-4" onClick={(e) => e.stopPropagation()}>
+        <div className="flex shrink-0 flex-col items-center gap-2.5 sm:gap-3" onClick={(e) => e.stopPropagation()}>
           <button type="button" onClick={handleLike} disabled={!user} className="flex flex-col items-center gap-1">
-            <span className={`flex h-11 w-11 items-center justify-center rounded-full bg-black/30 backdrop-blur ${liked ? "text-clay" : "text-white"}`}>
+            <span className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-black/75 sm:h-11 sm:w-11 ${liked ? "text-clay" : "text-white"}`}>
               <Heart className={`h-6 w-6 ${liked ? "fill-clay" : ""}`} />
             </span>
             <span className="font-syne text-[11px] font-semibold text-white drop-shadow">{likes.length}</span>
           </button>
 
           <button type="button" onClick={() => setCommentsOpen(true)} className="flex flex-col items-center gap-1">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-black/75 sm:h-11 sm:w-11">
               <MessageCircle className="h-6 w-6" />
             </span>
             <span className="font-syne text-[11px] font-semibold text-white drop-shadow">{post.commentCount}</span>
@@ -606,7 +582,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
           </button>
 
           <button type="button" onClick={handleToggleSave} disabled={savingBookmark} className="flex flex-col items-center gap-1">
-            <span className={`flex h-11 w-11 items-center justify-center rounded-full bg-black/30 backdrop-blur ${saved ? "text-gold" : "text-white"}`}>
+            <span className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-black/75 sm:h-11 sm:w-11 ${saved ? "text-gold" : "text-white"}`}>
               <Bookmark className={`h-6 w-6 ${saved ? "fill-gold" : ""}`} />
             </span>
           </button>
