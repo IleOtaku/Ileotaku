@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useUiText } from "@/lib/uiCopy";
 import { LayoutGrid, List, Search, SlidersHorizontal, UsersRound, X } from "lucide-react";
 import { EmptyState, Skeleton } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
@@ -132,6 +133,7 @@ function clearAllRecent(): void {
 
 /** Full search experience: auto-focused search bar, filter sidebar, grid/list results. */
 export default function SearchClient() {
+  const ui = useUiText();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, profile } = useAuth();
@@ -282,7 +284,7 @@ export default function SearchClient() {
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search titles, authors, genres, or @creator..."
+            placeholder={ui("Search titles, authors, genres, or @creator...")}
             className="input-base py-3.5 pl-12 text-base"
           />
           {query && (
@@ -290,7 +292,7 @@ export default function SearchClient() {
               type="button"
               onClick={() => setQuery("")}
               className="absolute right-4 top-1/2 -translate-y-1/2 text-muted hover:text-text"
-              aria-label="Clear search"
+              aria-label={ui("Clear search")}
             >
               <X className="h-4 w-4" />
             </button>
@@ -321,7 +323,7 @@ export default function SearchClient() {
         {tab === "manga" && !query && (
           <div className="mt-4">
             <div className="flex items-center justify-between">
-              <span className="font-noto text-xs text-muted">Recent</span>
+              <span className="font-noto text-xs text-muted">{ui("Recent")}</span>
               {recentSearches.length > 0 && (
                 <button
                   type="button"
@@ -335,7 +337,7 @@ export default function SearchClient() {
 
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {recentSearches.length === 0 ? (
-                <span className="font-noto text-xs text-muted">No recent searches</span>
+                <span className="font-noto text-xs text-muted">{ui("No recent searches")}</span>
               ) : (
                 recentSearches.map((term) => (
                   <div
@@ -361,7 +363,7 @@ export default function SearchClient() {
             </div>
 
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-              <span className="font-noto text-xs text-muted">Popular:</span>
+              <span className="font-noto text-xs text-muted">{ui("Popular:")}</span>
               {POPULAR_SEARCHES.map((term) => (
                 <button
                   key={term}
@@ -419,7 +421,7 @@ export default function SearchClient() {
               className="flex max-h-[80vh] w-full flex-col rounded-t-2xl border-t border-bg4 bg-bg2"
             >
               <div className="flex shrink-0 items-center justify-between border-b border-bg4 p-5 pb-4">
-                <span className="font-cinzel text-lg text-gold">Filters</span>
+                <span className="font-cinzel text-lg text-gold">{ui("Filters")}</span>
                 <button type="button" onClick={() => setMobileFiltersOpen(false)} aria-label="Close">
                   <X className="h-5 w-5 text-muted" />
                 </button>
@@ -444,7 +446,7 @@ export default function SearchClient() {
               <button
                 type="button"
                 onClick={() => setViewMode("grid")}
-                aria-label="Grid view"
+                aria-label={ui("Grid view")}
                 className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
                   viewMode === "grid" ? "bg-clay text-ivory" : "text-muted"
                 }`}
@@ -454,7 +456,7 @@ export default function SearchClient() {
               <button
                 type="button"
                 onClick={() => setViewMode("list")}
-                aria-label="List view"
+                aria-label={ui("List view")}
                 className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
                   viewMode === "list" ? "bg-clay text-ivory" : "text-muted"
                 }`}
