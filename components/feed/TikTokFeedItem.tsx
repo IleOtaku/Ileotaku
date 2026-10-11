@@ -32,7 +32,7 @@ import MentionText from "@/components/ui/MentionText";
 import { useAuth } from "@/hooks/useAuth";
 import { useFeedAudio } from "@/lib/audioContext";
 import { getVideoThumbnail } from "@/lib/cloudinary";
-import { tierVideoUrl } from "@/lib/mediaQuality";
+import { tierImageUrl, tierVideoUrl } from "@/lib/mediaQuality";
 import { audioUrlFromVideo } from "@/lib/sounds";
 import {
   deletePost,
@@ -116,6 +116,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const [scrubbing, setScrubbing] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [videoTierFailed, setVideoTierFailed] = useState(false);
+  const [imageTierFailed, setImageTierFailed] = useState(false);
   const [autoScroll, setAutoScroll] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
@@ -506,7 +507,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={post.attachments![0]}
+            src={imageTierFailed ? post.attachments![0] : tierImageUrl(post.attachments![0], post.imageResolution)}
+            onError={() => setImageTierFailed(true)}
             alt=""
             className="absolute inset-0 h-full w-full object-cover"
           />
