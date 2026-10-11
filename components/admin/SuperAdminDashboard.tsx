@@ -143,12 +143,12 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
         </span>
         <div>
           <h1 className="font-cinzel text-2xl text-text">{ui("Admin Panel")}</h1>
-          <p className="font-noto text-sm text-muted">Welcome back, {adminName}.</p>
+          <p className="font-noto text-sm text-muted">{ui("Welcome back")}, {adminName}.</p>
         </div>
       </div>
 
       <section className="mt-10">
-        <Tabs tabs={visibleTabs} value={tab} onChange={(v) => setTab(v as SuperAdminTab)} />
+        <Tabs tabs={visibleTabs.map(item => ({ ...item, label: ui(item.label) }))} value={tab} onChange={(v) => setTab(v as SuperAdminTab)} />
 
         <div className="mt-8">
           {tab === "overview" && (
