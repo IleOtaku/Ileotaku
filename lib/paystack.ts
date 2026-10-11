@@ -102,7 +102,7 @@ export function initializePaystackPayment(
         resolve({ reference: response.reference });
       },
       onClose: () => {
-        if (!settled) reject(new Error("Payment window closed."));
+        if (!settled) reject(new Error("Payment window closed. If you were charged, do not pay again immediately. Your purchase may be confirmed automatically; contact support with your payment reference if it does not appear."));
       },
     });
     handler.openIframe();
