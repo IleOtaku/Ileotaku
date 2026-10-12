@@ -2,6 +2,8 @@
  * Pick the user's connected headset / USB microphone when the browser exposes it.
  * Device labels are privacy-gated until microphone permission is granted. Never
  * assume every device labelled "microphone" is external (laptops have those too).
+ * Browser noise suppression is a capture preference, not a server-side transform.
+ * Its actual effect depends on the user's OS, mic hardware, and browser.
  */
 export type AudioInputDevice = Pick<MediaDeviceInfo, "kind" | "label" | "deviceId">;
 
