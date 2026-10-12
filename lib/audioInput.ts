@@ -21,7 +21,9 @@ export const CALL_AUDIO: MediaTrackConstraints = {
 
 function externalScore(label: string): number {
   const name = label.toLowerCase();
-  if (/\b(built[ -]?in|internal|integrated|microphone array|macbook|facetime|laptop|realtek|webcam)\b/.test(name)) return -1;
+  // Windows headset jacks often identify as "Headset Microphone (Realtek Audio)".
+  // The Realtek driver name does NOT make that headset an internal laptop mic.
+  if (/\b(built[ -]?in|internal|integrated|microphone array|macbook|facetime|laptop|webcam)\b/.test(name)) return -1;
   if (/\b(airpods?|earbuds?|earphones?|headsets?|headphones?|hands[ -]?free|jabra|plantronics|poly voyager|beats|bose|bluetooth)\b/.test(name)) return 4;
   if (/\b(usb|external|wireless|rode|shure|blue yeti|elgato|hyperx|steelseries|logitech|razer)\b/.test(name)) return 3;
   return -1;
