@@ -12,7 +12,6 @@ import {
   onSnapshot,
   orderBy,
   query,
-  runTransaction,
   setDoc,
   startAfter,
   updateDoc,
@@ -644,32 +643,20 @@ export async function likePost(uid: string, postId: string, currentlyLiked: bool
   }
 }
 
-/** Missing Features sprint, Part 9 — casts (or changes) `uid`'s vote on a poll post. One vote per
- * user: voting for a different option moves it rather than adding a second vote, and voting for
- * the same option again is a no-op. Read-modify-write rather than arrayUnion/increment, since
- * moving a vote needs to touch two array entries (remove from the old option, add to the new) in
- * one consistent write. */
+/** Casts/changes a vote through a server-authorized Firestore transaction.
+ * The caller's uid and all vote tallies are decided by the server, not this client. */
 export async function votePoll(postId: string, optionIndex: number, uid: string): Promise<void> {
   try {
-    const ref = doc(db, FEED, postId);
-    // A transaction prevents two viewers voting simultaneously from overwriting one another.
-    // Firestore security rules continue to limit this public interaction to "options" only.
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists()) throw new Error("Poll is no longer available.");
-      const data = snap.data();
-      if (data.type !== "poll" || !Array.isArray(data.options) || !data.options[optionIndex])
-        throw new Error("Invalid poll choice.");
-      if (data.expiresAt && new Date(data.expiresAt).getTime() <= Date.now())
-        throw new Error("Poll has ended.");
-      const options = data.options as NonNullable<CreatorPost["options"]>;
-      const nextOptions = options.map((opt, i) => {
-        const votedBy = (opt.votedBy ?? []).filter((v) => v !== uid);
-        if (i === optionIndex) votedBy.push(uid);
-        return { ...opt, votedBy, votes: votedBy.length };
-      });
-      tx.update(ref, { options: nextOptions });
+    const current = auth.currentUser;
+    if (!current || current.uid !== uid) throw new Error("Sign in to vote.");
+    const token = await current.getIdToken();
+    const res = await fetch("/api/feed/vote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ postId, optionIndex }),
     });
+    const data = await res.json() as { message?: string; success?: boolean };
+    if (!res.ok || !data.success) throw new Error(data.message ?? "Vote failed. Try again.");
   } catch (error) {
     await logError(error, { operation: "creatorFeed.votePoll", postId, optionIndex, uid });
     throw error;

@@ -64,15 +64,14 @@ export class VoiceRecorder {
     if (typeof MediaRecorder === "undefined") throw new Error("Voice recording isn't supported in this browser.");
 
     this.stream = await navigator.mediaDevices.getUserMedia({
-      // Beta feedback: "voice note quality is low." autoGainControl plus explicit 48kHz/16-bit
-      // capture, matching what the call audio path now asks for (lib/webrtc.ts).
+      // Voice notes should sound like the microphone, not a heavily processed call.
+      // Browser noise suppression/automatic gain can gate quiet syllables and produce
+      // the "underwater" artefact. Avoid forced resampling/sample-size constraints too.
       audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
         channelCount: 1,
-        sampleRate: 48000,
-        sampleSize: 16,
       },
     });
 

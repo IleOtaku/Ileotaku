@@ -81,11 +81,9 @@ export interface CallDoc {
   duration?: number;
 }
 
-/** Beta feedback: "call quality is low." Browsers default Opus to its low-bitrate voice preset
- * (~32kbps) regardless of what the mic captured — there's no getUserMedia or RTCRtpSender option
- * for this, only the SDP's own `fmtp` line, so this rewrites it after every createOffer/
- * createAnswer to ask for a 128kbps music-grade encode (with FEC, since a higher bitrate is wasted
- * if a lost packet still blanks the sample instead of being reconstructed from neighbors). */
+/** A moderate Opus ceiling keeps speech intelligible on mobile data without pushing
+ * 128kbps upstream through congested connections. Keep FEC on for packet loss, and
+ * disable DTX to avoid chopping off quieter syllables. We only rewrite our Opus fmtp. */
 function boostOpusAudioQuality(sdp: string): string {
   const lines = sdp.split("\r\n");
   const rtpmapIndex = lines.findIndex((l) => /^a=rtpmap:\d+ opus\/48000/i.test(l));
@@ -94,9 +92,13 @@ function boostOpusAudioQuality(sdp: string): string {
   if (!opusPt) return sdp;
 
   const fmtpIndex = lines.findIndex((l) => new RegExp(`^a=fmtp:${opusPt} `).test(l));
-  const extra = "maxaveragebitrate=128000;stereo=0;useinbandfec=1";
+  const extra = "maxaveragebitrate=64000;stereo=0;useinbandfec=1;usedtx=0";
   if (fmtpIndex !== -1) {
-    lines[fmtpIndex] = `${lines[fmtpIndex]};${extra}`;
+    // Never emit duplicate fmtp keys: some implementations reject those SDP lines.
+    const existing = lines[fmtpIndex].slice(`a=fmtp:${opusPt} `.length);
+    const kept = existing.split(";").map(p => p.trim())
+      .filter(p => p && !/^(maxaveragebitrate|stereo|useinbandfec|usedtx)=/i.test(p));
+    lines[fmtpIndex] = `a=fmtp:${opusPt} ${[...kept, extra].join(";")}`;
   } else {
     lines.splice(rtpmapIndex + 1, 0, `a=fmtp:${opusPt} ${extra}`);
   }
@@ -179,15 +181,13 @@ export class WebRTCCall {
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        // Beta feedback: "call quality is low." echoCancellation/noiseSuppression were already on;
-        // autoGainControl plus explicit 48kHz/16-bit capture (instead of whatever default the
-        // browser and mic happen to pick) is the rest of what a normal voice call asks for.
+        // Keep echo cancellation for speakerphone feedback, but avoid aggressive
+        // noise gating/gain pumping (often perceived as muffled/underwater audio).
+        // Let the device use its native sample rate instead of forcing resampling.
         audio: {
           echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          sampleRate: 48000,
-          sampleSize: 16,
+          noiseSuppression: false,
+          autoGainControl: false,
           channelCount: 1,
         },
         video: false,
@@ -206,7 +206,7 @@ export class WebRTCCall {
         const params = sender.getParameters();
         if (params.encodings?.length) {
           params.encodings = params.encodings.map(encoding => ({
-            ...encoding, maxBitrate: 128000,
+            ...encoding, maxBitrate: 64000,
           }));
           await sender.setParameters(params);
         }
@@ -242,7 +242,13 @@ export class WebRTCCall {
     const remoteStream = new MediaStream();
     this.pc.ontrack = (event) => {
       console.log("[webrtc] remote track received:", event.track.kind);
-      event.streams[0]?.getTracks().forEach((track) => remoteStream.addTrack(track));
+      // Safari and some WebRTC stacks fire a streamless ontrack event.
+      const received = event.streams[0]?.getAudioTracks() ?? [event.track];
+      received.forEach(track => {
+        if (track.kind === "audio" && !remoteStream.getAudioTracks().some(t => t.id === track.id)) {
+          remoteStream.addTrack(track);
+        }
+      });
       this.remoteStreamCallback?.(remoteStream);
     };
   }

@@ -26,12 +26,10 @@ import { groupCallRoomName } from "./livekitRoom";
 
 export type PeerState = "connecting" | "connected" | "reconnecting" | "failed";
 
-/** Beta feedback: "call quality is low." LiveKit defaults new audio tracks to its `music` preset
- * (48kbps) — musicHighQualityStereo asks for the SFU's max (128kbps), with dtx off (LiveKit skips
- * encoding silent frames by default, which is efficient but adds a faint "cutting in and out"
- * texture to soft speech) and red on (redundant frames so a lost packet can still be reconstructed
- * rather than blanking a sample). */
-const MIC_PUBLISH_OPTIONS = { audioPreset: AudioPresets.musicHighQualityStereo, dtx: false, red: true };
+/** Natural mono speech at a mobile-friendly bitrate. High-quality stereo can waste
+ * bandwidth on a mono phone microphone and aggravate packet-loss artefacts.
+ * RED helps recover lost packets; DTX stays off to keep quiet syllables intact. */
+const MIC_PUBLISH_OPTIONS = { audioPreset: AudioPresets.music, dtx: false, red: true };
 
 export interface GroupCallCallbacks {
   onPeerStates?: (states: Record<string, PeerState>) => void;
@@ -83,7 +81,7 @@ export class LiveKitGroupCallManager {
    * again immediately rather than held and republished. */
   async initLocalStream(): Promise<MediaStream> {
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 48000 },
+      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
       video: false,
     });
     if (this.destroyed) {
@@ -110,7 +108,7 @@ export class LiveKitGroupCallManager {
     const room = new Room({
       adaptiveStream: true,
       dynacast: true,
-      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 48000 },
+      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
       publishDefaults: MIC_PUBLISH_OPTIONS,
     });
     this.room = room;
@@ -121,6 +119,14 @@ export class LiveKitGroupCallManager {
       if (track.kind !== Track.Kind.Audio) return;
       const el = track.attach();
       el.muted = !this.speakerOn;
+      // track.attach() creates an audio element, but does NOT mount it in the DOM.
+      // Detached <audio> elements are unreliable across browsers; mount it invisibly
+      // and clean it up on unsubscribe/disconnect below.
+      el.style.display = "none";
+      document.body.appendChild(el);
+      void el.play().catch(() => {
+        console.warn("[livekit] Remote audio playback blocked; user interaction may be required.");
+      });
       const list = this.remoteAudioEls.get(p.identity) ?? [];
       list.push(el);
       this.remoteAudioEls.set(p.identity, list);
