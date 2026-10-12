@@ -2,19 +2,23 @@
  * Pick the user's connected headset / USB microphone when the browser exposes it.
  * Device labels are privacy-gated until microphone permission is granted. Never
  * assume every device labelled "microphone" is external (laptops have those too).
+ * Browser noise suppression is a capture preference, not a server-side transform.
+ * Its actual effect depends on the user's OS, mic hardware, and browser.
  */
 export type AudioInputDevice = Pick<MediaDeviceInfo, "kind" | "label" | "deviceId">;
 
 export const VOICE_NOTE_AUDIO: MediaTrackConstraints = {
   echoCancellation: false,
-  noiseSuppression: false,
+  // Prefer the browser's native realtime denoiser, not a homegrown noise
+  // gate that cuts quiet syllables and adds recording delay.
+  noiseSuppression: true,
   autoGainControl: false,
   channelCount: { ideal: 1 },
 };
 
 export const CALL_AUDIO: MediaTrackConstraints = {
   echoCancellation: true,
-  noiseSuppression: false,
+  noiseSuppression: true,
   autoGainControl: false,
   channelCount: { ideal: 1 },
 };
@@ -24,8 +28,10 @@ function externalScore(label: string): number {
   // Windows headset jacks often identify as "Headset Microphone (Realtek Audio)".
   // The Realtek driver name does NOT make that headset an internal laptop mic.
   if (/\b(built[ -]?in|internal|integrated|microphone array|macbook|facetime|laptop|webcam)\b/.test(name)) return -1;
-  if (/\b(airpods?|earbuds?|earphones?|headsets?|headphones?|hands[ -]?free|jabra|plantronics|poly voyager|beats|bose|bluetooth)\b/.test(name)) return 4;
-  if (/\b(usb|external|wireless|rode|shure|blue yeti|elgato|hyperx|steelseries|logitech|razer)\b/.test(name)) return 3;
+  // Wired/USB inputs retain more vocal bandwidth than Bluetooth hands-free
+  // profiles when both are available.
+  if (/\b(usb|external|wired|rode|shure|blue yeti|elgato|hyperx|steelseries)\b/.test(name)) return 6;
+  if (/\b(airpods?|earbuds?|earphones?|headsets?|headphones?|hands[ -]?free|jabra|plantronics|poly voyager|beats|bose|bluetooth|wireless|logitech|razer)\b/.test(name)) return 4;
   return -1;
 }
 
@@ -93,6 +99,8 @@ export async function acquirePreferredMicrophone(mode: "voice" | "call"): Promis
       }
     }
   }
+  const track = stream.getAudioTracks()[0];
+  if (track) track.contentHint = "speech";
   return stream;
 }
 
