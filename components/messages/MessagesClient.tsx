@@ -2873,7 +2873,13 @@ export default function MessagesClient() {
                   className="flex min-w-0 items-end gap-1.5 px-2 py-2 sm:gap-2 sm:px-3"
                   style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
                 >
-                  {voice.state === "recording" ? (
+                  {voice.state === "starting" ? (
+                    <div className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-bg3 px-3 text-sm text-muted" role="status" aria-live="polite">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-gold" />
+                      Connecting microphone…
+                      <button type="button" onClick={voice.cancelRecording} className="ml-auto text-xs text-clay2" aria-label="Cancel microphone startup">Cancel</button>
+                    </div>
+                  ) : voice.state === "recording" ? (
                     <VoiceRecordingBar
                       seconds={voice.seconds}
                       maxSeconds={voice.maxSeconds}
