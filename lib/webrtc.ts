@@ -82,9 +82,9 @@ export interface CallDoc {
   duration?: number;
 }
 
-/** A moderate Opus ceiling keeps speech intelligible on mobile data without pushing
- * 128kbps upstream through congested connections. Keep FEC on for packet loss, and
- * disable DTX to avoid chopping off quieter syllables. We only rewrite our Opus fmtp. */
+/** A mobile-friendly mono Opus ceiling: WebRTC can adapt below this cap
+ * when uplink bandwidth fluctuates. Keep in-band FEC for lost packets and
+ * DTX disabled so quiet speech is not cut off. */
 function boostOpusAudioQuality(sdp: string): string {
   const lines = sdp.split("\r\n");
   const rtpmapIndex = lines.findIndex((l) => /^a=rtpmap:\d+ opus\/48000/i.test(l));
@@ -93,7 +93,7 @@ function boostOpusAudioQuality(sdp: string): string {
   if (!opusPt) return sdp;
 
   const fmtpIndex = lines.findIndex((l) => new RegExp(`^a=fmtp:${opusPt} `).test(l));
-  const extra = "maxaveragebitrate=64000;stereo=0;useinbandfec=1;usedtx=0";
+  const extra = "maxaveragebitrate=48000;stereo=0;useinbandfec=1;usedtx=0";
   if (fmtpIndex !== -1) {
     // Never emit duplicate fmtp keys: some implementations reject those SDP lines.
     const existing = lines[fmtpIndex].slice(`a=fmtp:${opusPt} `.length);
@@ -199,7 +199,7 @@ export class WebRTCCall {
         const params = sender.getParameters();
         if (params.encodings?.length) {
           params.encodings = params.encodings.map(encoding => ({
-            ...encoding, maxBitrate: 64000,
+            ...encoding, maxBitrate: 48000,
           }));
           await sender.setParameters(params);
         }

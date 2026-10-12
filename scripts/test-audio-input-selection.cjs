@@ -40,6 +40,10 @@ const mic = (label, deviceId) => ({kind: "audioinput", label, deviceId});
     mic("default (Built-in Microphone)","default"),
     mic("USB Microphone","usb"),
   ]).deviceId, "usb");
+  assert.equal(preferredExternalMicrophone([
+    mic("AirPods Pro","airpods"),
+    mic("USB Headset Microphone","usb"),
+  ]).deviceId, "usb", "Prefer wired fidelity over Bluetooth when both exist.");
   devices = [mic("Built-in Microphone","builtin"),mic("AirPods Pro","airpods")];
   const headset = await acquirePreferredMicrophone("voice");
   assert.equal(headset.getAudioTracks()[0].getSettings().deviceId, "airpods");

@@ -79,8 +79,8 @@ export class VoiceRecorder {
     this.chunks = [];
     this.maxReached = false;
     try {
-      // 128kbps instead of MediaRecorder's low-bitrate default — a voice note is kept and
-      // replayed, unlike a live call, so the extra bytes are worth it for clarity.
+      // Keep the high-bitrate encoder for replayable voice notes. Codec bitrate
+      // cannot restore detail lost to a narrowband Bluetooth input, though.
       this.mediaRecorder = new MediaRecorder(this.stream, {
         ...(mimeType ? { mimeType } : {}),
         audioBitsPerSecond: 160000,
@@ -97,7 +97,9 @@ export class VoiceRecorder {
       }
     }
 
-    // Small timeslice: chunks land in memory every 100 ms, so nothing is held back until stop().
+    // Avoid emitting a chunk every 100ms. Background timer/contention on
+    // budget phones can delay those events while recording; MediaRecorder will
+    // deliver the whole encoded clip on stop (under ~12 MB for the 10-min cap).
     this.mediaRecorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) this.chunks.push(e.data);
     };
@@ -105,7 +107,7 @@ export class VoiceRecorder {
     // Begin encoding immediately after the recorder is constructed. Analysing a
     // waveform is optional work, not something that should delay first audio.
     try {
-      this.mediaRecorder.start(100);
+      this.mediaRecorder.start();
       this.startTime = Date.now();
     } catch (error) {
       this.cleanup();

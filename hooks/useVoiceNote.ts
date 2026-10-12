@@ -176,7 +176,7 @@ export function useVoiceNote({
       levelTimerRef.current = setInterval(() => {
         const level = recorder.getLevel();
         setLevels((prev) => [...prev.slice(1), level]);
-      }, 70);
+      }, 120);
     },
     [trackSwipe, stopToPreview, endSwipeTracking, stopLevelTimer]
   );
