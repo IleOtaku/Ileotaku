@@ -23,6 +23,7 @@ import { addSystemMessage } from "./dms";
 import { logError } from "./errorLogger";
 import { createNotification } from "./notifications";
 import { NotificationType } from "@/types";
+import { acquirePreferredMicrophone, availableMicrophones, onMicrophoneDevicesChanged, preferredExternalMicrophone, trackDeviceId } from "./audioInput";
 
 // Beta feedback bug: "we can't hear each other on calls." STUN-only ICE only connects two peers
 // directly when at least one side's NAT allows hole-punching — it fails outright on symmetric NAT
@@ -152,6 +153,9 @@ export class WebRTCCall {
    * 3:24" activity line, and who's calling (for the missed-call wording). */
   private chat: { conversationId: string; callerName: string } | null = null;
   private summaryPosted = false;
+  private unwatchMic: (() => void) | null = null;
+  private switchingMic = false;
+  private disposed = false;
 
   constructor(callId: string) {
     this.callId = callId;
@@ -180,18 +184,7 @@ export class WebRTCCall {
   private async openMic(): Promise<MediaStream> {
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        // Keep echo cancellation for speakerphone feedback, but avoid aggressive
-        // noise gating/gain pumping (often perceived as muffled/underwater audio).
-        // Let the device use its native sample rate instead of forcing resampling.
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: false,
-          autoGainControl: false,
-          channelCount: 1,
-        },
-        video: false,
-      });
+      stream = await acquirePreferredMicrophone("call");
     } catch (error) {
       console.error("[webrtc] getUserMedia failed:", error);
       throw error;
@@ -215,9 +208,53 @@ export class WebRTCCall {
         // preference below stays in effect; calls must never fail for this.
       }
     }
+    this.unwatchMic = onMicrophoneDevicesChanged(() => { void this.refreshMicrophone(); });
     this.micReady = true;
     this.micReadyCallback?.();
     return stream;
+  }
+
+  /** Hot-plug a headset, or fall back when it disconnects, without renegotiating. */
+  private async refreshMicrophone(): Promise<void> {
+    if (this.switchingMic || this.disposed || !this.localStream) return;
+    this.switchingMic = true;
+    try {
+      const devices = await availableMicrophones();
+      const selectedId = trackDeviceId(this.localStream);
+      const preferred = preferredExternalMicrophone(devices);
+      if (preferred ? preferred.deviceId === selectedId : !selectedId || devices.some(d => d.deviceId === selectedId)) return;
+      const replacement = await acquirePreferredMicrophone("call");
+      if (this.disposed || !this.localStream) {
+        replacement.getTracks().forEach(t => t.stop());
+        return;
+      }
+      const nextTrack = replacement.getAudioTracks()[0];
+      const sender = this.pc.getSenders().find(s => s.track?.kind === "audio");
+      const oldTrack = sender?.track;
+      if (!nextTrack || !sender || !oldTrack) {
+        replacement.getTracks().forEach(t => t.stop());
+        return;
+      }
+      if (trackDeviceId(this.localStream) === trackDeviceId(replacement)) {
+        replacement.getTracks().forEach(t => t.stop());
+        return;
+      }
+      nextTrack.contentHint = "speech";
+      nextTrack.enabled = oldTrack.enabled; // preserve mute during device swaps
+      try {
+        await sender.replaceTrack(nextTrack);
+      } catch (error) {
+        replacement.getTracks().forEach(t => t.stop());
+        throw error;
+      }
+      const previous = this.localStream;
+      this.localStream = replacement;
+      previous.getTracks().forEach(t => t.stop());
+    } catch (error) {
+      console.warn("[webrtc] Could not change microphone; keeping existing audio.", error);
+    } finally {
+      this.switchingMic = false;
+    }
   }
 
   private async addRemoteCandidate(candidate: RTCIceCandidateInit): Promise<void> {
@@ -441,6 +478,9 @@ export class WebRTCCall {
   }
 
   private cleanup(): void {
+    this.disposed = true;
+    this.unwatchMic?.();
+    this.unwatchMic = null;
     this.localStream?.getTracks().forEach((track) => track.stop());
     this.pc.getSenders().forEach((sender) => sender.track?.stop());
     this.pc.close();

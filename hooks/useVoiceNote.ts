@@ -5,7 +5,7 @@ import toast from "react-hot-toast";
 import { computeWaveform, formatDuration, VoiceRecorder } from "@/lib/voiceRecorder";
 import type { ViewSettingsChoice } from "@/components/messages/ViewSettingsPicker";
 
-export type VoiceNoteState = "idle" | "recording" | "preview";
+export type VoiceNoteState = "idle" | "starting" | "recording" | "preview";
 
 export interface VoiceDraft {
   blob: Blob;
@@ -79,6 +79,7 @@ export function useVoiceNote({
       recorderRef.current?.cancel();
       recorderRef.current = null;
       setSeconds(0);
+      stateRef.current = "idle";
       setState("idle");
       if (flash) flashCancelled();
     },
@@ -133,6 +134,10 @@ export function useVoiceNote({
     async (e: ReactPointerEvent) => {
       if (stateRef.current !== "idle") return;
       const startX = e.clientX;
+      // Make the permission/device handshake visible. The red recording state
+      // appears ONLY once the recorder is live, so speech does not begin early.
+      stateRef.current = "starting";
+      setState("starting");
       setSeconds(0);
       setLevels(Array(LEVEL_BARS).fill(0));
       const recorder = new VoiceRecorder();
@@ -150,7 +155,11 @@ export function useVoiceNote({
         );
       } catch (error) {
         console.error("[voice] couldn't start recording:", error);
-        recorderRef.current = null;
+        if (recorderRef.current === recorder) {
+          recorderRef.current = null;
+          stateRef.current = "idle";
+          setState("idle");
+        }
         endSwipeTracking();
         const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
         toast.error(denied ? "Please enable microphone access in your browser settings." : error instanceof Error ? error.message : "Couldn't start recording.");
@@ -161,6 +170,7 @@ export function useVoiceNote({
         recorder.cancel();
         return;
       }
+      stateRef.current = "recording";
       setState("recording");
       stopLevelTimer();
       levelTimerRef.current = setInterval(() => {

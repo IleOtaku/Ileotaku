@@ -9,6 +9,8 @@
  * `cancel()`, or reaching `maxSeconds` — never an input-device event.
  */
 
+import { acquirePreferredMicrophone } from "./audioInput";
+
 /** Length limits: 1 min 30 s for everyone, 10 minutes for Platinum. */
 export const VOICE_MAX_SECONDS_FREE = 90;
 export const VOICE_MAX_SECONDS_PLATINUM = 600;
@@ -42,6 +44,7 @@ export class VoiceRecorder {
   private analyser: AnalyserNode | null = null;
   private levelBuffer: Uint8Array | null = null;
   private maxReached = false;
+  private cancelled = false;
 
   get isRecording(): boolean {
     return this.mediaRecorder?.state === "recording";
@@ -63,17 +66,13 @@ export class VoiceRecorder {
     if (this.mediaRecorder) throw new Error("Already recording.");
     if (typeof MediaRecorder === "undefined") throw new Error("Voice recording isn't supported in this browser.");
 
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      // Voice notes should sound like the microphone, not a heavily processed call.
-      // Browser noise suppression/automatic gain can gate quiet syllables and produce
-      // the "underwater" artefact. Avoid forced resampling/sample-size constraints too.
-      audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-        channelCount: 1,
-      },
-    });
+    this.cancelled = false;
+    const acquired = await acquirePreferredMicrophone("voice");
+    if (this.cancelled) {
+      acquired.getTracks().forEach(t => t.stop());
+      return;
+    }
+    this.stream = acquired;
 
     const mimeType = MIME_CANDIDATES.find((t) => MediaRecorder.isTypeSupported(t)) || "";
 
@@ -103,6 +102,16 @@ export class VoiceRecorder {
       if (e.data && e.data.size > 0) this.chunks.push(e.data);
     };
 
+    // Begin encoding immediately after the recorder is constructed. Analysing a
+    // waveform is optional work, not something that should delay first audio.
+    try {
+      this.mediaRecorder.start(100);
+      this.startTime = Date.now();
+    } catch (error) {
+      this.cleanup();
+      throw error;
+    }
+
     // Live input level for the waveform animation. Best-effort — recording never depends on it.
     try {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -117,9 +126,6 @@ export class VoiceRecorder {
     } catch {
       this.analyser = null;
     }
-
-    this.startTime = Date.now();
-    this.mediaRecorder.start(100);
 
     let lastReported = -1;
     this.timerInterval = setInterval(() => {
@@ -180,6 +186,7 @@ export class VoiceRecorder {
 
   /** Throws the recording away. Safe to call in any state. */
   cancel(): void {
+    this.cancelled = true;
     if (this.timerInterval) clearInterval(this.timerInterval);
     this.timerInterval = null;
     const recorder = this.mediaRecorder;

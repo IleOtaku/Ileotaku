@@ -23,6 +23,7 @@ import {
 } from "livekit-client";
 import { auth } from "./firebase";
 import { groupCallRoomName } from "./livekitRoom";
+import { acquirePreferredMicrophone, availableMicrophones, CALL_AUDIO, onMicrophoneDevicesChanged, preferredExternalMicrophone } from "./audioInput";
 
 export type PeerState = "connecting" | "connected" | "reconnecting" | "failed";
 
@@ -72,6 +73,9 @@ export class LiveKitGroupCallManager {
   private speaking: Record<string, boolean> = {};
   private remoteAudioEls = new Map<string, HTMLMediaElement[]>();
   private destroyed = false;
+  private preferredMicId: string | null = null;
+  private unwatchMic: (() => void) | null = null;
+  private switchingMic = false;
 
   constructor(private readonly localUid: string, private readonly callbacks: GroupCallCallbacks = {}) {}
 
@@ -80,14 +84,12 @@ export class LiveKitGroupCallManager {
    * LiveKit gets its own mic capture in attach() (setMicrophoneEnabled), so this stream is closed
    * again immediately rather than held and republished. */
   async initLocalStream(): Promise<MediaStream> {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
-      video: false,
-    });
+    const stream = await acquirePreferredMicrophone("call");
     if (this.destroyed) {
       stream.getTracks().forEach((t) => t.stop());
       throw new Error("Call was cancelled.");
     }
+    this.preferredMicId = stream.getAudioTracks()[0]?.getSettings().deviceId ?? null;
     this.micStream = stream;
     return stream;
   }
@@ -108,7 +110,7 @@ export class LiveKitGroupCallManager {
     const room = new Room({
       adaptiveStream: true,
       dynacast: true,
-      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
+      audioCaptureDefaults: CALL_AUDIO,
       publishDefaults: MIC_PUBLISH_OPTIONS,
     });
     this.room = room;
@@ -155,8 +157,34 @@ export class LiveKitGroupCallManager {
       await room.disconnect();
       return;
     }
-    await room.localParticipant.setMicrophoneEnabled(!this.muted, undefined, MIC_PUBLISH_OPTIONS);
+    await room.localParticipant.setMicrophoneEnabled(!this.muted, CALL_AUDIO, MIC_PUBLISH_OPTIONS);
+    if (this.preferredMicId) {
+      await room.switchActiveDevice("audioinput", this.preferredMicId).catch(() => {});
+    }
+    this.unwatchMic = onMicrophoneDevicesChanged(() => { void this.refreshMicrophone(); });
     room.remoteParticipants.forEach((p) => this.setPeerState(p.identity, "connected"));
+  }
+
+  /** Use LiveKit's native device switcher; no room restart or dropped call. */
+  private async refreshMicrophone(): Promise<void> {
+    if (this.switchingMic || this.destroyed || !this.room) return;
+    this.switchingMic = true;
+    try {
+      const devices = await availableMicrophones();
+      const external = preferredExternalMicrophone(devices);
+      const active = this.room.getActiveDevice("audioinput") ?? this.preferredMicId;
+      const target = external?.deviceId ?? (
+        active && devices.some(d => d.deviceId === active) ? active : "default"
+      );
+      if (active !== target) {
+        await this.room.switchActiveDevice("audioinput", target);
+        this.preferredMicId = target;
+      }
+    } catch (error) {
+      console.warn("[livekit] Microphone changed but automatic selection failed.", error);
+    } finally {
+      this.switchingMic = false;
+    }
   }
 
   /** LiveKit's own room membership IS the participant list — Firestore's `joined` set is only used
@@ -205,6 +233,8 @@ export class LiveKitGroupCallManager {
   async destroy(): Promise<void> {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.unwatchMic?.();
+    this.unwatchMic = null;
     this.micStream?.getTracks().forEach((t) => t.stop());
     this.micStream = null;
     this.remoteAudioEls.forEach((els) => els.forEach((el) => el.remove()));
