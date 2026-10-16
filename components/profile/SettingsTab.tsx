@@ -30,6 +30,7 @@ import {
 import { Modal, Select, Skeleton, Toggle } from "@/components/ui";
 import FeedbackModal, { BETA_FEEDBACK_CUTOFF } from "@/components/feedback/FeedbackModal";
 import { SpotifyGlyph } from "@/components/spotify/NowPlayingCard";
+import { replayOnboarding } from "@/lib/onboarding";
 import VerificationApplicationSection from "./VerificationApplicationSection";
 import BubbleStylePicker from "@/components/messages/BubbleStylePicker";
 import ChatColorPicker from "@/components/messages/ChatColorPicker";
@@ -583,7 +584,8 @@ export default function SettingsTab() {
         </div>
       </section>
 
-      <VerificationApplicationSection />
+      <section data-tour="settings" className="rounded-2xl border border-gold/20 bg-bg2 p-5"><h3 className="font-syne text-sm font-semibold text-text">Make yourself at home</h3><p className="mt-2 text-xs text-muted">A quick tour of reading, the feed, creating, and your account.</p><button type="button" onClick={replayOnboarding} className="btn-ghost mt-3 text-xs">Replay the welcome tour</button></section>
+        <VerificationApplicationSection />
 
       <section>
         <h3 className="mb-4 flex items-center gap-2 font-syne text-sm font-semibold text-text">

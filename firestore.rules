@@ -36,6 +36,19 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('adminType', 'super') == 'super';
     }
 
+    function creatorAccessAllowed(uid) {
+      return !exists(/databases/$(database)/documents/creatorAccess/$(uid))
+        || get(/databases/$(database)/documents/creatorAccess/$(uid)).data.get('revoked', false) != true;
+    }
+
+    function canPublish() {
+      return isSignedIn() && creatorAccessAllowed(request.auth.uid)
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isCreator', false) == true
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isPublisher', false) == true
+          || isAdmin());
+    }
+
     // Mirrors lib/creatorFeed.ts's getForYouEligibility() so a post's `forYouEligible` flag can
     // never be self-declared out of step with the author's own role — only Creator/Publisher
     // accounts in good standing (not banned) may claim eligibility at create time. Uses
@@ -90,6 +103,9 @@ service cloud.firestore {
         && p.get('adminType', null) == null
         && p.get('isFounder', false) == false
         && p.get('isPublisher', false) == false
+        && p.get('isCreator', false) == false
+        && p.get('creatorAccessRevoked', false) == false
+        && p.get('creatorAccessChangedAt', null) == null
         && p.get('foundingCreator', false) == false
         && p.get('verified', false) == false
         && p.get('isVerified', false) == false
@@ -244,6 +260,20 @@ service cloud.firestore {
       // satisfies the first branch below and is completely unaffected by this.
       allow update: if (isOwner(uid) || isAdmin() ||
         (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followers', 'following'])))
+        // Creator access moderation is server-only; a user or sub-admin cannot
+        // undo a super-admin downgrade by toggling an unprotected profile field.
+        && request.resource.data.get('creatorAccessRevoked', false) == resource.data.get('creatorAccessRevoked', false)
+        && request.resource.data.get('creatorAccessChangedAt', null) == resource.data.get('creatorAccessChangedAt', null)
+        && (!(request.resource.data.get('isCreator', false) == true || request.resource.data.get('isPublisher', false) == true
+            || request.resource.data.get('verifiedType', null) in ['creator', 'publisher'])
+          || creatorAccessAllowed(uid))
+        && (resource.data.get('creatorAccessRevoked', false) != true
+          || (request.resource.data.get('isCreator', false) == false
+            && request.resource.data.get('isPublisher', false) == false
+            && request.resource.data.get('role', 'reader') == 'reader'
+            && !(request.resource.data.get('verifiedType', null) in ['creator', 'publisher'])))
+        && (resource.data.get('isCreator', false) != true
+          || request.resource.data.get('isCreator', false) == true || isSuperAdmin())
         // Master sprint Part D: an admin may still grant a badge (that's the whole approval flow),
         // but a plain owner-write can never switch on Platinum or verification for itself — see
         // noSelfGrantedEntitlements' own doc comment for why downgrades stay allowed.
@@ -559,7 +589,7 @@ service cloud.firestore {
       allow list: if isAdmin()
         || (isSignedIn() && resource.data.creatorId == request.auth.uid)
         || resource.data.get('status', '') == 'published';
-      allow create: if isSignedIn() && request.resource.data.creatorId == request.auth.uid
+      allow create: if canPublish() && request.resource.data.creatorId == request.auth.uid
         && request.resource.data.get("status", "") == "pending"
         && request.resource.data.get("earnings", 0) == 0
         && request.resource.data.get("views", 0) == 0
@@ -575,7 +605,7 @@ service cloud.firestore {
       // deterministic path to look up. Same trust-the-app-layer precedent already used for the
       // `conversations` group-admin fields above.
       allow update: if isAdmin()
-        || (isSignedIn() && resource.data.creatorId == request.auth.uid
+        || (canPublish() && resource.data.creatorId == request.auth.uid
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
             ["creatorId", "authorId", "isFeatured", "isHidden", "earnings", "views", "certId",
              "issuedAt", "registrationNumber", "authorVerified", "authorVerifiedType"])
@@ -636,7 +666,7 @@ service cloud.firestore {
       // actually counted. Dropped that requirement for this one narrow field, same as the public
       // creatorFeed read rule already trusts anyone (signed in or not) to view/count.
       allow update: if isAdmin()
-        || (isSignedIn() && resource.data.authorId == request.auth.uid
+        || (canPublish() && resource.data.authorId == request.auth.uid
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
             ["authorId", "source", "isClassic", "isPublicDomain", "creatorPayoutsEnabled",
              "pricingMode", "fixedChapterPrice", "pricingLockedByAdmin", "pricingUpdatedAt", "pricingUpdatedBy",
@@ -753,7 +783,7 @@ service cloud.firestore {
         // incrementChapterReads() is called with no `if (user)` gate). readCount-only writes no
         // longer require signing in at all; the author/admin branches still do.
         allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(["readCount"])
-          || (isSignedIn()
+          || (canPublish()
             && (isAdmin()
               || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
             && (
@@ -764,7 +794,7 @@ service cloud.firestore {
               || (request.resource.data.get('coinPrice', 0) == resource.data.get('coinPrice', 0)
                 && request.resource.data.get('chapterNumber', 0) == resource.data.get('chapterNumber', 0))
             ));
-        allow create: if isSignedIn() && validChapterPricing(seriesId, request.resource.data)
+        allow create: if canPublish() && validChapterPricing(seriesId, request.resource.data)
           && (isAdmin()
             || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid);
         allow delete: if isSignedIn()
@@ -789,7 +819,7 @@ service cloud.firestore {
         allow create, update: if (request.resource.data.get('coinPrice', -1) == 0
             || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
               && validChapterPricing(seriesId, request.resource.data)))
-          && isSignedIn()
+          && canPublish()
           && (isAdmin()
             || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
               && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
@@ -1066,21 +1096,23 @@ service cloud.firestore {
       allow create: if true;
     }
 
-    // ---------------------------- verification applications ----------------------------
-    // 5-tier verification overhaul (Part 4): one document per applicant, keyed by their own uid
-    // (submitVerificationApplication uses setDoc, so a reapply after rejection just overwrites
-    // the previous doc rather than piling up one per attempt). Only a Platinum member may create
-    // their own application — checked server-side here, not just client-side in
-    // SettingsTab.tsx, so a crafted client call can't bypass the Platinum requirement.
-    // Master sprint Part A: applying for Creator/Publisher verification is FREE — the
-    // `isPlatinum == true` gate that used to sit on create is gone, along with the automatic
-    // eligibility requirements. Anyone signed in may apply for their own uid; only an admin can
-    // approve, reject, or delete. (The white badge is bought instantly and has no application.)
+    // Free creator applications are validated by the server against account age,
+    // email verification, public activity, and rejection cooldowns.
     match /verificationApplications/{uid} {
-      allow create: if isSignedIn() && request.auth.uid == uid;
+      // Eligibility, cooldowns, and review transitions use authenticated APIs.
+      allow create, update: if false;
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
-      allow update: if isAdmin();
       allow delete: if isAdmin();
+    }
+
+    match /creatorAccountAudit/{id} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    match /creatorAccess/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
     }
 
     // ---------------------------- admin: announcements ----------------------------

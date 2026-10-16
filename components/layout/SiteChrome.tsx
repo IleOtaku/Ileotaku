@@ -8,6 +8,8 @@ import { subscribeToUnreadDMCount } from "@/lib/dms";
 import { markAllAsRead, updateAppBadge } from "@/lib/notifications";
 import Footer from "./Footer";
 import Navbar from "./Navbar";
+import dynamic from "next/dynamic";
+const WelcomeTour = dynamic(() => import("./WelcomeTour"), { ssr: false });
 
 /**
  * Renders the Navbar/Footer around every page except the immersive routes below, which
@@ -77,15 +79,14 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
     pathname?.startsWith("/messages") ||
     false;
 
-  if (isImmersiveRoute) {
-    return <>{children}</>;
-  }
-
   return (
     <>
+      {isImmersiveRoute ? children : <>
       <Navbar />
       <div className="min-h-screen">{children}</div>
       <Footer />
+      </>}
+      <WelcomeTour />
     </>
   );
 }

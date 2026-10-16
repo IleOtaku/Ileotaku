@@ -65,7 +65,12 @@ export default function ProfileClient() {
     const tabParam = searchParams.get("tab") as ProfileTab | null;
     return tabParam && VALID_TABS.includes(tabParam) ? tabParam : "library";
   });
-  const [editOpen, setEditOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(() => searchParams.get("edit") === "1");
+  useEffect(() => {
+    const next = searchParams.get("tab") as ProfileTab | null;
+    if (next && VALID_TABS.includes(next)) setTab(next);
+    if (searchParams.get("edit") === "1") setEditOpen(true);
+  }, [searchParams]);
   const [coverPickerOpen, setCoverPickerOpen] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarCropFile, setAvatarCropFile] = useState<File | null>(null);
@@ -350,7 +355,7 @@ export default function ProfileClient() {
               horizontal-scroll container fixes both without changing the shared Tabs component
               other pages use with fewer tabs. */}
           <div className="-mx-3 overflow-x-auto overscroll-x-contain px-3 pb-2 scrollbar-hide sm:mx-0 sm:px-0">
-            <Tabs tabs={TABS} value={tab} onChange={(v) => setTab(v as ProfileTab)} />
+            <div data-tour="library"><Tabs tabs={TABS} value={tab} onChange={(v) => setTab(v as ProfileTab)} /></div>
           </div>
           <div className="mt-8">
             {tab === "library" && <LibraryTab />}

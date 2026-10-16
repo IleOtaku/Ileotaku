@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowUp, Plus, Search, Sparkles, UsersRound } from "lucide-react";
 import FeedSearch from "./FeedSearch";
+import { replayOnboarding } from "@/lib/onboarding";
 import { useUiText } from "@/lib/uiCopy";
 import TikTokFeedItem from "./TikTokFeedItem";
 import NativeAdCard from "@/components/ads/NativeAdCard";
@@ -61,6 +62,7 @@ export default function FeedClient() {
   const [composerOpen, setComposerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [feedActive, setFeedActive] = useState(true);
+  const [tourActive, setTourActive] = useState(false);
   const [fanArtSeries, setFanArtSeries] = useState<{ id: string; title: string } | undefined>(undefined);
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -76,6 +78,17 @@ export default function FeedClient() {
   // means the callback's identity — and the refetch — now only changes when the follow list
   // actually does.
   const followingKey = followingIds.join(",");
+
+  useEffect(() => {
+    setTourActive(document.body.dataset.ileotakuTour === "open");
+    const sync = (event: Event) => setTourActive((event as CustomEvent<boolean>).detail);
+    window.addEventListener("ileotaku:tour-visibility", sync);
+    return () => window.removeEventListener("ileotaku:tour-visibility", sync);
+  }, []);
+
+  useEffect(() => {
+    if (user && searchParams.get("create") === "1") setComposerOpen(true);
+  }, [user, searchParams]);
 
   useEffect(() => {
     setDismissedPostIds(new Set(getFeedInterests(user?.uid).hiddenPostIds));
@@ -286,7 +299,7 @@ export default function FeedClient() {
           <ArrowLeft className="h-4 w-4" /> ÍléOtaku
         </Link>
         <button type="button" onClick={() => setSearchOpen(true)} className="group flex items-center gap-3 rounded-2xl border border-gold/20 bg-white/[0.06] px-3.5 py-3 font-noto text-sm text-white/70 shadow-sm transition-all hover:border-gold/50 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold" aria-label={ui("Search Feed")}><Search className="h-4 w-4 text-gold"/> {ui("Search Feed")}</button>
-        <div className="flex flex-col gap-1">
+        <div data-tour="feed-tabs" className="flex flex-col gap-1">
           <button
             type="button"
             onClick={() => setTab("forYou")}
@@ -322,7 +335,7 @@ export default function FeedClient() {
         </div>
 
         {user && (
-          <button type="button" onClick={() => setComposerOpen(true)} className="btn-primary mt-auto justify-center py-3.5 text-sm shadow-[0_8px_30px_rgba(196,98,45,0.2)]">
+          <button type="button" data-tour="feed-create" onClick={() => setComposerOpen(true)} className="btn-primary mt-auto justify-center py-3.5 text-sm shadow-[0_8px_30px_rgba(196,98,45,0.2)]">
             <Plus className="h-4 w-4" /> Create
           </button>
         )}
@@ -342,6 +355,7 @@ export default function FeedClient() {
         </Link>
 
         <div className="absolute right-3 top-3 z-30 flex items-center gap-2 lg:hidden">
+          <button type="button" onClick={replayOnboarding} aria-label="Show IleOtaku tutorial" className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-sm text-white backdrop-blur">?</button>
           <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search Feed" className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-white/15"><Search className="h-4 w-4"/></button>
           <FeedSoundToggle />
           {/* Beta feedback bug: this used to float at bottom-right, directly overlapping
@@ -353,6 +367,7 @@ export default function FeedClient() {
               type="button"
               onClick={() => setComposerOpen(true)}
               aria-label={ui("Create post")}
+              data-tour="feed-create"
               className="flex h-9 w-9 items-center justify-center rounded-full bg-clay text-ivory shadow-lg"
             >
               <Plus className="h-5 w-5" />
@@ -360,13 +375,14 @@ export default function FeedClient() {
           )}
         </div>
         <div className="absolute right-3 top-3 z-30 hidden lg:flex">
+          <button type="button" onClick={replayOnboarding} aria-label="Show IleOtaku tutorial" className="mr-2 h-9 w-9 rounded-full bg-black/40 text-sm text-white">?</button>
           <FeedSoundToggle />
         </div>
 
         <FeedSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
 
         {/* Mobile-only top tab row (desktop uses the left sidebar instead). */}
-        <div className="absolute left-1/2 top-14 z-30 flex -translate-x-1/2 gap-1 rounded-full border border-white/15 bg-black/75 p-1 shadow-xl backdrop-blur-lg lg:hidden">
+        <div data-tour="feed-tabs" className="absolute left-1/2 top-14 z-30 flex -translate-x-1/2 gap-1 rounded-full border border-white/15 bg-black/75 p-1 shadow-xl backdrop-blur-lg lg:hidden">
           <button
             type="button"
             onClick={() => setTab("forYou")}
@@ -433,7 +449,7 @@ export default function FeedClient() {
             <>
               {visiblePosts.map((post, index) => (
                 <div key={post.id} className="contents">
-                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} onNotInterested={() => handleNotInterested(post)} feedActive={feedActive && !composerOpen && !searchOpen} />
+                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} onNotInterested={() => handleNotInterested(post)} feedActive={feedActive && !composerOpen && !searchOpen && !tourActive} />
                   {(index + 1) % 6 === 0 && <NativeAdCard location="feed" />}
                 </div>
               ))}

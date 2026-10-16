@@ -33,6 +33,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import { useAuth } from "@/hooks/useAuth";
 import { getUserProfileUrl } from "@/lib/utils";
+import { authenticatedJson } from "@/lib/apiClient";
 import type { UserProfile } from "@/types";
 import AddAdminRoleModal from "./AddAdminRoleModal";
 
@@ -107,7 +108,11 @@ function RoleBadges({ user }: { user: UserProfile }) {
  * the parent's user list in place via onUserUpdated rather than triggering a full refetch.
  */
 export default function UsersTable({ users, loading, canManageAdmins = true, onUserUpdated, onUserDeleted }: UsersTableProps) {
-  const { user: currentAdmin } = useAuth();
+  const { user: currentAdmin, profile: adminProfile } = useAuth();
+  const isSuperAdmin = adminProfile?.isAdmin === true && (!adminProfile.adminType || adminProfile.adminType === "super");
+  const [creatorTarget, setCreatorTarget] = useState<{ user: UserProfile; action: "revert" | "restore" } | null>(null);
+  const [creatorReason, setCreatorReason] = useState("");
+  const [creatorBusy, setCreatorBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [openMenuUid, setOpenMenuUid] = useState<string | null>(null);
@@ -195,6 +200,22 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
       suspendedUntil: until.toISOString(),
     });
     setTempBanUser(null);
+  }
+
+  async function changeCreatorAccount() {
+    if (!creatorTarget) return;
+    setCreatorBusy(true);
+    try {
+      const result = await authenticatedJson<{ patch: Partial<UserProfile>; warning?: string }>("/api/admin/creator-account", {
+        targetUid: creatorTarget.user.uid, action: creatorTarget.action, reason: creatorReason,
+      });
+      onUserUpdated(creatorTarget.user.uid, result.patch);
+      toast.success(creatorTarget.action === "revert" ? "Account switched to reader." : "Creator access restored.");
+      if (result.warning) toast(result.warning, { duration: 8000 });
+      setCreatorTarget(null);
+      setCreatorReason("");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Couldn't change this account."); }
+    finally { setCreatorBusy(false); }
   }
 
   async function handleConfirmPermBan() {
@@ -383,9 +404,17 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
                     Grant Platinum
                   </MenuItem>
                 )}
-                {!u.isCreator && (
+                {!u.isCreator && !u.creatorAccessRevoked && (
                   <MenuItem onClick={() => runAction(u, "make-creator", () => makeCreator(u.uid), { isCreator: true })}>
                     Make Creator
+                  </MenuItem>
+                )}
+                {isSuperAdmin && !u.isAdmin && !u.isFounder && (u.isCreator || u.isPublisher || u.creatorAccessRevoked) && (
+                  <MenuItem danger={!u.creatorAccessRevoked} onClick={() => {
+                    setCreatorTarget({ user: u, action: u.creatorAccessRevoked ? "restore" : "revert" });
+                    setCreatorReason(""); setOpenMenuUid(null);
+                  }}>
+                    {u.creatorAccessRevoked ? "Restore Creator Access" : "Switch to Normal Account"}
                   </MenuItem>
                 )}
                 {u.isCreator && u.verifiedType !== "creator" && (
@@ -400,7 +429,7 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
                     Verify Creator
                   </MenuItem>
                 )}
-                {!u.isPublisher && (
+                {!u.isPublisher && !u.creatorAccessRevoked && (
                   <MenuItem onClick={() => runAction(u, "make-publisher", () => makePublisher(u.uid), { isPublisher: true })}>
                     Make Publisher
                   </MenuItem>
@@ -520,6 +549,18 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
         user={adminModalUser}
         onDone={(uid, adminType) => onUserUpdated(uid, { isAdmin: true, adminType })}
       />
+
+      <Modal open={creatorTarget !== null} onClose={() => { if (!creatorBusy) setCreatorTarget(null); }} title={creatorTarget?.action === "restore" ? "Restore creator access" : "Switch to normal account"}>
+        <p className="mb-4 text-sm text-muted">{creatorTarget?.action === "restore"
+          ? `Restore Creator Studio access for ${creatorTarget?.user.displayName}? Verification can be applied for separately.`
+          : `Switch ${creatorTarget?.user.displayName} to a reader account? This removes creator/publisher access and its badge. Published work, earnings, and subscriptions are preserved. Only a super admin can restore creator access.`}</p>
+        <label className="mb-2 block text-sm text-text" htmlFor="creator-account-reason">Reason shared with this person</label>
+        <textarea id="creator-account-reason" rows={3} maxLength={500} value={creatorReason} onChange={event => setCreatorReason(event.target.value)} className="input-base w-full" placeholder="Explain this account change (at least 10 characters)" />
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" disabled={creatorBusy} onClick={() => setCreatorTarget(null)} className="btn-ghost">Cancel</button>
+          <button type="button" disabled={creatorBusy || creatorReason.trim().length < 10} onClick={changeCreatorAccount} className="btn-primary disabled:opacity-40">{creatorBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm change"}</button>
+        </div>
+      </Modal>
 
       <Modal open={tempBanUser !== null} onClose={() => setTempBanUser(null)} title="Temporary Ban">
         <p className="mb-4 font-noto text-sm text-muted">

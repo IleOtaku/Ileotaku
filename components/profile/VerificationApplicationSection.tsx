@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { sendEmailVerification } from "firebase/auth";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
@@ -20,6 +21,8 @@ import {
   submitVerificationApplication,
 } from "@/lib/verification";
 import type { VerificationApplication, VerificationCategory } from "@/types";
+import { authenticatedJson } from "@/lib/apiClient";
+import type { VerificationEligibility } from "@/lib/verificationPolicy";
 
 const CATEGORY_OPTIONS: { label: string; value: VerificationCategory }[] = [
   { label: "Content Creator", value: "Content Creator" },
@@ -32,21 +35,7 @@ const CATEGORY_OPTIONS: { label: string; value: VerificationCategory }[] = [
 
 const MIN_REASON_LENGTH = 50;
 
-/**
- * Settings → Verification.
- *
- * Master sprint Part A splits this cleanly by audience:
- *  - A creator/publisher account sees ONLY the free application form and its status. Applying is
- *    no longer Platinum-gated, costs nothing, and there is no eligibility checklist to clear —
- *    the old four-requirement gate (30 days / 500 followers / 25 posts / 3-of-4 weeks) is gone and
- *    admins decide manually. An approved badge is permanent.
- *  - A regular reader sees ONLY the paid white badge: ₦1,000 or 100 coins for 30 days, granted
- *    instantly with no application. Creator/publisher pricing (₦1,500/₦2,000 a month) is gone, so
- *    there's no per-tier price lookup here any more.
- *
- * Both purchase paths run through server routes now (see lib/payments.ts) because the client is no
- * longer permitted to write its own verification fields.
- */
+/** Free, eligibility-based creator applications and the separate paid white badge. */
 export default function VerificationApplicationSection() {
   const { user, profile } = useAuth();
   const [application, setApplication] = useState<VerificationApplication | null | undefined>(undefined);
@@ -56,11 +45,36 @@ export default function VerificationApplicationSection() {
   const [category, setCategory] = useState<VerificationCategory>("Content Creator");
   const [submitting, setSubmitting] = useState(false);
   const [buying, setBuying] = useState(false);
+  const [eligibility, setEligibility] = useState<VerificationEligibility | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [eligibilityError, setEligibilityError] = useState("");
+  const [sendingEmail, setSendingEmail] = useState(false);
 
   // Who this section is FOR: creator/publisher accounts apply (free); everyone else buys the
   // white badge. An account that already holds a permanent badge sees neither.
   const isCreatorAccount = profile?.isCreator === true || profile?.isPublisher === true;
-  const permanent = !!profile && verificationIsPermanent(profile);
+  const permanent = !!profile && verificationIsPermanent(profile) && !(isCreatorAccount && !profile.isFounder && !profile.isAdmin && profile.verifiedType !== "creator" && profile.verifiedType !== "publisher");
+
+  async function refreshEligibility() {
+    if (!user) return;
+    setChecking(true); setEligibilityError("");
+    try {
+      await user.reload();
+      setEligibility(await authenticatedJson<VerificationEligibility>("/api/verification/application"));
+    } catch (error) { setEligibilityError(error instanceof Error ? error.message : "Couldn't check eligibility."); }
+    finally { setChecking(false); }
+  }
+
+  useEffect(() => {
+    if (!user || !isCreatorAccount || permanent) return;
+    let cancelled = false;
+    setChecking(true);
+    authenticatedJson<VerificationEligibility>("/api/verification/application")
+      .then(result => { if (!cancelled) { setEligibility(result); setEligibilityError(""); } })
+      .catch(() => { if (!cancelled) setEligibilityError("Couldn't check eligibility. Try again."); })
+      .finally(() => { if (!cancelled) setChecking(false); });
+    return () => { cancelled = true; };
+  }, [user, isCreatorAccount, permanent]);
 
   useEffect(() => {
     if (!user || !isCreatorAccount) {
@@ -93,13 +107,15 @@ export default function VerificationApplicationSection() {
         category,
         isPlatinum: profile.isPlatinum === true,
       });
-      toast.success("Application submitted! We review applications within 48 hours.");
+      toast.success("Application submitted for review.");
       setApplication(await getVerificationApplication(user.uid));
       setShowForm(false);
       setReason("");
       setLinks(["", "", ""]);
-    } catch {
-      toast.error("Couldn't submit your application. Please try again.");
+      await refreshEligibility();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't submit your application. Please try again.");
+      await refreshEligibility();
     } finally {
       setSubmitting(false);
     }
@@ -128,7 +144,7 @@ export default function VerificationApplicationSection() {
   // ---- Already permanently verified (founder/admin/approved creator/publisher, or Platinum) ----
   if (permanent && profile) {
     return (
-      <section>
+      <section id="verification">
         {heading}
         <div className="rounded-2xl border border-bg4 bg-bg2 p-5">
           <p className="flex items-center gap-2 font-noto text-sm text-text">
@@ -146,13 +162,26 @@ export default function VerificationApplicationSection() {
   // ---- Creator / publisher: the free application only ----
   if (isCreatorAccount) {
     return (
-      <section>
+      <section id="verification">
         {heading}
         <div className="flex flex-col gap-4 rounded-2xl border border-bg4 bg-bg2 p-5">
           <p className="font-noto text-xs text-muted">
             Creator and Publisher verification is <span className="text-green2">free</span> — apply below and an admin
             will review it. Approved badges are permanent, and they unlock chapter pricing.
           </p>
+          <div className="rounded-xl border border-gold/20 bg-bg p-4">
+            <div className="flex items-center justify-between gap-3"><h4 className="font-syne text-sm font-semibold text-text">Ready for verification?</h4><button type="button" disabled={checking} onClick={refreshEligibility} className="text-xs text-gold">{checking ? "Checking…" : "Check again"}</button></div>
+            <p className="mt-1 text-xs text-muted">Build a real body of work. No follower target, Platinum plan, or fee required.</p>
+            {eligibilityError && <p role="alert" className="mt-3 text-xs text-clay2">{eligibilityError}</p>}
+            <ul className="mt-3 space-y-2">{eligibility?.checks.map(check => <li key={check.id} className="flex items-start gap-2 text-xs"><CheckCircle2 className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${check.met ? "text-green2" : "text-muted"}`} /><span className={check.met ? "text-text" : "text-muted"}>{check.label}{check.detail && <span className="mt-0.5 block text-[11px] text-muted">{check.detail}</span>}</span></li>)}</ul>
+            {eligibility?.checks.some(check => check.id === "email" && !check.met) && <button type="button" disabled={sendingEmail} className="mt-3 text-xs text-gold" onClick={async () => {
+              if (!user) return; setSendingEmail(true);
+              try { await sendEmailVerification(user); toast.success("Verification email sent. Open it, then select Check again."); }
+              catch { toast.error("Couldn't send the verification email. Please try again shortly."); }
+              finally { setSendingEmail(false); }
+            }}>{sendingEmail ? "Sending…" : "Send verification email"}</button>}
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-gold"><Link href="/profile?edit=1">Complete your profile</Link><Link href="/creator">Open Creator Studio</Link><Link href="/feed?create=1">Create a post</Link></div>
+          </div>
 
           {application === undefined ? (
             <div className="flex justify-center py-4">
@@ -174,6 +203,7 @@ export default function VerificationApplicationSection() {
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   rows={4}
+                  maxLength={1500}
                   placeholder="Tell us about your work and why you should be verified..."
                   className="input-base w-full resize-none"
                 />
@@ -183,7 +213,7 @@ export default function VerificationApplicationSection() {
               </div>
 
               <div>
-                <p className="mb-1.5 font-syne text-xs font-semibold text-muted">Links to your work/social profiles</p>
+                <p className="mb-1.5 font-syne text-xs font-semibold text-muted">Links to original work or portfolio (at least one)</p>
                 <div className="flex flex-col gap-2">
                   {links.map((link, i) => (
                     <input
@@ -207,7 +237,7 @@ export default function VerificationApplicationSection() {
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={submitting || reason.trim().length < MIN_REASON_LENGTH}
+                disabled={submitting || !eligibility?.eligible || checking || reason.trim().length < MIN_REASON_LENGTH || !links.some(link => link.trim())}
                 className="btn-primary w-fit disabled:opacity-40"
               >
                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Submit Application"}
@@ -228,7 +258,7 @@ export default function VerificationApplicationSection() {
                 <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-clay2" />
                 <span>Application rejected — {application.rejectionReason || "no reason given"}.</span>
               </p>
-              <button type="button" onClick={() => setShowForm(true)} className="btn-ghost w-fit text-sm">
+              <button type="button" disabled={!eligibility?.eligible || checking} onClick={() => setShowForm(true)} className="btn-ghost w-fit text-sm disabled:opacity-40">
                 Reapply
               </button>
             </div>

@@ -62,8 +62,8 @@ export default function AdminVerificationTab() {
         prev.map((a) => (a.uid === app.uid ? { ...a, status: "approved" as const } : a))
       );
       toast.success(`Approved ${app.displayName}.`);
-    } catch {
-      toast.error("Couldn't approve this application.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't approve this application.");
     } finally {
       setBusyUid(null);
     }
@@ -86,8 +86,8 @@ export default function AdminVerificationTab() {
       toast.success(`Rejected ${rejectTarget.displayName}.`);
       setRejectTarget(null);
       setRejectReason("");
-    } catch {
-      toast.error("Couldn't reject this application.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't reject this application.");
     } finally {
       setBusyUid(null);
     }
@@ -161,6 +161,7 @@ export default function AdminVerificationTab() {
               </div>
 
               <p className="mt-3 font-noto text-sm text-text">{app.reason}</p>
+              {app.eligibility && <p className="mt-2 rounded-lg border border-green2/20 bg-green2/5 p-2 text-[11px] text-muted">Requirements checked at submission · {app.eligibility.publishedWorks} published works · {app.eligibility.publicPosts} public posts across {app.eligibility.activeDays} days · {app.eligibility.emailVerified ? "Email verified" : "Email not verified"}</p>}
 
               {app.links.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">

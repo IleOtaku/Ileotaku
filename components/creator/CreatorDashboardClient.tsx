@@ -175,7 +175,7 @@ export default function CreatorDashboardClient() {
   }
 
   async function handleActivate() {
-    if (!user) return;
+    if (!user || profile?.creatorAccessRevoked) return;
     setActivating(true);
     try {
       await updateUserPrefs(user.uid, { isCreator: true });
@@ -247,7 +247,7 @@ export default function CreatorDashboardClient() {
           <button
             type="button"
             onClick={handleActivate}
-            disabled={activating}
+            disabled={activating || profile?.creatorAccessRevoked}
             className="btn-primary"
           >
             {activating ? <Loader2 className="h-4 w-4 animate-spin" /> : "Become a Creator"}
@@ -255,6 +255,7 @@ export default function CreatorDashboardClient() {
         )}
       </section>
 
+      {profile?.creatorAccessRevoked && <section className="mt-6 space-y-6"><p className="rounded-2xl border border-clay/30 bg-clay/10 p-4 text-sm text-text">Your account is in reader mode following an admin review. Contact <Link href="/contact" className="text-gold underline">support</Link> to request creator access again. Your published work and earnings remain on your account.</p><details className="rounded-2xl border border-bg4 bg-bg2 p-5"><summary className="cursor-pointer font-syne text-sm text-gold">Your existing earnings and payout details</summary><div className="mt-5"><PayoutTab /></div></details></section>}
       {!isCreator ? (
         <section className="mt-12 grid gap-10 lg:grid-cols-2">
           <div>
@@ -271,7 +272,7 @@ export default function CreatorDashboardClient() {
             <button
               type="button"
               onClick={handleActivate}
-              disabled={activating}
+              disabled={activating || profile?.creatorAccessRevoked}
               className="btn-primary mt-8"
             >
               {activating ? (
