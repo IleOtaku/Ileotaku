@@ -97,6 +97,7 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
         const works = await getCreatorWorks(user.uid);
         const selected = works.find(w => w.id === workId);
         if (!selected || !["published", "pending", "rejected"].includes(selected.status)) throw new Error("This work is not available to edit.");
+        if (profile?.creatorAccessRevoked) throw new Error("Creator access was removed. Contact support to appeal.");
         if (isSuspended(profile)) throw new Error(suspensionMessage(profile));
         const [chapters, drafts] = await Promise.all([
           selected.status === "published" ? getSeriesChapters(workId, { includeDrafts: true }) : Promise.resolve([]),

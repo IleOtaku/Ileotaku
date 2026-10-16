@@ -1,5 +1,7 @@
 "use client";
 
+import { getPostVideoPoster } from "@/lib/feedMedia";
+
 import { memo, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -29,7 +31,7 @@ import { PlatinumBadge } from "@/components/ui/Badges";
 import { BirthdayBadge } from "@/components/ui/BirthdayBadge";
 import MentionText from "@/components/ui/MentionText";
 import { VerificationBadge } from "@/components/ui/VerificationBadge";
-import { getOptimizedImageUrl, getVideoThumbnail } from "@/lib/cloudinary";
+import { getOptimizedImageUrl } from "@/lib/cloudinary";
 import { tierImageUrl, tierVideoUrl } from "@/lib/mediaQuality";
 import { deletePost, incrementPostViews, incrementViewCount, likePost, pinPost, trackWatchTime, unpinPost } from "@/lib/creatorFeed";
 import { useAuth } from "@/hooks/useAuth";
@@ -498,7 +500,7 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
             src={videoTierFailed ? post.videoUrl : tierVideoUrl(post.videoUrl ?? "", post.videoResolution)}
             onError={() => setVideoTierFailed(true)}
             data-tier={post.videoResolution ?? "original"}
-            poster={post.videoUrl ? getVideoThumbnail(post.videoUrl) : post.videoPosterUrl}
+            poster={getPostVideoPoster(post)}
             className="max-h-[480px] w-full object-contain"
             muted
             loop

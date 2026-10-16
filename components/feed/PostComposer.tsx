@@ -96,6 +96,7 @@ export interface PostComposerProps {
   onOpenChange?: (open: boolean) => void;
   /** Missing Features sprint, Part 13 — pre-tags a series and pre-selects the Fan Art post type,
    * for the "Submit Fan Art" link on a series' Fan Art tab. */
+  initialMediaKind?: "video";
   initialFanArtSeries?: { id: string; title: string };
 }
 
@@ -109,7 +110,7 @@ export interface PostComposerProps {
  * Everything below the presentation layer — posting, drafts, resolution charges, badges — is
  * unchanged from before this redesign.
  */
-export default function PostComposer({ onPosted, open, onOpenChange, initialFanArtSeries }: PostComposerProps) {
+export default function PostComposer({ onPosted, open, onOpenChange, initialFanArtSeries, initialMediaKind }: PostComposerProps) {
   const { user, profile } = useAuth();
   const controlled = open !== undefined;
   const [internalExpanded, setInternalExpanded] = useState(false);
@@ -125,6 +126,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   const [mediaKind, setMediaKind] = useState<MediaKind>("none");
   const [images, setImages] = useState<LocalImage[]>([]);
   const [imageResolution, setImageResolution] = useState<CreatorPost["imageResolution"]>("standard");
+  const [videoBusy, setVideoBusy] = useState(false);
   const [video, setVideo] = useState<UploadedVideo | null>(null);
   const [videoResolution, setVideoResolution] = useState<CreatorPost["videoResolution"]>("480p");
   const [editingApp, setEditingApp] = useState<EditingApp | "">("");
@@ -149,6 +151,15 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   const [taggedSeries, setTaggedSeries] = useState<{ id: string; title: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!videoBusy) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [videoBusy]);
+
+  useEffect(() => { if (open && initialMediaKind) setMediaKind(initialMediaKind); }, [open, initialMediaKind]);
 
   function refreshDraftCount() {
     if (user) getDrafts(user.uid).then((d) => setDraftCount(d.length)).catch(() => {});
@@ -250,6 +261,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   }
 
   function requestClose() {
+    if (videoBusy) { toast("Finish or cancel your clip edit first."); return; }
     if (posting || savingDraft) return;
     if (content.trim() || images.length || video || pollOptions.some((option) => option.trim())) {
       setDiscardConfirm(true);
@@ -335,6 +347,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
       toast.error(suspensionMessage(profile));
       return;
     }
+    if (videoBusy) { toast.error("Finish or cancel your clip edit first."); return; }
     const trimmed = content.trim();
     if (!trimmed) {
       toast.error(type === "poll" ? "Write a poll question first." : "Write something before posting.");
@@ -383,6 +396,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         imageResolution: mediaKind === "photo" ? imageResolution : undefined,
         videoUrl: mediaKind === "video" ? video?.url : undefined,
         videoPosterUrl: mediaKind === "video" ? video?.posterUrl : undefined,
+        videoCoverUrl: mediaKind === "video" ? video?.coverUrl : undefined,
         videoDuration: mediaKind === "video" ? video?.duration : undefined,
         videoSourceShortEdge: mediaKind === "video" ? video?.sourceShortEdge : undefined,
         videoResolution: mediaKind === "video" ? videoResolution : undefined,
@@ -423,6 +437,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
 
   async function handleSaveDraft() {
     if (!user || !profile) return;
+    if (videoBusy) { toast.error("Finish or cancel your clip edit first."); return; }
     if (!content.trim() && mediaKind === "none") {
       toast.error("Write something or attach media before saving a draft.");
       return;
@@ -446,6 +461,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         imageResolution: mediaKind === "photo" ? imageResolution : undefined,
         videoUrl: mediaKind === "video" ? video?.url : undefined,
         videoPosterUrl: mediaKind === "video" ? video?.posterUrl : undefined,
+        videoCoverUrl: mediaKind === "video" ? video?.coverUrl : undefined,
         videoDuration: mediaKind === "video" ? video?.duration : undefined,
         videoSourceShortEdge: mediaKind === "video" ? video?.sourceShortEdge : undefined,
         videoResolution: mediaKind === "video" ? videoResolution : undefined,
@@ -473,7 +489,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     setVideoResolution(draft.videoResolution ?? "480p");
     setVideo(
       draft.videoUrl
-        ? { url: draft.videoUrl, posterUrl: draft.videoPosterUrl ?? "", duration: draft.videoDuration ?? 0, sourceShortEdge: draft.videoSourceShortEdge, publicId: draft.videoPublicId ?? "" }
+        ? { url: draft.videoUrl, posterUrl: draft.videoPosterUrl ?? "", coverUrl: draft.videoCoverUrl, duration: draft.videoDuration ?? 0, sourceShortEdge: draft.videoSourceShortEdge, publicId: draft.videoPublicId ?? "" }
         : null
     );
     setMediaKind(draft.mediaType === "video" ? "video" : draft.mediaType === "image" || draft.mediaType === "images" ? "photo" : "none");
@@ -548,7 +564,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                 <button
                   type="button"
                   onClick={handlePost}
-                  disabled={posting || savingDraft || !content.trim() || suspended}
+                  disabled={posting || savingDraft || videoBusy || !content.trim() || suspended}
                   title={suspended ? suspensionMessage(profile) : undefined}
                   className="rounded-full bg-clay px-4 py-1.5 font-syne text-sm font-semibold text-ivory disabled:opacity-40"
                 >
@@ -803,7 +819,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
 
                 {mediaKind === "video" && (
                   <div className="mt-3 flex flex-col gap-2">
-                    <VideoUploader value={video} onChange={setVideo} />
+                    <VideoUploader value={video} onChange={next => { setVideo(next); if (next?.sourceShortEdge) setVideoResolution(next.sourceShortEdge >= 1000 ? "1080p" : next.sourceShortEdge >= 680 ? "720p" : "480p"); }} onBusyChange={setVideoBusy} onEditingAppChange={setEditingApp} />
                     <ResolutionPicker kind="video" value={videoResolution} onChange={setVideoResolution} isPlatinum={profile?.isPlatinum === true} sourceVideoShortEdge={video?.sourceShortEdge} />
                     <div className="flex items-center gap-2">
                       <span className="font-noto text-xs font-semibold text-muted">Edited with</span>
@@ -849,6 +865,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                   </button>
                   <button
                     type="button"
+                    disabled={videoBusy}
                     onClick={() => setMediaKind((k) => (k === "video" ? "none" : "video"))}
                     aria-label="Video"
                     className={`rounded-full p-2.5 transition-transform active:scale-90 ${mediaKind === "video" ? "bg-clay/15 text-clay2" : "text-muted hover:text-text"}`}

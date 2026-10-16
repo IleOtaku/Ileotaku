@@ -10,6 +10,7 @@
     "seed:admin": "node scripts/seed-admin.js"
   },
   "dependencies": {
+    "@fix-webm-duration/fix": "1.0.1",
     "@livekit/components-react": "^2.9.24",
     "@livekit/components-styles": "^1.2.0",
     "clsx": "^2.1.1",

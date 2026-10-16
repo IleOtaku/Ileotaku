@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import OnboardingReplayButton from "@/components/onboarding/OnboardingReplayButton";
 import { Mail } from "lucide-react";
 import { SectionEyebrow } from "@/components/ui";
 
@@ -8,6 +9,9 @@ export const metadata: Metadata = {
 };
 
 const FAQS = [
+  { q: "How do I edit clips or import from CapCut, Alight Motion, or After Effects?", a: "Choose Create → Video in the feed, then Import clips. Import the finished MP4, MOV, or WebM from your editing app; project files must be exported first. Clip Studio trims, joins and reorders up to 8 clips, changes speed, adds text and filters, and lets you choose a cover. Edited exports are limited to 3 minutes and up to 1080p. Single unedited clips retain their original quality." },
+  { q: "What do I need for creator verification?", a: "A free creator or publisher account at least 7 days old, verified email, a complete profile (name, username, photo, and bio of at least 30 characters), good account standing, and either one approved published work or three public media posts. Apply from Profile → Settings with links to original work, a 100-character explanation, and confirmation of publishing rights. There is no follower minimum or verification fee. After rejection, you can reapply in 7 days." },
+
   {
     q: "How do I unlock a chapter with coins?",
     a: "Open the chapter — if it's beyond a title's free chapters, you'll see a coin-price overlay. Tap Unlock to spend coins from your balance, or watch a short ad on chapters that offer that option instead. Platinum members never see a lock on imported titles.",
@@ -62,7 +66,8 @@ export default function HelpPage() {
         </p>
       </div>
 
-      <div className="mt-12 flex flex-col gap-3">
+      <div className="mt-8 flex justify-center"><OnboardingReplayButton /></div>
+      <div className="mt-8 flex flex-col gap-3">
         {FAQS.map((faq) => (
           <details
             key={faq.q}

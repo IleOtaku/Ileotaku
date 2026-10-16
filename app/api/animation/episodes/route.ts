@@ -47,6 +47,7 @@ async function verifiedCloudinaryAsset(url: string, publicId: string): Promise<b
 export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request);
+    if (caller.profile.creatorAccessRevoked === true) throw new HttpError(403, "Creator access was removed. Contact support to appeal.");
     if (caller.profile.isBanned === true) throw new HttpError(403, "Your account cannot publish.");
     const payload = await request.json().catch(() => ({})) as Record<string, unknown>;
     if (!idIsSafe(payload.seriesId)) throw new HttpError(400, "Invalid series.");

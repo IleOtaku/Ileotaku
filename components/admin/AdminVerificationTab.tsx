@@ -62,8 +62,8 @@ export default function AdminVerificationTab() {
         prev.map((a) => (a.uid === app.uid ? { ...a, status: "approved" as const } : a))
       );
       toast.success(`Approved ${app.displayName}.`);
-    } catch {
-      toast.error("Couldn't approve this application.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't approve this application.");
     } finally {
       setBusyUid(null);
     }
@@ -71,8 +71,8 @@ export default function AdminVerificationTab() {
 
   async function handleReject() {
     if (!user || !rejectTarget) return;
-    if (!rejectReason.trim()) {
-      toast.error("Give a reason for the rejection.");
+    if (rejectReason.trim().length < 10) {
+      toast.error("Give a rejection reason of at least 10 characters.");
       return;
     }
     setBusyUid(rejectTarget.uid);
@@ -86,8 +86,8 @@ export default function AdminVerificationTab() {
       toast.success(`Rejected ${rejectTarget.displayName}.`);
       setRejectTarget(null);
       setRejectReason("");
-    } catch {
-      toast.error("Couldn't reject this application.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't reject this application.");
     } finally {
       setBusyUid(null);
     }
@@ -162,6 +162,7 @@ export default function AdminVerificationTab() {
 
               <p className="mt-3 font-noto text-sm text-text">{app.reason}</p>
 
+              {app.eligibilitySnapshot && <p className="mt-2 text-xs text-muted">At submission: {app.eligibilitySnapshot.accountAgeDays} days old · {app.eligibilitySnapshot.mediaPosts} media posts · {app.eligibilitySnapshot.publishedWorks} published works · Email verified {app.eligibilitySnapshot.emailVerified ? "✓" : "—"} · Rights confirmed {app.originalWorkConfirmed ? "✓" : "—"}</p>}
               {app.links.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {app.links.map((link) => (
@@ -264,6 +265,7 @@ export default function AdminVerificationTab() {
           <textarea
             autoFocus
             value={rejectReason}
+          maxLength={1000}
             onChange={(e) => setRejectReason(e.target.value)}
             rows={3}
             placeholder="Reason for rejection..."

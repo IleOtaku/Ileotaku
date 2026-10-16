@@ -1,5 +1,7 @@
 "use client";
 
+import { getPostVideoPoster } from "@/lib/feedMedia";
+
 import { memo, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -31,7 +33,6 @@ import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import MentionText from "@/components/ui/MentionText";
 import { useAuth } from "@/hooks/useAuth";
 import { useFeedAudio } from "@/lib/audioContext";
-import { getVideoThumbnail } from "@/lib/cloudinary";
 import { tierImageUrl, tierVideoUrl } from "@/lib/mediaQuality";
 import { audioUrlFromVideo } from "@/lib/sounds";
 import {
@@ -411,7 +412,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
           ref={videoRef}
           src={videoTierFailed ? post.videoUrl : tierVideoUrl(post.videoUrl ?? "", post.videoResolution)}
           onError={() => setVideoTierFailed(true)}
-          poster={post.videoUrl ? getVideoThumbnail(post.videoUrl) : post.videoPosterUrl}
+          poster={getPostVideoPoster(post)}
           className="absolute inset-0 h-full w-full object-contain"
           muted={effectiveMuted || externalSound}
           loop={!autoScroll}
