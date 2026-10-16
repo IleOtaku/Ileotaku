@@ -26,6 +26,12 @@ export interface UserProfile {
   isPublisher?: boolean;
   /** Flags mirrored onto the profile doc so security rules and UI can check them directly. */
   isCreator?: boolean;
+  /** Server-controlled: a demoted account cannot reactivate itself. */
+  creatorAccessRevoked?: boolean;
+  creatorAccessReason?: string | null;
+  creatorAccessChangedAt?: string;
+  onboardingCompletedAt?: string;
+  onboardingVersion?: number;
   isAdmin?: boolean;
   isPlatinum?: boolean;
   /** ISO date the current Platinum subscription (if any) is active until. */
@@ -748,6 +754,8 @@ export type VerificationApplicationStatus = "pending" | "approved" | "rejected";
  * member's request for a verified badge, triaged from the admin dashboard's Verification
  * Applications tab (approveApplication/rejectApplication). */
 export interface VerificationApplication {
+  originalWorkConfirmed?: boolean;
+  eligibilitySnapshot?: { accountAgeDays: number; mediaPosts: number; publishedWorks: number; emailVerified: boolean };
   uid: string;
   displayName: string;
   handle?: string;
@@ -1317,6 +1325,8 @@ export interface CreatorPost {
   videoUrl?: string;
   /** Poster/thumbnail frame shown before playback starts. */
   videoPosterUrl?: string;
+  /** Explicit cover selected in Clip Studio; separate from legacy automatic posters. */
+  videoCoverUrl?: string;
   /** Seconds. */
   videoDuration?: number;
   /** Native source short-edge dimensions (used to avoid advertising artificial 4K). */

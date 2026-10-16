@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { ensureMonthlyChallenge } from "@/lib/challenges";
 import { subscribeToUnreadDMCount } from "@/lib/dms";
 import { markAllAsRead, updateAppBadge } from "@/lib/notifications";
+import OnboardingGuide from "@/components/onboarding/OnboardingGuide";
 import Footer from "./Footer";
 import Navbar from "./Navbar";
 
@@ -78,11 +79,12 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
     false;
 
   if (isImmersiveRoute) {
-    return <>{children}</>;
+    return <><OnboardingGuide />{children}</>;
   }
 
   return (
     <>
+      <OnboardingGuide />
       <Navbar />
       <div className="min-h-screen">{children}</div>
       <Footer />

@@ -19,6 +19,7 @@ import {
   liftSuspension,
   makeCreator,
   makePublisher,
+  setAccountType,
   permanentlyBanUser,
   removeAdminRole,
   revokePlatinum,
@@ -28,6 +29,7 @@ import {
   verifyCreator,
   verifyPublisher,
 } from "@/lib/admin";
+import { propagateVerificationBadge } from "@/lib/verification";
 import { Modal, Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { VerificationBadge } from "@/components/ui/VerificationBadge";
@@ -61,6 +63,8 @@ const PAGE_SIZE = 20;
 type PendingAction =
   | "grant-platinum"
   | "revoke-platinum"
+  | "sync-badges"
+  | "make-reader"
   | "make-creator"
   | "verify-creator"
   | "make-publisher"
@@ -117,6 +121,8 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
   const [tempBanUser, setTempBanUser] = useState<UserProfile | null>(null);
   const [permBanUser, setPermBanUser] = useState<UserProfile | null>(null);
   const [banReason, setBanReason] = useState("");
+  const [readerTarget, setReaderTarget] = useState<UserProfile | null>(null);
+  const [readerReason, setReaderReason] = useState("");
   const [deleteUserTarget, setDeleteUserTarget] = useState<UserProfile | null>(null);
   const [deleteConfirmEmail, setDeleteConfirmEmail] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
@@ -173,18 +179,29 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
   const pageSafe = Math.min(page, totalPages - 1);
   const pageItems = filtered.slice(pageSafe * PAGE_SIZE, pageSafe * PAGE_SIZE + PAGE_SIZE);
 
-  async function runAction(user: UserProfile, action: PendingAction, fn: () => Promise<void>, patch: Partial<UserProfile>) {
+  async function runAction(user: UserProfile, action: PendingAction, fn: () => Promise<void | Partial<UserProfile>>, patch: Partial<UserProfile>) {
     setPending({ uid: user.uid, action });
     setOpenMenuUid(null);
     try {
-      await fn();
-      onUserUpdated(user.uid, patch);
+      const result = await fn();
+      onUserUpdated(user.uid, { ...patch, ...(result ?? {}) });
       toast.success("Updated.");
-    } catch {
-      toast.error("That action couldn't be completed.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "That action couldn't be completed.");
     } finally {
       setPending(null);
     }
+  }
+
+  async function confirmReaderMode() {
+    if (!readerTarget || readerReason.trim().length < 10) return;
+    setPending({ uid: readerTarget.uid, action: "make-reader" });
+    try {
+      const patch = await setAccountType(readerTarget.uid, "reader", readerReason.trim());
+      onUserUpdated(readerTarget.uid, patch);
+      setReaderTarget(null); setReaderReason(""); toast.success("Account changed to reader.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Couldn't change this account."); }
+    finally { setPending(null); }
   }
 
   async function handleConfirmTempBan(days: number) {
@@ -373,6 +390,7 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
                     <ExternalLink className="h-3.5 w-3.5" /> View Profile
                   </span>
                 </MenuItem>
+                <MenuItem onClick={() => runAction(u, "sync-badges", () => propagateVerificationBadge(u.uid), {})}>Refresh badge displays</MenuItem>
                 <div className="my-1 border-t border-bg4" />
                 {u.isPlatinum ? (
                   <MenuItem onClick={() => runAction(u, "revoke-platinum", () => revokePlatinum(u.uid), { isPlatinum: false })}>
@@ -383,12 +401,12 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
                     Grant Platinum
                   </MenuItem>
                 )}
-                {!u.isCreator && (
-                  <MenuItem onClick={() => runAction(u, "make-creator", () => makeCreator(u.uid), { isCreator: true })}>
-                    Make Creator
+                {!u.isCreator && !u.isAdmin && !u.isFounder && (!u.creatorAccessRevoked || canManageAdmins) && (
+                  <MenuItem onClick={() => runAction(u, "make-creator", () => makeCreator(u.uid), { isCreator: true, isPublisher: false, role: "creator", creatorAccessRevoked: false })}>
+                    {u.creatorAccessRevoked ? "Restore Creator Access" : "Make Creator"}
                   </MenuItem>
                 )}
-                {u.isCreator && u.verifiedType !== "creator" && (
+                {u.isCreator && !u.creatorAccessRevoked && u.verifiedType !== "creator" && (
                   <MenuItem
                     onClick={() =>
                       runAction(u, "verify-creator", () => verifyCreator(u.uid), {
@@ -400,12 +418,12 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
                     Verify Creator
                   </MenuItem>
                 )}
-                {!u.isPublisher && (
-                  <MenuItem onClick={() => runAction(u, "make-publisher", () => makePublisher(u.uid), { isPublisher: true })}>
+                {!u.isPublisher && !u.isAdmin && !u.isFounder && (!u.creatorAccessRevoked || canManageAdmins) && (
+                  <MenuItem onClick={() => runAction(u, "make-publisher", () => makePublisher(u.uid), { isCreator: true, isPublisher: true, role: "creator", creatorAccessRevoked: false })}>
                     Make Publisher
                   </MenuItem>
                 )}
-                {u.isPublisher && u.verifiedType !== "publisher" && (
+                {u.isPublisher && !u.creatorAccessRevoked && u.verifiedType !== "publisher" && (
                   <MenuItem
                     onClick={() =>
                       runAction(u, "verify-publisher", () => verifyPublisher(u.uid), {
@@ -416,6 +434,9 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
                   >
                     Verify Publisher
                   </MenuItem>
+                )}
+                {canManageAdmins && !u.isAdmin && !u.isFounder && (u.isCreator || u.isPublisher || u.role === "creator") && (
+                  <MenuItem danger onClick={() => { setReaderTarget(u); setReaderReason(""); setOpenMenuUid(null); }}>Switch to Normal Account</MenuItem>
                 )}
                 {u.isVerified && (
                   <MenuItem
@@ -513,6 +534,13 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
           })(),
           document.body
         )}
+
+      <Modal open={readerTarget !== null} onClose={() => { if (!pending) setReaderTarget(null); }} title="Switch to normal account">
+        <p className="text-sm text-muted">{readerTarget?.displayName} will lose Creator Studio access and any professional verification. Existing work, balances and purchases stay intact. Only a Super Admin can restore creator access.</p>
+        <label htmlFor="reader-mode-reason" className="mt-4 block text-xs text-text">Reason shown to this user</label>
+        <textarea id="reader-mode-reason" value={readerReason} onChange={e => setReaderReason(e.target.value)} maxLength={500} rows={3} className="input-base mt-2 w-full" placeholder="Explain the change (at least 10 characters)" />
+        <div className="mt-4 flex justify-end gap-2"><button type="button" disabled={pending !== null} onClick={() => setReaderTarget(null)} className="btn-ghost">Cancel</button><button type="button" disabled={pending !== null || readerReason.trim().length < 10} onClick={confirmReaderMode} className="btn-primary disabled:opacity-40">{pending?.action === "make-reader" ? "Updating…" : "Switch to normal"}</button></div>
+      </Modal>
 
       <AddAdminRoleModal
         open={adminModalUser !== null}

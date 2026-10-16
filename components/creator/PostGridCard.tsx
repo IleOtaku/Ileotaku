@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Eye, Pin, Play } from "lucide-react";
-import { getVideoThumbnail } from "@/lib/cloudinary";
+import { getPostVideoPoster } from "@/lib/feedMedia";
 import { Skeleton } from "@/components/ui";
 import type { CreatorPost } from "@/types";
 
@@ -31,15 +31,7 @@ export default function PostGridCard({ post, onClick, pinned }: PostGridCardProp
   const [imgFailed, setImgFailed] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   const isVideo = post.mediaType === "video" && !!post.videoUrl;
-  // getVideoThumbnail hands back the video URL unchanged when it isn't a Cloudinary video — useless
-  // in an <img> — so only then fall back to the stored videoPosterUrl.
-  const derivedPoster = isVideo && post.videoUrl ? getVideoThumbnail(post.videoUrl) : undefined;
-  const thumbnail =
-    isVideo && post.videoUrl
-      ? derivedPoster !== post.videoUrl
-        ? derivedPoster
-        : post.videoPosterUrl
-      : post.attachments?.[0];
+  const thumbnail = isVideo ? getPostVideoPoster(post) : post.attachments?.[0];
   const showFallback = !thumbnail || imgFailed;
 
   return (

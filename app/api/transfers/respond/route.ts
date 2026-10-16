@@ -9,6 +9,7 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as { requestId?: string; accept?: boolean };
     if (typeof body.requestId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(body.requestId) ||
         typeof body.accept !== "boolean") throw new HttpError(400, "Invalid transfer request.");
+    if (body.accept && caller.profile.creatorAccessRevoked === true) throw new HttpError(403, "Creator access was removed. Contact support to appeal.");
     const db = adminDb();
     const transfer = db.collection("ownershipTransfers").doc(body.requestId);
     const result = await db.runTransaction(async tx => {

@@ -160,6 +160,7 @@ const ALLOWED_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 export interface UploadedVideo {
   url: string;
   posterUrl: string;
+  coverUrl?: string;
   /** Seconds. */
   duration: number;
   /** Shortest dimension, for honest native-resolution selection on portrait and landscape clips. */
@@ -235,6 +236,7 @@ export interface CreatePostInput {
   imageResolution?: CreatorPost["imageResolution"];
   videoUrl?: string;
   videoPosterUrl?: string;
+  videoCoverUrl?: string;
   videoDuration?: number;
   videoSourceShortEdge?: number;
   videoResolution?: CreatorPost["videoResolution"];
@@ -285,6 +287,7 @@ export async function createPost(input: CreatePostInput): Promise<string> {
     imageResolution,
     videoUrl,
     videoPosterUrl,
+    videoCoverUrl,
     videoDuration,
     videoSourceShortEdge,
     videoResolution,
@@ -398,6 +401,7 @@ export async function createPost(input: CreatePostInput): Promise<string> {
         ? {
             videoUrl,
             ...(videoPosterUrl ? { videoPosterUrl } : {}),
+            ...(videoCoverUrl ? { videoCoverUrl } : {}),
             ...(videoDuration !== undefined ? { videoDuration } : {}),
             ...(videoSourceShortEdge ? { videoSourceShortEdge } : {}),
             ...(videoResolution ? { videoResolution } : {}),
@@ -1219,6 +1223,7 @@ export async function savePost(uid: string, post: CreatorPost): Promise<void> {
       attachments: post.attachments ?? [],
       videoUrl: post.videoUrl ?? null,
       videoPosterUrl: post.videoPosterUrl ?? null,
+      videoCoverUrl: post.videoCoverUrl ?? null,
       savedAt: new Date().toISOString(),
     });
     await bumpEngagementCounter(post.id, "bookmarkCount", 1);
@@ -1248,6 +1253,7 @@ export interface SavedPostEntry {
   attachments: string[];
   videoUrl?: string;
   videoPosterUrl?: string;
+  videoCoverUrl?: string;
   savedAt: string;
 }
 
