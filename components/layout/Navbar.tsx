@@ -86,7 +86,7 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-50 border-b border-bg4 bg-bg/90 backdrop-blur">
       <div className="kente-bar" />
-      <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+      <nav data-tour="discover" className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2 font-cinzel text-xl font-bold text-gold">
           <Image
             src="/icons/icon-32.png"

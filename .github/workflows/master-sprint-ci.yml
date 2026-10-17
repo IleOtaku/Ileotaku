@@ -66,6 +66,8 @@ jobs:
           node scripts/test-admin-search.cjs
           node scripts/test-super-role-appointments.cjs
           node scripts/test-creator-onboarding-video.cjs
+          node scripts/test-creator-onboarding-studio.cjs
+          node scripts/test-creator-verification-api.cjs
       - name: ESLint 9 compatibility
         run: npm run lint
       - name: TypeScript

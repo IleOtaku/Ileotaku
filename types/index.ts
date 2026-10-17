@@ -26,10 +26,10 @@ export interface UserProfile {
   isPublisher?: boolean;
   /** Flags mirrored onto the profile doc so security rules and UI can check them directly. */
   isCreator?: boolean;
-  /** Server-controlled: a demoted account cannot reactivate itself. */
+  /** Set by a super admin; only a super admin may restore creator access. */
   creatorAccessRevoked?: boolean;
-  creatorAccessReason?: string | null;
   creatorAccessChangedAt?: string;
+  creatorAccessReason?: string | null;
   onboardingCompletedAt?: string;
   onboardingVersion?: number;
   isAdmin?: boolean;
@@ -750,8 +750,8 @@ export interface BetaFeedbackEntry {
 export type VerificationCategory = "Content Creator" | "Writer" | "Artist" | "Musician" | "Brand" | "Other";
 export type VerificationApplicationStatus = "pending" | "approved" | "rejected";
 
-/** One per uid (the document id IS the applicant's uid — see lib/verification.ts) — a Platinum
- * member's request for a verified badge, triaged from the admin dashboard's Verification
+/** One per uid (the document id IS the applicant's uid — see lib/verification.ts) — a free
+ * creator/publisher request for a verified badge, triaged from the admin dashboard's Verification
  * Applications tab (approveApplication/rejectApplication). */
 export interface VerificationApplication {
   originalWorkConfirmed?: boolean;
@@ -773,6 +773,8 @@ export interface VerificationApplication {
    * from the literal `true` it used to be — it's now recorded purely as context for the reviewing
    * admin rather than as proof the applicant was eligible to apply at all. */
   isPlatinum: boolean;
+  policyVersion?: number;
+  eligibility?: { createdAt: string; emailVerified: boolean; publicPosts: number; activeDays: number; publishedWorks: number };
 }
 
 /* ---------------------------- Admin: maintenance mode ---------------------------- */

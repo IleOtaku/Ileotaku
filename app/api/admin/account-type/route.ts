@@ -1,5 +1,5 @@
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { readerAccountPatch } from "@/lib/accountTypes";
+import { readerAccountPatch } from "@/lib/creatorAccountPolicy";
 import { syncVerificationSnapshots } from "@/lib/server/syncVerificationSnapshots";
 
 export const dynamic = "force-dynamic";
@@ -18,27 +18,29 @@ export async function POST(request: Request) {
     const target = db.collection("users").doc(targetUid);
     const audit = db.collection("accountTypeAudit").doc();
     const patch = await db.runTransaction(async tx => {
-      const [actor, current, application] = await Promise.all([
+      const [actor, current, application, restriction] = await Promise.all([
         tx.get(db.collection("users").doc(caller.uid)), tx.get(target),
         tx.get(db.collection("verificationApplications").doc(targetUid)),
+        tx.get(db.collection("creatorAccess").doc(targetUid)),
       ]);
       const admin = actor.data();
-      if (admin?.isAdmin !== true || admin.isBanned === true) throw new HttpError(403, "Administrator access required.");
+      if (admin?.isAdmin !== true || admin.isBanned === true || Date.parse(String(admin.suspendedUntil ?? "")) > Date.now()) throw new HttpError(403, "Administrator access required.");
       if (!current.exists) throw new HttpError(404, "Account not found.");
       const p = current.data()!;
       if (p.isAdmin === true || p.isFounder === true) throw new HttpError(403, "Staff and founder accounts are protected. Manage their staff role separately.");
       const superAdmin = admin.adminType === undefined || admin.adminType === "super";
-      if ((accountType === "reader" || p.creatorAccessRevoked === true) && !superAdmin)
+      if ((accountType === "reader" || p.creatorAccessRevoked === true || restriction.data()?.revoked === true) && !superAdmin)
         throw new HttpError(403, "Only a Super Admin can remove or restore creator access.");
       if (accountType === "reader" && !p.isCreator && !p.isPublisher && p.role !== "creator") throw new HttpError(409, "This is already a normal account.");
       const now = new Date().toISOString();
-      const next = accountType === "reader" ? readerAccountPatch(p, reason, now) : {
+      const next = accountType === "reader" ? { ...readerAccountPatch(p), foundingCreator: false, creatorAccessReason: reason, creatorAccessChangedAt: now, updatedAt: now } : {
         role: "creator", isCreator: true, isPublisher: accountType === "publisher",
         creatorAccessRevoked: false, creatorAccessReason: null, creatorAccessChangedAt: now, updatedAt: now,
         // Changing professional account type must not leave the previous type's badge attached.
         ...(p.verifiedType && p.verifiedType !== accountType ? { isVerified: false, verifiedType: null, verificationExpiresAt: null } : {}),
       };
       tx.update(target, next);
+      tx.set(db.collection("creatorAccess").doc(targetUid), { revoked: accountType === "reader", changedBy: caller.uid, changedAt: now });
       if (accountType === "reader" && application.exists) tx.update(application.ref, {
         status: "rejected", rejectionReason: `Creator access removed: ${reason}`, reviewedBy: caller.uid, reviewedAt: now,
       });

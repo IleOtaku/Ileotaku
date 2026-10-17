@@ -161,6 +161,7 @@ export default function AdminVerificationTab() {
               </div>
 
               <p className="mt-3 font-noto text-sm text-text">{app.reason}</p>
+              {app.eligibility && <p className="mt-2 rounded-lg border border-green2/20 bg-green2/5 p-2 text-[11px] text-muted">Requirements checked at submission · {app.eligibility.publishedWorks} published works · {app.eligibility.publicPosts} public posts across {app.eligibility.activeDays} days · {app.eligibility.emailVerified ? "Email verified" : "Email not verified"}</p>}
 
               {app.eligibilitySnapshot && <p className="mt-2 text-xs text-muted">At submission: {app.eligibilitySnapshot.accountAgeDays} days old · {app.eligibilitySnapshot.mediaPosts} media posts · {app.eligibilitySnapshot.publishedWorks} published works · Email verified {app.eligibilitySnapshot.emailVerified ? "✓" : "—"} · Rights confirmed {app.originalWorkConfirmed ? "✓" : "—"}</p>}
               {app.links.length > 0 && (

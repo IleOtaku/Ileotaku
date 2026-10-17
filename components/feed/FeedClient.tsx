@@ -10,7 +10,6 @@ import TikTokFeedItem from "./TikTokFeedItem";
 import NativeAdCard from "@/components/ads/NativeAdCard";
 import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
 import OnboardingReplayButton from "@/components/onboarding/OnboardingReplayButton";
-import { ONBOARDING_VISIBILITY_EVENT } from "@/lib/onboarding";
 import PostComposer from "./PostComposer";
 import FeedSoundToggle from "./FeedSoundToggle";
 import { useAuth } from "@/hooks/useAuth";
@@ -61,10 +60,10 @@ export default function FeedClient() {
   const [followedTags, setFollowedTags] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [composerOpen, setComposerOpen] = useState(false);
-  const [tourOpen, setTourOpen] = useState(false);
   const [initialMediaKind, setInitialMediaKind] = useState<"video" | undefined>();
   const [searchOpen, setSearchOpen] = useState(false);
   const [feedActive, setFeedActive] = useState(true);
+  const [tourActive, setTourActive] = useState(false);
   const [fanArtSeries, setFanArtSeries] = useState<{ id: string; title: string } | undefined>(undefined);
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -80,6 +79,17 @@ export default function FeedClient() {
   // means the callback's identity — and the refetch — now only changes when the follow list
   // actually does.
   const followingKey = followingIds.join(",");
+
+  useEffect(() => {
+    setTourActive(document.body.dataset.ileotakuTour === "open");
+    const sync = (event: Event) => setTourActive((event as CustomEvent<boolean>).detail);
+    window.addEventListener("ileotaku:tour-visibility", sync);
+    return () => window.removeEventListener("ileotaku:tour-visibility", sync);
+  }, []);
+
+  useEffect(() => {
+    if (user && searchParams.get("create") === "1") setComposerOpen(true);
+  }, [user, searchParams]);
 
   useEffect(() => {
     setDismissedPostIds(new Set(getFeedInterests(user?.uid).hiddenPostIds));
@@ -109,12 +119,6 @@ export default function FeedClient() {
     getBlockedUsers(user.uid).then((uids) => setBlockedUids(new Set(uids)));
   }, [user]);
 
-  useEffect(() => {
-    const update = (event: Event) => setTourOpen((event as CustomEvent<boolean>).detail);
-    setTourOpen(!!document.querySelector("dialog[data-onboarding][open]"));
-    window.addEventListener(ONBOARDING_VISIBILITY_EVENT, update);
-    return () => window.removeEventListener(ONBOARDING_VISIBILITY_EVENT, update);
-  }, []);
   useEffect(() => {
     if (searchParams.get("compose") !== "video" || !user) return;
     setInitialMediaKind("video"); setComposerOpen(true);
@@ -268,7 +272,7 @@ export default function FeedClient() {
   }
 
   useEffect(() => {
-    if (composerOpen || searchOpen || tourOpen) return;
+    if (composerOpen || searchOpen || tourActive) return;
     function navigate(e: KeyboardEvent) {
       if (!["ArrowDown", "ArrowUp"].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
       const target = e.target as HTMLElement | null;
@@ -287,7 +291,7 @@ export default function FeedClient() {
     }
     window.addEventListener("keydown", navigate);
     return () => window.removeEventListener("keydown", navigate);
-  }, [composerOpen, searchOpen, tourOpen, visiblePosts.length]);
+  }, [composerOpen, searchOpen, tourActive, visiblePosts.length]);
 
   function handleDeleted(postId: string) {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
@@ -302,7 +306,7 @@ export default function FeedClient() {
           <ArrowLeft className="h-4 w-4" /> ÍléOtaku
         </Link>
         <button type="button" onClick={() => setSearchOpen(true)} className="group flex items-center gap-3 rounded-2xl border border-gold/20 bg-white/[0.06] px-3.5 py-3 font-noto text-sm text-white/70 shadow-sm transition-all hover:border-gold/50 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold" aria-label={ui("Search Feed")}><Search className="h-4 w-4 text-gold"/> {ui("Search Feed")}</button>
-        <div className="flex flex-col gap-1">
+        <div data-tour="feed-tabs" className="flex flex-col gap-1">
           <button
             type="button"
             onClick={() => setTab("forYou")}
@@ -339,7 +343,7 @@ export default function FeedClient() {
 
         <OnboardingReplayButton />
         {user && (
-          <button type="button" onClick={() => setComposerOpen(true)} className="btn-primary mt-auto justify-center py-3.5 text-sm shadow-[0_8px_30px_rgba(196,98,45,0.2)]">
+          <button type="button" data-tour="feed-create" onClick={() => setComposerOpen(true)} className="btn-primary mt-auto justify-center py-3.5 text-sm shadow-[0_8px_30px_rgba(196,98,45,0.2)]">
             <Plus className="h-4 w-4" /> Create
           </button>
         )}
@@ -371,6 +375,7 @@ export default function FeedClient() {
               type="button"
               onClick={() => setComposerOpen(true)}
               aria-label={ui("Create post")}
+              data-tour="feed-create"
               className="flex h-9 w-9 items-center justify-center rounded-full bg-clay text-ivory shadow-lg"
             >
               <Plus className="h-5 w-5" />
@@ -384,7 +389,7 @@ export default function FeedClient() {
         <FeedSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
 
         {/* Mobile-only top tab row (desktop uses the left sidebar instead). */}
-        <div className="absolute left-1/2 top-14 z-30 flex -translate-x-1/2 gap-1 rounded-full border border-white/15 bg-black/75 p-1 shadow-xl backdrop-blur-lg lg:hidden">
+        <div data-tour="feed-tabs" className="absolute left-1/2 top-14 z-30 flex -translate-x-1/2 gap-1 rounded-full border border-white/15 bg-black/75 p-1 shadow-xl backdrop-blur-lg lg:hidden">
           <button
             type="button"
             onClick={() => setTab("forYou")}
@@ -451,7 +456,7 @@ export default function FeedClient() {
             <>
               {visiblePosts.map((post, index) => (
                 <div key={post.id} className="contents">
-                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} onNotInterested={() => handleNotInterested(post)} feedActive={feedActive && !composerOpen && !searchOpen && !tourOpen} />
+                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} onNotInterested={() => handleNotInterested(post)} feedActive={feedActive && !composerOpen && !searchOpen && !tourActive} />
                   {(index + 1) % 6 === 0 && <NativeAdCard location="feed" />}
                 </div>
               ))}

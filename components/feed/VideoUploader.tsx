@@ -1,88 +1,190 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import toast from "react-hot-toast";
-import { Film, Loader2, Plus, Scissors, X } from "lucide-react";
+import { Clapperboard, Loader2, Upload, X } from "lucide-react";
 import { uploadPostVideo, type UploadedVideo } from "@/lib/creatorFeed";
 import { uploadImage } from "@/lib/cloudinary";
 import { useAuth } from "@/hooks/useAuth";
-import { MAX_EDITOR_SOURCE_BYTES } from "@/lib/videoEditor";
 import type { EditingApp } from "@/types";
-import type { exportClipProject } from "@/lib/browserVideoEditor";
 
-const VideoClipEditor = dynamic(() => import("./VideoClipEditor"), { ssr: false, loading: () => <p className="p-6 text-center text-xs text-muted">Opening Clip Studio…</p> });
+const ClipStudio = dynamic(() => import("./ClipStudio"), {
+  ssr: false,
+  loading: () => (
+    <p role="status" className="text-xs text-muted">
+      Opening Clip Studio…
+    </p>
+  ),
+});
 export interface VideoUploaderProps {
   value: UploadedVideo | null;
   onChange: (video: UploadedVideo | null) => void;
   onBusyChange?: (busy: boolean) => void;
   onEditingAppChange?: (app: EditingApp) => void;
 }
-const IMPORT_APPS: { id: EditingApp; name: string }[] = [
-  { id: "capcut", name: "CapCut" }, { id: "alightmotion", name: "Alight Motion" }, { id: "aftereffects", name: "After Effects" },
-];
 
-export default function VideoUploader({ value, onChange, onBusyChange, onEditingAppChange }: VideoUploaderProps) {
+export default function VideoUploader({
+  value,
+  onChange,
+  onBusyChange,
+  onEditingAppChange,
+}: VideoUploaderProps) {
   const { user } = useAuth();
-  const [pendingFiles, setPendingFiles] = useState<File[] | null>(null);
+  const [studioOpen, setStudioOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const busy = !!pendingFiles || uploading;
-  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
-  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
+  const coverInputRef = useRef<HTMLInputElement>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    onBusyChange?.(studioOpen || uploading);
+    return () => onBusyChange?.(false);
+  }, [studioOpen, uploading, onBusyChange]);
 
-  function choose(files: File[]) {
-    if (!files.length || busy) return;
-    if (files.length > 8) { toast.error("Choose up to 8 clips for one edit."); return; }
-    if (files.reduce((sum, file) => sum + file.size, 0) > MAX_EDITOR_SOURCE_BYTES) { toast.error("Source clips together must be under 200 MB."); return; }
-    setPendingFiles(files);
-  }
-  async function applyEdit(result: Awaited<ReturnType<typeof exportClipProject>>) {
-    if (!user) throw new Error("Please sign in again.");
-    setUploading(true); setProgress(0);
+  async function upload(
+    file: File,
+    duration?: number,
+    shortEdge?: number,
+    progressCallback: (n: number) => void = setProgress,
+  ) {
+    if (!user) throw new Error("Please sign in to upload.");
+    setUploading(true);
+    setProgress(0);
     try {
-      let file = result.file;
-      if (!file.type || file.type === "video/x-m4v") {
-        const type = /\.webm$/i.test(file.name) ? "video/webm" : /\.mov$/i.test(file.name) ? "video/quicktime" : "video/mp4";
-        file = new File([file], file.name, { type });
-      }
-      const [uploaded, cover] = await Promise.all([
-        uploadPostVideo(user.uid, file, setProgress),
-        uploadImage(new File([result.cover], "cover.jpg", { type: "image/jpeg" }), `feed/covers/${user.uid}`),
-      ]);
-      onChange({ ...uploaded, coverUrl: cover.secureUrl, duration: result.duration });
-      setPendingFiles(null);
-      toast.success("Your video is ready. Add a caption or soundtrack, then post.");
-    } finally { setUploading(false); }
-  }
-  function pick(app?: EditingApp) {
-    if (app) onEditingAppChange?.(app);
-    fileInputRef.current?.click();
+      const type =
+        file.type ||
+        (/\.webm$/i.test(file.name)
+          ? "video/webm"
+          : /\.mov$/i.test(file.name)
+            ? "video/quicktime"
+            : "video/mp4");
+      const normalized =
+        file.type === type ? file : new File([file], file.name, { type });
+      const video = await uploadPostVideo(
+        user.uid,
+        normalized,
+        progressCallback,
+      );
+      if (mounted.current)
+        onChange({
+          ...video,
+          ...(duration ? { duration } : {}),
+          ...(shortEdge ? { sourceShortEdge: shortEdge } : {}),
+        });
+    } finally {
+      if (mounted.current) setUploading(false);
+    }
   }
 
   return (
-    <div className="relative space-y-3" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); choose([...e.dataTransfer.files]); }}>
-      {pendingFiles ? <VideoClipEditor files={pendingFiles} onCancel={() => { if (!uploading) setPendingFiles(null); }} onApply={applyEdit} /> : value ? (
-        <div className="overflow-hidden rounded-2xl border border-bg4 bg-black">
-          <video src={value.url} poster={value.coverUrl ?? value.posterUrl} className="max-h-[360px] w-full object-contain" controls muted playsInline />
-          <div className="flex items-center justify-between gap-2 border-t border-white/10 bg-bg2 p-3">
-            <button type="button" onClick={() => pick()} className="flex items-center gap-2 text-xs text-gold"><Scissors className="h-3.5 w-3.5" /> Replace / edit clips</button>
-            <button type="button" onClick={() => onChange(null)} aria-label="Remove video" className="flex items-center gap-1 text-xs text-muted"><X className="h-3.5 w-3.5" /> Remove</button>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-dashed border-gold/30 bg-gradient-to-br from-clay/10 via-bg2 to-bg p-5">
-          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-gold/10"><Film className="h-5 w-5 text-gold" /></div>
-          <h3 className="font-syne text-sm font-bold text-text">Make your next great clip</h3>
-          <p className="mt-2 text-xs leading-relaxed text-muted">Trim, join, reorder, change speed, add text, and choose a cover before posting.</p>
-          <button type="button" onClick={() => pick()} className="btn-primary mt-4 text-xs"><Plus className="h-4 w-4" /> Import clips</button>
-          <div className="mt-4 border-t border-white/10 pt-3"><p className="mb-2 text-[10px] text-muted">Already edited elsewhere? Import the exported video.</p><div className="flex flex-wrap gap-1.5">{IMPORT_APPS.map(app => <button type="button" key={app.id} onClick={() => pick(app.id)} className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1.5 text-[10px] text-text hover:border-gold/40">{app.name}</button>)}</div></div>
-          <p className="mt-3 text-[10px] leading-relaxed text-muted">MP4, MOV, WebM · up to 8 clips · 100 MB per source, 200 MB combined. Export H.264 MP4 from CapCut, Alight Motion or Adobe Media Encoder. Project files (.aep, .xml, etc.) need to be exported first.</p>
+    <div className="rounded-2xl border border-gold/20 bg-gradient-to-br from-gold/[0.07] to-transparent p-3 sm:p-4">
+      <div className="mb-3 flex items-center gap-2">
+        <Clapperboard className="h-4 w-4 text-gold" />
+        <p className="font-syne text-sm font-semibold text-text">
+          Make it your cut.
+        </p>
+      </div>
+      {value && (
+        <div className="relative mb-3 overflow-hidden rounded-xl bg-black">
+          <video
+            src={value.url}
+            poster={value.coverUrl ?? value.posterUrl}
+            controls
+            playsInline
+            preload="metadata"
+            className="max-h-64 w-full object-contain"
+          />
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => onChange(null)}
+            aria-label="Remove attached video"
+            className="absolute right-2 top-2 rounded-full bg-black/70 p-1.5 text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
-      {uploading && <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-black/85 p-6 text-center" aria-live="polite"><Loader2 className="h-7 w-7 animate-spin text-gold" /><p className="text-sm text-ivory">Uploading your finished video… {progress}%</p><p className="text-xs text-white/50">Keep this page open until your video is ready.</p></div>}
-      <input ref={fileInputRef} type="file" multiple accept="video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm,.m4v" onChange={e => { choose([...(e.target.files ?? [])]); e.target.value = ""; }} className="hidden" />
+      {value && <div className="mb-3 flex gap-2 text-xs">
+        <button type="button" disabled={uploading} onClick={() => coverInputRef.current?.click()} className="text-gold disabled:opacity-40">Choose cover image</button>
+        {value.coverUrl && <button type="button" disabled={uploading} onClick={() => { const next = { ...value }; delete next.coverUrl; onChange(next); }} className="text-muted">Reset cover</button>}
+      </div>}
+      <input ref={coverInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={async event => {
+        const file = event.target.files?.[0]; event.target.value = "";
+        if (!file || !value || !user) return;
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024) { toast.error("Choose a JPG, PNG or WebP image under 10 MB."); return; }
+        setUploading(true);
+        try { const cover = await uploadImage(file, `feed/${user.uid}/covers`); if (mounted.current) onChange({ ...value, coverUrl: cover.secureUrl }); }
+        catch (error) { toast.error(error instanceof Error ? error.message : "Cover upload failed."); }
+        finally { if (mounted.current) setUploading(false); }
+      }} />
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={uploading}
+          onClick={() => setStudioOpen(true)}
+          className="flex items-center gap-2 rounded-full bg-gold px-4 py-2 text-xs font-semibold text-bg disabled:opacity-40"
+        >
+          <Clapperboard className="h-4 w-4" />
+          {value ? "Create a new edit" : "Open Clip Studio"}
+        </button>
+        <button
+          type="button"
+          disabled={uploading}
+          onClick={() => fileInputRef.current?.click()}
+          className="flex items-center gap-2 rounded-full border border-bg4 px-4 py-2 text-xs text-muted disabled:opacity-40"
+        >
+          {uploading ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Upload className="h-4 w-4" />
+          )}{" "}
+          Upload finished video
+        </button>
+      </div>
+      <p className="mt-3 text-[11px] leading-relaxed text-muted">
+        Trim, split, arrange, add text and filters. Import exported videos from
+        CapCut, Alight Motion, After Effects, and other editors.
+      </p>
+      {uploading && !studioOpen && (
+        <p role="status" className="mt-2 text-xs text-gold">
+          Uploading video… {progress}%
+        </p>
+      )}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm"
+        className="hidden"
+        onChange={async (event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          try {
+            await upload(file);
+          } catch (error) {
+            toast.error(
+              error instanceof Error
+                ? error.message
+                : "Couldn't upload this video.",
+            );
+          }
+        }}
+      />
+      {studioOpen && (
+        <ClipStudio
+          onClose={() => setStudioOpen(false)}
+          onApply={upload}
+          onEditingAppChange={onEditingAppChange}
+        />
+      )}
     </div>
   );
 }

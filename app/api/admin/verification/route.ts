@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     const db = adminDb();
     if (action !== "sync") await db.runTransaction(async tx => {
       const actor = (await tx.get(db.collection("users").doc(caller.uid))).data();
-      if (actor?.isAdmin !== true || actor.isBanned === true) throw new HttpError(403, "Administrator access required.");
+      if (actor?.isAdmin !== true || actor.isBanned === true || Date.parse(String(actor.suspendedUntil ?? "")) > Date.now()) throw new HttpError(403, "Administrator access required.");
       const context = await verificationContext(targetUid, tx);
       const { profileRef, applicationRef, application, eligibility, evidence } = context;
       const now = new Date().toISOString();

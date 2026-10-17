@@ -13,7 +13,7 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     await env.withSecurityRulesDisabled(async ctx => {
       const db = ctx.firestore();
       await setDoc(doc(db,"users","creator"), {
-        isVerified: true, verifiedType: "creator", isAdmin: false, isFounder: false,
+        isCreator: true, isVerified: true, verifiedType: "creator", isAdmin: false, isFounder: false,
         coins: 0, role: "reader", tier: "free", streakDays: [],
       });
       await setDoc(doc(db,"users","reader"), {
@@ -62,6 +62,32 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     const reader = env.authenticatedContext("reader").firestore();
     const creator = env.authenticatedContext("creator").firestore();
     const admin = env.authenticatedContext("admin").firestore();
+
+    // Creator downgrades and eligibility cannot be bypassed with raw client writes.
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"users","revoked"), {isCreator:false,isPublisher:false,role:"reader",creatorAccessRevoked:true});
+      await setDoc(doc(ctx.firestore(),"creatorAccess","revoked"), {revoked:true});
+      await setDoc(doc(ctx.firestore(),"users","sub-admin"), {isAdmin:true,adminType:"sub"});
+      await setDoc(doc(ctx.firestore(),"verificationApplications","reader"), {uid:"reader",status:"pending"});
+    });
+    const revoked = env.authenticatedContext("revoked").firestore();
+    const subAdmin = env.authenticatedContext("sub-admin").firestore();
+    await assertFails(updateDoc(doc(revoked,"users","revoked"), {isCreator:true}));
+
+    await assertFails(updateDoc(doc(admin,"users","revoked"), {isVerified:true,verifiedType:"creator"}));
+    await assertFails(updateDoc(doc(revoked,"users","revoked"), {creatorAccessRevoked:false,isCreator:true}));
+    await assertFails(updateDoc(doc(admin,"users","revoked"), {creatorAccessRevoked:false,isCreator:true}));
+    await assertFails(updateDoc(doc(subAdmin,"users","creator"), {isCreator:false}));
+    await assertFails(setDoc(doc(revoked,"creatorAccess","revoked"), {revoked:false}));
+    await assertFails(setDoc(doc(reader,"verificationApplications","new"), {uid:"reader",status:"approved"}));
+    await assertFails(updateDoc(doc(admin,"verificationApplications","reader"), {status:"approved"}));
+    await assertFails(setDoc(doc(reader,"creatorWorks","reader-not-creator"), {creatorId:"reader",status:"pending",earnings:0,views:0}));
+    await assertFails(setDoc(doc(revoked,"creatorAccountAudit","forged"), {action:"restore"}));
+    // Deleting/recreating the profile cannot evade a UID-level access restriction.
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"users","revoked"), {isCreator:false,isPublisher:false,role:"reader"});
+    });
+    await assertFails(updateDoc(doc(revoked,"users","revoked"), {isCreator:true}));
 
     // Poll votes must pass through the authenticated server endpoint.
     const maliciousOptions = [{text:"A",votes:9999,votedBy:["reader","admin"]},{text:"B",votes:0,votedBy:[]}];
@@ -219,7 +245,7 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       await setDoc(doc(db, "publishedSeries", "revoked-work"), { authorId: "revoked", source: "creator" });
       await setDoc(doc(db, "verificationApplications", "revoked"), { uid: "revoked", status: "rejected" });
     });
-    const revoked = env.authenticatedContext("revoked").firestore();
+
     for (const client of [revoked, admin]) {
       await assertFails(updateDoc(doc(client, "users", "revoked"), { creatorAccessRevoked: false }));
       await assertFails(updateDoc(doc(client, "users", "revoked"), { isCreator: true, role: "creator" }));

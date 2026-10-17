@@ -1,14 +1,17 @@
+import type { UserProfile } from "@/types";
+import { authenticatedJson } from "./apiClient";
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, updateDoc, where } from "firebase/firestore";
-import { auth, db } from "./firebase";
+import { db } from "./firebase";
 import { logError } from "./errorLogger";
 import {
   type VerificationApplication,
   type VerificationCategory,
 } from "@/types";
 
-import type { VerificationEligibility } from "./verificationRequirements";
-
 const APPLICATIONS = "verificationApplications";
+
+export const verificationRequest = (path: string, body?: unknown) =>
+  authenticatedJson<{ success: boolean; patch: Partial<UserProfile>; snapshotsSynced?: boolean }>(path, body);
 
 /* ---------------------------- Badge hierarchy ---------------------------- */
 
@@ -101,7 +104,7 @@ export async function enforceVerificationExpiry(
 
 /* ---------------------------- Creator/Publisher eligibility ---------------------------- */
 
-// Current application policy is shared with the server in verificationRequirements.ts.
+// Eligibility is shared by the checklist and authenticated submission API (verificationPolicy.ts).
 
 /** Hourly Platinum (lib/payments.ts) is the one Platinum that ends on its own: when its window has
  * run out, the owner's own load flips isPlatinum back off. Monthly/annual plans, admins and
@@ -196,33 +199,14 @@ export interface SubmitVerificationInput {
   reason: string;
   links: string[];
   category: VerificationCategory;
-  originalWorkConfirmed: boolean;
 }
 
-/** Authenticated requests never trust a caller-supplied uid or eligibility claim. */
-export async function verificationRequest(path: string, body?: Record<string, unknown>) {
-  const user = auth.currentUser;
-  if (!user) throw new Error("Please sign in again.");
-  const response = await fetch(path, {
-    method: body ? "POST" : "GET",
-    headers: { Authorization: `Bearer ${await user.getIdToken()}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : { cache: "no-store" as const }),
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.message ?? "Couldn't complete this verification request.");
-  return result;
-}
-
-export async function getVerificationEligibility(): Promise<{ application: VerificationApplication | null; eligibility: VerificationEligibility }> {
-  return verificationRequest("/api/verification/application");
-}
-
-export async function submitVerificationApplication(uid: string, data: SubmitVerificationInput & { isPlatinum?: boolean }): Promise<void> {
-  if (auth.currentUser?.uid !== uid) throw new Error("Please sign in again.");
-  await verificationRequest("/api/verification/application", {
-    reason: data.reason, category: data.category, links: data.links,
-    originalWorkConfirmed: data.originalWorkConfirmed,
-  });
+/** Submits a free application through server-enforced eligibility and cooldown checks. */
+export async function submitVerificationApplication(
+  uid: string,
+  data: SubmitVerificationInput & { isPlatinum?: boolean }
+): Promise<void> {
+  await authenticatedJson("/api/verification/application", { reason: data.reason, links: data.links, category: data.category });
 }
 
 export async function getVerificationApplication(uid: string): Promise<VerificationApplication | null> {
@@ -283,16 +267,41 @@ export async function getAllApplications(): Promise<VerificationApplication[]> {
   return snap.docs.map((d) => d.data() as VerificationApplication);
 }
 
-/** Historical posts, comments, stories and published cards use the same live badge source. */
+/**
+ * Re-stamps a badge change onto every denormalized copy of it.
+ *
+ * Audit finding (master sprint Part E): approveApplication only ever wrote the live profile, and
+ * propagateProfileChange() accepts `{displayName, photoURL}` ONLY — it structurally cannot carry
+ * badge fields. So a freshly approved creator's badge was missing from their existing feed posts
+ * and from `publishedSeries.authorVerified/authorVerifiedType`, which is what series cards, the
+ * Explore rails and search results all render from. Run by the approving admin, whose isAdmin()
+ * rights cover both collections.
+ *
+ * Best-effort: a partially-propagated badge is a cosmetic staleness, and must never fail the
+ * approval itself (the live profile is already correct at that point).
+ */
 export async function propagateVerificationBadge(uid: string): Promise<void> {
   const result = await verificationRequest("/api/admin/verification", { targetUid: uid, action: "sync" });
   if (result.snapshotsSynced === false) throw new Error("Some historical badges could not be refreshed. Please try again.");
 }
 
-export async function approveApplication(uid: string, _adminUid: string, verifiedType: "creator" | "publisher"): Promise<void> {
-  await verificationRequest("/api/admin/verification", { targetUid: uid, action: "approve", verifiedType });
+/**
+ * Approves `uid`'s application as a Creator or Publisher.
+ *
+ * Master sprint Part A: these two badges are FREE and PERMANENT — no expiry is written, and there
+ * is no renewal. (Previously an approval started a 30-day window because creator/publisher
+ * verification was a ₦1,500/₦2,000 monthly subscription; that billing is gone.) `verifiedType` is
+ * required rather than optional: the white badge is bought, never applied for, so an application
+ * can only ever resolve to creator or publisher.
+ */
+export async function approveApplication(
+  uid: string,
+  _adminUid: string,
+  verifiedType: "creator" | "publisher"
+): Promise<void> {
+  await authenticatedJson("/api/verification/review", { targetUid: uid, action: "approve", verifiedType });
 }
 
 export async function rejectApplication(uid: string, _adminUid: string, reason: string): Promise<void> {
-  await verificationRequest("/api/admin/verification", { targetUid: uid, action: "reject", reason });
+  await authenticatedJson("/api/verification/review", { targetUid: uid, action: "reject", reason });
 }

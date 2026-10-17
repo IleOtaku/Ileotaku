@@ -38,7 +38,7 @@ assert.match(slide,/playbackRate = speed/);
 assert.match(slide,/recordFeedSignal\(user\?\.uid, post, "completion"\)/);
 assert.match(feed,/document\.visibilityState === "visible"/);
 assert.match(feed,/window\.addEventListener\("blur"/);
-assert.match(feed,/feedActive=\{feedActive && !composerOpen && !searchOpen && !tourOpen\}/);
+assert.match(feed,/feedActive=\{feedActive && !composerOpen && !searchOpen && !tourActive\}/);
 assert.match(feed,/data-feed-scroll/);
 assert.match(feed,/getFeedInterests/);
 assert.match(feed,/FeedSearch open=/);

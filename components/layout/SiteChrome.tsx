@@ -6,9 +6,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { ensureMonthlyChallenge } from "@/lib/challenges";
 import { subscribeToUnreadDMCount } from "@/lib/dms";
 import { markAllAsRead, updateAppBadge } from "@/lib/notifications";
-import OnboardingGuide from "@/components/onboarding/OnboardingGuide";
 import Footer from "./Footer";
 import Navbar from "./Navbar";
+import dynamic from "next/dynamic";
+const WelcomeTour = dynamic(() => import("./WelcomeTour"), { ssr: false });
 
 /**
  * Renders the Navbar/Footer around every page except the immersive routes below, which
@@ -78,16 +79,14 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
     pathname?.startsWith("/messages") ||
     false;
 
-  if (isImmersiveRoute) {
-    return <><OnboardingGuide />{children}</>;
-  }
-
   return (
     <>
-      <OnboardingGuide />
+      {isImmersiveRoute ? children : <>
       <Navbar />
       <div className="min-h-screen">{children}</div>
       <Footer />
+      </>}
+      <WelcomeTour />
     </>
   );
 }

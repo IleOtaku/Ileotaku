@@ -76,8 +76,6 @@ function load(filename) {
   vm.runInContext(source, context, { filename });
   cache.set(full, module.exports); return module.exports;
 }
-const policy = load("lib/verificationRequirements.ts");
-const editor = load("lib/videoEditor.ts");
 const posters = load("lib/feedMedia.ts");
 const onboarding = load("lib/onboarding.ts");
 const account = load("app/api/admin/account-type/route.ts");
@@ -91,47 +89,40 @@ const evidence = { profile: creator, authCreatedAt: old, emailVerified: true, me
 const submission = { reason: "I create original illustrated stories and video edits. Here are samples of the work I own and publish for the community.", category: "Artist", links: ["https://example.test/portfolio"], originalWorkConfirmed: true };
 
 (async () => {
-  assert.equal(policy.evaluateVerificationRequirements(evidence, now).canApply, true);
-  for (const changed of [
-    { authCreatedAt: new Date(now - 86400000).toISOString() }, { emailVerified: false },
-    { mediaPosts: 2 }, { profile: { ...creator, bio: "short" } }, { profile: { ...creator, creatorAccessRevoked: true } },
-    { profile: { ...creator, isBanned: true } }, { profile: { ...creator, suspendedUntil: new Date(now + 86400000).toISOString() } },
-    { application: { status: "pending" } }, { application: { status: "rejected", reviewedAt: new Date(now - 86400000).toISOString() } },
-  ]) assert.equal(policy.evaluateVerificationRequirements({ ...evidence, ...changed }, now).canApply, false);
-  assert.equal(policy.evaluateVerificationRequirements({ ...evidence, mediaPosts: 0, publishedWorks: 1 }, now).canApply, true);
-  assert.equal(policy.evaluateVerificationRequirements({ ...evidence, application: { status: "rejected", reviewedAt: new Date(now - 7 * 86400000).toISOString() } }, now).canApply, true);
-  for (const body of [null, { ...submission, reason: "short" }, { ...submission, links: ["javascript:alert(1)"] }, { ...submission, links: [] }, { ...submission, originalWorkConfirmed: false }]) assert.throws(() => policy.parseVerificationSubmission(body));
-
   records.set("users/super", { isAdmin: true, adminType: "super" });
   records.set("users/sub", { isAdmin: true, adminType: "sub" });
   records.set("users/creator", { ...creator, isVerified: true, verifiedType: "creator", verificationExpiresAt: null });
   authUsers.set("creator", { metadata: { creationTime: old }, emailVerified: true });
   records.set("verificationApplications/creator", { uid: "creator", status: "approved", reviewedAt: old });
-  for (let i = 0; i < 3; i++) records.set("creatorFeed/p" + i, { uid: "creator", videoUrl: "https://example.test/video.mp4", isDraft: false });
+  for (let i = 0; i < 3; i++) records.set("creatorFeed/p" + i, { uid: "creator", videoUrl: "https://example.test/video.mp4", isDraft: false, createdAt: new Date(Date.now() - i * 86400000).toISOString() });
   actorUid = "sub";
   assert.equal((await account.POST(request({ targetUid: "creator", accountType: "reader", reason: "Repeated infringement reports" }))).status, 403);
   actorUid = "super";
   assert.equal((await account.POST(request({ targetUid: "creator", accountType: "reader", reason: "Repeated infringement reports" }))).status, 200);
   let current = records.get("users/creator");
-  assert.equal(current.isCreator, false); assert.equal(current.role, "reader"); assert.equal(current.creatorAccessRevoked, true); assert.equal(current.isVerified, false);
+  assert.equal(current.isCreator, false); assert.equal(current.role, "reader"); assert.equal(current.creatorAccessRevoked, true); assert.equal(current.isVerified, true, "Independent Platinum verification survives creator demotion");
   assert.equal(current.coins, 83); assert.equal(current.isPlatinum, true); assert.equal(current.tier, "platinum");
   assert.ok([...records.keys()].some(key => key.startsWith("accountTypeAudit/")));
   const notification = [...records.entries()].find(([key]) => key.startsWith("users/creator/notifications/"))[1];
   assert.equal(notification.isRead, false); assert.equal(notification.actionURL, "/contact");
   actorUid = "creator";
   assert.equal((await activate.POST(request({}))).status, 403);
-  assert.equal((await applications.POST(request(submission))).status, 409);
+  assert.equal((await applications.POST(request(submission))).status, 403);
+  // The UID restriction survives an otherwise ordinary recreated profile.
+  records.set("users/creator", { ...current, creatorAccessRevoked: false });
+  assert.equal((await activate.POST(request({}))).status, 403);
   actorUid = "sub";
   assert.equal((await account.POST(request({ targetUid: "creator", accountType: "creator" }))).status, 403);
+  assert.equal((await moderation.POST(request({ targetUid: "creator", action: "grant", verifiedType: "creator" }))).status, 409);
   actorUid = "super";
   assert.equal((await account.POST(request({ targetUid: "super", accountType: "reader", reason: "This should be protected" }))).status, 403);
   assert.equal((await account.POST(request({ targetUid: "creator", accountType: "creator" }))).status, 200);
   records.delete("verificationApplications/creator");
   actorUid = "creator";
   const attempts = await Promise.all([applications.POST(request(submission)), applications.POST(request(submission))]);
-  assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
+  assert.deepEqual(attempts.map(r => r.status).sort(), [200, 403]);
   const app = records.get("verificationApplications/creator");
-  assert.equal(app.status, "pending"); assert.equal(app.uid, "creator"); assert.equal(app.eligibilitySnapshot.mediaPosts, 3); assert.equal(app.originalWorkConfirmed, true);
+  assert.equal(app.status, "pending"); assert.equal(app.uid, "creator"); assert.equal(app.eligibility.publicPosts, 3);
   actorUid = "super";
   assert.equal((await moderation.POST(request({ targetUid: "creator", action: "approve", verifiedType: "creator" }))).status, 200);
   assert.equal(records.get("users/creator").verifiedType, "creator"); assert.equal(records.get("users/creator").verificationExpiresAt, null);
@@ -152,14 +143,5 @@ const submission = { reason: "I create original illustrated stories and video ed
   assert.equal(onboarding.isRecentSignup("invalid", now), false);
   assert.notEqual(onboarding.onboardingStorageKey("a"), onboarding.onboardingStorageKey("b"));
   assert.notEqual(onboarding.onboardingStorageKey(), onboarding.onboardingStorageKey("a"));
-  const clip = { id: "first", duration: 10, width: 1920, height: 1080, start: 0, end: 10, speed: 1, muted: false };
-  const project = { clips: [clip], aspect: "original", fit: "contain", look: "none", text: "", textPosition: "bottom", volume: 1, coverClipId: "first", coverTime: 0 };
-  assert.equal(editor.needsVideoRender(project), false);
-  assert.equal(editor.projectDuration({ clips: [{ ...clip, start: 2, end: 8, speed: 2 }, { ...clip, start: 1, end: 5, speed: 0.5 }] }), 11);
-  for (const clips of [[], [{ ...clip, start: 9, end: 8 }], [{ ...clip, end: Infinity }], [{ ...clip, speed: 0 }], [{ ...clip, duration: 200, end: 200 }]]) assert.throws(() => editor.validateClipProject({ ...project, clips }));
-  assert.equal(editor.needsVideoRender({ ...project, text: "Original title" }), true);
-  const size = editor.editorDimensions({ ...project, aspect: "9:16" });
-  assert.equal(size.width % 2, 0); assert.equal(size.height % 2, 0); assert.ok(size.width <= 1080 && size.height <= 1920);
-  assert.deepEqual(Array.from(editor.moveEditorClip([clip, { ...clip, id: "second" }], 0, 1), c => c.id), ["second", "first"]);
   console.log("Creator account transactions, authority, permanent/paid badges, verification evidence/cooldown/concurrency, onboarding windows and clip timeline policy passed.");
 })().catch(error => { console.error(error); process.exitCode = 1; });

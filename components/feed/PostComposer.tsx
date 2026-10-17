@@ -126,8 +126,8 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   const [mediaKind, setMediaKind] = useState<MediaKind>("none");
   const [images, setImages] = useState<LocalImage[]>([]);
   const [imageResolution, setImageResolution] = useState<CreatorPost["imageResolution"]>("standard");
-  const [videoBusy, setVideoBusy] = useState(false);
   const [video, setVideo] = useState<UploadedVideo | null>(null);
+  const [videoBusy, setVideoBusy] = useState(false);
   const [videoResolution, setVideoResolution] = useState<CreatorPost["videoResolution"]>("480p");
   const [editingApp, setEditingApp] = useState<EditingApp | "">("");
   const [sound, setSound] = useState<Sound | null>(null);
@@ -261,8 +261,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   }
 
   function requestClose() {
-    if (videoBusy) { toast("Finish or cancel your clip edit first."); return; }
-    if (posting || savingDraft) return;
+    if (posting || savingDraft || videoBusy) return;
     if (content.trim() || images.length || video || pollOptions.some((option) => option.trim())) {
       setDiscardConfirm(true);
       return;
@@ -310,6 +309,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   }
 
   function handlePhotoTap() {
+    if (videoBusy) return;
     setMediaKind("photo");
     if (images.length < MAX_IMAGES) fileInputRef.current?.click();
   }
@@ -343,6 +343,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
 
   async function handlePost() {
     if (!user || !profile) return;
+    if (videoBusy) { toast.error("Finish editing or uploading your video first."); return; }
     if (isSuspended(profile)) {
       toast.error(suspensionMessage(profile));
       return;
@@ -436,6 +437,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   }
 
   async function handleSaveDraft() {
+    if (videoBusy) { toast.error("Finish your video edit before saving the post draft."); return; }
     if (!user || !profile) return;
     if (videoBusy) { toast.error("Finish or cancel your clip edit first."); return; }
     if (!content.trim() && mediaKind === "none") {
@@ -819,7 +821,11 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
 
                 {mediaKind === "video" && (
                   <div className="mt-3 flex flex-col gap-2">
-                    <VideoUploader value={video} onChange={next => { setVideo(next); if (next?.sourceShortEdge) setVideoResolution(next.sourceShortEdge >= 1000 ? "1080p" : next.sourceShortEdge >= 680 ? "720p" : "480p"); }} onBusyChange={setVideoBusy} onEditingAppChange={setEditingApp} />
+                    <VideoUploader value={video} onBusyChange={setVideoBusy} onEditingAppChange={setEditingApp} onChange={next => {
+                      setVideo(next);
+                      if (next?.sourceShortEdge) setVideoResolution(next.sourceShortEdge >= 1000 ? "1080p" : next.sourceShortEdge >= 660 ? "720p" : "480p");
+                    }} />
+                    {sound && <p className="text-[11px] text-muted">Your selected feed sound replaces the clip&apos;s original audio.</p>}
                     <ResolutionPicker kind="video" value={videoResolution} onChange={setVideoResolution} isPlatinum={profile?.isPlatinum === true} sourceVideoShortEdge={video?.sourceShortEdge} />
                     <div className="flex items-center gap-2">
                       <span className="font-noto text-xs font-semibold text-muted">Edited with</span>
@@ -865,8 +871,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                   </button>
                   <button
                     type="button"
-                    disabled={videoBusy}
-                    onClick={() => setMediaKind((k) => (k === "video" ? "none" : "video"))}
+                    onClick={() => { if (!videoBusy) setMediaKind((k) => (k === "video" ? "none" : "video")); }}
                     aria-label="Video"
                     className={`rounded-full p-2.5 transition-transform active:scale-90 ${mediaKind === "video" ? "bg-clay/15 text-clay2" : "text-muted hover:text-text"}`}
                   >
@@ -900,7 +905,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                 <button
                   type="button"
                   onClick={handleSaveDraft}
-                  disabled={posting || savingDraft}
+                  disabled={posting || savingDraft || videoBusy}
                   className="font-noto text-xs font-semibold text-muted hover:text-clay2 disabled:opacity-40"
                 >
                   {savingDraft ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Draft"}
