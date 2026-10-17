@@ -96,6 +96,7 @@ export interface PostComposerProps {
   onOpenChange?: (open: boolean) => void;
   /** Missing Features sprint, Part 13 — pre-tags a series and pre-selects the Fan Art post type,
    * for the "Submit Fan Art" link on a series' Fan Art tab. */
+  initialMediaKind?: "video";
   initialFanArtSeries?: { id: string; title: string };
 }
 
@@ -109,7 +110,7 @@ export interface PostComposerProps {
  * Everything below the presentation layer — posting, drafts, resolution charges, badges — is
  * unchanged from before this redesign.
  */
-export default function PostComposer({ onPosted, open, onOpenChange, initialFanArtSeries }: PostComposerProps) {
+export default function PostComposer({ onPosted, open, onOpenChange, initialFanArtSeries, initialMediaKind }: PostComposerProps) {
   const { user, profile } = useAuth();
   const controlled = open !== undefined;
   const [internalExpanded, setInternalExpanded] = useState(false);
@@ -150,6 +151,15 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   const [taggedSeries, setTaggedSeries] = useState<{ id: string; title: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!videoBusy) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [videoBusy]);
+
+  useEffect(() => { if (open && initialMediaKind) setMediaKind(initialMediaKind); }, [open, initialMediaKind]);
 
   function refreshDraftCount() {
     if (user) getDrafts(user.uid).then((d) => setDraftCount(d.length)).catch(() => {});
@@ -338,6 +348,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
       toast.error(suspensionMessage(profile));
       return;
     }
+    if (videoBusy) { toast.error("Finish or cancel your clip edit first."); return; }
     const trimmed = content.trim();
     if (!trimmed) {
       toast.error(type === "poll" ? "Write a poll question first." : "Write something before posting.");
@@ -386,6 +397,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         imageResolution: mediaKind === "photo" ? imageResolution : undefined,
         videoUrl: mediaKind === "video" ? video?.url : undefined,
         videoPosterUrl: mediaKind === "video" ? video?.posterUrl : undefined,
+        videoCoverUrl: mediaKind === "video" ? video?.coverUrl : undefined,
         videoDuration: mediaKind === "video" ? video?.duration : undefined,
         videoSourceShortEdge: mediaKind === "video" ? video?.sourceShortEdge : undefined,
         videoResolution: mediaKind === "video" ? videoResolution : undefined,
@@ -427,6 +439,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   async function handleSaveDraft() {
     if (videoBusy) { toast.error("Finish your video edit before saving the post draft."); return; }
     if (!user || !profile) return;
+    if (videoBusy) { toast.error("Finish or cancel your clip edit first."); return; }
     if (!content.trim() && mediaKind === "none") {
       toast.error("Write something or attach media before saving a draft.");
       return;
@@ -450,6 +463,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         imageResolution: mediaKind === "photo" ? imageResolution : undefined,
         videoUrl: mediaKind === "video" ? video?.url : undefined,
         videoPosterUrl: mediaKind === "video" ? video?.posterUrl : undefined,
+        videoCoverUrl: mediaKind === "video" ? video?.coverUrl : undefined,
         videoDuration: mediaKind === "video" ? video?.duration : undefined,
         videoSourceShortEdge: mediaKind === "video" ? video?.sourceShortEdge : undefined,
         videoResolution: mediaKind === "video" ? videoResolution : undefined,
@@ -477,7 +491,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     setVideoResolution(draft.videoResolution ?? "480p");
     setVideo(
       draft.videoUrl
-        ? { url: draft.videoUrl, posterUrl: draft.videoPosterUrl ?? "", duration: draft.videoDuration ?? 0, sourceShortEdge: draft.videoSourceShortEdge, publicId: draft.videoPublicId ?? "" }
+        ? { url: draft.videoUrl, posterUrl: draft.videoPosterUrl ?? "", coverUrl: draft.videoCoverUrl, duration: draft.videoDuration ?? 0, sourceShortEdge: draft.videoSourceShortEdge, publicId: draft.videoPublicId ?? "" }
         : null
     );
     setMediaKind(draft.mediaType === "video" ? "video" : draft.mediaType === "image" || draft.mediaType === "images" ? "photo" : "none");

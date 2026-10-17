@@ -29,6 +29,8 @@ export interface UserProfile {
   /** Set by a super admin; only a super admin may restore creator access. */
   creatorAccessRevoked?: boolean;
   creatorAccessChangedAt?: string;
+  creatorAccessReason?: string | null;
+  onboardingCompletedAt?: string;
   onboardingVersion?: number;
   isAdmin?: boolean;
   isPlatinum?: boolean;
@@ -752,6 +754,8 @@ export type VerificationApplicationStatus = "pending" | "approved" | "rejected";
  * creator/publisher request for a verified badge, triaged from the admin dashboard's Verification
  * Applications tab (approveApplication/rejectApplication). */
 export interface VerificationApplication {
+  originalWorkConfirmed?: boolean;
+  eligibilitySnapshot?: { accountAgeDays: number; mediaPosts: number; publishedWorks: number; emailVerified: boolean };
   uid: string;
   displayName: string;
   handle?: string;
@@ -1323,6 +1327,8 @@ export interface CreatorPost {
   videoUrl?: string;
   /** Poster/thumbnail frame shown before playback starts. */
   videoPosterUrl?: string;
+  /** Explicit cover selected in Clip Studio; separate from legacy automatic posters. */
+  videoCoverUrl?: string;
   /** Seconds. */
   videoDuration?: number;
   /** Native source short-edge dimensions (used to avoid advertising artificial 4K). */

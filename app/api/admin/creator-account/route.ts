@@ -50,8 +50,8 @@ export async function POST(request: Request) {
       const now = new Date().toISOString();
       const change =
         action === "revert"
-          ? readerAccountPatch(profile)
-          : { isCreator: true, role: "creator", creatorAccessRevoked: false };
+          ? { ...readerAccountPatch(profile), foundingCreator: false, creatorAccessReason: reason.trim() }
+          : { isCreator: true, role: "creator", creatorAccessRevoked: false, creatorAccessReason: null };
       tx.update(targetRef, {
         ...change,
         creatorAccessChangedAt: now,

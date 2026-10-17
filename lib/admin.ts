@@ -1,3 +1,4 @@
+import { verificationRequest } from "./verification";
 /**
  * Every Firestore operation that only an admin console screen calls — user moderation/roles,
  * work review, platform stats, finance/payouts, announcements, maintenance mode, bug reports,
@@ -146,86 +147,24 @@ export async function revokePlatinum(uid: string): Promise<void> {
   await updateUser(uid, { isPlatinum: false });
 }
 
-export async function makeCreator(uid: string): Promise<void> {
-  await updateUser(uid, { isCreator: true });
+export async function setAccountType(uid: string, accountType: "reader" | "creator" | "publisher", reason?: string): Promise<Partial<UserProfile>> {
+  const result = await verificationRequest("/api/admin/account-type", { targetUid: uid, accountType, ...(reason ? { reason } : {}) });
+  return result.patch;
 }
-
+export async function makeCreator(uid: string): Promise<Partial<UserProfile>> { return setAccountType(uid, "creator"); }
 export async function verifyCreator(uid: string): Promise<void> {
-  await updateUser(uid, { isVerified: true, verifiedType: "creator" });
-  await createNotification(
-    uid,
-    NotificationType.BADGE_APPROVED,
-    "You're verified!",
-    "Your creator account has been verified — your verified badge is now live.",
-    "/profile"
-  );
+  await verificationRequest("/api/admin/verification", { targetUid: uid, action: "grant", verifiedType: "creator" });
 }
-
-/** Beta feedback: "Admin should be able to mark users as verified... and unverify them" —
- * verifyCreator()/verifyPublisher() above had no counterpart to undo a verification (e.g. a
- * badge granted in error, or a creator who's gone inactive/stopped meeting the bar). Clears both
- * the flag and the type in one write, notifying the account since losing a visible badge is worth
- * telling someone about, the same as gaining one. */
 export async function unverifyUser(uid: string): Promise<void> {
-  await updateUser(uid, { isVerified: false, verifiedType: null });
-  await createNotification(
-    uid,
-    NotificationType.MODERATION_ACTION,
-    "Verification removed",
-    "Your verified badge has been removed by an ÍléOtaku moderator.",
-    "/profile"
-  );
+  await verificationRequest("/api/admin/verification", { targetUid: uid, action: "unverify" });
 }
 
-const STALE_VERIFIED_MS = 180 * 24 * 60 * 60 * 1000; // ~6 months
+/** Professional verification is permanent. Revocation is an explicit, audited moderation action. */
+export async function sweepInactiveVerifiedAccounts(): Promise<number> { return 0; }
 
-/** Beta feedback: "Verification should also automatically remove after 6 months of the creator
- * or publisher being inactive." This project has no cron/scheduled-task infrastructure to run a
- * true background sweep on a timer (see BUGS_FIXED.md for why deploying one isn't something this
- * session can safely commit to) — this is a lazy, on-access sweep instead, called from the admin
- * Users tab's own load effect. It's not "automatic on a schedule" in the literal sense, but it IS
- * a genuine, working implementation of the underlying rule: any isVerified creator/publisher
- * (never isFounder or isAdmin — this rule is about the apply-and-review tiers, not a manual grant
- * or a staff role) whose lastActiveAt has drifted past 6 months gets unverified the next time an
- * admin opens the dashboard, no manual trigger needed. */
-export async function sweepInactiveVerifiedAccounts(): Promise<number> {
-  const cutoff = new Date(Date.now() - STALE_VERIFIED_MS).toISOString();
-  const all = await getAllUsers();
-  const stale = all.filter(
-    (u) =>
-      u.isVerified === true &&
-      !u.isFounder &&
-      !u.isAdmin &&
-      (u.lastActiveAt ?? "") < cutoff
-  );
-  await Promise.all(
-    stale.map(async (u) => {
-      await updateUser(u.uid, { isVerified: false, verifiedType: null });
-      await createNotification(
-        u.uid,
-        NotificationType.MODERATION_ACTION,
-        "Verification removed",
-        "Your verified badge was automatically removed after 6 months of inactivity. Apply again any time from Settings.",
-        "/profile"
-      ).catch(() => {});
-    })
-  );
-  return stale.length;
-}
-
-export async function makePublisher(uid: string): Promise<void> {
-  await updateUser(uid, { isPublisher: true });
-}
-
+export async function makePublisher(uid: string): Promise<Partial<UserProfile>> { return setAccountType(uid, "publisher"); }
 export async function verifyPublisher(uid: string): Promise<void> {
-  await updateUser(uid, { isVerified: true, verifiedType: "publisher" });
-  await createNotification(
-    uid,
-    NotificationType.BADGE_APPROVED,
-    "You're verified!",
-    "Your publisher account has been verified — your verified badge is now live.",
-    "/profile"
-  );
+  await verificationRequest("/api/admin/verification", { targetUid: uid, action: "grant", verifiedType: "publisher" });
 }
 
 export async function addAdminRole(uid: string, adminType: AdminType): Promise<void> {

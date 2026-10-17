@@ -1,5 +1,6 @@
+import type { UserProfile } from "@/types";
 import { authenticatedJson } from "./apiClient";
-import { collection, doc, getDoc, getDocs, limit, orderBy, query, updateDoc, where, writeBatch } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, updateDoc, where } from "firebase/firestore";
 import { db } from "./firebase";
 import { logError } from "./errorLogger";
 import {
@@ -8,6 +9,9 @@ import {
 } from "@/types";
 
 const APPLICATIONS = "verificationApplications";
+
+export const verificationRequest = (path: string, body?: unknown) =>
+  authenticatedJson<{ success: boolean; patch: Partial<UserProfile>; snapshotsSynced?: boolean }>(path, body);
 
 /* ---------------------------- Badge hierarchy ---------------------------- */
 
@@ -277,32 +281,8 @@ export async function getAllApplications(): Promise<VerificationApplication[]> {
  * approval itself (the live profile is already correct at that point).
  */
 export async function propagateVerificationBadge(uid: string): Promise<void> {
-  try {
-    const profileSnap = await getDoc(doc(db, "users", uid));
-    if (!profileSnap.exists()) return;
-    const tier = computeVerifiedType(profileSnap.data() as Parameters<typeof computeVerifiedType>[0]);
-    const isVerified = tier !== null;
-
-    const [postsSnap, seriesSnap] = await Promise.all([
-      getDocs(query(collection(db, "creatorFeed"), where("uid", "==", uid), limit(500))),
-      getDocs(query(collection(db, "publishedSeries"), where("authorId", "==", uid), limit(500))),
-    ]);
-
-    if (!postsSnap.empty) {
-      const batch = writeBatch(db);
-      postsSnap.docs.forEach((d) =>
-        batch.update(d.ref, { isVerified, verifiedType: tier === "creator" || tier === "publisher" ? tier : null })
-      );
-      await batch.commit();
-    }
-    if (!seriesSnap.empty) {
-      const batch = writeBatch(db);
-      seriesSnap.docs.forEach((d) => batch.update(d.ref, { authorVerified: isVerified, authorVerifiedType: tier }));
-      await batch.commit();
-    }
-  } catch (error) {
-    await logError(error, { operation: "verification.propagateVerificationBadge", uid });
-  }
+  const result = await verificationRequest("/api/admin/verification", { targetUid: uid, action: "sync" });
+  if (result.snapshotsSynced === false) throw new Error("Some historical badges could not be refreshed. Please try again.");
 }
 
 /**

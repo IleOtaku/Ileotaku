@@ -44,6 +44,7 @@ service cloud.firestore {
     function canPublish() {
       return isSignedIn() && creatorAccessAllowed(request.auth.uid)
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('creatorAccessRevoked', false) != true
         && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isCreator', false) == true
           || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isPublisher', false) == true
           || isAdmin());
@@ -99,13 +100,14 @@ service cloud.firestore {
     // by a trusted admin or verified payment handler using the Admin SDK.
     function safeNewProfile() {
       let p = request.resource.data;
-      return p.get('isAdmin', false) == false
+      return p.get('creatorAccessRevoked', false) == false
+        && p.get('creatorAccessReason', null) == null
+        && p.get('creatorAccessChangedAt', null) == null
+        && p.get('isCreator', false) == false
+        && p.get('isAdmin', false) == false
         && p.get('adminType', null) == null
         && p.get('isFounder', false) == false
         && p.get('isPublisher', false) == false
-        && p.get('isCreator', false) == false
-        && p.get('creatorAccessRevoked', false) == false
-        && p.get('creatorAccessChangedAt', null) == null
         && p.get('foundingCreator', false) == false
         && p.get('verified', false) == false
         && p.get('isVerified', false) == false
@@ -278,6 +280,17 @@ service cloud.firestore {
         // but a plain owner-write can never switch on Platinum or verification for itself — see
         // noSelfGrantedEntitlements' own doc comment for why downgrades stay allowed.
         && (isAdmin() || noSelfGrantedEntitlements())
+        // Only the audited server route can revoke or restore creator access.
+        && request.resource.data.get('creatorAccessRevoked', false) == resource.data.get('creatorAccessRevoked', false)
+        && request.resource.data.get('creatorAccessReason', null) == resource.data.get('creatorAccessReason', null)
+        && request.resource.data.get('creatorAccessChangedAt', null) == resource.data.get('creatorAccessChangedAt', null)
+        && (resource.data.get('creatorAccessRevoked', false) != true
+          || (request.resource.data.get('isCreator', false) == resource.data.get('isCreator', false)
+            && request.resource.data.get('isPublisher', false) == resource.data.get('isPublisher', false)
+            && request.resource.data.get('role', 'reader') == resource.data.get('role', 'reader')
+            && (request.resource.data.get('isVerified', false) == resource.data.get('isVerified', false)
+              || request.resource.data.get('isVerified', false) == false)
+            && request.resource.data.get('verifiedType', null) == resource.data.get('verifiedType', null)))
         // Super-admin appointment/demotion is server-only. An admin client cannot
         // rewrite a super role directly, bypassing the two-seat cap and audit.
         && (request.resource.data.get('adminType', null) == resource.data.get('adminType', null)
@@ -785,7 +798,7 @@ service cloud.firestore {
         allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(["readCount"])
           || (canPublish()
             && (isAdmin()
-              || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
+              || (creatorAccessAllowed(request.auth.uid) && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid))
             && (
               validChapterPricing(seriesId, request.resource.data)
               // A revoked creator can still edit their chapter's text/title while
@@ -816,7 +829,8 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid)
             || (exists(/databases/$(database)/documents/creatorWorks/$(seriesId))
               && get(/databases/$(database)/documents/creatorWorks/$(seriesId)).data.creatorId == request.auth.uid));
-        allow create, update: if (request.resource.data.get('coinPrice', -1) == 0
+        allow create, update: if (isAdmin() || creatorAccessAllowed(request.auth.uid))
+          && (request.resource.data.get('coinPrice', -1) == 0
             || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
               && validChapterPricing(seriesId, request.resource.data)))
           && canPublish()
@@ -1104,6 +1118,8 @@ service cloud.firestore {
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
       allow delete: if isAdmin();
     }
+    match /accountTypeAudit/{id} { allow read: if isSuperAdmin(); allow write: if false; }
+    match /verificationAudit/{id} { allow read: if isAdmin(); allow write: if false; }
 
     match /creatorAccountAudit/{id} {
       allow read: if isSuperAdmin();

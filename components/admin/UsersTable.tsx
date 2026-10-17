@@ -28,6 +28,7 @@ import {
   verifyCreator,
   verifyPublisher,
 } from "@/lib/admin";
+import { propagateVerificationBadge } from "@/lib/verification";
 import { Modal, Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { VerificationBadge } from "@/components/ui/VerificationBadge";
@@ -62,6 +63,7 @@ const PAGE_SIZE = 20;
 type PendingAction =
   | "grant-platinum"
   | "revoke-platinum"
+  | "sync-badges"
   | "make-creator"
   | "verify-creator"
   | "make-publisher"
@@ -178,19 +180,20 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
   const pageSafe = Math.min(page, totalPages - 1);
   const pageItems = filtered.slice(pageSafe * PAGE_SIZE, pageSafe * PAGE_SIZE + PAGE_SIZE);
 
-  async function runAction(user: UserProfile, action: PendingAction, fn: () => Promise<void>, patch: Partial<UserProfile>) {
+  async function runAction(user: UserProfile, action: PendingAction, fn: () => Promise<void | Partial<UserProfile>>, patch: Partial<UserProfile>) {
     setPending({ uid: user.uid, action });
     setOpenMenuUid(null);
     try {
-      await fn();
-      onUserUpdated(user.uid, patch);
+      const result = await fn();
+      onUserUpdated(user.uid, { ...patch, ...(result ?? {}) });
       toast.success("Updated.");
-    } catch {
-      toast.error("That action couldn't be completed.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "That action couldn't be completed.");
     } finally {
       setPending(null);
     }
   }
+
 
   async function handleConfirmTempBan(days: number) {
     if (!tempBanUser) return;
@@ -394,6 +397,7 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
                     <ExternalLink className="h-3.5 w-3.5" /> View Profile
                   </span>
                 </MenuItem>
+                <MenuItem onClick={() => runAction(u, "sync-badges", () => propagateVerificationBadge(u.uid), {})}>Refresh badge displays</MenuItem>
                 <div className="my-1 border-t border-bg4" />
                 {u.isPlatinum ? (
                   <MenuItem onClick={() => runAction(u, "revoke-platinum", () => revokePlatinum(u.uid), { isPlatinum: false })}>
@@ -434,7 +438,7 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
                     Make Publisher
                   </MenuItem>
                 )}
-                {u.isPublisher && u.verifiedType !== "publisher" && (
+                {u.isPublisher && !u.creatorAccessRevoked && u.verifiedType !== "publisher" && (
                   <MenuItem
                     onClick={() =>
                       runAction(u, "verify-publisher", () => verifyPublisher(u.uid), {
@@ -542,6 +546,7 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
           })(),
           document.body
         )}
+
 
       <AddAdminRoleModal
         open={adminModalUser !== null}

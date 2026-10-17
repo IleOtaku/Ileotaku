@@ -15,3 +15,11 @@ export function shouldOfferTour(
 export function replayOnboarding() {
   window.dispatchEvent(new Event(ONBOARDING_EVENT));
 }
+
+// Compatibility for existing Help links; all entry points open the same tour.
+export const OPEN_ONBOARDING_EVENT = ONBOARDING_EVENT;
+export const ONBOARDING_VISIBILITY_EVENT = "ileotaku:tour-visibility";
+export function isRecentSignup(createdAt: string | null | undefined, now = Date.now()) {
+  return createdAt != null && shouldOfferTour(createdAt, 0, now);
+}
+export function onboardingStorageKey(uid?: string) { return `ileotaku:tour:${uid ?? "guest"}`; }

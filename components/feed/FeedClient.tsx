@@ -5,11 +5,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowUp, Plus, Search, Sparkles, UsersRound } from "lucide-react";
 import FeedSearch from "./FeedSearch";
-import { replayOnboarding } from "@/lib/onboarding";
 import { useUiText } from "@/lib/uiCopy";
 import TikTokFeedItem from "./TikTokFeedItem";
 import NativeAdCard from "@/components/ads/NativeAdCard";
 import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
+import OnboardingReplayButton from "@/components/onboarding/OnboardingReplayButton";
 import PostComposer from "./PostComposer";
 import FeedSoundToggle from "./FeedSoundToggle";
 import { useAuth } from "@/hooks/useAuth";
@@ -60,6 +60,7 @@ export default function FeedClient() {
   const [followedTags, setFollowedTags] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [composerOpen, setComposerOpen] = useState(false);
+  const [initialMediaKind, setInitialMediaKind] = useState<"video" | undefined>();
   const [searchOpen, setSearchOpen] = useState(false);
   const [feedActive, setFeedActive] = useState(true);
   const [tourActive, setTourActive] = useState(false);
@@ -117,6 +118,12 @@ export default function FeedClient() {
     }
     getBlockedUsers(user.uid).then((uids) => setBlockedUids(new Set(uids)));
   }, [user]);
+
+  useEffect(() => {
+    if (searchParams.get("compose") !== "video" || !user) return;
+    setInitialMediaKind("video"); setComposerOpen(true);
+    const url = new URL(window.location.href); url.searchParams.delete("compose"); window.history.replaceState(null, "", url);
+  }, [searchParams, user]);
 
   useEffect(() => {
     const fanArtWorkId = searchParams.get("fanart");
@@ -265,7 +272,7 @@ export default function FeedClient() {
   }
 
   useEffect(() => {
-    if (composerOpen || searchOpen) return;
+    if (composerOpen || searchOpen || tourActive) return;
     function navigate(e: KeyboardEvent) {
       if (!["ArrowDown", "ArrowUp"].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
       const target = e.target as HTMLElement | null;
@@ -284,7 +291,7 @@ export default function FeedClient() {
     }
     window.addEventListener("keydown", navigate);
     return () => window.removeEventListener("keydown", navigate);
-  }, [composerOpen, searchOpen, visiblePosts.length]);
+  }, [composerOpen, searchOpen, tourActive, visiblePosts.length]);
 
   function handleDeleted(postId: string) {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
@@ -334,6 +341,7 @@ export default function FeedClient() {
           </div>
         </div>
 
+        <OnboardingReplayButton />
         {user && (
           <button type="button" data-tour="feed-create" onClick={() => setComposerOpen(true)} className="btn-primary mt-auto justify-center py-3.5 text-sm shadow-[0_8px_30px_rgba(196,98,45,0.2)]">
             <Plus className="h-4 w-4" /> Create
@@ -355,8 +363,8 @@ export default function FeedClient() {
         </Link>
 
         <div className="absolute right-3 top-3 z-30 flex items-center gap-2 lg:hidden">
-          <button type="button" onClick={replayOnboarding} aria-label="Show IleOtaku tutorial" className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-sm text-white backdrop-blur">?</button>
           <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search Feed" className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-white/15"><Search className="h-4 w-4"/></button>
+          <OnboardingReplayButton compact />
           <FeedSoundToggle />
           {/* Beta feedback bug: this used to float at bottom-right, directly overlapping
               TikTokFeedItem's own like/comment/share/save rail in that same corner ("the create
@@ -375,7 +383,6 @@ export default function FeedClient() {
           )}
         </div>
         <div className="absolute right-3 top-3 z-30 hidden lg:flex">
-          <button type="button" onClick={replayOnboarding} aria-label="Show IleOtaku tutorial" className="mr-2 h-9 w-9 rounded-full bg-black/40 text-sm text-white">?</button>
           <FeedSoundToggle />
         </div>
 
@@ -468,6 +475,7 @@ export default function FeedClient() {
         open={composerOpen}
         onOpenChange={setComposerOpen}
         initialFanArtSeries={fanArtSeries}
+        initialMediaKind={initialMediaKind}
         onPosted={() => {
           setComposerOpen(false);
           loadFirstPage(tab);

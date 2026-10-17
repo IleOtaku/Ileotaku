@@ -237,6 +237,29 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     });
     await assertSucceeds(getDoc(doc(reader,"series","work","chapters","paid")));
     await assertSucceeds(updateDoc(doc(admin,"users","reader"), { isVerified: true, verifiedType: "creator" }));
+    // Creator demotion is authoritative even against direct SDK writes.
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "users", "revoked"), { isCreator: false, isPublisher: false, creatorAccessRevoked: true, creatorAccessReason: "Review required", role: "reader", isVerified: false, verifiedType: null, coins: 0 });
+      await setDoc(doc(db, "creatorWorks", "revoked-work"), { creatorId: "revoked", status: "published", title: "Preserved work" });
+      await setDoc(doc(db, "publishedSeries", "revoked-work"), { authorId: "revoked", source: "creator" });
+      await setDoc(doc(db, "verificationApplications", "revoked"), { uid: "revoked", status: "rejected" });
+    });
+
+    for (const client of [revoked, admin]) {
+      await assertFails(updateDoc(doc(client, "users", "revoked"), { creatorAccessRevoked: false }));
+      await assertFails(updateDoc(doc(client, "users", "revoked"), { isCreator: true, role: "creator" }));
+      await assertFails(updateDoc(doc(client, "users", "revoked"), { isVerified: true, verifiedType: "creator" }));
+    }
+    await assertFails(setDoc(doc(revoked, "creatorWorks", "revoked-new"), { creatorId: "revoked", status: "pending", earnings: 0, views: 0 }));
+    await assertFails(updateDoc(doc(revoked, "creatorWorks", "revoked-work"), { title: "Bypass demotion" }));
+    await assertFails(setDoc(doc(revoked, "series", "revoked-work", "chapters", "new"), { title: "New chapter", chapterNumber: 1, coinPrice: 0 }));
+    await assertFails(setDoc(doc(revoked, "series", "revoked-work", "draftChapters", "new"), { title: "New draft", chapterNumber: 1, coinPrice: 0 }));
+    await assertSucceeds(getDoc(doc(revoked, "creatorWorks", "revoked-work")));
+    await assertSucceeds(updateDoc(doc(revoked, "users", "revoked"), { bio: "Still an ordinary reader with an editable profile" }));
+    await assertFails(setDoc(doc(reader, "verificationApplications", "reader"), { uid: "reader", status: "approved" }));
+    await assertFails(updateDoc(doc(admin, "verificationApplications", "revoked"), { status: "approved" }));
+    await assertFails(setDoc(doc(admin, "accountTypeAudit", "forged"), { targetUid: "revoked" }));
     process.stdout.write("Firestore security tests passed.\n");
   } finally {
     await env.cleanup();

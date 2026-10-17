@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import toast from "react-hot-toast";
 import { Clapperboard, Loader2, Upload, X } from "lucide-react";
 import { uploadPostVideo, type UploadedVideo } from "@/lib/creatorFeed";
+import { uploadImage } from "@/lib/cloudinary";
 import { useAuth } from "@/hooks/useAuth";
 import type { EditingApp } from "@/types";
 
@@ -34,6 +35,7 @@ export default function VideoUploader({
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -93,7 +95,7 @@ export default function VideoUploader({
         <div className="relative mb-3 overflow-hidden rounded-xl bg-black">
           <video
             src={value.url}
-            poster={value.posterUrl}
+            poster={value.coverUrl ?? value.posterUrl}
             controls
             playsInline
             preload="metadata"
@@ -110,6 +112,19 @@ export default function VideoUploader({
           </button>
         </div>
       )}
+      {value && <div className="mb-3 flex gap-2 text-xs">
+        <button type="button" disabled={uploading} onClick={() => coverInputRef.current?.click()} className="text-gold disabled:opacity-40">Choose cover image</button>
+        {value.coverUrl && <button type="button" disabled={uploading} onClick={() => { const next = { ...value }; delete next.coverUrl; onChange(next); }} className="text-muted">Reset cover</button>}
+      </div>}
+      <input ref={coverInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={async event => {
+        const file = event.target.files?.[0]; event.target.value = "";
+        if (!file || !value || !user) return;
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024) { toast.error("Choose a JPG, PNG or WebP image under 10 MB."); return; }
+        setUploading(true);
+        try { const cover = await uploadImage(file, `feed/${user.uid}/covers`); if (mounted.current) onChange({ ...value, coverUrl: cover.secureUrl }); }
+        catch (error) { toast.error(error instanceof Error ? error.message : "Cover upload failed."); }
+        finally { if (mounted.current) setUploading(false); }
+      }} />
       <div className="flex flex-wrap gap-2">
         <button
           type="button"

@@ -16,6 +16,7 @@ export async function getVerificationEvidence(
     .filter(
       (post) =>
         post.isDeleted !== true &&
+        post.isDraft !== true &&
         post.isHidden !== true &&
         post.visibility !== "private" &&
         post.status !== "draft",

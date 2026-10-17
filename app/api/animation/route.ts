@@ -30,6 +30,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request);
+    if (caller.profile.creatorAccessRevoked === true) throw new HttpError(403, "Creator access was removed. Contact support to appeal.");
     const p = caller.profile;
     if (p.isBanned === true || (p.isCreator !== true && p.isPublisher !== true && p.isAdmin !== true))
       throw new HttpError(403, "Activate a creator account before submitting animations.");

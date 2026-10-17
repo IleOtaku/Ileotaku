@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { isSuspended, suspensionMessage } from "@/lib/suspension";
-import { getCreatorWorks, getUserProfile, subscribeToCreatorWorks, updateUserPrefs } from "@/lib/firestore";
+import { getCreatorWorks, getUserProfile, subscribeToCreatorWorks } from "@/lib/firestore";
 import CreatorFeedTab from "@/components/creator/CreatorFeedTab";
 import CreatorStickerPacksTab from "@/components/creator/CreatorStickerPacksTab";
 import CreatorStoriesTab from "@/components/creator/CreatorStoriesTab";
@@ -35,6 +35,7 @@ import EarningsChart from "@/components/creator/EarningsChart";
 import PayoutTab from "@/components/creator/PayoutTab";
 import { EmptyState, SectionEyebrow, Skeleton, Tabs } from "@/components/ui";
 import { getPendingTransfersFor, respondToOwnershipTransfer } from "@/lib/publishedSeries";
+import { verificationRequest } from "@/lib/verification";
 import type { CreatorWork, OwnershipTransferRequest } from "@/types";
 
 const FEATURE_CHIPS = [
@@ -122,7 +123,7 @@ export default function CreatorDashboardClient() {
     open();
   }
 
-  const isCreator = profile?.isCreator === true;
+  const isCreator = profile?.isCreator === true || profile?.isPublisher === true;
 
   const refreshWorks = useCallback(async () => {
     if (!user) return;
@@ -178,12 +179,12 @@ export default function CreatorDashboardClient() {
     if (!user || profile?.creatorAccessRevoked) return;
     setActivating(true);
     try {
-      await updateUserPrefs(user.uid, { isCreator: true });
+      await verificationRequest("/api/creator/account", {});
       const fresh = await getUserProfile(user.uid);
       useAuth.getState().setProfile(fresh);
       toast.success("Creator account activated!");
-    } catch {
-      toast.error("Something went wrong. Please try again.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Something went wrong. Please try again.");
     } finally {
       setActivating(false);
     }
@@ -218,8 +219,21 @@ export default function CreatorDashboardClient() {
   const published = works.filter((w) => w.status === "published").length;
   const totalEarned = works.reduce((sum, w) => sum + w.earnings, 0);
 
+  if (profile?.creatorAccessRevoked) return (
+    <div className="mx-auto max-w-xl px-4 py-20">
+      <div className="rounded-3xl border border-gold/20 bg-bg2 p-8">
+        <ShieldCheck className="mb-4 h-8 w-8 text-gold" />
+        <h1 className="font-syne text-2xl text-text">Your account is in reader mode</h1>
+        <p className="mt-3 text-sm text-muted">{profile.creatorAccessReason || "A Super Admin removed creator access."}</p>
+        <p className="mt-3 text-sm text-muted">Your existing work, purchases and balance are preserved. Contact support to appeal this change.</p>
+        <div className="mt-6 flex flex-wrap gap-3"><Link href="/contact" className="btn-primary">Appeal to support</Link><Link href="/profile?tab=settings" className="btn-ghost">Account settings</Link></div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="mx-auto w-full min-w-0 max-w-7xl px-3 py-7 sm:px-6 sm:py-14">
+      {isCreator && !profile?.isVerified && <Link href="/profile?tab=settings" className="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-gold/20 bg-gradient-to-r from-gold/10 to-transparent p-4 text-sm text-text"><span><span className="font-semibold">Ready for creator verification?</span><span className="mt-1 block text-xs text-muted">Check your eligibility and apply for a free, permanent badge.</span></span><BadgeCheck className="h-5 w-5 shrink-0 text-gold" /></Link>}
       <section className="flex flex-col items-start justify-between gap-6 border-b border-bg4 pb-10 sm:flex-row sm:items-end">
         <div>
           <SectionEyebrow>{ui("Creator Studio")}</SectionEyebrow>
