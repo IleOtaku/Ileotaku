@@ -63,6 +63,11 @@ export async function sendPushToUser(uid: string, type: NotificationType, title:
     if (!snap.exists()) return;
     if (!isPushEnabled(type, snap.data().notificationPreferences)) return;
     const tokens: string[] = snap.data().fcmTokens ?? [];
+    const pushSender = auth.currentUser;
+    if (pushSender) {
+      const pushBearer = await pushSender.getIdToken();
+      void fetch( '/api/notifications/send', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pushBearer}` }, body: JSON.stringify({ targetUid: uid, native: true, type, ...proof }) }).catch(() => {});
+    }
     if (tokens.length === 0) return;
 
     const sender = auth.currentUser;

@@ -29,10 +29,17 @@ export async function POST(request: Request) {
     const participantUids = (call.participantUids as string[]) ?? [];
     if (!participantUids.includes(caller.uid)) throw new HttpError(403, "You're not on this call.");
 
+    if (call.status === 'ended') throw new HttpError(409, 'This call has already ended.');
+    const conversationId = call.conversationId;
+    if (typeof conversationId !== 'string') throw new HttpError(403, 'This call has no conversation.');
+    const conversation = await adminDb().collection('conversations').doc(conversationId).get();
+    if (!conversation.exists || !conversation.data()?.participants?.includes(caller.uid)) throw new HttpError(403, 'You are no longer in this conversation.');
+    const url = process.env.LIVEKIT_URL || process.env.NEXT_PUBLIC_LIVEKIT_URL;
+    if (!url || !url.startsWith('wss://')) throw new HttpError(503, 'Group calling is not configured.');
     const displayName = (caller.profile.displayName as string) || "Member";
     const at = new AccessToken(apiKey, apiSecret, { identity: caller.uid, name: displayName, ttl: "4h" });
     at.addGrant({ roomJoin: true, room: groupCallRoomName(body.callId), canPublish: true, canSubscribe: true, canPublishData: true });
 
-    return NextResponse.json({ success: true, token: await at.toJwt() });
+    return NextResponse.json({ success: true, token: await at.toJwt(), url });
   });
 }
