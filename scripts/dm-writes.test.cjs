@@ -42,6 +42,15 @@ function messageHarness() {
   rows.set('conversations/alice_bob', structuredClone(conversation));
   return { messages, rows, auth, conversation, transactions, mocks, beforeTransaction: callback => { before = callback; }, fail: value => { fail = value; } };
 }
+test('A committed DM succeeds even when presence updating fails, and still notifies its recipient', async () => {
+  const h = messageHarness(), notifications = [];
+  h.mocks['./firestore'].updateLastActive = async () => { throw Error('Presence offline'); };
+  h.mocks['./notifications'].sendPushToUser = async (...args) => notifications.push(args);
+  await h.messages.sendDM('alice_bob', 'alice', 'delivered', undefined, 'presence-draft');
+  assert.equal(h.rows.get('conversations/alice_bob/messages/presence-draft').text, 'delivered');
+  assert.equal(h.rows.get('conversations/alice_bob').unreadCounts.bob, 1);
+  assert.equal(notifications.length, 1);
+});
 test('Sending a DM commits message and unread preview together, and a lost-response retry never duplicates it', async () => {
   const h = messageHarness();
   await h.messages.sendDM('alice_bob', 'alice', 'hello', undefined, 'draft-1');
@@ -102,3 +111,4 @@ test('Clearing personal history pages past 500 messages without deleting anyone 
   await h.messages.clearConversationForUser('alice_bob','alice');
   for(const [key,message] of h.rows)if(key.includes('/messages/')){assert.deepEqual(message.deletedFor,['alice']);assert.equal(message.text,'hello');}
 });
+

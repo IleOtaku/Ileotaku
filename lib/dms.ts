@@ -288,7 +288,8 @@ export async function sendDM(
     if (!created) return;
     convo = created.conversation;
     recipientIds = created.recipients;
-    await updateLastActive(senderId);
+    // Presence is best-effort after delivery; it cannot turn a committed send into a failed draft.
+    void updateLastActive(senderId).catch(() => {});
 
     // Beta feedback: "I called a friend and she didn't know till she opened the app. It should push
     // notifications to devices like WhatsApp." A DM used to notify nobody unless the app was open.
