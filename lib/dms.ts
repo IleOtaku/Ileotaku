@@ -23,7 +23,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { logError } from "./errorLogger";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
 import { getUserProfile, updateLastActive } from "./firestore";
 import { createNotification, sendPushToUser } from "./notifications";
 import { NotificationType, type Conversation, type DMMediaType, type DMMessage, type MessageReplyTo } from "@/types";
@@ -84,15 +84,16 @@ function conversationId(uid1: string, uid2: string): string {
 
 /** Gets-or-creates the 1:1 conversation between two users and returns its id. */
 export async function startConversation(uid1: string, uid2: string): Promise<string> {
+  await assertCanMessage(uid1, [uid2]);
   if (uid1 === uid2) throw new Error("You can't message yourself.");
   try {
     const id = conversationId(uid1, uid2);
     const ref = doc(db, CONVERSATIONS, id);
-    const existing = await getDoc(ref);
-    if (existing.exists()) return id;
-
     const [p1, p2] = await Promise.all([getUserProfile(uid1), getUserProfile(uid2)]);
-    await setDoc(ref, {
+    await runTransaction(db, async tx => {
+      if ((await tx.get(ref)).exists()) return;
+      if (auth.currentUser?.uid !== uid1) throw new Error("Sign in again to start this conversation.");
+      tx.set(ref, {
       participants: [uid1, uid2],
       participantNames: {
         [uid1]: p1?.displayName ?? "Reader",
@@ -107,7 +108,8 @@ export async function startConversation(uid1: string, uid2: string): Promise<str
       lastSenderId: "",
       unreadCounts: { [uid1]: 0, [uid2]: 0 },
       createdAt: new Date().toISOString(),
-    } satisfies Omit<Conversation, "id">);
+      } satisfies Omit<Conversation, "id">);
+    });
     return id;
   } catch (error) {
     await logError(error, { operation: "startConversation", uid1, uid2 });
@@ -171,90 +173,157 @@ export async function sendDM(
   conversationId: string,
   senderId: string,
   text: string,
-  options?: SendDMOptions
+  options?: SendDMOptions,
+  clientMessageId?: string,
 ): Promise<void> {
   const trimmed = text.trim();
-  const hasAttachment = !!(options?.mediaType || options?.sharedMangaId || options?.sharedPostId);
+  if (trimmed.length > 10000)
+    throw new Error('Messages can contain up to 10,000 characters.');
+  if (auth.currentUser?.uid !== senderId)
+    throw new Error('Sign in again to send this message.');
+  if (clientMessageId && !/^[A-Za-z0-9_-]{1,100}$/.test(clientMessageId))
+    throw new Error('Invalid message draft.');
+  const hasAttachment = !!(
+    options?.mediaType ||
+    options?.sharedMangaId ||
+    options?.sharedPostId
+  );
   if (!trimmed && !hasAttachment) return;
 
   try {
     const convoRef = doc(db, CONVERSATIONS, conversationId);
+    if (clientMessageId) {
+      const existing = await getDoc(doc(convoRef, 'messages', clientMessageId));
+      if (existing.exists() && existing.data().senderId === senderId) return;
+    }
     const convoSnap = await getDoc(convoRef);
-    if (!convoSnap.exists()) throw new Error("Conversation not found.");
-    const convo = convoSnap.data() as Conversation;
+    if (!convoSnap.exists()) throw new Error('Conversation not found.');
+    let convo = convoSnap.data() as Conversation;
     // Every OTHER participant is a "recipient" here — a 1:1 has exactly one, a group has
     // however many members besides the sender. Bumping only the first one (the original,
     // 1:1-only implementation) silently left every other group member's unread count frozen.
-    const recipientIds = convo.participants.filter((id) => id !== senderId);
+    if (!convo.participants.includes(senderId))
+      throw new Error('You are no longer in this conversation.');
+    let recipientIds = convo.participants.filter((id) => id !== senderId);
+    await assertCanMessage(
+      senderId,
+      convo.type === 'group' ? [] : recipientIds,
+    );
 
-    if (convo.type !== "group" && recipientIds.length === 1) {
-      if (await isAwaitingFirstReply(conversationId, senderId, recipientIds[0])) {
-        throw new Error("Wait for them to reply before sending another message.");
+    if (convo.type !== 'group' && recipientIds.length === 1) {
+      if (
+        await isAwaitingFirstReply(conversationId, senderId, recipientIds[0]!)
+      ) {
+        throw new Error(
+          'Wait for them to reply before sending another message.',
+        );
       }
     }
 
     // DM overhaul: disappearing messages — stamped at send-time from the conversation's current
     // setting, so toggling it later never retroactively changes an already-sent message's fate.
-    const disappearing = convo.disappearingMessages;
-    const expiresAt =
-      disappearing?.enabled && disappearing.duration > 0
-        ? new Date(Date.now() + disappearing.duration).toISOString()
-        : undefined;
-
     const { replyTo, ...media } = options ?? {};
-    const mediaFields = Object.fromEntries(Object.entries(media).filter(([, v]) => v !== undefined));
+    const mediaFields = Object.fromEntries(
+      Object.entries(media).filter(([, v]) => v !== undefined),
+    );
     const now = new Date().toISOString();
 
-    await addDoc(collection(convoRef, "messages"), {
-      conversationId,
-      senderId,
-      text: trimmed,
-      createdAt: now,
-      ...(replyTo ? { replyTo } : {}),
-      ...mediaFields,
-      ...(expiresAt ? { expiresAt } : {}),
-    });
-
-    const unreadUpdates = Object.fromEntries(
-      recipientIds.map((id) => [`unreadCounts.${id}`, (convo.unreadCounts?.[id] ?? 0) + 1])
-    );
     const previewText = trimmed || mediaPreviewLabel(options);
-    await updateDoc(convoRef, {
-      lastMessage: previewText,
-      lastMessageAt: now,
-      lastSenderId: senderId,
-      // Read receipts: a fresh message is, by definition, unseen by anyone yet.
-      lastMessageSeenBy: [],
-      ...unreadUpdates,
-      // A fresh message means the conversation is active again for everyone — clears it back
-      // into whoever had hidden it (see hideConversationForUser's own doc comment) rather than
-      // leaving it hidden forever the first time either side messages again.
-      ...(convo.hiddenFor && convo.hiddenFor.length > 0 ? { hiddenFor: [] } : {}),
-      // DM overhaul: a new message un-archives the conversation for anyone who'd archived it —
-      // same "activity brings it back" precedent as hiddenFor above (see the Archive feature's
-      // own doc comments on archiveConversation/unarchiveConversation).
-      ...(convo.archivedBy && Object.keys(convo.archivedBy).length > 0 ? { archivedBy: {} } : {}),
+    const message = clientMessageId
+      ? doc(convoRef, 'messages', clientMessageId)
+      : doc(collection(convoRef, 'messages'));
+    const created = await runTransaction(db, async (tx) => {
+      const [existing, current] = await Promise.all([
+        tx.get(message),
+        tx.get(convoRef),
+      ]);
+      if (existing.exists()) {
+        if (existing.data().senderId !== senderId)
+          throw new Error('This draft is unavailable.');
+        return false;
+      }
+      if (auth.currentUser?.uid !== senderId)
+        throw new Error('Sign in again to send this message.');
+      if (
+        !current.exists() ||
+        !(current.data().participants as string[]).includes(senderId)
+      )
+        throw new Error('This conversation is no longer available.');
+      const latest = current.data() as Conversation;
+      if (
+        latest.type !== 'group' &&
+        !convo.lastMessage &&
+        latest.lastMessage &&
+        latest.lastSenderId === senderId
+      )
+        throw new Error(
+          'Wait for them to reply before sending another message.',
+        );
+      const currentRecipients = latest.participants.filter(uid => uid !== senderId);
+      const disappearing = latest.disappearingMessages;
+      const expiresAt = disappearing?.enabled && disappearing.duration > 0 ? new Date(Date.now() + disappearing.duration).toISOString() : undefined;
+      tx.set(message, {
+        conversationId,
+        senderId,
+        text: trimmed,
+        createdAt: now,
+        ...(replyTo ? { replyTo } : {}),
+        ...mediaFields,
+        ...(expiresAt ? { expiresAt } : {}),
+      });
+      const unreadCounts = { ...latest.unreadCounts };
+      for (const id of currentRecipients)
+        unreadCounts[id] = (unreadCounts[id] ?? 0) + 1;
+      tx.update(convoRef, {
+        lastMessage: previewText,
+        lastMessageAt: now,
+        lastSenderId: senderId,
+        lastMessageSeenBy: [],
+        unreadCounts,
+        ...(latest.hiddenFor?.length ? { hiddenFor: [] } : {}),
+        ...(latest.archivedBy ? { archivedBy: {} } : {}),
+      });
+      return { conversation: latest, recipients: currentRecipients };
     });
-    await updateLastActive(senderId);
+    if (!created) return;
+    convo = created.conversation;
+    recipientIds = created.recipients;
+    // Presence is best-effort after delivery; it cannot turn a committed send into a failed draft.
+    void updateLastActive(senderId).catch(() => {});
 
     // Beta feedback: "I called a friend and she didn't know till she opened the app. It should push
     // notifications to devices like WhatsApp." A DM used to notify nobody unless the app was open.
     // Push-only (no bell entry, which would double up with the unread badge), and only when the
     // recipient was fully caught up: their FIRST unread message is what pings them, so a burst of
     // ten messages is one notification, not ten. A conversation they've muted stays silent.
-    const senderLabel = convo.participantNames?.[senderId] ?? "New message";
-    const pushTitle = convo.type === "group" ? `${senderLabel} · ${convo.name ?? "Group"}` : senderLabel;
+    const senderLabel = convo.participantNames?.[senderId] ?? 'New message';
+    const pushTitle =
+      convo.type === 'group'
+        ? `${senderLabel} · ${convo.name ?? 'Group'}`
+        : senderLabel;
     const pushBody = trimmed ? trimmed.slice(0, 120) : previewText;
     for (const uid of recipientIds) {
       if ((convo.unreadCounts?.[uid] ?? 0) > 0) continue;
       const mute = convo.mutedBy?.[uid];
-      if (mute && (mute.until === "forever" || new Date(mute.until).getTime() > Date.now())) continue;
-      sendPushToUser(uid, NotificationType.NEW_MESSAGE, pushTitle, pushBody, "/messages", { conversationId }).catch(() => {});
+      if (
+        mute &&
+        (mute.until === 'forever' ||
+          new Date(mute.until).getTime() > Date.now())
+      )
+        continue;
+      sendPushToUser(
+        uid,
+        NotificationType.NEW_MESSAGE,
+        pushTitle,
+        pushBody,
+        '/messages',
+        { conversationId },
+      ).catch(() => {});
     }
 
     // Group @mentions — best-effort, never let a notification failure fail the send itself.
-    if (convo.type === "group") {
-      const senderName = convo.participantNames?.[senderId] ?? "Someone";
+    if (convo.type === 'group') {
+      const senderName = convo.participantNames?.[senderId] ?? 'Someone';
       // Beta feedback: "add an @all to tag everyone in a gc" — a literal "@all" token (checked
       // as its own word boundary, `\B@all\b` would also match inside e.g. "email@all.com", so
       // this instead requires @all to not be glued to a preceding word character) notifies every
@@ -262,21 +331,22 @@ export async function sendDM(
       const mentionsAll = /(^|[^\w])@all\b/i.test(trimmed);
       for (const uid of recipientIds) {
         const name = convo.participantNames?.[uid];
-        const token = name ? mentionToken(name) : "";
-        const mentioned = mentionsAll || (token && trimmed.toLowerCase().includes(`@${token}`));
+        const token = name ? mentionToken(name) : '';
+        const mentioned =
+          mentionsAll || (token && trimmed.toLowerCase().includes(`@${token}`));
         if (!mentioned) continue;
         createNotification(
           uid,
           NotificationType.GROUP_MENTION,
           `${senderName} mentioned you`,
-          `in ${convo.name ?? "a group"}: ${trimmed.slice(0, 100)}`,
-          "/messages",
-          convo.participantPhotos?.[senderId]
+          `in ${convo.name ?? 'a group'}: ${trimmed.slice(0, 100)}`,
+          '/messages',
+          convo.participantPhotos?.[senderId],
         ).catch(() => {});
       }
     }
   } catch (error) {
-    await logError(error, { operation: "sendDM", conversationId, senderId });
+    await logError(error, { operation: 'sendDM', conversationId, senderId });
     throw error;
   }
 }
@@ -819,37 +889,24 @@ export async function deleteMessage(
  * one — reactions are a plain array (not a map), so this reads-then-writes the whole field
  * rather than a single arrayUnion, same tradeoff CommentSection.tsx's like-toggle already makes. */
 export async function addReaction(conversationId: string, messageId: string, uid: string, emoji: string): Promise<void> {
-  try {
-    const ref = messageRef(conversationId, messageId);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
-    const reactions = ((snap.data() as DMMessage).reactions ?? []).map((r) => ({ ...r, uids: [...r.uids] }));
-    const existing = reactions.find((r) => r.emoji === emoji);
-    if (existing) {
-      if (!existing.uids.includes(uid)) existing.uids.push(uid);
-    } else {
-      reactions.push({ emoji, uids: [uid] });
-    }
-    await updateDoc(ref, { reactions });
-  } catch (error) {
-    await logError(error, { operation: "addReaction", conversationId, messageId, emoji });
-    throw error;
-  }
+  await changeReaction(conversationId, messageId, uid, emoji, true);
 }
-
 export async function removeReaction(conversationId: string, messageId: string, uid: string, emoji: string): Promise<void> {
-  try {
-    const ref = messageRef(conversationId, messageId);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
-    const reactions = ((snap.data() as DMMessage).reactions ?? [])
-      .map((r) => (r.emoji === emoji ? { ...r, uids: r.uids.filter((id) => id !== uid) } : r))
-      .filter((r) => r.uids.length > 0);
-    await updateDoc(ref, { reactions });
-  } catch (error) {
-    await logError(error, { operation: "removeReaction", conversationId, messageId, emoji });
-    throw error;
-  }
+  await changeReaction(conversationId, messageId, uid, emoji, false);
+}
+async function changeReaction(conversationId: string, messageId: string, uid: string, emoji: string, add: boolean) {
+  if (auth.currentUser?.uid !== uid || !emoji || emoji.length > 30) throw new Error("Sign in again to react.");
+  const ref = messageRef(conversationId, messageId);
+  await runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists() || snap.data().isDeleted) return;
+    if (auth.currentUser?.uid !== uid) throw new Error("Sign in again to react.");
+    const reactions = ((snap.data() as DMMessage).reactions ?? []).map(r => ({ ...r, uids: [...r.uids] }));
+    const reaction = reactions.find(r => r.emoji === emoji);
+    if (add) { if (reaction) { if (!reaction.uids.includes(uid)) reaction.uids.push(uid); } else reactions.push({ emoji, uids: [uid] }); }
+    else if (reaction) reaction.uids = reaction.uids.filter(id => id !== uid);
+    tx.update(ref, { reactions: reactions.filter(r => r.uids.length) });
+  });
 }
 
 export async function getConversations(uid: string): Promise<Conversation[]> {
@@ -966,14 +1023,19 @@ export async function markAllMessagesSeen(
  * and the messages themselves, are untouched. Batched at Firestore's 500-write cap, same pattern
  * as propagateProfileChange. */
 export async function clearConversationForUser(conversationId: string, uid: string): Promise<void> {
+  if (auth.currentUser?.uid !== uid) throw new Error("Sign in again to clear your history.");
   try {
-    const snap = await getDocs(
-      query(collection(db, CONVERSATIONS, conversationId, "messages"), limit(500))
-    );
-    if (snap.empty) return;
-    const batch = writeBatch(db);
-    snap.docs.forEach((d) => batch.update(d.ref, { deletedFor: arrayUnion(uid) }));
-    await batch.commit();
+    let cursor: import('firebase/firestore').QueryDocumentSnapshot | undefined;
+    for (;;) {
+      const base = query(collection(db, CONVERSATIONS, conversationId, "messages"), orderBy("createdAt", "asc"), limit(450));
+      const snap = await getDocs(cursor ? query(base, startAfter(cursor)) : base);
+      if (snap.empty) break;
+      const batch = writeBatch(db);
+      snap.docs.forEach(row => batch.update(row.ref, { deletedFor: arrayUnion(uid) }));
+      await batch.commit();
+      if (snap.size < 450) break;
+      cursor = snap.docs.at(-1);
+    }
   } catch (error) {
     await logError(error, { operation: "clearConversationForUser", conversationId, uid });
     throw error;
@@ -1306,5 +1368,19 @@ export async function markViewOnceExpired(conversationId: string, messageId: str
     await updateDoc(ref, { isDeleted: true, deletedAt: now, text: "This message has expired" });
   } else {
     await updateDoc(ref, { "viewSettings.hiddenFor": arrayUnion(viewerUid) });
+  }
+}
+
+
+/** Enforce session, restriction and mutual-block checks in the shared write layer too. */
+async function assertCanMessage(uid: string, recipients: string[]): Promise<void> {
+  if (auth.currentUser?.uid !== uid) throw new Error("Sign in again to send messages.");
+  const own = await getUserProfile(uid);
+  if (!own || own.isBanned || Date.parse(own.suspendedUntil ?? "") > Date.now()) throw new Error("This account cannot send messages right now.");
+  for (const target of recipients) {
+    const [blocked, inverse, person] = await Promise.all([
+      getDoc(doc(db, "users", uid, "blocked", target)), getDoc(doc(db, "users", target, "blocked", uid)), getUserProfile(target),
+    ]);
+    if (blocked.exists() || inverse.exists() || !person || person.isBanned) throw new Error("You can’t message this account.");
   }
 }
