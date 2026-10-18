@@ -1,3 +1,4 @@
+import { sendNativePush } from '@/lib/server/nativePush';
 import { createHash } from "node:crypto";
 import { getMessaging } from "firebase-admin/messaging";
 import { adminDb, authenticate, handle, HttpError } from "@/lib/server/firebaseAdmin";
@@ -23,12 +24,13 @@ export async function POST(request: Request) {
     const caller = await authenticate(request);
     const body = await request.json().catch(() => ({})) as Record<string, unknown>;
     const { targetUid, token, notificationId, conversationId } = body;
-    if (!validId(targetUid) || typeof token !== "string" || token.length < 20 || token.length > 4096)
+    const native = body.native === true;
+    if (!validId(targetUid) || (!native && (typeof token !== "string" || token.length < 20 || token.length > 4096)))
       throw new HttpError(400, "Invalid recipient or device token.");
     const db = adminDb();
     const userSnap = await db.collection("users").doc(targetUid).get();
-    if (!userSnap.exists || !Array.isArray(userSnap.data()?.fcmTokens) ||
-        !userSnap.data()!.fcmTokens.includes(token))
+    if (!userSnap.exists || (!native && (!Array.isArray(userSnap.data()?.fcmTokens) ||
+        !userSnap.data()!.fcmTokens.includes(token))))
       throw new HttpError(403, "Device is not registered to this recipient.");
 
     let type = "", title = "", message = "", url = "/";
@@ -77,7 +79,12 @@ export async function POST(request: Request) {
 
     if (!title || title.length > 120 || message.length > 1000)
       throw new HttpError(400, "Invalid notification content.");
-    const id = createHash("sha256").update(dispatchId).update("\0").update(token).digest("hex");
+    if (native) {
+      const keys: Record<string, string> = { NEW_CHAPTER: 'newChapterFollowedCreator', COMMENT_REPLY: 'commentReply', NEW_FOLLOWER: 'newFollower', GROUP_MENTION: 'mention', WORK_APPROVED: 'workApprovedRejected', WORK_REJECTED: 'workApprovedRejected', COINS_RECEIVED: 'tipReceived', ANNOUNCEMENT: 'announcements', PROFILE_VISIT: 'profileVisit', POST_LIKE: 'postLike' };
+      if (keys[type] && userSnap.data()?.notificationPreferences?.[keys[type]] === false) return Response.json({ success: true, disabled: true });
+      return sendNativePush({ targetUid, type, title, message, url, dispatchId });
+    }
+    const id = createHash("sha256").update(dispatchId).update("\0").update(token as string).digest("hex");
     const marker = db.collection("pushDispatches").doc(id);
     try {
       await marker.create({ targetUid, kind: type, createdAt: new Date(now).toISOString() });
@@ -89,7 +96,7 @@ export async function POST(request: Request) {
 
     try {
       await getMessaging().send({
-        token,
+        token: token as string,
         notification: { title, body: message },
         data: { url, type },
         ...(type === "INCOMING_CALL" ? { android: { priority: "high" as const, ttl: 60_000 } } : {}),

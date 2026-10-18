@@ -1,0 +1,18 @@
+import { authenticate, adminDb, handle, HttpError } from '@/lib/server/firebaseAdmin';
+export const dynamic = 'force-dynamic';
+export async function POST(request: Request) {
+  return handle(async () => {
+    const caller = await authenticate(request, 'user');
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || !Number.isSafeInteger(body.epoch) || Math.abs(Date.now() - Number(body.epoch)) > 300000) throw new HttpError(400, "Invalid device session.");
+    if (typeof body.installationId !== 'string' || !/^[A-Za-z0-9_-]{20,100}$/.test(body.installationId)) throw new HttpError(400, 'Invalid device registration.');
+    const ref = adminDb().collection('nativePushDevices').doc(body.installationId);
+    if (body.enabled === false) {
+      await adminDb().runTransaction(async tx => { const snap = await tx.get(ref); if (snap.data()?.uid === caller.uid && Number(snap.data()?.epoch || 0) <= Number(body.epoch)) tx.set(ref, { ...snap.data(), enabled: false, epoch: body.epoch }); });
+      return Response.json({ success: true });
+    }
+    if (typeof body.token !== 'string' || !/^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$/.test(body.token) || (body.platform !== 'android' && body.platform !== 'ios')) throw new HttpError(400, 'Invalid push token.');
+    await adminDb().runTransaction(async tx => { const old = await tx.get(ref); if (Number(old.data()?.epoch || 0) > Number(body.epoch)) return; tx.set(ref, { uid: caller.uid, token: body.token, platform: body.platform, enabled: true, epoch: body.epoch, updatedAt: new Date().toISOString() }); });
+    return Response.json({ success: true });
+  });
+}
