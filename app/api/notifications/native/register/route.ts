@@ -12,7 +12,8 @@ export async function POST(request: Request) {
       return Response.json({ success: true });
     }
     if (typeof body.token !== 'string' || !/^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$/.test(body.token) || (body.platform !== 'android' && body.platform !== 'ios')) throw new HttpError(400, 'Invalid push token.');
-    await adminDb().runTransaction(async tx => { const old = await tx.get(ref); if (Number(old.data()?.epoch || 0) > Number(body.epoch)) return; tx.set(ref, { uid: caller.uid, token: body.token, platform: body.platform, enabled: true, epoch: body.epoch, updatedAt: new Date().toISOString() }); });
+    await adminDb().runTransaction(async tx => { const old = await tx.get(ref); if (Number(old.data()?.epoch || 0) > Number(body.epoch)) return; tx.set(ref, { uid: caller.uid, token: body.token, platform: body.platform, enabled: true, soundVersion: body.soundVersion === 2 ? 2 : 1, epoch: body.epoch, updatedAt: new Date().toISOString() }); });
     return Response.json({ success: true });
   });
 }
+

@@ -1,0 +1,3 @@
+export default function NativePaymentReturn() {
+  return <main className="mx-auto flex min-h-[80vh] max-w-lg flex-col justify-center gap-6 px-6 text-center"><h1 className="font-syne text-3xl text-text">Return to IleOtaku</h1><p className="font-noto text-muted">Close this window and return to the app. Your payment is checked securely before your membership or coins are credited.</p><a href="ileotaku://pricing" className="rounded-xl bg-gold px-6 py-4 font-syne font-bold text-bg">Open IleOtaku</a><p className="font-noto text-sm text-muted">You can also switch back to the app and tap “Check payment status”.</p></main>;
+}
