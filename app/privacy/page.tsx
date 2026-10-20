@@ -108,6 +108,11 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
+        <Section title="Account Deletion">
+          <p>You can request account and associated-content deletion from the native app’s Account &amp; security settings or at <a href="/delete-account" className="text-gold hover:underline">ileotaku.com/delete-account</a> in any browser. We verify account ownership, process the request manually within 30 days and confirm completion using the account’s email.</p>
+          <p>Your account stays available until processing. Deletion removes associated profile, content, library, reading history and messages. Records required by law may be retained for their required period. Cancel recurring billing separately with the billing provider. Contact privacy@ileotaku.com for account-access problems or retention questions.</p>
+        </Section>
+
         <Section title="Children's Privacy">
           <p>
             ÍléOtaku is not intended for anyone under 13, and we don&rsquo;t knowingly collect
@@ -152,3 +157,4 @@ export default function PrivacyPage() {
     </div>
   );
 }
+

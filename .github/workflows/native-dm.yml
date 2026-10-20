@@ -1,4 +1,4 @@
-name: Native DM view controls
+name: Native companion contracts
 on:
   pull_request:
     paths:
@@ -6,12 +6,18 @@ on:
       - lib/privateViewPolicy.ts
       - scripts/private-view-policy.test.cjs
       - .github/workflows/native-dm.yml
+      - app/api/account/**
+      - lib/server/appleRevocation.ts
+      - scripts/account-deletion.test.cjs
   push:
     branches: [main]
     paths:
       - app/api/dms/private-media/**
       - lib/privateViewPolicy.ts
       - scripts/private-view-policy.test.cjs
+      - app/api/account/**
+      - lib/server/appleRevocation.ts
+      - scripts/account-deletion.test.cjs
 jobs:
   view-policy:
     runs-on: ubuntu-latest
@@ -22,4 +28,4 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: node --test scripts/private-view-policy.test.cjs
+      - run: node --test scripts/private-view-policy.test.cjs scripts/account-deletion.test.cjs
