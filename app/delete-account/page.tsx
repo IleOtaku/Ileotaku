@@ -1,0 +1,6 @@
+import type { Metadata } from 'next';
+import DeleteAccountClient from '@/components/account/DeleteAccountClient';
+export const metadata: Metadata = { title: 'Delete your account | ÍléOtaku', description: 'Request deletion of your ÍléOtaku account and associated content without installing the app.' };
+export default function DeleteAccountPage() {
+  return <main className="mx-auto max-w-2xl space-y-8 px-6 py-16 font-noto text-text"><div className="space-y-4"><p className="text-xs tracking-widest text-gold">YOUR ACCOUNT, YOUR CHOICE</p><h1 className="font-syne text-4xl font-bold">Delete your ÍléOtaku account</h1><p>Request permanent deletion here, or in the mobile app at Settings → Account & security → Account deletion.</p><p>Our team processes verified requests within 30 days and confirms completion using the account’s email. Your account stays available until processing begins. Deletion removes your account and associated profile, content, library, history and messages; completion cannot be undone.</p><p className="text-sm text-muted">Financial records or records that must be retained by law may be kept for the required period. Cancel any recurring subscription with its billing provider separately. See our <a className="text-gold" href="/privacy">Privacy Policy</a> for your rights and contact details.</p></div><DeleteAccountClient /></main>;
+}
