@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Coins,
   Crown,
+  Download,
   LayoutDashboard,
   LogOut,
   Mail,
@@ -101,7 +102,7 @@ export default function Navbar() {
         {/* Beta feedback bug: "Browse is too close to the logo" on desktop — the outer nav's
             justify-between only distributes LEFTOVER space between every pair of flex children,
             so this gap shrank to almost nothing whenever NavSearch/the auth cluster took up more
-            room. A fixed lg:ml-10 guarantees real breathing room next to the logo regardless of
+            room. A fixed xl:ml-10 guarantees real breathing room next to the logo regardless of
             how much space is left over to distribute elsewhere.
             Beta feedback UI/UX: "Navbar should be a dropdown menu on mobile and tablet
             configurations" — this row of links, the coins/notifications/Go-Platinum cluster, and
@@ -109,7 +110,7 @@ export default function Navbar() {
             tablet width. Bumped every breakpoint in this file from md to lg so tablets get the
             same compact hamburger-dropdown nav as phones, only switching to the full inline
             layout at real desktop widths. */}
-        <div className="hidden items-center gap-8 lg:ml-10 lg:flex">
+        <div className="hidden items-center gap-8 xl:ml-10 xl:flex">
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}
@@ -121,9 +122,12 @@ export default function Navbar() {
           ))}
         </div>
 
-        <NavSearch />
+        <div className="hidden xl:block"><NavSearch /></div>
 
-        <div className="hidden items-center gap-3 lg:flex">
+        <div className="hidden items-center gap-3 xl:flex">
+          <Link href="/download-app" className="btn-ghost whitespace-nowrap px-2 text-xs">
+            <Download className="h-4 w-4" /> Download app
+          </Link>
           {/* Reads useAuth().profile.coins — live via subscribeToUserProfile (hooks/useAuth.ts),
               so a purchase or spend anywhere in the app updates this without a page refresh. */}
           {user && (
@@ -249,7 +253,10 @@ export default function Navbar() {
           )}
         </div>
 
-        <div className="relative flex items-center gap-1 lg:hidden">
+        <div className="relative flex items-center gap-1 xl:hidden">
+          <Link href="/download-app" className="btn-ghost whitespace-nowrap px-2 text-xs">
+            <Download className="h-4 w-4" /> App
+          </Link>
           <MobileNavSearch
             open={mobilePanel === "search"}
             onOpen={() => setMobilePanel("search")}
@@ -275,9 +282,12 @@ export default function Navbar() {
                 initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
-                className="glass absolute right-0 top-full z-50 mt-2 max-h-[min(80dvh,650px)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-xl p-1.5 lg:hidden"
+                className="glass absolute right-0 top-full z-50 mt-2 max-h-[min(80dvh,650px)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-xl p-1.5 xl:hidden"
               >
                 <div className="flex flex-col gap-1">
+                  <Link href="/download-app" onClick={() => setMobilePanel(null)} className="flex items-center gap-2 rounded-lg px-3 py-2 font-syne text-sm text-gold hover:bg-bg4">
+                    <Download className="h-4 w-4" /> Download app
+                  </Link>
                   {NAV_LINKS.map((link) => (
                     <Link
                       key={link.href}
@@ -373,3 +383,4 @@ export default function Navbar() {
     </header>
   );
 }
+

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { Download } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useUiText } from "@/lib/uiCopy";
 import FeedbackModal, { BETA_FEEDBACK_CUTOFF } from "@/components/feedback/FeedbackModal";
@@ -65,6 +66,9 @@ export default function Footer() {
             Born from the Motherland — Africa&apos;s home for manga and comics, in every language,
             for every reader.
           </p>
+          <Link href="/download-app" className="btn-primary mt-5 text-sm">
+            <Download className="h-4 w-4" /> Download app
+          </Link>
         </div>
 
         <div>
@@ -154,3 +158,4 @@ export default function Footer() {
     </footer>
   );
 }
+

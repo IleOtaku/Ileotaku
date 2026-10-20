@@ -25,8 +25,7 @@ function dismissedRecently(key: string): boolean {
 /**
  * Subtle "Enable notifications" banner shown to a signed-in reader who hasn't been asked yet
  * (browser permission still "default") and hasn't dismissed this specific prompt in the last 7
- * days — same dismiss-and-remember pattern as InstallPrompt, just a shorter window since this is
- * a lighter ask. Enabling calls the same requestNotificationPermission() the profile Settings
+ * days. Enabling calls the same requestNotificationPermission() the profile Settings
  * tab's own toggle uses, so either path leaves fcmTokens in the same state.
  */
 export default function NotificationPrompt() {
@@ -110,3 +109,4 @@ export default function NotificationPrompt() {
     </div>
   );
 }
+
