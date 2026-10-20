@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { adminDb, authenticate, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { FieldValue } from "firebase-admin/firestore";
+import { validPrivateSettings, privateViewAllowed, privateViewExpiry } from "@/lib/privateViewPolicy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,9 +27,9 @@ function cloudConfig() {
     throw new HttpError(503, "Private media access is temporarily unavailable.");
   return { cloud, key, secret };
 }
-function downloadUrl(asset: PrivateAsset, credentials: ReturnType<typeof cloudConfig>) {
+function downloadUrl(asset: PrivateAsset, credentials: ReturnType<typeof cloudConfig>, seconds: number) {
   const now = Math.floor(Date.now() / 1000);
-  const expiry = now + (asset.resourceType === "video" ? 600 : 120);
+  const expiry = now + seconds;
   const params: Record<string, string> = {
     expires_at: String(expiry), format: asset.format,
     public_id: asset.publicId, timestamp: String(now), type: "authenticated",
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
     const initial = await msgRef.get();
     const message = initial.data();
     if (!initial.exists || message?.isDeleted === true ||
-        message?.viewSettings?.mode !== "view_once" ||
+        !validPrivateSettings(message?.viewSettings) ||
         !Array.isArray(message?.privateMedia) || message.privateMedia.length < 1 ||
         message.privateMedia.length > 10 || !message.privateMedia.every(safeAsset))
       throw new HttpError(404, "Private media unavailable.");
@@ -83,28 +84,37 @@ export async function POST(request: Request) {
         throw new HttpError(403, "Private media verification failed.");
     }
 
-    const isSender = message.senderId === caller.uid;
-    if (!isSender) {
-      const receipt = msgRef.collection("privateViewReceipts").doc(caller.uid);
-      await db.runTransaction(async tx => {
-        const [latest, viewed] = await Promise.all([tx.get(msgRef), tx.get(receipt)]);
-        if (!latest.exists || latest.data()?.isDeleted === true || viewed.exists ||
-            latest.data()?.viewSettings?.mode !== "view_once")
-          throw new HttpError(410, "This view-once message has already been opened.");
-        const settings = latest.data()?.viewSettings || {};
-        if (Array.isArray(settings.hiddenFor) && settings.hiddenFor.includes(caller.uid))
-          throw new HttpError(410, "This media has expired.");
-        const now = new Date().toISOString();
-        tx.create(receipt, { viewerUid: caller.uid, viewedAt: now, conversationId: body.conversationId });
+    let expiresAt = Infinity;
+    const receipt = msgRef.collection("privateViewReceipts").doc(caller.uid);
+    await db.runTransaction(async tx => {
+      const [latest, viewed, currentConversation] = await Promise.all([tx.get(msgRef), tx.get(receipt), tx.get(conversation.ref)]);
+      const current = latest.data(), settings = current?.viewSettings;
+      if (!currentConversation.exists || !currentConversation.data()?.participants?.includes(caller.uid))
+        throw new HttpError(403, "You are no longer a participant.");
+      if (!latest.exists || !current || current.isDeleted || current?.deletedFor?.includes(caller.uid) ||
+          !validPrivateSettings(settings) || JSON.stringify(current.privateMedia) !== JSON.stringify(assets) || current.senderId !== message.senderId)
+        throw new HttpError(410, "This private media is no longer available.");
+      const now = Date.now(), isSender = current.senderId === caller.uid;
+      const conversationExpiry = !current.isKept && current.expiresAt ? Date.parse(current.expiresAt) : Infinity;
+      expiresAt = Math.min(privateViewExpiry(settings, now), conversationExpiry);
+      if (now >= expiresAt || Number.isNaN(expiresAt) ||
+          (!isSender && !privateViewAllowed(settings, caller.uid, viewed.data()?.viewedAt, now)))
+        throw new HttpError(410, "This media has expired or its view limit was reached.");
+      if (!isSender) {
+        const stamp = new Date(now).toISOString();
+        tx.set(receipt, { viewerUid: caller.uid, viewedAt: stamp, conversationId: body.conversationId });
         tx.update(msgRef, {
           "viewSettings.viewCount": FieldValue.increment(1),
-          "viewSettings.viewedBy": FieldValue.arrayUnion({ uid: caller.uid, viewedAt: now }),
-          ...(!settings.firstOpenedAt ? { "viewSettings.firstOpenedAt": now } : {}),
+          "viewSettings.viewedBy": FieldValue.arrayUnion({ uid: caller.uid, viewedAt: stamp }),
+          ...(!settings.firstOpenedAt ? { "viewSettings.firstOpenedAt": stamp } : {}),
+          ...(settings.mode === "timed" ? { "viewSettings.expiresAt": new Date(expiresAt).toISOString() } : {}),
         });
-      });
-    }
-
-    return Response.json({ urls: assets.map(a => downloadUrl(a, credentials)), expiresInSeconds: assets.some(a => a.resourceType === "video") ? 600 : 120 },
+      }
+    });
+    const maximum = assets.some(a => a.resourceType === "image") ? 120 : 600;
+    const seconds = Math.min(maximum, Math.floor((expiresAt - Date.now()) / 1000));
+    if (seconds < 1) throw new HttpError(410, "This media has expired.");
+    return Response.json({ urls: assets.map(a => downloadUrl(a, credentials, seconds)), expiresInSeconds: seconds },
       { headers: { "Cache-Control": "private, no-store", "Pragma": "no-cache" } });
   });
 }

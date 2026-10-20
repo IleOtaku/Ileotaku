@@ -1068,7 +1068,7 @@ export interface Conversation {
 
   /* ---- DM overhaul: wallpaper (Platinum-set, seen by everyone) ---- */
   wallpaperUrl?: string;
-  wallpaperType?: "color" | "gradient" | "image";
+  wallpaperType?: "color" | "gradient" | "image" | "video";
   wallpaperBlur?: boolean;
   /** uid of the Platinum member who set the current wallpaper — shown as "Wallpaper set by
    * [Name] 💎" in the DM settings panel. */

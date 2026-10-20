@@ -1,4 +1,5 @@
 "use client";
+import VideoWallpaper from "./VideoWallpaper";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
@@ -2217,12 +2218,15 @@ export default function MessagesClient() {
                 onDrop={handleComposerDrop}
                 style={
                   selected?.wallpaperUrl
-                    ? selected.wallpaperType === "image"
+                    ? selected.wallpaperType === "video"
+                      ? { isolation: "isolate" }
+                      : selected.wallpaperType === "image"
                       ? { backgroundImage: `url(${selected.wallpaperUrl})`, backgroundSize: "cover", backgroundPosition: "center" }
                       : { background: selected.wallpaperUrl }
                     : undefined
                 }
               >
+                {selected?.wallpaperType === "video" && selected.wallpaperUrl && <VideoWallpaper url={selected.wallpaperUrl} />}
                 {composerDragActive && (
                   <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-gold bg-bg/90">
                     <p className="font-cinzel text-sm text-gold">{ui("Drop to send")}</p>
