@@ -1258,7 +1258,7 @@ export function isMessageViewable(message: Pick<DMMessage, "viewSettings">, view
   const settings = message.viewSettings;
   if (!settings) return true;
   const { mode, maxViews, viewCount, firstOpenedAt, deleteAfterMinutes, viewedBy } = settings;
-  const viewerRecord = viewedBy?.find((v) => v.uid === viewerUid);
+  const viewerRecord = viewedBy?.filter(v => v.uid === viewerUid).sort((a, b) => a.viewedAt.localeCompare(b.viewedAt)).at(-1);
 
   switch (mode) {
     case "view_once":
@@ -1285,7 +1285,7 @@ export function isMessageViewable(message: Pick<DMMessage, "viewSettings">, view
       // Viewable once per calendar day per viewer — today's first open is always allowed;
       // anything after that same viewer's most recent open, same day, is not.
       if (!viewerRecord) return true;
-      return new Date(viewerRecord.viewedAt).toDateString() !== new Date().toDateString();
+      return viewerRecord.viewedAt.slice(0, 10) !== new Date().toISOString().slice(0, 10);
 
     default:
       return true;

@@ -1,0 +1,25 @@
+name: Native DM view controls
+on:
+  pull_request:
+    paths:
+      - app/api/dms/private-media/**
+      - lib/privateViewPolicy.ts
+      - scripts/private-view-policy.test.cjs
+      - .github/workflows/native-dm.yml
+  push:
+    branches: [main]
+    paths:
+      - app/api/dms/private-media/**
+      - lib/privateViewPolicy.ts
+      - scripts/private-view-policy.test.cjs
+jobs:
+  view-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test scripts/private-view-policy.test.cjs
