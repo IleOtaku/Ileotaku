@@ -102,7 +102,7 @@ export default function Navbar() {
         {/* Beta feedback bug: "Browse is too close to the logo" on desktop — the outer nav's
             justify-between only distributes LEFTOVER space between every pair of flex children,
             so this gap shrank to almost nothing whenever NavSearch/the auth cluster took up more
-            room. A fixed xl:ml-10 guarantees real breathing room next to the logo regardless of
+            room. A fixed xl:ml-6 guarantees real breathing room next to the logo regardless of
             how much space is left over to distribute elsewhere.
             Beta feedback UI/UX: "Navbar should be a dropdown menu on mobile and tablet
             configurations" — this row of links, the coins/notifications/Go-Platinum cluster, and
@@ -110,7 +110,7 @@ export default function Navbar() {
             tablet width. Bumped every breakpoint in this file from md to lg so tablets get the
             same compact hamburger-dropdown nav as phones, only switching to the full inline
             layout at real desktop widths. */}
-        <div className="hidden items-center gap-8 xl:ml-10 xl:flex">
+        <div className="hidden items-center gap-4 xl:ml-6 xl:flex">
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}
@@ -144,7 +144,7 @@ export default function Navbar() {
               no subscription upsells anywhere on the platform (their own badge in the user menu
               below is the only remaining mention of their tier). */}
           {!isPlatinum && (
-            <Link href="/pricing" className="btn-plat">
+            <Link href="/pricing" className="btn-plat whitespace-nowrap">
               <Crown className="h-4 w-4" />
               Go Platinum
             </Link>
@@ -243,10 +243,10 @@ export default function Navbar() {
             </div>
           ) : (
             <div className="flex items-center gap-2">
-              <Link href="/auth/login" className="btn-ghost">
+              <Link href="/auth/login" className="btn-ghost whitespace-nowrap">
                 Sign In
               </Link>
-              <Link href="/auth/signup" className="btn-primary">
+              <Link href="/auth/signup" className="btn-primary whitespace-nowrap">
                 Join Free
               </Link>
             </div>
