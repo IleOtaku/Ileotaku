@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useUiText } from "@/lib/uiCopy";
 import { motion } from "framer-motion";
-import { ArrowRight, Play } from "lucide-react";
+import { ArrowRight, Download, Play } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 
 const STATS = [
@@ -49,6 +49,7 @@ export default function Hero() {
             <Link href="/reader" className="btn-primary">
               {ui("Continue Reading")} <ArrowRight className="h-4 w-4" />
             </Link>
+            <Link href="/download-app" className="btn-ghost"><Download className="h-4 w-4" /> Download app</Link>
           </div>
         </div>
       </section>
@@ -103,6 +104,7 @@ export default function Hero() {
           <Link href="/reader" className="btn-ghost">
             <Play className="h-4 w-4" /> {ui("Explore the Catalog")}
           </Link>
+          <Link href="/download-app" className="btn-ghost"><Download className="h-4 w-4" /> Download app</Link>
         </motion.div>
 
         <motion.div
@@ -143,3 +145,4 @@ export default function Hero() {
     </section>
   );
 }
+

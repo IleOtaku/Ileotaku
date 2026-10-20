@@ -41,17 +41,6 @@ function promisifyRequest<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
-/** Tells the active service worker (if any) to also cache these page URLs at the HTTP layer —
- * a belt-and-suspenders fallback alongside the IndexedDB blobs stored below. Never blocks or
- * throws; a missing/uncontrolled service worker is a perfectly normal state. */
-function notifyServiceWorker(urls: string[]): void {
-  try {
-    navigator.serviceWorker?.controller?.postMessage({ type: "CACHE_CHAPTER_PAGES", urls });
-  } catch {
-    // Non-fatal.
-  }
-}
-
 export interface DownloadChapterMeta {
   mangaTitle: string;
   coverURL: string;
@@ -105,7 +94,6 @@ export async function downloadChapter(
       tx.onerror = () => reject(tx.error);
     });
 
-    notifyServiceWorker(pages);
   } catch (error) {
     await logError(error, { operation: "offlineReader.downloadChapter", chapterId });
     // Roll back any partial pages so a failed download doesn't masquerade as a complete one.
@@ -193,3 +181,4 @@ export async function deleteAllDownloads(): Promise<void> {
   const chapters = await getDownloadedChapters();
   await Promise.all(chapters.map((c) => deleteDownloadedChapter(c.chapterId)));
 }
+
