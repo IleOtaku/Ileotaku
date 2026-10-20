@@ -81,12 +81,9 @@ export default function MobileNavSearch({ open, onOpen, onClose }: MobileNavSear
 
   const showDropdown = query.trim().length > 0 && (mangaResults.length > 0 || peopleResults.length > 0);
 
-  // Beta feedback UI/UX: Navbar's own hamburger cluster now switches to the compact mobile
-  // layout at lg (1024px) instead of md (768px) so tablets get it too — this self-gate has to
-  // match, or the search icon (and NavSearch, which is lg:flex-gated already) would both be
-  // hidden on tablet widths, leaving no way to search there at all.
+  // Match Navbar and NavSearch so every viewport retains an accessible search control.
   return (
-    <div ref={containerRef} className="lg:hidden">
+    <div ref={containerRef} className="2xl:hidden">
       <button
         type="button"
         onClick={() => (open ? onClose() : onOpen())}
@@ -198,3 +195,4 @@ export default function MobileNavSearch({ open, onOpen, onClose }: MobileNavSear
     </div>
   );
 }
+

@@ -51,7 +51,7 @@ export default function NavSearch() {
   const showDropdown = open && query.trim().length > 0 && (mangaResults.length > 0 || peopleResults.length > 0);
 
   return (
-    <div className="relative mx-4 hidden max-w-xs flex-1 lg:flex" ref={containerRef}>
+    <div className="relative mx-4 hidden min-w-0 max-w-xs flex-1 2xl:flex" ref={containerRef}>
       <form onSubmit={handleSubmit} className="w-full">
         <div className="relative w-full">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -132,3 +132,4 @@ export default function NavSearch() {
     </div>
   );
 }
+

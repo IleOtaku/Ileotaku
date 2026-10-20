@@ -87,8 +87,8 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-50 border-b border-bg4 bg-bg/90 backdrop-blur">
       <div className="kente-bar" />
-      <nav data-tour="discover" className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-        <Link href="/" className="flex items-center gap-2 font-cinzel text-xl font-bold text-gold">
+      <nav data-tour="discover" className="mx-auto flex max-w-screen-2xl items-center justify-between px-4 py-3 sm:px-6">
+        <Link href="/" className="flex shrink-0 items-center gap-2 whitespace-nowrap font-cinzel text-lg font-bold text-gold sm:text-xl">
           <Image
             src="/icons/icon-32.png"
             alt="ÍléOtaku"
@@ -102,15 +102,14 @@ export default function Navbar() {
         {/* Beta feedback bug: "Browse is too close to the logo" on desktop — the outer nav's
             justify-between only distributes LEFTOVER space between every pair of flex children,
             so this gap shrank to almost nothing whenever NavSearch/the auth cluster took up more
-            room. A fixed xl:ml-6 guarantees real breathing room next to the logo regardless of
+            room. A fixed 2xl:ml-6 guarantees real breathing room next to the logo regardless of
             how much space is left over to distribute elsewhere.
             Beta feedback UI/UX: "Navbar should be a dropdown menu on mobile and tablet
             configurations" — this row of links, the coins/notifications/Go-Platinum cluster, and
             the search bar were all cramped into one line starting at md (768px), which is still
-            tablet width. Bumped every breakpoint in this file from md to lg so tablets get the
-            same compact hamburger-dropdown nav as phones, only switching to the full inline
-            layout at real desktop widths. */}
-        <div className="hidden items-center gap-4 xl:ml-6 xl:flex">
+            tablet width. The full navigation switches at 1536px so the app download,
+            account actions and search retain room. Smaller screens use the compact menu. */}
+        <div className="hidden items-center gap-4 2xl:ml-6 2xl:flex">
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}
@@ -122,9 +121,9 @@ export default function Navbar() {
           ))}
         </div>
 
-        <div className="hidden xl:block"><NavSearch /></div>
+        <NavSearch />
 
-        <div className="hidden items-center gap-3 xl:flex">
+        <div className="hidden items-center gap-3 2xl:flex">
           <Link href="/download-app" className="btn-ghost whitespace-nowrap px-2 text-xs">
             <Download className="h-4 w-4" /> Download app
           </Link>
@@ -178,7 +177,7 @@ export default function Navbar() {
                     an explicit updateProfile() call and never after an Edit Profile save (that only
                     writes Firestore). profile.displayName (subscribeToUserProfile, live) is the one
                     that's actually current. */}
-                <span className="font-syne text-sm text-text">{profile?.displayName ?? user.displayName ?? "Reader"}</span>
+                <span className="max-w-[8rem] truncate font-syne text-sm text-text">{profile?.displayName ?? user.displayName ?? "Reader"}</span>
                 {isPlatinum && <span className="badge-plat">Platinum</span>}
                 <ChevronDown className="h-4 w-4 text-muted" />
               </button>
@@ -253,9 +252,9 @@ export default function Navbar() {
           )}
         </div>
 
-        <div className="relative flex items-center gap-1 xl:hidden">
-          <Link href="/download-app" className="btn-ghost whitespace-nowrap px-2 text-xs">
-            <Download className="h-4 w-4" /> App
+        <div className="relative flex items-center gap-1 2xl:hidden">
+          <Link href="/download-app" aria-label="Download app" className="btn-ghost whitespace-nowrap px-2 text-xs">
+            <Download className="h-4 w-4" /><span className="hidden sm:inline">App</span>
           </Link>
           <MobileNavSearch
             open={mobilePanel === "search"}
@@ -282,7 +281,7 @@ export default function Navbar() {
                 initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
-                className="glass absolute right-0 top-full z-50 mt-2 max-h-[min(80dvh,650px)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-xl p-1.5 xl:hidden"
+                className="glass absolute right-0 top-full z-50 mt-2 max-h-[min(80dvh,650px)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-xl p-1.5 2xl:hidden"
               >
                 <div className="flex flex-col gap-1">
                   <Link href="/download-app" onClick={() => setMobilePanel(null)} className="flex items-center gap-2 rounded-lg px-3 py-2 font-syne text-sm text-gold hover:bg-bg4">
