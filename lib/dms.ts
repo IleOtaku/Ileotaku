@@ -293,9 +293,8 @@ export async function sendDM(
 
     // Beta feedback: "I called a friend and she didn't know till she opened the app. It should push
     // notifications to devices like WhatsApp." A DM used to notify nobody unless the app was open.
-    // Push-only (no bell entry, which would double up with the unread badge), and only when the
-    // recipient was fully caught up: their FIRST unread message is what pings them, so a burst of
-    // ten messages is one notification, not ten. A conversation they've muted stays silent.
+    // Each committed message can notify, even when an older message remains unread.
+    // Android groups the tray entry by conversation; explicit mute is still respected.
     const senderLabel = convo.participantNames?.[senderId] ?? 'New message';
     const pushTitle =
       convo.type === 'group'
@@ -303,7 +302,6 @@ export async function sendDM(
         : senderLabel;
     const pushBody = trimmed ? trimmed.slice(0, 120) : previewText;
     for (const uid of recipientIds) {
-      if ((convo.unreadCounts?.[uid] ?? 0) > 0) continue;
       const mute = convo.mutedBy?.[uid];
       if (
         mute &&
@@ -317,7 +315,7 @@ export async function sendDM(
         pushTitle,
         pushBody,
         '/messages',
-        { conversationId },
+        { conversationId, messageId: clientMessageId ?? message.id },
       ).catch(() => {});
     }
 
@@ -1384,3 +1382,4 @@ async function assertCanMessage(uid: string, recipients: string[]): Promise<void
     if (blocked.exists() || inverse.exists() || !person || person.isBanned) throw new Error("You can’t message this account.");
   }
 }
+

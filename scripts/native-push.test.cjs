@@ -40,7 +40,76 @@ test('Native pushes respect notification category preferences on the server', as
 });
 test('Expo push tickets are deduplicated and unsuccessful sends remain retryable', async () => {
   const f = backend(); f.rows.set('nativePushDevices/device', { uid: 'bob', token: 'ExpoPushToken[token_123456789]' }); let attempts = 0, reject = true;
-  const module = load('lib/server/nativePush.ts', { 'node:crypto': crypto, './firebaseAdmin': f.server }, { Response, AbortSignal, process: { env: {} }, fetch: async () => { attempts++; return Response.json(reject ? { data: { status: 'error', details: { error: 'MessageTooBig' } } } : { data: { status: 'ok', id: 'ticket1' } }); } });
+  const module = load('lib/server/nativePush.ts', { 'node:crypto': crypto, './firebaseAdmin': f.server, 'firebase-admin/messaging': {} }, { Response, AbortSignal, process: { env: {} }, fetch: async () => { attempts++; return Response.json(reject ? { data: { status: 'error', details: { error: 'MessageTooBig' } } } : { data: { status: 'ok', id: 'ticket1' } }); } });
   const input = { targetUid: 'bob', type: 'NEW_MESSAGE', title: 'Message', message: 'Hi', url: '/messages', dispatchId: 'persisted-message' };
   assert.equal((await module.sendNativePush(input)).status, 502); reject = false; assert.equal((await module.sendNativePush(input)).status, 200); await module.sendNativePush(input); assert.equal(attempts, 2); assert.ok(f.rows.has('nativePushReceipts/ticket1'));
+});
+
+test('Android registers a native FCM token without requiring Expo delivery credentials', async () => {
+  const f = backend(), route = load('app/api/notifications/native/register/route.ts', { '@/lib/server/firebaseAdmin': f.server }, { Response });
+  const body = { epoch: Date.now(), installationId: 'device_12345678901234567890', token: 'native_fcm_token_' + 'a'.repeat(100), provider: 'fcm', platform: 'android' };
+  assert.equal((await route.POST(request(body))).status, 200);
+  assert.equal(f.rows.get('nativePushDevices/' + body.installationId).provider, 'fcm');
+  assert.equal((await route.POST(request({ ...body, platform: 'ios' }))).status, 400);
+});
+test('Closed-app Android notifications carry visible high-priority content, correct channels, grouping and native tap data', async () => {
+  const f = backend(); f.rows.set('nativePushDevices/device', { uid: 'bob', provider: 'fcm', platform: 'android', token: 'fcm-token', soundVersion: 2 });
+  const module = load('lib/server/nativePush.ts', { 'node:crypto': crypto, './firebaseAdmin': f.server, 'firebase-admin/messaging': { getMessaging: () => ({ send: async message => { f.sent.push(message); return 'accepted'; } }) } }, { Response, AbortSignal, process: { env: {} }, fetch: async () => { throw Error('Android should not require Expo credentials'); } });
+  const input = { targetUid: 'bob', type: 'NEW_MESSAGE', title: 'Alice', message: 'Hello', url: '/messages?open=chat', dispatchId: 'dm:chat:1', conversationId: 'chat' };
+  assert.equal((await module.sendNativePush(input)).status, 200);
+  await module.sendNativePush(input);
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.sent[0].notification.body, 'Hello');
+  assert.equal(f.sent[0].android.priority, 'high');
+  assert.equal(f.sent[0].android.notification.channelId, 'messages-v2');
+  assert.equal(f.sent[0].android.notification.tag, 'dm-chat');
+  assert.equal(JSON.parse(f.sent[0].data.body).targetUid, 'bob');
+  assert.equal(JSON.parse(f.sent[0].data.body).eventId, input.dispatchId);
+  await module.sendNativePush({ ...input, type: 'INCOMING_CALL', dispatchId: 'call:1' });
+  assert.equal(f.sent[1].android.ttl, 60000);
+  assert.equal(f.sent[1].android.notification.channelId, 'calls-v2');
+});
+test('FCM failures remain retryable and a stale delivery failure cannot disable the next account', async () => {
+  const f = backend(); f.rows.set('nativePushDevices/device', { uid: 'bob', provider: 'fcm', token: 'old' });
+  let fail = true, switchAccount = false;
+  const module = load('lib/server/nativePush.ts', { 'node:crypto': crypto, './firebaseAdmin': f.server, 'firebase-admin/messaging': { getMessaging: () => ({ send: async () => {
+    if (switchAccount) f.rows.set('nativePushDevices/device', { uid: 'alice', provider: 'fcm', token: 'new', enabled: true });
+    if (fail) throw Object.assign(Error('Rejected'), { code: switchAccount ? 'messaging/registration-token-not-registered' : 'messaging/authentication-error' });
+  } }) } }, { Response, AbortSignal, process: { env: {} } });
+  const input = { targetUid: 'bob', type: 'NEW_MESSAGE', title: 'Alice', message: 'Hello', url: '/messages', dispatchId: 'dm:1' };
+  assert.equal((await module.sendNativePush(input)).status, 502);
+  assert.equal(f.rows.get('nativePushDevices/device').lastDelivery.code, 'messaging/authentication-error');
+  fail = false; assert.equal((await module.sendNativePush(input)).status, 200);
+  fail = true; switchAccount = true; await module.sendNativePush({ ...input, dispatchId: 'dm:2' });
+  assert.equal(f.rows.get('nativePushDevices/device').uid, 'alice');
+  assert.equal(f.rows.get('nativePushDevices/device').enabled, true);
+  assert.equal(f.rows.get('nativePushDevices/device').lastDelivery, undefined);
+});
+test('Exact DM proof survives quick replies, respects mute/block/privacy, and cannot push someone else’s message', async () => {
+  const f = backend(); f.rows.set('users/bob', {});
+  f.rows.set('conversations/chat', { participants: ['alice', 'bob'], participantNames: { alice: 'Alice' }, lastSenderId: 'bob', lastMessageAt: new Date().toISOString(), unreadCounts: { bob: 8 } });
+  f.rows.set('conversations/chat/messages/m1', { senderId: 'alice', text: 'Secret picture', createdAt: new Date().toISOString(), viewSettings: { mode: 'view_once' } });
+  const route = load('app/api/notifications/send/route.ts', { 'node:crypto': crypto, 'firebase-admin/messaging': {}, '@/lib/server/firebaseAdmin': f.server, '@/lib/server/nativePush': { sendNativePush: async input => { f.sent.push(input); return Response.json({ success: true }); } } }, { Response });
+  const body = { targetUid: 'bob', native: true, type: 'NEW_MESSAGE', conversationId: 'chat', messageId: 'm1' };
+  assert.equal((await route.POST(request(body))).status, 200); assert.equal(f.sent.length, 1);
+  assert.equal(f.sent[0].message, 'Private message'); assert.equal(f.sent[0].url, '/messages?open=chat');
+  f.rows.get('conversations/chat').mutedBy = { bob: { until: 'forever' } };
+  await route.POST(request(body)); assert.equal(f.sent.length, 1);
+  delete f.rows.get('conversations/chat').mutedBy; f.rows.set('users/bob/blocked/alice', {});
+  await route.POST(request(body)); assert.equal(f.sent.length, 1);
+  f.rows.delete('users/bob/blocked/alice'); f.rows.get('conversations/chat/messages/m1').senderId = 'bob';
+  assert.equal((await route.POST(request(body))).status, 403);
+});
+test('The delayed background test is self-only, device-scoped, throttled, and runs after the response', async () => {
+  const f = backend(), work = [], timers = []; const id = 'device_12345678901234567890';
+  f.rows.set('nativePushDevices/' + id, { uid: 'alice', enabled: true, token: 'private-token' });
+  const route = load('app/api/notifications/native/test/route.ts', { 'node:crypto': crypto, 'next/server': { after: fn => work.push(fn) }, '@/lib/server/firebaseAdmin': f.server, '@/lib/server/nativePush': { sendNativePush: async input => { f.sent.push(input); return Response.json({ success: true }); } } }, { Response, setTimeout: (fn, ms) => { timers.push(ms); fn(); } });
+  assert.equal((await route.POST(request({ installationId: id }, 'bob'))).status, 400);
+  assert.equal((await route.POST(request({ installationId: id }))).status, 200);
+  assert.equal(f.sent.length, 0); assert.equal(work.length, 1);
+  assert.equal((await route.POST(request({ installationId: id }))).status, 429);
+  await work[0](); assert.equal(timers[0], 15000); assert.equal(f.sent[0].targetUid, 'alice'); assert.equal(f.sent[0].deviceId, id);
+  const response = await route.GET(new Request('https://ileotaku.com/api?installationId=' + id, { headers: { Authorization: 'alice' } }));
+  assert.equal((await response.text()).includes('private-token'), false);
+  assert.equal((await route.GET(new Request('https://ileotaku.com/api?installationId=' + id, { headers: { Authorization: 'bob' } }))).status, 404);
 });

@@ -2,6 +2,11 @@ name: Native companion contracts
 on:
   pull_request:
     paths:
+      - app/api/notifications/**
+      - lib/server/nativePush.ts
+      - lib/notifications.ts
+      - lib/dms.ts
+      - scripts/native-push.test.cjs
       - app/api/dms/private-media/**
       - lib/privateViewPolicy.ts
       - scripts/private-view-policy.test.cjs
@@ -17,6 +22,11 @@ on:
   push:
     branches: [main]
     paths:
+      - app/api/notifications/**
+      - lib/server/nativePush.ts
+      - lib/notifications.ts
+      - lib/dms.ts
+      - scripts/native-push.test.cjs
       - app/api/dms/private-media/**
       - lib/privateViewPolicy.ts
       - scripts/private-view-policy.test.cjs
@@ -38,4 +48,5 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: node --test scripts/private-view-policy.test.cjs scripts/account-deletion.test.cjs scripts/app-release.test.cjs
+      - run: node --test scripts/private-view-policy.test.cjs scripts/account-deletion.test.cjs scripts/app-release.test.cjs scripts/native-push.test.cjs scripts/dm-writes.test.cjs
+
