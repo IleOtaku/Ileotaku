@@ -57,18 +57,21 @@ function isPushEnabled(type: NotificationType, prefs: NotificationCategoryPrefer
  * that route's own comment for why). Best-effort: a delivery failure never blocks the in-app
  * notification this always accompanies. A token the API reports as no-longer-registered is
  * pruned from the profile so it isn't retried on the next notification. */
-export async function sendPushToUser(uid: string, type: NotificationType, title: string, body: string, url: string, proof?: { notificationId?: string; conversationId?: string }): Promise<void> {
+export async function sendPushToUser(uid: string, type: NotificationType, title: string, body: string, url: string, proof?: { notificationId?: string; conversationId?: string; messageId?: string }): Promise<void> {
   try {
     const snap = await getDoc(doc(db, "users", uid));
     if (!snap.exists()) return;
     if (!isPushEnabled(type, snap.data().notificationPreferences)) return;
     const tokens: string[] = snap.data().fcmTokens ?? [];
     const pushSender = auth.currentUser;
+    const nativeDelivery = (async () => {
     if (pushSender) {
       const pushBearer = await pushSender.getIdToken();
-      void fetch( '/api/notifications/send', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pushBearer}` }, body: JSON.stringify({ targetUid: uid, native: true, type, ...proof }) }).catch(() => {});
+      const response = await fetch( '/api/notifications/send', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pushBearer}` }, body: JSON.stringify({ targetUid: uid, native: true, type, ...proof }) });
+      if (!response.ok) throw Error('Device notification delivery failed (' + response.status + ').');
     }
-    if (tokens.length === 0) return;
+    })().catch(error => { console.warn('[native push]', error instanceof Error ? error.message : 'Delivery failed'); });
+    if (tokens.length === 0) { await nativeDelivery; return; }
 
     const sender = auth.currentUser;
     if (!sender) return;
@@ -89,6 +92,7 @@ export async function sendPushToUser(uid: string, type: NotificationType, title:
       })
     );
 
+    await nativeDelivery;
     const staleTokens = results.filter((r) => r.notRegistered).map((r) => r.token);
     if (staleTokens.length > 0) {
       await updateDoc(doc(db, "users", uid), { fcmTokens: arrayRemove(...staleTokens) }).catch(() => {});
@@ -253,3 +257,4 @@ export function subscribeToNotifications(
     }
   );
 }
+

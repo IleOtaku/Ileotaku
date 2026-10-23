@@ -11,9 +11,21 @@ export async function POST(request: Request) {
       await adminDb().runTransaction(async tx => { const snap = await tx.get(ref); if (snap.data()?.uid === caller.uid && Number(snap.data()?.epoch || 0) <= Number(body.epoch)) tx.set(ref, { ...snap.data(), enabled: false, epoch: body.epoch }); });
       return Response.json({ success: true });
     }
-    if (typeof body.token !== 'string' || !/^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$/.test(body.token) || (body.platform !== 'android' && body.platform !== 'ios')) throw new HttpError(400, 'Invalid push token.');
-    await adminDb().runTransaction(async tx => { const old = await tx.get(ref); if (Number(old.data()?.epoch || 0) > Number(body.epoch)) return; tx.set(ref, { uid: caller.uid, token: body.token, platform: body.platform, enabled: true, soundVersion: body.soundVersion === 2 ? 2 : 1, epoch: body.epoch, updatedAt: new Date().toISOString() }); });
+    const provider = body.provider === 'fcm' ? 'fcm' : 'expo';
+    const validToken = typeof body.token === 'string' && (provider === 'fcm'
+      ? body.platform === 'android' && /^[A-Za-z0-9:_-]{64,4096}$/.test(body.token)
+      : /^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$/.test(body.token));
+    if (!validToken || (body.platform !== 'android' && body.platform !== 'ios')) throw new HttpError(400, 'Invalid push token.');
+    await adminDb().runTransaction(async tx => {
+      const old = await tx.get(ref);
+      if (Number(old.data()?.epoch || 0) > Number(body.epoch)) return;
+      const sameDevice = old.data()?.uid === caller.uid && old.data()?.token === body.token;
+      tx.set(ref, { uid: caller.uid, token: body.token, provider, platform: body.platform, enabled: true,
+        soundVersion: body.soundVersion === 2 ? 2 : 1, epoch: body.epoch, updatedAt: new Date().toISOString(),
+        ...(sameDevice && old.data()?.lastDelivery ? { lastDelivery: old.data()!.lastDelivery } : {}) });
+    });
     return Response.json({ success: true });
   });
 }
+
 

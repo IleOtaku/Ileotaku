@@ -23,8 +23,9 @@ export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request);
     const body = await request.json().catch(() => ({})) as Record<string, unknown>;
-    const { targetUid, token, notificationId, conversationId } = body;
+    const { targetUid, token, notificationId, conversationId, messageId } = body;
     const native = body.native === true;
+    if (messageId !== undefined && !validId(messageId)) throw new HttpError(400, 'Invalid message.');
     if (!validId(targetUid) || (!native && (typeof token !== "string" || token.length < 20 || token.length > 4096)))
       throw new HttpError(400, "Invalid recipient or device token.");
     const db = adminDb();
@@ -53,17 +54,30 @@ export async function POST(request: Request) {
       const convo = await db.collection("conversations").doc(conversationId).get();
       const record = convo.data();
       if (!record || !Array.isArray(record.participants) ||
-          !record.participants.includes(caller.uid) || !record.participants.includes(targetUid) ||
-          record.lastSenderId !== caller.uid)
+          !record.participants.includes(caller.uid) || !record.participants.includes(targetUid))
         throw new HttpError(403, "Not an authorized conversation send.");
-      const at = Date.parse(String(record.lastMessageAt ?? ""));
+      const mute = record.mutedBy?.[targetUid];
+      if (mute && (mute.until === 'forever' || Date.parse(mute.until) > now)) return Response.json({ success: true, disabled: true });
+      const [callerBlock, recipientBlock] = await Promise.all([
+        db.collection('users').doc(caller.uid).collection('blocked').doc(targetUid).get(),
+        db.collection('users').doc(targetUid).collection('blocked').doc(caller.uid).get(),
+      ]);
+      if (callerBlock.exists || recipientBlock.exists || userSnap.data()?.isBanned || userSnap.data()?.isDeleted) return Response.json({ success: true, disabled: true });
+      // Prove this exact message: a quick reply or a second send must not invalidate a pending push.
+      const stored = validId(messageId) ? await convo.ref.collection('messages').doc(messageId).get() : null;
+      const persisted = stored?.data();
+      if (stored && (!persisted || persisted.senderId !== caller.uid)) throw new HttpError(403, 'Not an authorized message.');
+      if (persisted && (persisted.isDeleted || persisted.deletedFor?.includes(targetUid) || (persisted.expiresAt && Date.parse(persisted.expiresAt) <= now))) return Response.json({ success: true, disabled: true });
+      if (!stored && record.lastSenderId !== caller.uid) throw new HttpError(403, 'Not an authorized conversation send.');
+      const at = Date.parse(String(persisted?.createdAt ?? record.lastMessageAt ?? ""));
       if (!Number.isFinite(at) || now - at < -30_000 || now - at > LIMIT_MS)
         throw new HttpError(403, "The message is outside the delivery window.");
       type = "NEW_MESSAGE";
-      title = String(record.participantNames?.[caller.uid] ?? "New message").slice(0, 120);
-      message = String(record.lastMessage ?? "New message").slice(0, 120);
-      url = "/messages";
-      dispatchId = "dm:" + targetUid + ":" + conversationId + ":" + String(record.lastMessageAt);
+      const senderName = String(record.participantNames?.[caller.uid] ?? 'New message');
+      title = (record.type === 'group' ? senderName + ' · ' + String(record.name || 'Group') : senderName).slice(0, 120);
+      message = persisted ? String(persisted.viewSettings?.mode && persisted.viewSettings.mode !== 'unlimited' ? 'Private message' : persisted.text || 'New attachment').slice(0, 120) : String(record.lastMessage ?? 'New message').slice(0, 120);
+      url = '/messages?open=' + encodeURIComponent(conversationId);
+      dispatchId = 'dm:' + targetUid + ':' + conversationId + ':' + (stored ? messageId : String(record.lastMessageAt));
     } else if (caller.isSuperAdmin && body.type === "ANNOUNCEMENT") {
       type = "ANNOUNCEMENT";
       title = String(body.title ?? "").slice(0, 120);
@@ -82,7 +96,7 @@ export async function POST(request: Request) {
     if (native) {
       const keys: Record<string, string> = { NEW_CHAPTER: 'newChapterFollowedCreator', COMMENT_REPLY: 'commentReply', NEW_FOLLOWER: 'newFollower', GROUP_MENTION: 'mention', WORK_APPROVED: 'workApprovedRejected', WORK_REJECTED: 'workApprovedRejected', COINS_RECEIVED: 'tipReceived', ANNOUNCEMENT: 'announcements', PROFILE_VISIT: 'profileVisit', POST_LIKE: 'postLike' };
       if (keys[type] && userSnap.data()?.notificationPreferences?.[keys[type]] === false) return Response.json({ success: true, disabled: true });
-      return sendNativePush({ targetUid, type, title, message, url, dispatchId });
+      return sendNativePush({ targetUid, type, title, message, url, dispatchId, ...(validId(conversationId) ? { conversationId } : {}) });
     }
     const id = createHash("sha256").update(dispatchId).update("\0").update(token as string).digest("hex");
     const marker = db.collection("pushDispatches").doc(id);
@@ -99,7 +113,7 @@ export async function POST(request: Request) {
         token: token as string,
         notification: { title, body: message },
         data: { url, type },
-        ...(type === "INCOMING_CALL" ? { android: { priority: "high" as const, ttl: 60_000 } } : {}),
+        android: { priority: 'high' as const, ttl: type === 'INCOMING_CALL' ? 60000 : 86400000 },
         webpush: {
           fcmOptions: { link: appUrl(url) },
           notification: { icon: "/icons/icon-192.png", badge: "/icons/icon-72.png" },
@@ -118,3 +132,4 @@ export async function POST(request: Request) {
     }
   });
 }
+
