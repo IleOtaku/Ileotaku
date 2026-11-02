@@ -37,6 +37,8 @@ import { EmptyState, SectionEyebrow, Skeleton, Tabs } from "@/components/ui";
 import { getPendingTransfersFor, respondToOwnershipTransfer } from "@/lib/publishedSeries";
 import { verificationRequest } from "@/lib/verification";
 import type { CreatorWork, OwnershipTransferRequest } from "@/types";
+import { callApi } from "@/lib/payouts";
+import { formatNGN } from "@/lib/earningsConfig";
 
 const FEATURE_CHIPS = [
   {
@@ -112,6 +114,7 @@ export default function CreatorDashboardClient() {
   const [manageChaptersWorkId, setManageChaptersWorkId] = useState<string | null>(null);
   const [transferringWork, setTransferringWork] = useState<CreatorWork | null>(null);
   const [pendingTransfers, setPendingTransfers] = useState<OwnershipTransferRequest[]>([]);
+  const [cashEarningsNGN, setCashEarningsNGN] = useState(0);
 
   // Beta feedback: suspended accounts "cannot upload works or chapters" — every entry point into
   // an upload flow below checks this first instead of ever opening the modal.
@@ -124,6 +127,24 @@ export default function CreatorDashboardClient() {
   }
 
   const isCreator = profile?.isCreator === true || profile?.isPublisher === true;
+
+  // The headline uses the same server-side, cash-backed calculation as the Payout tab.
+  // Work-card counters are engagement metadata, not a financial ledger.
+  useEffect(() => {
+    let cancelled = false;
+    if (!user || !isCreator) {
+      setCashEarningsNGN(0);
+      return;
+    }
+    callApi<{ earnings: { totalNetNGN: number } }>(user, "/api/creator/earnings")
+      .then((result) => {
+        if (!cancelled) setCashEarningsNGN(Number(result.earnings.totalNetNGN) || 0);
+      })
+      .catch(() => {
+        if (!cancelled) setCashEarningsNGN(0);
+      });
+    return () => { cancelled = true; };
+  }, [user, isCreator]);
 
   const refreshWorks = useCallback(async () => {
     if (!user) return;
@@ -217,7 +238,7 @@ export default function CreatorDashboardClient() {
   const totalWorks = works.length;
   const totalViews = works.reduce((sum, w) => sum + w.views, 0);
   const published = works.filter((w) => w.status === "published").length;
-  const totalEarned = works.reduce((sum, w) => sum + w.earnings, 0);
+  const totalEarned = cashEarningsNGN;
 
   if (profile?.creatorAccessRevoked) return (
     <div className="mx-auto max-w-xl px-4 py-20">
@@ -310,7 +331,7 @@ export default function CreatorDashboardClient() {
             <StatCard icon={FileStack} label="Total Works" value={totalWorks.toString()} />
             <StatCard icon={Eye} label="Total Views" value={totalViews.toLocaleString()} />
             <StatCard icon={BadgeCheck} label="Published" value={published.toString()} />
-            <StatCard icon={Wallet} label="Total Earned" value={`$${totalEarned.toFixed(2)}`} />
+            <StatCard icon={Wallet} label="Cash-backed earnings" value={formatNGN(totalEarned)} />
           </section>
 
           {pendingTransfers.length > 0 && (
