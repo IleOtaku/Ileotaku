@@ -1,6 +1,7 @@
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { BOOST_TIERS } from "@/lib/boostConfig";
 import { calculateForYouScore } from "@/lib/forYouScore";
+import { coinWalletPatch, spendCoinWallet } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -34,13 +35,15 @@ export async function POST(request: Request) {
         watchTime: post.watchTime ?? 0, createdAt: post.createdAt ?? now.toISOString(),
         boostLevel: body.level, boostExpiresAt: until,
       } as Parameters<typeof calculateForYouScore>[0]);
-      const remaining = Math.round((balance - tier.cost) * 10) / 10;
-      tx.update(userRef, { coins: remaining });
+      const walletAfter = spendCoinWallet(profile, tier.cost);
+      const remaining = walletAfter.total;
+      tx.update(userRef, coinWalletPatch(walletAfter));
       tx.update(postRef, { boostLevel: body.level, boostExpiresAt: until, forYouScore });
       tx.create(userRef.collection("transactions").doc(), {
         userId: caller.uid, type: "spend", amount: -tier.cost,
         balanceAfter: remaining, description: tier.label + " on a feed post",
-        category: "boost", serverVerified: true, createdAt: now.toISOString(),
+        category: "boost", cashEligibleCoins: walletAfter.paidSpent,
+        serverVerified: true, createdAt: now.toISOString(),
       });
       return { success: true, balance: remaining };
     });
