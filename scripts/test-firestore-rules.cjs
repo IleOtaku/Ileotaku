@@ -154,6 +154,8 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     await assertSucceeds(updateDoc(doc(platinum,"creatorFeed","platinum-4k"), { videoResolution:"2k" }));
 
     await assertFails(updateDoc(doc(reader,"users","reader"), { coins: 99999 }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { paidCoins: 99999 }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { bonusCoins: 99999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralCount: 99 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralCoins: 999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralCode: "FORGED" }));
