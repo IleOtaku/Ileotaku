@@ -1,6 +1,7 @@
 import "server-only";
 import { adminDb } from "@/lib/server/firebaseAdmin";
 import { COIN_PACKS, PLATINUM_PLANS, WHITE_VERIFICATION_DAYS, WHITE_VERIFICATION_PRICE_NGN } from "@/lib/catalog";
+import { creditMixedCoins, coinWalletPatch, readCoinWallet } from "@/lib/server/coinWallet";
 
 interface PaystackVerifyResponse {
   data?: {
@@ -13,7 +14,7 @@ interface PaystackVerifyResponse {
 
 /** What a verified charge entitles the payer to, derived from its own metadata + the catalog. */
 type Entitlement =
-  | { kind: "coins"; coins: number; description: string; expectedNGN: number }
+  | { kind: "coins"; coins: number; paidCoins: number; description: string; expectedNGN: number }
   | { kind: "platinum"; tier: string; months: number; description: string; expectedNGN: number }
   | { kind: "verification"; description: string; expectedNGN: number };
 
@@ -26,6 +27,7 @@ function resolveEntitlement(metadata: Record<string, unknown>): Entitlement | nu
     return {
       kind: "coins",
       coins: pack.coins + pack.bonus,
+      paidCoins: pack.coins,
       description: `Purchased ${pack.label}`,
       expectedNGN: pack.priceNGN,
     };
@@ -113,9 +115,12 @@ export async function settlePaystackReference(uid: string, reference: string): P
       paystackRef: reference, serverVerified: true, createdAt: now.toISOString(),
     };
     if (entitlement.kind === "coins") {
-      balanceAfter = previous + entitlement.coins;
-      tx.update(userRef, { coins: balanceAfter });
+      const credited = creditMixedCoins(profile, entitlement.coins, entitlement.paidCoins);
+      balanceAfter = credited.total;
+      tx.update(userRef, coinWalletPatch(credited));
       ledger.amount = entitlement.coins; ledger.category = "coins";
+      ledger.paidCoinsCredited = entitlement.paidCoins;
+      ledger.bonusCoinsCredited = entitlement.coins - entitlement.paidCoins;
     } else if (entitlement.kind === "platinum") {
       const expiry = profile.platinumUntil ? Date.parse(String(profile.platinumUntil)) : NaN;
       const base = Number.isFinite(expiry) && expiry > now.getTime() ? new Date(expiry) : now;
