@@ -226,6 +226,9 @@ export default function PayoutTab() {
         <h2 className="font-cinzel text-xl text-text">Payout Settings 💰</h2>
         <Lock className="h-4 w-4 text-gold" aria-label="Secure" />
       </div>
+      <p className="font-noto text-xs text-muted">
+        Promotional coins and reward bonuses can still be spent or tipped, but only coin value backed by verified payments contributes to cash earnings.
+      </p>
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {rows === null || thisMonthNGN === null ? (
