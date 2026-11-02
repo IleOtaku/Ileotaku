@@ -225,7 +225,7 @@ export async function purchaseWhiteVerificationWithCard(user: User): Promise<Pay
 
 /* ---------------------------- Tipping ---------------------------- */
 
-/** Deducts `coins` from the sender and credits 65% of it to the creator, logging both sides. */
+/** Deducts `coins` from the sender and credits the configured creator share, preserving paid-coin provenance. */
 /** Error log bug: "Missing or insufficient permissions" on tipCreator, every single time — the
  * old version credited the RECIPIENT's balance with a plain client-side write executed under the
  * SENDER's own auth, which firestore.rules' users/{uid} rule (rightly) never allows. Moved the
