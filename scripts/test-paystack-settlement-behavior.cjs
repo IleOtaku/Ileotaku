@@ -59,6 +59,12 @@ const db = {
 
 let response = { status: 200, body: {} };
 const mockFetch = async () => ({ ok: response.status === 200, json: async () => response.body });
+const walletModule = { exports: {} };
+const walletSource = fs.readFileSync("lib/server/coinWallet.ts", "utf8");
+const walletJs = ts.transpileModule(walletSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+vm.runInNewContext(walletJs, { module: walletModule, exports: walletModule.exports });
 const moduleObject = { exports: {} };
 const source = fs.readFileSync("lib/server/settlePaystackCharge.ts", "utf8");
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -69,6 +75,7 @@ const context = vm.createContext({
   require(id) {
     if (id === "server-only") return {};
     if (id === "@/lib/server/firebaseAdmin") return { adminDb: () => db };
+    if (id === "@/lib/server/coinWallet") return walletModule.exports;
     if (id === "@/lib/catalog") return catalog;
     throw new Error("Unexpected dependency " + id);
   },
@@ -96,6 +103,8 @@ async function main() {
   const first = await settlePaystackReference("buyer", "payment-coins-0001");
   assert.equal(first.success, true);
   assert.equal(records.get("users/buyer").coins, 75);
+  assert.equal(records.get("users/buyer").paidCoins, 50);
+  assert.equal(records.get("users/buyer").bonusCoins, 25);
   const duplicate = await settlePaystackReference("buyer", "payment-coins-0001");
   assert.equal(duplicate.alreadySettled, true);
   assert.equal(records.get("users/buyer").coins, 75, "Idempotent retry must not credit more coins");
