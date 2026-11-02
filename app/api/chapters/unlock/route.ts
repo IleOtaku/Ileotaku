@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { coinWalletPatch, spendCoinWallet } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -75,9 +76,10 @@ export async function POST(request: Request) {
       if (!Number.isFinite(balance) || balance < price) {
         throw new HttpError(402, "Not enough coins to unlock this chapter.");
       }
-      const remaining = Math.round((balance - price) * 100) / 100;
+      const walletAfter = spendCoinWallet(reader, price);
+      const remaining = walletAfter.total;
       const at = new Date().toISOString();
-      tx.update(userRef, { coins: remaining });
+      tx.update(userRef, coinWalletPatch(walletAfter));
       tx.create(userRef.collection("unlocked").doc(unlockId), {
         unlockedVia: "coins", coinsSpent: price, mangaId: workId, chapterId,
         unlockedAt: FieldValue.serverTimestamp(),
@@ -86,9 +88,10 @@ export async function POST(request: Request) {
         userId: caller.uid, type: "spend", amount: -price, balanceAfter: remaining,
         description: "Unlocked a creator chapter with coins",
         category: "chapter_unlock", relatedMangaId: workId, relatedChapterId: chapterId,
+        cashEligibleCoins: walletAfter.paidSpent,
         serverVerified: true, createdAt: at,
       });
-      return { success: true, balance: remaining, paidCoins: price };
+      return { success: true, balance: remaining, paidCoins: walletAfter.paidSpent };
     });
     return Response.json(result);
   });
