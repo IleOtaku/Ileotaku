@@ -1,5 +1,6 @@
 import { getAuth } from "firebase-admin/auth";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { coinWalletPatch, creditBonusCoins } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 const REFERRER_BONUS = 30;
@@ -68,12 +69,12 @@ export async function POST(request: Request) {
       const oldCoins = Number(referrer.referralCoins ?? 0);
       tx.create(claimRef, { newUid: caller.uid, referrerUid, code, createdAt: now });
       tx.update(referrerRef, {
-        coins: balance + REFERRER_BONUS,
+        ...coinWalletPatch(creditBonusCoins(referrer, REFERRER_BONUS)),
         referralStats: { referred: [...referred, caller.uid], totalCoins: earned + REFERRER_BONUS },
         referralCount: Math.max(referred.length, Number.isFinite(oldCount) ? oldCount : 0) + 1,
         referralCoins: Math.max(earned, Number.isFinite(oldCoins) ? oldCoins : 0) + REFERRER_BONUS,
       });
-      tx.update(newUserRef, { coins: newcomerBalance + NEW_USER_BONUS, referredBy: referrerUid });
+      tx.update(newUserRef, { ...coinWalletPatch(creditBonusCoins(newcomer, NEW_USER_BONUS)), referredBy: referrerUid });
       tx.create(referrerRef.collection("transactions").doc(), {
         userId: referrerUid, type: "reward", amount: REFERRER_BONUS,
         balanceAfter: balance + REFERRER_BONUS, description: "New referred reader",
