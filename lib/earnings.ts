@@ -9,7 +9,7 @@
  *  - Coin unlocks: readers' `chapter_unlock` transactions, attributed to whoever authored the
  *    series (`publishedSeries/{id}.authorId`). Imported titles have no author and earn nobody
  *    anything.
- *  - Tips: the creator's own `tip` reward transactions — already their 65% share in coins.
+ *  - Tips: the creator's own `tip` reward transactions, with only the Paystack-backed portion eligible for cash.
  *  - Ad revenue: `creatorAdRevenue/{period}_{uid}.grossNGN`. No ad network attributes revenue to
  *    creators yet (the Finance tab shows ads at ₦0), so this is 0 unless someone records it.
  *  - Platinum pool: PLATINUM_POOL_PERCENT of the period's Platinum revenue, split by each creator's
@@ -72,9 +72,9 @@ export interface PeriodData {
   period: string;
   users: Map<string, UserLite>;
   seriesAuthor: Map<string, string>;
-  /** creator uid -> coins spent unlocking their chapters. */
+  /** creator uid -> Paystack-backed coins spent unlocking their chapters. */
   unlockCoinsByCreator: Map<string, number>;
-  /** creator uid -> coins received as (already 65%-split) tips. */
+  /** creator uid -> Paystack-backed coins received as tips (already creator-split). */
   tipCoinsByCreator: Map<string, number>;
   adRevenueByCreator: Map<string, number>;
   /** creator uid -> reads of their work by Platinum members. */
@@ -124,20 +124,29 @@ export async function loadPeriodData(periodStart: Date, periodEnd: Date, db: Fir
   let platinumRevenueNGN = 0;
   txSnap.forEach((d: QueryDocumentSnapshot) => {
     const tx = d.data();
-    // Only Admin SDK transactions carry the serverVerified flag. Legacy
-    // client-writeable entries cannot be accepted as payout evidence: users
-    // previously could invent tips, Platinum purchases, and chapter unlocks.
+    // Server verification proves who wrote a ledger entry, not that its coins were
+    // purchased. Cash earnings require explicit provenance from a verified Paystack
+    // coin purchase, carried through each spend/transfer as cashEligibleCoins.
     if (tx.serverVerified !== true) return;
     if (tx.category === "chapter_unlock") {
       const creator = seriesAuthor.get(tx.relatedMangaId as string);
       // A creator unlocking their own chapter is coins moving between their own pockets, not income.
-      if (creator && creator !== tx.userId) unlockCoinsByCreator.set(creator, (unlockCoinsByCreator.get(creator) ?? 0) + Math.abs(tx.amount as number));
+      const eligible = typeof tx.cashEligibleCoins === "number" && Number.isFinite(tx.cashEligibleCoins)
+        ? Math.max(0, tx.cashEligibleCoins) : 0;
+      if (creator && creator !== tx.userId && eligible > 0) {
+        unlockCoinsByCreator.set(creator, (unlockCoinsByCreator.get(creator) ?? 0) + eligible);
+      }
     } else if (tx.category === "tip" && tx.type === "reward") {
       const creator = tx.userId as string;
-      tipCoinsByCreator.set(creator, (tipCoinsByCreator.get(creator) ?? 0) + (tx.amount as number));
+      const eligible = typeof tx.cashEligibleCoins === "number" && Number.isFinite(tx.cashEligibleCoins)
+        ? Math.max(0, tx.cashEligibleCoins) : 0;
+      if (eligible > 0) tipCoinsByCreator.set(creator, (tipCoinsByCreator.get(creator) ?? 0) + eligible);
     } else if (tx.category === "platinum") {
-      if (typeof tx.amountNGN === "number") platinumRevenueNGN += tx.amountNGN;
-      else if (tx.type === "spend") platinumRevenueNGN += Math.abs(tx.amount as number) * COIN_TO_NGN; // paid with coins
+      if (tx.type === "purchase" && typeof tx.amountNGN === "number" && Number.isFinite(tx.amountNGN)) {
+        platinumRevenueNGN += Math.max(0, tx.amountNGN);
+      } else if (tx.type === "spend" && typeof tx.cashEligibleCoins === "number" && Number.isFinite(tx.cashEligibleCoins)) {
+        platinumRevenueNGN += Math.max(0, tx.cashEligibleCoins) * COIN_TO_NGN;
+      }
     }
   });
 
