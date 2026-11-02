@@ -16,7 +16,7 @@ assert.deepEqual({ ...legacy }, { total: 120, paid: 0, bonus: 120 });
 
 const purchased = creditMixedCoins({ coins: 120 }, 60, 50);
 assert.deepEqual({ ...purchased }, { total: 180, paid: 50, bonus: 130 });
-assert.deepEqual(coinWalletPatch(purchased), { coins: 180, paidCoins: 50, bonusCoins: 130 });
+assert.deepEqual({ ...coinWalletPatch(purchased) }, { coins: 180, paidCoins: 50, bonusCoins: 130 });
 
 const spentPromoFirst = spendCoinWallet({ coins: 180, paidCoins: 50, bonusCoins: 130 }, 40);
 assert.deepEqual(
