@@ -13,7 +13,7 @@ function fixture(mode, extra = {}) {
   const owner = 'owner', publicId = `secure-dms/chat/${crypto.createHash('sha256').update(owner).digest('hex').slice(0, 32)}/${'a'.repeat(32)}`;
   const asset = { publicId, resourceType: 'image', format: 'jpg' };
   const message = { senderId: owner, privateMedia: [asset], viewSettings: { mode, viewCount: 0, ...extra } };
-  const state = { message, participants: ['owner', ...Array.from({ length: 8 }, (_, i) => `viewer${i}`)], receipts: new Map(), missingUpload: false, duringFetch() {} };
+  const state = { message, participants: ['owner', 'viewer', 'viewer2', ...Array.from({ length: 8 }, (_, i) => `viewer${i}`)], receipts: new Map(), missingUpload: false, duringFetch() {} };
   const snapshot = (value, ref) => ({ exists: !!value, data: () => value && structuredClone(value), ref });
   const messageRef = { kind: 'message', get: async () => snapshot(state.message, messageRef), collection: () => ({ doc: uid => ({ kind: 'receipt', uid }) }) };
   const conversationRef = { kind: 'conversation', get: async () => snapshot({ participants: state.participants }, conversationRef), collection: () => ({ doc: () => messageRef }) };
