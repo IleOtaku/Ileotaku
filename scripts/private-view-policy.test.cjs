@@ -13,7 +13,7 @@ function fixture(mode, extra = {}) {
   const owner = 'owner', publicId = `secure-dms/chat/${crypto.createHash('sha256').update(owner).digest('hex').slice(0, 32)}/${'a'.repeat(32)}`;
   const asset = { publicId, resourceType: 'image', format: 'jpg' };
   const message = { senderId: owner, privateMedia: [asset], viewSettings: { mode, viewCount: 0, ...extra } };
-  const state = { message, participants: ['owner', 'viewer', 'viewer2'], receipts: new Map(), missingUpload: false, duringFetch() {} };
+  const state = { message, participants: ['owner', ...Array.from({ length: 8 }, (_, i) => `viewer${i}`)], receipts: new Map(), missingUpload: false, duringFetch() {} };
   const snapshot = (value, ref) => ({ exists: !!value, data: () => value && structuredClone(value), ref });
   const messageRef = { kind: 'message', get: async () => snapshot(state.message, messageRef), collection: () => ({ doc: uid => ({ kind: 'receipt', uid }) }) };
   const conversationRef = { kind: 'conversation', get: async () => snapshot({ participants: state.participants }, conversationRef), collection: () => ({ doc: () => messageRef }) };
@@ -25,7 +25,13 @@ function fixture(mode, extra = {}) {
         if (state.receipts.has(ref.uid)) throw new Error('ALREADY_EXISTS');
         state.receipts.set(ref.uid, data);
       },
-      update: (ref, patch) => { for (const [key, value] of Object.entries(patch)) { const field = key.split('.')[1]; const old = state.message.viewSettings[field]; state.message.viewSettings[field] = value?.increment ? (old || 0) + value.increment : value?.union ? [...(old || []), value.union] : value; } },
+      update: (ref, patch) => {
+        if (ref.kind === 'receipt') {
+          state.receipts.set(ref.uid, { ...(state.receipts.get(ref.uid) || {}), ...patch });
+          return;
+        }
+        for (const [key, value] of Object.entries(patch)) { const field = key.split('.')[1]; const old = state.message.viewSettings[field]; state.message.viewSettings[field] = value?.increment ? (old || 0) + value.increment : value?.union ? [...(old || []), value.union] : value; }
+      },
     })); queue = job; return job;
   } };
   class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -38,7 +44,7 @@ function fixture(mode, extra = {}) {
 }
 test('Concurrent limited-view opens cannot overspend the global view budget', async () => {
   const f = fixture('multi_view', { maxViews: 2 });
-  const responses = await Promise.all(Array.from({ length: 8 }, () => f.open('viewer')));
+  const responses = await Promise.all(Array.from({ length: 8 }, (_, i) => f.open(`viewer${i}`)));
   assert.equal(responses.filter(r => r.status === 200).length, 2); assert.equal(f.state.message.viewSettings.viewCount, 2);
   assert.equal(responses.filter(r => r.status === 410).length, 6);
 });
