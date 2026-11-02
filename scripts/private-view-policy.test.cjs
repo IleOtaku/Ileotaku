@@ -21,7 +21,10 @@ function fixture(mode, extra = {}) {
   const db = { collection: () => ({ doc: () => conversationRef }), runTransaction(operation) {
     const job = queue.catch(() => {}).then(() => operation({
       get: async ref => ref.kind === 'message' ? snapshot(state.message, messageRef) : ref.kind === 'receipt' ? snapshot(state.receipts.get(ref.uid), ref) : snapshot({ participants: state.participants }, conversationRef),
-      set: (ref, data) => state.receipts.set(ref.uid, data),
+      create: (ref, data) => {
+        if (state.receipts.has(ref.uid)) throw new Error('ALREADY_EXISTS');
+        state.receipts.set(ref.uid, data);
+      },
       update: (ref, patch) => { for (const [key, value] of Object.entries(patch)) { const field = key.split('.')[1]; const old = state.message.viewSettings[field]; state.message.viewSettings[field] = value?.increment ? (old || 0) + value.increment : value?.union ? [...(old || []), value.union] : value; } },
     })); queue = job; return job;
   } };
