@@ -8,6 +8,7 @@ import {
   WHITE_VERIFICATION_DAYS,
   WHITE_VERIFICATION_PRICE_COINS,
 } from "@/lib/catalog";
+import { coinWalletPatch, spendCoinWallet } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -68,8 +69,9 @@ export async function POST(request: Request) {
       if (balance < price) throw new Error("INSUFFICIENT_COINS");
 
       const now = new Date();
-      const balanceAfter = balance - price;
-      const patch: Record<string, unknown> = { coins: balanceAfter };
+      const walletAfter = spendCoinWallet(user, price);
+      const balanceAfter = walletAfter.total;
+      const patch: Record<string, unknown> = coinWalletPatch(walletAfter);
       let description: string;
       let category: string;
 
@@ -117,6 +119,7 @@ export async function POST(request: Request) {
         balanceAfter,
         description,
         category,
+        cashEligibleCoins: walletAfter.paidSpent,
         serverVerified: true,
         createdAt: now.toISOString(),
       });

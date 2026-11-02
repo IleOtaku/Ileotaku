@@ -7,6 +7,7 @@
     "build": "cross-env NEXT_TELEMETRY_DISABLED=1 next build",
     "start": "next start",
     "lint": "eslint .",
+    "test:coin-provenance": "node scripts/test-coin-provenance.cjs",
     "seed:admin": "node scripts/seed-admin.js"
   },
   "dependencies": {
@@ -20,7 +21,7 @@
     "livekit-client": "^2.22.3",
     "livekit-server-sdk": "^2.19.1",
     "lucide-react": "^1.41.0",
-    "next": "16.4.0",
+    "next": "16.4.4",
     "next-intl": "^4.14.8",
     "react": "19.2.6",
     "react-dom": "19.2.6",
@@ -35,7 +36,7 @@
     "@types/react-dom": "^19.0.0",
     "cross-env": "^10.1.0",
     "eslint": "^9.0.0",
-    "eslint-config-next": "16.4.0",
+    "eslint-config-next": "16.4.4",
     "firebase-admin": "^14.3.0",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
@@ -46,6 +47,7 @@
       "jwks-rsa": "3.2.2"
     },
     "source-map-js": "1.2.2",
-    "@grpc/grpc-js": "1.14.6"
+    "@grpc/grpc-js": "1.14.6",
+    "re2js": "2.8.7"
   }
 }

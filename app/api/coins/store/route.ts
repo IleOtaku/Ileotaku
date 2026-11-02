@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { coinWalletPatch, creditMixedCoins, spendCoinWallet } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -65,9 +66,10 @@ export async function POST(request: Request) {
       if (typeof balance !== "number" || !Number.isFinite(balance) || balance < cost) {
         throw new HttpError(402, "Not enough coins for this purchase.");
       }
-      const nextBalance = Math.round((balance - cost) * 10) / 10;
+      const walletAfter = spendCoinWallet(user, cost);
+      const nextBalance = walletAfter.total;
       const nowIso = new Date(now).toISOString();
-      tx.update(userRef, { coins: nextBalance });
+      tx.update(userRef, coinWalletPatch(walletAfter));
       if (body.item === "sticker_pack" && purchasedRef && packRef) {
         tx.create(purchasedRef, { addedAt: nowIso, purchasedWithCoins: cost });
         tx.update(packRef, { downloads: FieldValue.increment(1) });
@@ -79,17 +81,20 @@ export async function POST(request: Request) {
       }
       tx.create(userRef.collection("transactions").doc(), {
         userId: caller.uid, type: "spend", amount: -cost, balanceAfter: nextBalance,
-        description, category, serverVerified: true, createdAt: nowIso,
+        description, category, cashEligibleCoins: walletAfter.paidSpent,
+        serverVerified: true, createdAt: nowIso,
       });
       if (creatorRef && creatorSnap?.exists && creatorCredit > 0) {
-        const creatorBalance = Number(creatorSnap.data()?.coins ?? 0);
-        if (!Number.isFinite(creatorBalance)) throw new HttpError(409, "Invalid creator balance.");
-        const credited = Math.round((creatorBalance + creatorCredit) * 10) / 10;
-        tx.update(creatorRef, { coins: credited });
+        const sellerWallet = creditMixedCoins(creatorSnap.data()!, creatorCredit,
+          Math.round(walletAfter.paidSpent * 0.7 * 10) / 10);
+        const credited = sellerWallet.total;
+        tx.update(creatorRef, coinWalletPatch(sellerWallet));
         tx.create(creatorRef.collection("transactions").doc(), {
           userId: creatorRef.id, type: "reward", amount: creatorCredit,
           balanceAfter: credited, description: "Sticker pack sale",
-          category: "sticker_sale", serverVerified: true, createdAt: nowIso,
+          category: "sticker_sale",
+          cashEligibleCoins: Math.round(walletAfter.paidSpent * 0.7 * 10) / 10,
+          serverVerified: true, createdAt: nowIso,
         });
       }
       return { success: true, balance: nextBalance };

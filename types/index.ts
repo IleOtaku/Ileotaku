@@ -11,6 +11,9 @@ export interface UserProfile {
   role: UserRole;
   tier: SubscriptionTier;
   coins: number;
+  /** Server-maintained provenance buckets; legacy balances are treated as promotional until reconciled. */
+  paidCoins?: number;
+  bonusCoins?: number;
   favorites: string[];
   following: string[];
   /** UIDs of users who follow this profile — the inverse edge of `following`. */
@@ -637,6 +640,8 @@ export interface CoinTransaction {
    * (coin-pack purchases, Platinum subscriptions) — the finance dashboard's revenue figures
    * sum this field rather than `amount`, which is coin-denominated. */
   amountNGN?: number;
+  /** Portion of this coin transaction traceable to verified Paystack-funded coins. */
+  cashEligibleCoins?: number;
   /** Paystack's transaction reference, when this entry came from a real charge. */
   paystackRef?: string;
   createdAt: string;

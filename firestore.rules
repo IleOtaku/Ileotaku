@@ -119,6 +119,8 @@ service cloud.firestore {
         && p.get('tier', 'free') == 'free'
         && p.get('role', 'reader') == 'reader'
         && p.get('coins', 0) == 0
+        && p.get('paidCoins', 0) == 0
+        && p.get('bonusCoins', 0) == 0
         && p.get('lastRouletteSpin', null) == null
         && p.get('streakDays', []).size() == 0
         && p.get('referralCode', null) == null
@@ -153,6 +155,10 @@ service cloud.firestore {
         // Direct user coin writes are prohibited; every credit and spend has
         // moved to authenticated Admin SDK transactions.
         && next.get('coins', 0) == prev.get('coins', 0)
+        // Coin provenance is server-owned just like the aggregate coin balance.
+        // A client must never be able to relabel promotional coins as paid coins.
+        && next.get('paidCoins', 0) == prev.get('paidCoins', 0)
+        && next.get('bonusCoins', 0) == prev.get('bonusCoins', 0)
         // Referral codes and rewards are only issued by authenticated server
         // transactions; client writes may not forge codes or referral counts.
         && next.get('referralCode', null) == prev.get('referralCode', null)

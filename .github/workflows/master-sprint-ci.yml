@@ -56,6 +56,7 @@ jobs:
           node scripts/test-launch-hardening.cjs
           node scripts/test-paystack-webhook-recovery.cjs
           node scripts/test-paystack-settlement-behavior.cjs
+          node scripts/test-coin-provenance.cjs
           node scripts/test-paystack-webhook-behavior.cjs
           node --test scripts/*.test.cjs
           node scripts/test-reader-username-dm-polish.cjs

@@ -3,6 +3,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { NotificationType } from "@/types";
 import { CREATOR_SPLITS } from "@/lib/earningsConfig";
+import { coinWalletPatch, creditMixedCoins, spendCoinWallet } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -74,14 +75,15 @@ export async function POST(request: Request) {
 
       const sender = senderSnap.data()!;
       const creator = creatorSnap.data()!;
-      if ((sender.coins ?? 0) < coins) throw new Error("INSUFFICIENT_BALANCE");
-
+      const senderWallet = spendCoinWallet(sender, coins);
       const creatorShare = Math.round(coins * CREATOR_SPLITS.tips * 100) / 100;
-      const senderBalance = sender.coins - coins;
-      const creatorBalance = (creator.coins ?? 0) + creatorShare;
+      const cashEligibleCoins = Math.round(senderWallet.paidSpent * CREATOR_SPLITS.tips * 100) / 100;
+      const creatorWallet = creditMixedCoins(creator, creatorShare, cashEligibleCoins);
+      const senderBalance = senderWallet.total;
+      const creatorBalance = creatorWallet.total;
 
-      tx.update(senderRef, { coins: senderBalance });
-      tx.update(creatorRef, { coins: creatorBalance });
+      tx.update(senderRef, coinWalletPatch(senderWallet));
+      tx.update(creatorRef, coinWalletPatch(creatorWallet));
 
       // Missing Features sprint, Part 8: tipping on feed posts — a post-scoped tip also bumps
       // that post's own visible tip counter, inside the same transaction as the money movement.
@@ -97,6 +99,7 @@ export async function POST(request: Request) {
         balanceAfter: senderBalance,
         description: `Tipped ${creator.displayName ?? "a creator"}`,
         category: "tip",
+        cashEligibleCoins: senderWallet.paidSpent,
         serverVerified: true,
         ...(mangaId ? { relatedMangaId: mangaId } : {}),
         createdAt: now,
@@ -108,6 +111,7 @@ export async function POST(request: Request) {
         balanceAfter: creatorBalance,
         description: `Tip received from ${sender.displayName ?? "a reader"}`,
         category: "tip",
+        cashEligibleCoins,
         serverVerified: true,
         ...(mangaId ? { relatedMangaId: mangaId } : {}),
         createdAt: now,

@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { ROULETTE_SEGMENT_VALUES } from "@/lib/catalog";
+import { coinWalletPatch, creditBonusCoins } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -53,8 +54,9 @@ export async function POST(request: Request) {
         }
         const segmentIndex = randomInt(ROULETTE_SEGMENT_VALUES.length);
         const coins = ROULETTE_SEGMENT_VALUES[segmentIndex];
-        const nextBalance = Math.round((balance + coins) * 10) / 10;
-        tx.update(userRef, { coins: nextBalance, lastRouletteSpin: today });
+        const walletAfter = creditBonusCoins(profile, coins);
+        const nextBalance = walletAfter.total;
+        tx.update(userRef, { ...coinWalletPatch(walletAfter), lastRouletteSpin: today });
         tx.create(userRef.collection("transactions").doc(), {
           userId: caller.uid, type: "reward", category: "roulette", amount: coins,
           balanceAfter: nextBalance, description: "Daily roulette spin",
@@ -71,9 +73,10 @@ export async function POST(request: Request) {
       const streakDays = consecutive ? [...priorDays, today] : [today];
       const streakCount = streakDays.length;
       const bonusAwarded = streakCount === 7 ? 10 : streakCount === 30 ? 50 : 0;
-      const nextBalance = balance + bonusAwarded;
+      const walletAfter = bonusAwarded > 0 ? creditBonusCoins(profile, bonusAwarded) : null;
+      const nextBalance = walletAfter?.total ?? balance;
       tx.update(userRef, {
-        streakDays, ...(bonusAwarded > 0 ? { coins: nextBalance } : {}),
+        streakDays, ...(walletAfter ? coinWalletPatch(walletAfter) : {}),
       });
       if (bonusAwarded > 0) {
         tx.create(userRef.collection("transactions").doc(), {

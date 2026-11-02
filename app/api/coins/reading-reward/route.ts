@@ -1,4 +1,5 @@
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { coinWalletPatch, creditBonusCoins } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -91,9 +92,10 @@ export async function POST(request: Request) {
       const newRewards = pending.filter((_item, i) => !existing[i].exists);
       if (newRewards.length === 0) return { success: true, rewarded: 0 };
       const amount = newRewards.reduce((sum, item) => sum + item.coins, 0);
-      const newBalance = Math.round((balance + amount) * 10) / 10;
+      const walletAfter = creditBonusCoins(user, amount);
+      const newBalance = walletAfter.total;
       const at = new Date().toISOString();
-      tx.update(userRef, { coins: newBalance });
+      tx.update(userRef, coinWalletPatch(walletAfter));
       for (const item of newRewards) {
         tx.create(item.ref, { coins: item.coins, claimedAt: at, serverVerified: true });
       }

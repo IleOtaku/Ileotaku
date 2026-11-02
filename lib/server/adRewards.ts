@@ -13,6 +13,7 @@
 import { FieldValue, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { AD_CONFIG, PLATINUM_BURSTS_PER_DAY, drawCoinReward, type AdPurpose, type AdStatus } from "@/lib/adConfig";
 import { HttpError, adminDb } from "./firebaseAdmin";
+import { coinWalletPatch, creditBonusCoins } from "./coinWallet";
 
 const SESSION_MAX_AGE_MS = 10 * 60_000;
 
@@ -139,8 +140,9 @@ export async function claimAd(uid: string, sessionId: string): Promise<ClaimResu
 
     if (purpose === "coins") {
       const coins = drawCoinReward();
-      const balance = (typeof profile.coins === "number" ? profile.coins : 0) + coins;
-      tx.update(userRef, { coins: balance });
+      const walletAfter = creditBonusCoins(profile, coins);
+      const balance = walletAfter.total;
+      tx.update(userRef, coinWalletPatch(walletAfter));
       tx.set(userRef.collection("transactions").doc(), {
         userId: uid,
         type: "reward",

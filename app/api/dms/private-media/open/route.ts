@@ -102,7 +102,11 @@ export async function POST(request: Request) {
         throw new HttpError(410, "This media has expired or its view limit was reached.");
       if (!isSender) {
         const stamp = new Date(now).toISOString();
-        tx.set(receipt, { viewerUid: caller.uid, viewedAt: stamp, conversationId: body.conversationId });
+        const receiptData = { viewerUid: caller.uid, viewedAt: stamp, conversationId: body.conversationId };
+        // Daily-view links may be opened again after their cooldown. Create the
+        // first receipt atomically, then refresh an existing eligible receipt.
+        if (viewed.exists) tx.update(receipt, { viewedAt: stamp });
+        else tx.create(receipt, receiptData);
         tx.update(msgRef, {
           "viewSettings.viewCount": FieldValue.increment(1),
           "viewSettings.viewedBy": FieldValue.arrayUnion({ uid: caller.uid, viewedAt: stamp }),
