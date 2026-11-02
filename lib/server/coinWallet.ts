@@ -39,7 +39,7 @@ export function readCoinWallet(profile: Record<string, unknown>): CoinWallet {
 export function spendCoinWallet(profile: Record<string, unknown>, amount: number): CoinSpend {
   const wallet = readCoinWallet(profile);
   if (!Number.isFinite(amount) || amount <= 0 || wallet.total + 0.0001 < amount) {
-    throw new Error("INSUFFICIENT_COIN_BALANCE");
+    throw new Error("INSUFFICIENT_BALANCE");
   }
   // Spend promotional coins first so they cannot be converted into creator cash by
   // simply leaving purchased coins untouched while spending rewards.
