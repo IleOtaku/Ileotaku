@@ -1,7 +1,7 @@
 import "server-only";
 import { adminDb } from "@/lib/server/firebaseAdmin";
 import { COIN_PACKS, PLATINUM_PLANS, WHITE_VERIFICATION_DAYS, WHITE_VERIFICATION_PRICE_NGN } from "@/lib/catalog";
-import { creditMixedCoins, coinWalletPatch, readCoinWallet } from "@/lib/server/coinWallet";
+import { creditMixedCoins, coinWalletPatch } from "@/lib/server/coinWallet";
 
 interface PaystackVerifyResponse {
   data?: {
