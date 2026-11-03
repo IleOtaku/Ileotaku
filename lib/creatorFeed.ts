@@ -100,17 +100,20 @@ const POST_DEFAULTS = {
 
 function toPost(d: QueryDocumentSnapshot<DocumentData>): CreatorPost {
   const data = d.data();
+  const safeCount = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
   return {
     ...POST_DEFAULTS,
-    // Older posts counted views via the `views` field only — fold it into viewCount so an
-    // old post doesn't read as having zero views just because it predates this sprint.
-    viewCount: (data.viewCount as number | undefined) ?? (data.views as number | undefined) ?? 0,
-    // Sprint "Polish-2" Part 8 renamed `profileVisits` to `profileVisitsFromPost` — fold the old
-    // key in the same way, so a post's already-accumulated count survives the rename.
-    profileVisitsFromPost:
-      (data.profileVisitsFromPost as number | undefined) ?? (data.profileVisits as number | undefined) ?? 0,
-    id: d.id,
     ...data,
+    id: d.id,
+    // The raw document used to be spread AFTER these fallbacks, overwriting the normalized
+    // values with stale zeroes. Prefer the highest valid legacy/current count until old fields
+    // have naturally aged out.
+    viewCount: Math.max(safeCount(data.viewCount), safeCount(data.views)),
+    profileVisitsFromPost: Math.max(
+      safeCount(data.profileVisitsFromPost),
+      safeCount(data.profileVisits)
+    ),
   } as CreatorPost;
 }
 
