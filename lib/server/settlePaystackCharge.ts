@@ -7,6 +7,8 @@ interface PaystackVerifyResponse {
   data?: {
     status?: string;
     amount?: number;
+    requested_amount?: number;
+    fees?: number | null;
     currency?: string;
     metadata?: Record<string, unknown>;
   };
@@ -93,7 +95,30 @@ export async function settlePaystackReference(uid: string, reference: string): P
   if (verified.currency !== "NGN") throw new SettlementError(400, "Invalid payment currency.");
   const entitlement = resolveEntitlement(metadata);
   if (!entitlement) throw new SettlementError(400, "Unknown paid product.");
-  if (verified.amount !== entitlement.expectedNGN * 100) throw new SettlementError(400, "Payment amount does not match product.");
+  // Paystack can pass processing fees to the customer. In that case:
+  // requested_amount is the product price, fees is the extra processing fee,
+  // and amount is the customer's total debit. Never compare the total debit
+  // directly with our catalogue price, and never trust the requested amount
+  // without reconciling the total against the reported fee.
+  const expectedKobo = entitlement.expectedNGN * 100;
+  if (typeof verified.requested_amount === "number") {
+    const requestedAmount = verified.requested_amount;
+    const fees = verified.fees ?? 0;
+    if (
+      !Number.isSafeInteger(requestedAmount) ||
+      requestedAmount !== expectedKobo ||
+      !Number.isSafeInteger(fees) ||
+      fees < 0 ||
+      !Number.isSafeInteger(verified.amount) ||
+      verified.amount !== requestedAmount + fees
+    ) {
+      throw new SettlementError(400, "Payment amount does not match product.");
+    }
+  } else if (verified.amount !== expectedKobo) {
+    // Older/alternate Paystack responses may omit requested_amount. Preserve
+    // the original strict check rather than guessing how fees were applied.
+    throw new SettlementError(400, "Payment amount does not match product.");
+  }
 
   const db = adminDb();
   const chargeRef = db.collection("paystackCharges").doc(reference);
