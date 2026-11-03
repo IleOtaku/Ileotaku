@@ -150,6 +150,7 @@ export async function claimAd(uid: string, sessionId: string): Promise<ClaimResu
         balanceAfter: balance,
         description: "Watched an ad",
         category: "ad_reward",
+        serverVerified: true,
         createdAt: new Date().toISOString(),
       });
       next.coinAds = (d.coinAds ?? 0) + 1;
