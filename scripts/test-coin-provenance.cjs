@@ -52,6 +52,28 @@ assert.deepEqual({ ...referral }, { total: 55, paid: 20, bonus: 35 });
 const tipped = creditMixedCoins({ coins: 10, paidCoins: 10, bonusCoins: 0 }, 8.5, 4.25);
 assert.deepEqual({ ...tipped }, { total: 18.5, paid: 14.25, bonus: 4.25 });
 
+
+const clientSource = fs.readFileSync("lib/coinBalances.ts", "utf8");
+const clientCompiled = ts.transpileModule(clientSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const clientModule = { exports: {} };
+vm.runInNewContext(clientCompiled, { module: clientModule, exports: clientModule.exports });
+const { getCoinBalances } = clientModule.exports;
+
+assert.deepEqual(
+  { ...getCoinBalances({ coins: 180, paidCoins: 50, bonusCoins: 130 }) },
+  { purchased: 50, phantom: 130 }
+);
+assert.deepEqual(
+  { ...getCoinBalances({ coins: 120 }) },
+  { purchased: 0, phantom: 120 }
+);
+assert.deepEqual(
+  { ...getCoinBalances({ coins: 100, paidCoins: 70, bonusCoins: 10 }) },
+  { purchased: 0, phantom: 100 }
+);
+
 const inconsistent = readCoinWallet({ coins: 100, paidCoins: 70, bonusCoins: 10 });
 assert.deepEqual({ ...inconsistent }, { total: 100, paid: 0, bonus: 100 });
 
