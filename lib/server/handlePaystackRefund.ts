@@ -1,0 +1,114 @@
+import "server-only";
+import { createHash } from "crypto";
+import { adminDb } from "@/lib/server/firebaseAdmin";
+
+export type PaystackRefundEvent = {
+  id?: number | string;
+  status?: string;
+  transaction_reference?: string;
+  refund_reference?: string | null;
+  amount?: number | string;
+  currency?: string;
+};
+
+const ACTIVE_REFUND_STATES = new Set(["pending", "processing", "needs-attention"]);
+const TERMINAL_REFUND_STATES = new Set(["failed", "processed"]);
+
+/**
+ * Records Paystack refund lifecycle events idempotently.
+ *
+ * A completed refund is deliberately NOT auto-debited from a fungible wallet:
+ * coins may already have been spent and may have generated creator liabilities.
+ * Instead, Purchased Coin spending is frozen and the account is flagged for
+ * an evidence-based admin reconciliation. Phantom Coin spending is unaffected.
+ */
+export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Promise<{
+  recorded: boolean;
+  matched: boolean;
+  reviewRequired: boolean;
+}> {
+  const reference = typeof event.transaction_reference === "string" ? event.transaction_reference : "";
+  const status = typeof event.status === "string" ? event.status.toLowerCase() : "";
+  const amount = typeof event.amount === "string" || typeof event.amount === "number" ? Number(event.amount) : NaN;
+  const currency = typeof event.currency === "string" ? event.currency : "";
+
+  if (!/^[A-Za-z0-9_.-]{6,160}$/.test(reference) ||
+      (!ACTIVE_REFUND_STATES.has(status) && !TERMINAL_REFUND_STATES.has(status)) ||
+      !Number.isSafeInteger(amount) || amount <= 0 || currency !== "NGN") {
+    return { recorded: false, matched: false, reviewRequired: false };
+  }
+
+  const identity = event.id != null ? String(event.id)
+    : event.refund_reference ? event.refund_reference
+    : `${reference}:${amount}`;
+  const refundId = createHash("sha256").update(`${reference}:${identity}`).digest("hex");
+  const db = adminDb();
+  const chargeRef = db.collection("paystackCharges").doc(reference);
+  const refundRef = db.collection("paystackRefunds").doc(refundId);
+
+  return db.runTransaction(async (tx) => {
+    const [chargeSnap, refundSnap] = await Promise.all([tx.get(chargeRef), tx.get(refundRef)]);
+    const charge = chargeSnap.exists ? chargeSnap.data() ?? {} : {};
+    const prior = refundSnap.exists ? refundSnap.data() ?? {} : {};
+    const isCoinPurchase = chargeSnap.exists && charge.kind === "coins" && typeof charge.uid === "string";
+    const userRef = isCoinPurchase ? db.collection("users").doc(charge.uid as string) : null;
+    const userSnap = userRef ? await tx.get(userRef) : null;
+    const user = userSnap?.exists ? userSnap.data() ?? {} : {};
+
+    const priorStatus = typeof prior.status === "string" ? prior.status : "";
+    const alreadyTerminal = TERMINAL_REFUND_STATES.has(priorStatus);
+    if (alreadyTerminal) {
+      return {
+        recorded: false,
+        matched: isCoinPurchase,
+        reviewRequired: user.coinRefundReviewRequired === true,
+      };
+    }
+
+    let holdCount = Number.isSafeInteger(user.coinRefundHoldCount) && Number(user.coinRefundHoldCount) >= 0
+      ? Number(user.coinRefundHoldCount) : 0;
+    let holdApplied = prior.holdApplied === true;
+    let reviewRequired = user.coinRefundReviewRequired === true;
+
+    if (isCoinPurchase) {
+      if ((ACTIVE_REFUND_STATES.has(status) || status === "processed") && !holdApplied) {
+        holdCount += 1;
+        holdApplied = true;
+      }
+      if (status === "failed" && holdApplied) {
+        holdCount = Math.max(0, holdCount - 1);
+        holdApplied = false;
+      }
+      if (status === "processed") reviewRequired = true;
+
+      tx.update(userRef!, {
+        coinRefundHoldCount: holdCount,
+        coinRefundHold: holdCount > 0 || reviewRequired,
+        coinRefundReviewRequired: reviewRequired,
+      });
+      tx.update(chargeRef, {
+        refundStatus: status,
+        refundAmountKobo: amount,
+        refundCurrency: currency,
+        refundUpdatedAt: new Date().toISOString(),
+        ...(status === "processed" ? { refundReviewRequired: true } : {}),
+      });
+    }
+
+    tx.set(refundRef, {
+      refundId,
+      transactionReference: reference,
+      refundReference: event.refund_reference ?? null,
+      status,
+      amountKobo: amount,
+      currency,
+      matched: isCoinPurchase,
+      holdApplied,
+      ...(isCoinPurchase ? { uid: charge.uid } : {}),
+      updatedAt: new Date().toISOString(),
+      ...(status === "processed" ? { reconciliationRequired: isCoinPurchase } : {}),
+    }, { merge: true });
+
+    return { recorded: true, matched: isCoinPurchase, reviewRequired };
+  });
+}
