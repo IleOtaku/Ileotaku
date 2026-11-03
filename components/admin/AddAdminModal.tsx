@@ -69,21 +69,27 @@ export default function AddAdminModal({ open, onClose }: AddAdminModalProps) {
       setAdmins((prev) => [...prev.filter((a) => a.uid !== found.uid), { ...found, isAdmin: true, adminType: role }]);
       setFound(undefined);
       setEmail("");
-    } catch {
-      toast.error("Couldn't grant this role.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't grant this role.");
     } finally {
       setConfirming(false);
     }
   }
 
   async function handleRemove(uid: string) {
+    const target = admins.find((a) => a.uid === uid);
+    if (!target || !target.adminType || target.adminType === "super") {
+      toast.error("Super-admin accounts must be managed through Super-admin appointments.");
+      return;
+    }
+    if (!window.confirm(`Remove admin access from ${target.displayName || target.email || uid}?`)) return;
     setRemovingUid(uid);
     try {
       await removeAdminRole(uid);
       setAdmins((prev) => prev.filter((a) => a.uid !== uid));
       toast.success("Admin access removed.");
-    } catch {
-      toast.error("Couldn't remove this admin.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't remove this admin.");
     } finally {
       setRemovingUid(null);
     }
@@ -164,7 +170,8 @@ export default function AddAdminModal({ open, onClose }: AddAdminModalProps) {
                 <button
                   type="button"
                   onClick={() => handleRemove(a.uid)}
-                  disabled={removingUid === a.uid}
+                  disabled={removingUid === a.uid || !a.adminType || a.adminType === "super"}
+                  title={!a.adminType || a.adminType === "super" ? "Manage Super Admins in Super-admin appointments" : "Remove admin access"}
                   aria-label={`Remove ${a.displayName}'s admin access`}
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-clay2 hover:bg-bg4 disabled:opacity-50"
                 >

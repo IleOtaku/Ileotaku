@@ -59,6 +59,7 @@ import {
 } from "@/types";
 import { logError } from "./errorLogger";
 import { auth, db } from "./firebase";
+import { authenticatedJson } from "./apiClient";
 import { getAllUsers, getUserProfile } from "./firestore";
 import { createNotification, sendPushToUser } from "./notifications";
 import { deleteWork } from "./publishedSeries";
@@ -167,28 +168,15 @@ export async function verifyPublisher(uid: string): Promise<void> {
   await verificationRequest("/api/admin/verification", { targetUid: uid, action: "grant", verifiedType: "publisher" });
 }
 
+/** Admin role changes are privileged server operations. Firestore client rules intentionally
+ * reject writes to isAdmin/adminType, so both granting and revoking go through the authenticated
+ * Super Admin API and are recorded in the server-side adminRoleAudit collection. */
 export async function addAdminRole(uid: string, adminType: AdminType): Promise<void> {
-  await updateUser(uid, { isAdmin: true, adminType });
+  await authenticatedJson("/api/admin/roles", { targetUid: uid, action: "grant", adminType });
 }
 
-/** Beta feedback bug: "Remove admin doesnt work." updateUser() spreads its patch straight into
- * Firestore's updateDoc(), which THROWS on a literal `undefined` field value (`adminType:
- * undefined` here) rather than clearing it — every call to this failed outright. deleteField()
- * is Firestore's actual sentinel for "remove this field", same as unbanUser/liftSuspension above
- * already use for suspendedUntil — calls updateDoc directly (bypassing updateUser's
- * Partial<UserProfile> signature, which can't type a FieldValue sentinel) for the same reason
- * those two do. */
 export async function removeAdminRole(uid: string): Promise<void> {
-  try {
-    await updateDoc(doc(db, USERS, uid), {
-      isAdmin: false,
-      adminType: deleteField(),
-      updatedAt: new Date().toISOString(),
-    });
-  } catch (error) {
-    await logError(error, { operation: "removeAdminRole", uid });
-    throw error;
-  }
+  await authenticatedJson("/api/admin/roles", { targetUid: uid, action: "remove" });
 }
 
 /** Temporarily suspends an account and notifies the user of the exact date it lifts. */
