@@ -210,7 +210,7 @@ export default function AdminFinanceTab() {
           <p className="font-noto text-sm text-muted">No transactions match &ldquo;{txSearch}&rdquo;.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-left">
+            <table className="w-full min-w-[1040px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-bg4">
                   {["Date", "Type", "Purchased", "Phantom", "Unclassified", "Amount (NGN)", "User", "ID", "Reference"].map((h) => (
@@ -246,6 +246,7 @@ export default function AdminFinanceTab() {
             </table>
           </div>
         )}
+        <p className="mt-3 font-noto text-[11px] text-muted">Purchased = verified Paystack-backed coins. Phantom = promotional and cosmetic currency. Unclassified historical entries are not treated as cash-backed.</p>
       </section>
     </div>
   );
