@@ -72,7 +72,9 @@ export default function Navbar() {
 
   const isPlatinum = profile?.isPlatinum === true;
   const coinBalances = getCoinBalances(profile);
-  const creatorDashboardMode = profile?.isCreator === true || profile?.isPublisher === true;
+  const hidePhantomWalletBalance =
+    profile?.role === "creator" || profile?.isCreator === true ||
+    profile?.isPublisher === true || profile?.isAdmin === true;
   const isAdmin = profile?.isAdmin === true;
   const canModerate = profile?.isCreator === true || isAdmin;
   // profile.photoURL (Firestore, via this same Zustand store) rather than user.photoURL
@@ -140,7 +142,7 @@ export default function Navbar() {
               <span className="flex items-center gap-1.5 text-gold2">
                 <Coins className="h-3.5 w-3.5" /> Purchased: {coinBalances.purchased.toLocaleString()}
               </span>
-              {!creatorDashboardMode && (
+              {!hidePhantomWalletBalance && (
                 <span className="pl-5 text-muted">Phantom: {coinBalances.phantom.toLocaleString()}</span>
               )}
             </Link>
