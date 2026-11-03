@@ -228,17 +228,9 @@ export async function searchPublishedWorks(
  * analytics point, not a broken page. */
 export async function incrementSeriesReads(workId: string): Promise<void> {
   try {
-    // publishedSeries.totalReads is the canonical public counter. Mirror the same atomic
-    // increment to creatorWorks.views because the Creator Studio's legacy Works cards and
-    // lifetime summary still read that field.
+    // publishedSeries.totalReads is the canonical counter used by public cards and
+    // joined into Creator Studio through subscribeToCreatorWorks().
     await updateDoc(doc(db, PUBLISHED_SERIES, workId), { totalReads: increment(1) });
-    try {
-      await updateDoc(doc(db, "creatorWorks", workId), { views: increment(1) });
-    } catch (mirrorError) {
-      // The published-series counter remains canonical; a missing legacy dashboard mirror
-      // must never prevent daily analytics from recording the read.
-      await logError(mirrorError, { operation: "incrementSeriesReads.legacyMirror", workId });
-    }
     bumpDailyReads(workId);
   } catch (error) {
     await logError(error, { operation: "incrementSeriesReads", workId });
