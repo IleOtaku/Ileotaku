@@ -58,18 +58,20 @@ export async function POST(request: Request) {
 
   const db = getFirestore();
   const userRef = db.collection("users").doc(uid);
+  const walletControlRef = db.collection("coinWalletControls").doc(uid);
 
   try {
     await db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
+      const [snap, walletControlSnap] = await Promise.all([tx.get(userRef), tx.get(walletControlRef)]);
       if (!snap.exists) throw new Error("NO_PROFILE");
       const user = snap.data()!;
+      const walletProfile = { ...user, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
 
       const purchasedBalance = readCoinWallet(user).paid;
       if (purchasedBalance < price) throw new Error("INSUFFICIENT_PAID_COINS");
 
       const now = new Date();
-      const walletAfter = spendPurchasedCoinWallet(user, price);
+      const walletAfter = spendPurchasedCoinWallet(walletProfile, price);
       const balanceAfter = walletAfter.total;
       const patch: Record<string, unknown> = coinWalletPatch(walletAfter);
       let description: string;
