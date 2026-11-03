@@ -9,7 +9,7 @@ const compiled = ts.transpileModule(source, {
 }).outputText;
 const moduleObject = { exports: {} };
 vm.runInNewContext(compiled, { module: moduleObject, exports: moduleObject.exports });
-const { readCoinWallet, spendCoinWallet, creditBonusCoins, creditMixedCoins, coinWalletPatch } = moduleObject.exports;
+const { readCoinWallet, spendPurchasedCoinWallet, spendPhantomCoinWallet, creditBonusCoins, creditMixedCoins, coinWalletPatch } = moduleObject.exports;
 
 const legacy = readCoinWallet({ coins: 120 });
 assert.deepEqual({ ...legacy }, { total: 120, paid: 0, bonus: 120 });
@@ -18,19 +18,33 @@ const purchased = creditMixedCoins({ coins: 120 }, 60, 50);
 assert.deepEqual({ ...purchased }, { total: 180, paid: 50, bonus: 130 });
 assert.deepEqual({ ...coinWalletPatch(purchased) }, { coins: 180, paidCoins: 50, bonusCoins: 130 });
 
-const spentPromoFirst = spendCoinWallet({ coins: 180, paidCoins: 50, bonusCoins: 130 }, 40);
+const spentPhantom = spendPhantomCoinWallet({ coins: 180, paidCoins: 50, bonusCoins: 130 }, 40);
 assert.deepEqual(
-  { total: spentPromoFirst.total, paid: spentPromoFirst.paid, bonus: spentPromoFirst.bonus,
-    paidSpent: spentPromoFirst.paidSpent, bonusSpent: spentPromoFirst.bonusSpent },
+  { total: spentPhantom.total, paid: spentPhantom.paid, bonus: spentPhantom.bonus,
+    paidSpent: spentPhantom.paidSpent, bonusSpent: spentPhantom.bonusSpent },
   { total: 140, paid: 50, bonus: 90, paidSpent: 0, bonusSpent: 40 }
 );
 
-const spentPaidAfterPromo = spendCoinWallet({ coins: 180, paidCoins: 50, bonusCoins: 130 }, 150);
+const spentPurchased = spendPurchasedCoinWallet({ coins: 180, paidCoins: 50, bonusCoins: 130 }, 40);
 assert.deepEqual(
-  { total: spentPaidAfterPromo.total, paid: spentPaidAfterPromo.paid, bonus: spentPaidAfterPromo.bonus,
-    paidSpent: spentPaidAfterPromo.paidSpent, bonusSpent: spentPaidAfterPromo.bonusSpent },
-  { total: 30, paid: 30, bonus: 0, paidSpent: 20, bonusSpent: 130 }
+  { total: spentPurchased.total, paid: spentPurchased.paid, bonus: spentPurchased.bonus,
+    paidSpent: spentPurchased.paidSpent, bonusSpent: spentPurchased.bonusSpent },
+  { total: 140, paid: 10, bonus: 130, paidSpent: 40, bonusSpent: 0 }
 );
+
+// Neither bucket may borrow from the other, even when the combined balance is sufficient.
+assert.throws(
+  () => spendPurchasedCoinWallet({ coins: 180, paidCoins: 50, bonusCoins: 130 }, 51),
+  /INSUFFICIENT_PAID_BALANCE/
+);
+assert.throws(
+  () => spendPhantomCoinWallet({ coins: 180, paidCoins: 50, bonusCoins: 130 }, 131),
+  /INSUFFICIENT_PHANTOM_BALANCE/
+);
+
+// Spending Phantom Coins never changes the existing purchased balance.
+assert.equal(spentPhantom.paid, 50);
+assert.equal(spentPurchased.bonus, 130);
 
 const referral = creditBonusCoins({ coins: 25, paidCoins: 20, bonusCoins: 5 }, 30);
 assert.deepEqual({ ...referral }, { total: 55, paid: 20, bonus: 35 });
@@ -42,4 +56,4 @@ const inconsistent = readCoinWallet({ coins: 100, paidCoins: 70, bonusCoins: 10 
 assert.deepEqual({ ...inconsistent }, { total: 100, paid: 0, bonus: 100 });
 
 assert.throws(() => spendCoinWallet({ coins: 10 }, 11), /INSUFFICIENT_BALANCE/);
-console.log("Coin provenance wallet tests passed.");
+console.log("Purchased and Phantom coin separation tests passed.");
