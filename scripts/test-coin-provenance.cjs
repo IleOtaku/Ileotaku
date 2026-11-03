@@ -8,7 +8,14 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const moduleObject = { exports: {} };
-vm.runInNewContext(compiled, { module: moduleObject, exports: moduleObject.exports });
+class MockHttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+vm.runInNewContext(compiled, {
+  module: moduleObject, exports: moduleObject.exports, Math, Number, Error,
+  require(id) {
+    if (id === "./firebaseAdmin") return { HttpError: MockHttpError };
+    throw new Error("Unexpected wallet dependency: " + id);
+  },
+});
 const { readCoinWallet, spendPurchasedCoinWallet, spendPhantomCoinWallet, creditBonusCoins, creditMixedCoins, coinWalletPatch } = moduleObject.exports;
 
 const legacy = readCoinWallet({ coins: 120 });
