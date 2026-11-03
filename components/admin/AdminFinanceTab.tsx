@@ -14,6 +14,7 @@ import {
 } from "@/lib/admin";
 import { Skeleton } from "@/components/ui";
 import type { EarningsRecord } from "@/types";
+import { getTransactionCoinBreakdown } from "@/lib/coinAccounting";
 
 function BreakdownBar({ label, amount, max, colorClass }: { label: string; amount: number; max: number; colorClass: string }) {
   const pct = max > 0 ? Math.max(2, (amount / max) * 100) : 0;
@@ -212,7 +213,7 @@ export default function AdminFinanceTab() {
             <table className="w-full min-w-[720px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-bg4">
-                  {["Date", "Type", "Amount (NGN)", "User", "ID", "Reference"].map((h) => (
+                  {["Date", "Type", "Purchased", "Phantom", "Unclassified", "Amount (NGN)", "User", "ID", "Reference"].map((h) => (
                     <th key={h} className="p-2.5 font-syne text-[11px] font-semibold uppercase tracking-wide text-muted">
                       {h}
                     </th>
@@ -226,6 +227,9 @@ export default function AdminFinanceTab() {
                       {new Date(t.createdAt).toLocaleDateString()}
                     </td>
                     <td className="p-2.5 font-noto text-xs text-text">{t.category ?? t.type}</td>
+                    <td className="p-2.5 font-noto text-xs text-gold2">{getTransactionCoinBreakdown(t).purchased || "—"}</td>
+                    <td className="p-2.5 font-noto text-xs text-muted">{getTransactionCoinBreakdown(t).phantom || "—"}</td>
+                    <td className="p-2.5 font-noto text-xs text-muted2">{getTransactionCoinBreakdown(t).unclassified || "—"}</td>
                     <td className="p-2.5 font-noto text-xs text-text">
                       {t.amountNGN ? `₦${t.amountNGN.toLocaleString()}` : "—"}
                     </td>
