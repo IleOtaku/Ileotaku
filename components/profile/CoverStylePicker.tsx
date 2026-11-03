@@ -27,8 +27,7 @@ export interface CoverStylePickerProps {
   onClose: () => void;
 }
 
-/** Six-preset picker for the profile banner's background gradient — saves directly to
- * Firestore's `coverStyle` field on the user's profile. */
+/** Profile cover picker. Premium gradients are permanently unlocked with Phantom Coins. */
 export default function CoverStylePicker({ open, onClose }: CoverStylePickerProps) {
   const { user, profile } = useAuth();
   const [saving, setSaving] = useState<CoverStyleId | null>(null);
@@ -83,7 +82,7 @@ export default function CoverStylePicker({ open, onClose }: CoverStylePickerProp
     setSaving(id);
     try {
       if (needsPurchase) {
-        if (getCoinBalances(profile).phantom < style.price!) {
+        if (getCoinBalances(profile).phantom < (style?.price ?? 0)) {
           toast.error("Not enough Phantom Coins for this cover.");
           return;
         }
@@ -145,7 +144,7 @@ export default function CoverStylePicker({ open, onClose }: CoverStylePickerProp
         onCancel={() => setCropFile(null)}
         onConfirm={handlePhotoConfirmed}
       />
-      <p className="mb-2 font-syne text-xs font-semibold uppercase tracking-wide text-muted">Or pick a colour</p>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="font-syne text-xs font-semibold uppercase tracking-wide text-muted">Profile cover styles</p><p className="font-noto text-[10px] text-muted">Premium covers stay unlocked after purchase · {getCoinBalances(profile).phantom.toLocaleString()} Phantom available</p></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {COVER_STYLES.map((style) => (
           <button
