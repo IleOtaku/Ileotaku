@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     const refund = event.data;
     const transactionReference = refund?.transaction_reference;
     const refundStatus = kind.slice("refund.".length);
-    const amountKobo = typeof refund?.amount === "string" && /^\\d+$/.test(refund.amount)
+    const amountKobo = typeof refund?.amount === "string" && /^\d+$/.test(refund.amount)
       ? Number(refund.amount)
       : typeof refund?.amount === "number" ? refund.amount : NaN;
     if (typeof transactionReference !== "string" ||
