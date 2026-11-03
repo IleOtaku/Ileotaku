@@ -105,6 +105,10 @@ async function main() {
   assert.equal(records.get("users/buyer").coins, 75);
   assert.equal(records.get("users/buyer").paidCoins, 50);
   assert.equal(records.get("users/buyer").bonusCoins, 25);
+  assert.equal(records.get("paystackCharges/payment-coins-0001").chargedAmountKobo, 30000);
+  assert.equal(records.get("paystackCharges/payment-coins-0001").coinsCredited, 75);
+  assert.equal(records.get("paystackCharges/payment-coins-0001").paidCoinsCredited, 50);
+  assert.equal(records.get("paystackCharges/payment-coins-0001").bonusCoinsCredited, 25);
   const duplicate = await settlePaystackReference("buyer", "payment-coins-0001");
   assert.equal(duplicate.alreadySettled, true);
   assert.equal(records.get("users/buyer").coins, 75, "Idempotent retry must not credit more coins");
