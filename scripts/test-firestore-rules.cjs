@@ -21,6 +21,7 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
         coins: 10, role: "reader", tier: "free", streakDays: [],
       });
       await setDoc(doc(db,"users","admin"), { isAdmin: true, adminType: "super", coins: 0 });
+      await setDoc(doc(db,"users","refund-locked"), { isAdmin: false, coins: 100, paidCoins: 80, bonusCoins: 20, coinWalletReviewRequired: true, coinWalletReviewReason: "Refund review", billingReviewRequired: true, billingReviewReason: "Billing review", role: "reader", tier: "free" });
       await setDoc(doc(db,"creatorWorks","work"), { creatorId: "creator", status: "published", title: "Demo" });
       await setDoc(doc(db,"creatorWorks","pending-work"), { creatorId: "creator", status: "pending", title: "Private" });
       await setDoc(doc(db,"creatorFeed","poll-security"), {
@@ -62,6 +63,7 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     const reader = env.authenticatedContext("reader").firestore();
     const creator = env.authenticatedContext("creator").firestore();
     const admin = env.authenticatedContext("admin").firestore();
+    const refundLocked = env.authenticatedContext("refund-locked").firestore();
 
     // Creator downgrades and eligibility cannot be bypassed with raw client writes.
     await env.withSecurityRulesDisabled(async ctx => {
@@ -152,6 +154,13 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
 
     await assertFails(updateDoc(doc(reader,"creatorFeed","reader-standard"), { videoResolution:"4k" }));
     await assertSucceeds(updateDoc(doc(platinum,"creatorFeed","platinum-4k"), { videoResolution:"2k" }));
+
+    // A user (and even an admin client) cannot clear server-owned refund locks or forge refund receipts.
+    await assertFails(updateDoc(doc(refundLocked,"users","refund-locked"), { coinWalletReviewRequired: false }));
+    await assertFails(updateDoc(doc(refundLocked,"users","refund-locked"), { billingReviewRequired: false }));
+    await assertFails(updateDoc(doc(admin,"users","refund-locked"), { coinWalletReviewRequired: false }));
+    await assertFails(getDoc(doc(refundLocked,"paystackRefundEvents","forged")));
+    await assertFails(setDoc(doc(refundLocked,"paystackRefundEvents","forged"), { status: "processed" }));
 
     await assertFails(updateDoc(doc(reader,"users","reader"), { coins: 99999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { paidCoins: 99999 }));
