@@ -865,7 +865,7 @@ export interface FinanceSummary {
 export async function getFinanceSummary(): Promise<FinanceSummary> {
   const report = await getVerifiedRevenueReport();
   const { allTimeNGN: totalAllTimeNGN, thisMonthNGN: totalThisMonthNGN,
-    lastMonthNGN: totalLastMonthNGN, coinsNGN, platinumNGN } = report;
+    lastMonthNGN: totalLastMonthNGN, coinsNGN, platinumNGN, otherNGN } = report;
   const percentChange = totalLastMonthNGN === 0
     ? (totalThisMonthNGN > 0 ? 100 : 0)
     : Math.round(((totalThisMonthNGN - totalLastMonthNGN) / totalLastMonthNGN) * 100);
