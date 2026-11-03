@@ -139,7 +139,7 @@ export default function AccountantOverviewTab() {
           <Bar label="Boosts" amount={thisMonth.boostsCoinValueNGN} max={max} color="bg-plat" note="coin value, not cash" />
         </div>
         <p className="mt-4 font-noto text-[11px] text-muted">
-          Revenue counts real money only (coin packs + Platinum + ads). Tips and boosts are coins already paid for, valued here at ₦{COIN_TO_NGN}/coin so you can see where they&apos;re being spent.
+          Revenue counts real money only (coin packs + Platinum + ads). Tips and boosts below include only Purchased Coins with verified cash provenance, valued at ₦{COIN_TO_NGN}/coin. Phantom and unclassified coins are excluded from creator-support and financial totals.
         </p>
       </section>
     </div>
