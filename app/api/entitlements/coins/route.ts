@@ -128,14 +128,16 @@ export async function POST(request: Request) {
     return Response.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "UNKNOWN";
-    const friendly =
-      message === "INSUFFICIENT_PAID_COINS"
+    const locked = message.includes("temporarily locked while a Paystack refund");
+    const friendly = locked
+      ? message
+      : message === "INSUFFICIENT_PAID_COINS"
         ? "Not enough Purchased Coins. Phantom Coins cannot be used for this purchase."
         : message === "ALREADY_ADS_FREE"
           ? "Your Platinum membership already removes ads."
         : message === "NO_PROFILE"
           ? "Couldn't find your account."
           : "Couldn't complete that purchase. Please try again.";
-    return Response.json({ success: false, message: friendly }, { status: 400 });
+    return Response.json({ success: false, message: friendly }, { status: locked ? 423 : 400 });
   }
 }
