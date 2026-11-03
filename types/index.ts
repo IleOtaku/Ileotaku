@@ -644,6 +644,12 @@ export interface CoinTransaction {
   amountNGN?: number;
   /** Portion of this coin transaction traceable to verified Paystack-funded coins. */
   cashEligibleCoins?: number;
+  /** Exact Purchased Coins credited by a verified coin-pack settlement. */
+  paidCoinsCredited?: number;
+  /** Exact Phantom Coins credited as pack bonuses or promotions. */
+  bonusCoinsCredited?: number;
+  /** True only for ledger entries written by trusted server-side settlement routes. */
+  serverVerified?: boolean;
   /** Paystack's transaction reference, when this entry came from a real charge. */
   paystackRef?: string;
   createdAt: string;
