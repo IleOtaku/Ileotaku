@@ -294,7 +294,7 @@ function AdGate({
                 className="flex items-center gap-1.5 rounded-full border border-gold/50 px-4 py-1.5 font-noto text-xs font-semibold text-gold hover:bg-gold/10 disabled:opacity-50"
               >
                 {payingCoins ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Coins className="h-3.5 w-3.5" />}
-                {balance < coinPrice ? `Skip the ads — ${coinPrice} 🪙 (you have ${balance})` : `Skip the ads — unlock for ${coinPrice} 🪙`}
+                {balance < coinPrice ? `Skip ads — ${coinPrice} Purchased Coins (you have ${balance})` : `Skip ads — unlock for ${coinPrice} Purchased Coins`}
               </button>
             )}
 
