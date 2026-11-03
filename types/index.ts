@@ -136,6 +136,8 @@ export interface UserProfile {
   /** Preset id for the profile cover banner's background — see COVER_STYLES in
    * components/profile/CoverStylePicker.tsx for the six available options. */
   coverStyle?: CoverStyleId;
+  /** Premium cosmetic profile-cover presets unlocked with Phantom Coins. */
+  ownedCoverStyles?: CoverStyleId[];
   /** Beta feedback: "add cover photo too, not just colors." A cropped image uploaded from the cover picker;
    * when present it's shown instead of the `coverStyle` gradient. null/absent = use the gradient. */
   coverPhotoURL?: string | null;
@@ -255,7 +257,7 @@ export interface UserProfile {
   updatedAt: string;
 }
 
-export type CoverStyleId = "default" | "clay" | "gold" | "green" | "plat" | "purple";
+export type CoverStyleId = "default" | "clay" | "gold" | "green" | "plat" | "purple" | "sakura" | "aurora" | "midnight" | "nebula" | "ocean" | "ember";
 
 export interface SocialLinks {
   twitter?: string;
@@ -631,7 +633,8 @@ export type TransactionCategory =
   | "ad_reward"
   | "sticker_pack"
   | "sticker_sale"
-  | "profile_visitor_reveal";
+  | "profile_visitor_reveal"
+  | "profile_cover_style";
 
 export interface CoinTransaction {
   id: string;
