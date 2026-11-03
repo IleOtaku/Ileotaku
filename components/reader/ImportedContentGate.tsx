@@ -66,11 +66,11 @@ export default function ImportedContentGate({
   onOpened,
 }: ImportedContentGateProps) {
   const [state, setState] = useState<GateState>({ status: "checking" });
-  const [balance, setBalance] = useState(userProfile?.coins ?? 0);
+  const [balance, setBalance] = useState(getCoinBalances(userProfile).purchased);
 
   useEffect(() => {
-    setBalance(userProfile?.coins ?? 0);
-  }, [userProfile?.coins]);
+    setBalance(getCoinBalances(userProfile).purchased);
+  }, [userProfile?.coins, userProfile?.paidCoins, userProfile?.bonusCoins]);
 
   useEffect(() => {
     let cancelled = false;
@@ -383,17 +383,17 @@ function CoinGate({
               </span>
               <div>
                 <h2 className="font-cinzel text-lg text-text">{chapterLabel}</h2>
-                <p className="mt-1 font-noto text-sm text-muted">Unlock for {coinPrice} coins</p>
+                <p className="mt-1 font-noto text-sm text-muted">Unlock for {coinPrice} Purchased Coins</p>
               </div>
 
               <p className="flex items-center gap-1.5 font-noto text-xs text-muted">
-                <Coins className="h-3.5 w-3.5 text-gold" /> Your balance: {balance} coins
+                <Coins className="h-3.5 w-3.5 text-gold" /> Purchased Coins: {balance}
               </p>
 
               {insufficient ? (
                 <div className="flex w-full flex-col items-center gap-2 rounded-xl border border-clay/40 bg-clay/10 p-3">
                   <p className="font-noto text-xs font-semibold text-clay2">
-                    Insufficient coins — you have {balance}, this chapter costs {coinPrice}.
+                    Insufficient Purchased Coins — you have {balance}, this chapter costs {coinPrice}.
                   </p>
                   <Link href="/pricing#coins" className="font-noto text-xs font-semibold text-gold hover:underline">
                     Get Coins →
