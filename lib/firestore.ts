@@ -256,12 +256,18 @@ export async function getPopularCreators(take = 6): Promise<UserProfile[]> {
 export async function getCreatorStats(
   uid: string
 ): Promise<{ publishedCount: number; totalReads: number }> {
-  const works = await getCreatorWorks(uid);
-  const published = works.filter((w) => w.status === "published");
-  return {
-    publishedCount: published.length,
-    totalReads: published.reduce((sum, w) => sum + (w.views ?? 0), 0),
-  };
+  // Public creator works now live in publishedSeries and readers increment totalReads there.
+  // The legacy creatorWorks.views field no longer receives these reads, so aggregating it
+  // made creator search cards and spotlight stats show zero for current works.
+  const snap = await getDocs(query(collection(db, "publishedSeries"), where("authorId", "==", uid)));
+  const published = snap.docs.map((entry) => entry.data())
+    .filter((work) => work.status === "published");
+  const totalReads = published.reduce((sum, work) => {
+    const current = typeof work.totalReads === "number" && Number.isFinite(work.totalReads) ? work.totalReads : 0;
+    const legacy = typeof work.views === "number" && Number.isFinite(work.views) ? work.views : 0;
+    return sum + Math.max(0, current, legacy);
+  }, 0);
+  return { publishedCount: published.length, totalReads };
 }
 
 /** Looks up a public creator profile by their @handle, for the /creator/[handle] page. */
