@@ -15,6 +15,7 @@ import {
   type LockConfig,
 } from "@/lib/contentLocking";
 import { proxyImg } from "@/lib/manga-api";
+import { getCoinBalances } from "@/lib/coinBalances";
 import type { UserProfile } from "@/types";
 
 export interface ImportedContentGateProps {
