@@ -11,6 +11,8 @@ import type { CoinTransaction } from "@/types";
 export interface RevenueBreakdown {
   coinSalesNGN: number;
   platinumNGN: number;
+  /** Verified Paystack purchases outside coin packs and Platinum (e.g. white verification). */
+  otherPurchasesNGN: number;
   /** No ad network attributes revenue yet (see AdminFinanceTab) — always 0 until one is wired. */
   adsNGN: number;
   /** Coin-denominated spends, valued at COIN_TO_NGN — NOT cash received (the cash was counted when
@@ -24,6 +26,7 @@ export interface RevenueBreakdown {
 const empty = (): RevenueBreakdown => ({
   coinSalesNGN: 0,
   platinumNGN: 0,
+  otherPurchasesNGN: 0,
   adsNGN: 0,
   tipsCoinValueNGN: 0,
   boostsCoinValueNGN: 0,
@@ -60,6 +63,7 @@ export async function getMonthlyRevenue(now: Date = new Date()): Promise<Monthly
         seenPaystackRefs.add(tx.paystackRef);
         if (tx.category === "coins") bucket.coinSalesNGN += tx.amountNGN;
         else if (tx.category === "platinum") bucket.platinumNGN += tx.amountNGN;
+        else bucket.otherPurchasesNGN += tx.amountNGN;
       }
     }
 
@@ -71,7 +75,7 @@ export async function getMonthlyRevenue(now: Date = new Date()): Promise<Monthly
       else if (tx.category === "boost") bucket.boostsCoinValueNGN += purchasedValue;
     }
   });
-  for (const b of [thisMonth, lastMonth]) b.cashRevenueNGN = b.coinSalesNGN + b.platinumNGN + b.adsNGN;
+  for (const b of [thisMonth, lastMonth]) b.cashRevenueNGN = b.coinSalesNGN + b.platinumNGN + b.otherPurchasesNGN + b.adsNGN;
 
   const percentChange =
     lastMonth.cashRevenueNGN === 0
