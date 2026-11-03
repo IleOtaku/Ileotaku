@@ -47,9 +47,8 @@ export default function CoinPackages() {
         <div className="mb-3 text-center">
           <h2 className="font-cinzel text-2xl text-text sm:text-3xl">{tPricing("buyCoins")}</h2>
           <p className="mt-2 font-noto text-sm text-muted">
-            Unlock individual premium chapters or tip a creator directly — no subscription
-            required. Use coins to unlock premium manga chapters at 3–15 coins each, based on how
-            popular a title is.
+            Use Purchased Coins to unlock premium chapters, buy Platinum and tip creators.
+            Phantom Coins are promotional rewards reserved for cosmetic items like sticker packs.
           </p>
           <p className="mt-1.5 font-noto text-xs text-muted">
             Charged in Nigerian Naira via Paystack — USD shown is an approximate equivalent for
