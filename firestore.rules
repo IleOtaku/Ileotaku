@@ -159,6 +159,8 @@ service cloud.firestore {
         // A client must never be able to relabel promotional coins as paid coins.
         && next.get('paidCoins', 0) == prev.get('paidCoins', 0)
         && next.get('bonusCoins', 0) == prev.get('bonusCoins', 0)
+        // Refund holds are server-owned. A client must never clear a lock created
+        // by a signed Paystack refund webhook or forge its reconciliation state.
         // Referral codes and rewards are only issued by authenticated server
         // transactions; client writes may not forge codes or referral counts.
         && next.get('referralCode', null) == prev.get('referralCode', null)
@@ -1562,6 +1564,18 @@ service cloud.firestore {
     // Admin SDK, which bypasses rules — no client may read or write it, and a client that COULD
     // create one could pre-burn a reference to block a legitimate payment.
     match /paystackCharges/{reference} {
+      allow read, write: if false;
+    }
+
+    // Paystack refund lifecycle records are written only by the signed server webhook.
+    // Clients must never forge refund holds or clear reconciliation flags.
+    match /paystackRefunds/{refundId} {
+      allow read, write: if false;
+    }
+
+    // Private per-user wallet controls, including refund holds and review flags.
+    // Never expose financial dispute state on publicly readable user profiles.
+    match /coinWalletControls/{uid} {
       allow read, write: if false;
     }
 

@@ -58,18 +58,20 @@ export async function POST(request: Request) {
 
   const db = getFirestore();
   const userRef = db.collection("users").doc(uid);
+  const walletControlRef = db.collection("coinWalletControls").doc(uid);
 
   try {
     await db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
+      const [snap, walletControlSnap] = await Promise.all([tx.get(userRef), tx.get(walletControlRef)]);
       if (!snap.exists) throw new Error("NO_PROFILE");
       const user = snap.data()!;
+      const walletProfile = { ...user, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
 
       const purchasedBalance = readCoinWallet(user).paid;
       if (purchasedBalance < price) throw new Error("INSUFFICIENT_PAID_COINS");
 
       const now = new Date();
-      const walletAfter = spendPurchasedCoinWallet(user, price);
+      const walletAfter = spendPurchasedCoinWallet(walletProfile, price);
       const balanceAfter = walletAfter.total;
       const patch: Record<string, unknown> = coinWalletPatch(walletAfter);
       let description: string;
@@ -128,14 +130,16 @@ export async function POST(request: Request) {
     return Response.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "UNKNOWN";
-    const friendly =
-      message === "INSUFFICIENT_PAID_COINS"
+    const locked = message.includes("temporarily locked while a Paystack refund");
+    const friendly = locked
+      ? message
+      : message === "INSUFFICIENT_PAID_COINS"
         ? "Not enough Purchased Coins. Phantom Coins cannot be used for this purchase."
         : message === "ALREADY_ADS_FREE"
           ? "Your Platinum membership already removes ads."
         : message === "NO_PROFILE"
           ? "Couldn't find your account."
           : "Couldn't complete that purchase. Please try again.";
-    return Response.json({ success: false, message: friendly }, { status: 400 });
+    return Response.json({ success: false, message: friendly }, { status: locked ? 423 : 400 });
   }
 }

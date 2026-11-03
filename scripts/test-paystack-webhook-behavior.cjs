@@ -11,6 +11,7 @@ const code = ts.transpileModule(source, {
 }).outputText;
 const moduleObject = { exports: {} };
 const invocations = [];
+const refundInvocations = [];
 let settlementError;
 class MockSettlementError extends Error { constructor(status, message) { super(message); this.status = status; } }
 let settlementOutcome = { success: true };
@@ -23,6 +24,12 @@ const context = vm.createContext({
     if (id === "@/lib/server/firebaseAdmin") return { adminDb: () => { throw new Error("Payout DB should not be called for charge events."); } };
     if (id === "@/lib/server/payoutHelpers") return { deriveRunStatus: () => ({}), notifyUser: async () => {} };
     if (id === "@/lib/earningsConfig") return { formatNGN: n => n, periodLabel: x => x };
+    if (id === "@/lib/server/handlePaystackRefund") return {
+      async handlePaystackRefundEvent(event) {
+        refundInvocations.push(event);
+        return { recorded: true, matched: true, reviewRequired: event.status === "processed" };
+      },
+    };
     if (id === "@/lib/server/settlePaystackCharge") return {
       SettlementError: MockSettlementError,
       async settlePaystackReference(uid, reference) {
@@ -79,6 +86,18 @@ async function main() {
   assert.equal((await notOurs.json()).ignored, true);
   assert.equal(invocations.length, 5, "Unrelated charges must not enter settlement");
 
-  console.log("Paystack signed webhook: invalid HMAC, success, duplicate, delayed verification, outage and unrelated event tests passed.");
+  const refund = await POST(signed({
+    event: "refund.processed",
+    data: { id: 99, transaction_reference: "ileotaku_payment_123", amount: "30000", currency: "NGN" },
+  }));
+  assert.equal(refund.status, 200);
+  const refundBody = await refund.json();
+  assert.equal(refundBody.refundRecorded, true);
+  assert.equal(refundBody.matchedCoinPurchase, true);
+  assert.equal(refundBody.reviewRequired, true);
+  assert.equal(refundInvocations.length, 1);
+  assert.equal(refundInvocations[0].transaction_reference, "ileotaku_payment_123");
+
+  console.log("Paystack signed webhook: charge settlement, HMAC, retries, refund routing and idempotency contracts passed.");
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

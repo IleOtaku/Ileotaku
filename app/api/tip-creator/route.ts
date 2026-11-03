@@ -58,6 +58,7 @@ export async function POST(request: Request) {
 
   const db = getFirestore();
   const senderRef = db.collection("users").doc(fromUserId);
+  const walletControlRef = db.collection("coinWalletControls").doc(fromUserId);
   const creatorRef = db.collection("users").doc(toCreatorId);
   const postRef = postId ? db.collection("creatorFeed").doc(postId) : null;
 
@@ -65,8 +66,9 @@ export async function POST(request: Request) {
     const result = await db.runTransaction(async (tx) => {
       // Every read in a Firestore transaction must happen before any write — postSnap included,
       // even though its own write (tipCount) is conditional on it existing.
-      const [senderSnap, creatorSnap, postSnap] = await Promise.all([
+      const [senderSnap, walletControlSnap, creatorSnap, postSnap] = await Promise.all([
         tx.get(senderRef),
+        tx.get(walletControlRef),
         tx.get(creatorRef),
         postRef ? tx.get(postRef) : Promise.resolve(null),
       ]);
@@ -74,8 +76,9 @@ export async function POST(request: Request) {
       if (!creatorSnap.exists) throw new Error("CREATOR_NOT_FOUND");
 
       const sender = senderSnap.data()!;
+      const senderWalletProfile = { ...sender, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
       const creator = creatorSnap.data()!;
-      const senderWallet = spendPurchasedCoinWallet(sender, coins);
+      const senderWallet = spendPurchasedCoinWallet(senderWalletProfile, coins);
       const creatorShare = Math.round(coins * CREATOR_SPLITS.tips * 100) / 100;
       const cashEligibleCoins = Math.round(senderWallet.paidSpent * CREATOR_SPLITS.tips * 100) / 100;
       const creatorWallet = creditMixedCoins(creator, creatorShare, cashEligibleCoins);
@@ -139,12 +142,14 @@ export async function POST(request: Request) {
     return Response.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "UNKNOWN";
-    const friendly =
-      message === "INSUFFICIENT_PAID_BALANCE"
+    const locked = message.includes("temporarily locked while a Paystack refund");
+    const friendly = locked
+      ? message
+      : message === "INSUFFICIENT_PAID_BALANCE"
         ? "Not enough Purchased Coins for this tip. Phantom Coins cannot be tipped."
         : message === "CREATOR_NOT_FOUND"
           ? "This creator isn't set up to receive tips yet."
           : "Couldn't complete the tip. Please try again.";
-    return Response.json({ success: false, message: friendly }, { status: 400 });
+    return Response.json({ success: false, message: friendly }, { status: locked ? 423 : 400 });
   }
 }

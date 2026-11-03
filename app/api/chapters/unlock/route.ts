@@ -23,10 +23,11 @@ export async function POST(request: Request) {
     const workRef = db.collection("publishedSeries").doc(workId);
     const chapterRef = db.collection("series").doc(workId).collection("chapters").doc(chapterId);
     const userRef = db.collection("users").doc(caller.uid);
+    const walletControlRef = db.collection("coinWalletControls").doc(caller.uid);
 
     const result = await db.runTransaction(async (tx) => {
-      const [workSnap, chapterSnap, readerSnap] = await Promise.all([
-        tx.get(workRef), tx.get(chapterRef), tx.get(userRef),
+      const [workSnap, chapterSnap, readerSnap, walletControlSnap] = await Promise.all([
+        tx.get(workRef), tx.get(chapterRef), tx.get(userRef), tx.get(walletControlRef),
       ]);
       if (!workSnap.exists || workSnap.data()?.isHidden === true || !chapterSnap.exists ||
         chapterSnap.data()?.status === "draft") throw new HttpError(404, "Chapter not found.");
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
       const work = workSnap.data()!;
       const chapter = chapterSnap.data()!;
       const reader = readerSnap.data()!;
+      const walletProfile = { ...reader, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
       if (work.source !== "creator" && work.source !== "african" && work.isClassic !== true) {
         throw new HttpError(400, "This chapter does not support direct coin unlock.");
       }
@@ -82,7 +84,7 @@ export async function POST(request: Request) {
       if (!Number.isFinite(purchasedBalance) || purchasedBalance < price) {
         throw new HttpError(402, "Not enough Purchased Coins to unlock this chapter. Phantom Coins cannot be used here.");
       }
-      const walletAfter = spendPurchasedCoinWallet(reader, price);
+      const walletAfter = spendPurchasedCoinWallet(walletProfile, price);
       const remaining = walletAfter.total;
       const at = new Date().toISOString();
       tx.update(userRef, coinWalletPatch(walletAfter));
