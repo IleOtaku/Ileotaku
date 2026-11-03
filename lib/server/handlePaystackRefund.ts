@@ -52,11 +52,10 @@ export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Pro
     const [chargeSnap, refundSnap] = await Promise.all([tx.get(chargeRef), tx.get(refundRef)]);
     const charge = chargeSnap.exists ? chargeSnap.data() ?? {} : {};
     const prior = refundSnap.exists ? refundSnap.data() ?? {} : {};
-    const chargeIsCoinPurchase = chargeSnap.exists && charge.kind === "coins" && typeof charge.uid === "string";
-    const userRef = chargeIsCoinPurchase ? db.collection("users").doc(charge.uid as string) : null;
-    const userSnap = userRef ? await tx.get(userRef) : null;
-    const isCoinPurchase = chargeIsCoinPurchase && userSnap?.exists === true;
-    const user = userSnap?.exists ? userSnap.data() ?? {} : {};
+    const isCoinPurchase = chargeSnap.exists && charge.kind === "coins" && typeof charge.uid === "string";
+    const controlRef = isCoinPurchase ? db.collection("coinWalletControls").doc(charge.uid as string) : null;
+    const controlSnap = controlRef ? await tx.get(controlRef) : null;
+    const control = controlSnap?.exists ? controlSnap.data() ?? {} : {};
 
     const priorStatus = typeof prior.status === "string" ? prior.status : "";
     const alreadyTerminal = TERMINAL_REFUND_STATES.has(priorStatus);
@@ -64,14 +63,14 @@ export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Pro
       return {
         recorded: false,
         matched: isCoinPurchase,
-        reviewRequired: user.coinRefundReviewRequired === true,
+        reviewRequired: control.coinRefundReviewRequired === true,
       };
     }
 
-    let holdCount = Number.isSafeInteger(user.coinRefundHoldCount) && Number(user.coinRefundHoldCount) >= 0
-      ? Number(user.coinRefundHoldCount) : 0;
+    let holdCount = Number.isSafeInteger(control.coinRefundHoldCount) && Number(control.coinRefundHoldCount) >= 0
+      ? Number(control.coinRefundHoldCount) : 0;
     let holdApplied = prior.holdApplied === true;
-    let reviewRequired = user.coinRefundReviewRequired === true;
+    let reviewRequired = control.coinRefundReviewRequired === true;
 
     if (isCoinPurchase) {
       if ((ACTIVE_REFUND_STATES.has(status) || status === "processed") && !holdApplied) {
@@ -91,11 +90,12 @@ export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Pro
       }
       if (status === "processed") reviewRequired = true;
 
-      tx.update(userRef!, {
+      tx.set(controlRef!, {
         coinRefundHoldCount: holdCount,
         coinRefundHold: holdCount > 0 || reviewRequired,
         coinRefundReviewRequired: reviewRequired,
-      });
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
       tx.update(chargeRef, {
         refundStatus: status,
         refundAmountKobo: amount,
