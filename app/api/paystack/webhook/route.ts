@@ -4,6 +4,7 @@ import { adminDb } from "@/lib/server/firebaseAdmin";
 import { deriveRunStatus, notifyUser } from "@/lib/server/payoutHelpers";
 import { formatNGN, periodLabel } from "@/lib/earningsConfig";
 import { settlePaystackReference, SettlementError } from "@/lib/server/settlePaystackCharge";
+import { handlePaystackRefundEvent } from "@/lib/server/handlePaystackRefund";
 import type { PayoutRun } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,18 @@ export async function POST(request: Request) {
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return NextResponse.json({ ok: false }, { status: 401 });
 
-  let event: { event?: string; data?: { reference?: string; reason?: string; status?: string; metadata?: { uid?: string; type?: string } } };
+  let event: { event?: string; data?: {
+    id?: number | string;
+    reference?: string;
+    transaction_reference?: string;
+    refund_reference?: string | null;
+    transaction?: { reference?: string };
+    amount?: number | string;
+    currency?: string;
+    reason?: string;
+    status?: string;
+    metadata?: { uid?: string; type?: string };
+  } };
   try {
     event = JSON.parse(raw);
   } catch {
@@ -33,6 +45,25 @@ export async function POST(request: Request) {
 
   const kind = event.event;
   const reference = event.data?.reference;
+
+  if (kind?.startsWith("refund.")) {
+    const refundStatus = event.data?.status ?? kind.slice("refund.".length);
+    try {
+      const result = await handlePaystackRefundEvent({
+        id: event.data?.id,
+        status: refundStatus,
+        transaction_reference: event.data?.transaction_reference ?? event.data?.transaction?.reference,
+        refund_reference: event.data?.refund_reference,
+        amount: event.data?.amount,
+        currency: event.data?.currency,
+      });
+      return NextResponse.json({ ok: true, refundRecorded: result.recorded, matchedCoinPurchase: result.matched, reviewRequired: result.reviewRequired });
+    } catch (error) {
+      console.error("[paystack webhook] Refund event deferred:", error);
+      return NextResponse.json({ ok: false, retry: true }, { status: 503 });
+    }
+  }
+
   // Browser callbacks are not reliable after redirects, tab closure or network
   // loss. Paystack retries this signed charge-success notification instead.
   if (kind === "charge.success") {
