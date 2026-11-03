@@ -1565,6 +1565,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Paystack refund lifecycle records are written only by the signed server webhook.
+    // Clients must never forge refund holds or clear reconciliation flags.
+    match /paystackRefunds/{refundId} {
+      allow read, write: if false;
+    }
+
     // ---------------------------- Missing Features sprint ----------------------------
 
     // Part 1 — hashtags/{tag}: postCount/followCount rollup. Public read (the tag page shows it
