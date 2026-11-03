@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 type ListedTransaction = { status?: string; reference?: string; metadata?: Record<string, unknown> | null };
-type ListResult = { data: ListedTransaction[]; meta?: { total?: number; pageCount?: number } };
+type ListMeta = { total?: number; pageCount?: number };
 
 export async function POST(request: Request) {
   return handle(async () => {
@@ -17,8 +17,9 @@ export async function POST(request: Request) {
     if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, "Invalid recovery page.");
     if (body.action !== "preview" && body.action !== "apply") throw new HttpError(400, "Choose preview or apply.");
 
-    const response = await paystack<ListResult>(`/transaction?status=success&perPage=25&page=${page}`);
-    const rows = Array.isArray(response.data?.data) ? response.data.data : [];
+    const response = await paystack<ListedTransaction[]>(`/transaction?status=success&perPage=25&page=${page}`);
+    const rows = Array.isArray(response.data) ? response.data : [];
+    const meta = (response as typeof response & { meta?: ListMeta }).meta;
     const candidates = rows.filter(tx =>
       tx.status === "success" &&
       typeof tx.reference === "string" &&
@@ -42,8 +43,8 @@ export async function POST(request: Request) {
         }
       }
     }
-    const pageCount = Number(response.data?.meta?.pageCount ?? 0);
-    const total = Number(response.data?.meta?.total ?? 0);
+    const pageCount = Number(meta?.pageCount ?? 0);
+    const total = Number(meta?.total ?? 0);
     return NextResponse.json({
       success: true, action: body.action, page, pageCount, total,
       hasMore: pageCount > 0 ? page < pageCount : rows.length === 25,
