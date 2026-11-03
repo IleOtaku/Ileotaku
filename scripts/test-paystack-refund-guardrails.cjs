@@ -75,28 +75,29 @@ async function main() {
   };
   let result = await handlePaystackRefundEvent(event);
   assert.equal(result.matched, true);
-  assert.equal(records.get("users/buyer").coinRefundHold, true);
-  assert.equal(records.get("users/buyer").coinRefundHoldCount, 1);
+  assert.equal(records.get("coinWalletControls/buyer").coinRefundHold, true);
+  assert.equal(records.get("coinWalletControls/buyer").coinRefundHoldCount, 1);
   assert.equal(records.get("users/buyer").paidCoins, 50, "pending refund must not mutate paid balance");
 
   await handlePaystackRefundEvent(event);
-  assert.equal(records.get("users/buyer").coinRefundHoldCount, 1, "duplicate webhook must not double-count holds");
+  assert.equal(records.get("coinWalletControls/buyer").coinRefundHoldCount, 1, "duplicate webhook must not double-count holds");
 
   await handlePaystackRefundEvent({ ...event, status: "processing" });
-  assert.equal(records.get("users/buyer").coinRefundHoldCount, 1);
+  assert.equal(records.get("coinWalletControls/buyer").coinRefundHoldCount, 1);
 
   await handlePaystackRefundEvent({ ...event, status: "failed" });
-  assert.equal(records.get("users/buyer").coinRefundHold, false, "failed refund releases the temporary hold");
-  assert.equal(records.get("users/buyer").coinRefundHoldCount, 0);
-  assert.equal(records.get("users/buyer").coinRefundReviewRequired, false);
+  assert.equal(records.get("coinWalletControls/buyer").coinRefundHold, false, "failed refund releases the temporary hold");
+  assert.equal(records.get("coinWalletControls/buyer").coinRefundHoldCount, 0);
+  assert.equal(records.get("coinWalletControls/buyer").coinRefundReviewRequired, false);
 
   const second = { ...event, id: 7002, status: "pending" };
   await handlePaystackRefundEvent(second);
   await handlePaystackRefundEvent({ ...second, status: "processed" });
-  const profile = records.get("users/buyer");
+  const profile = { ...records.get("users/buyer"), ...records.get("coinWalletControls/buyer") };
   assert.equal(profile.coinRefundHold, true);
   assert.equal(profile.coinRefundReviewRequired, true, "processed refund requires manual reconciliation");
   assert.equal(profile.paidCoins, 50, "refund webhook must never guess or rewrite a fungible paid balance");
+  assert.equal(records.get("users/buyer").coinRefundHold, undefined, "private refund state must not leak onto public user profiles");
   assert.throws(() => spendPurchasedCoinWallet(profile, 1), error =>
     error instanceof MockHttpError && error.status === 423 && /temporarily locked/.test(error.message));
   assert.equal(spendPhantomCoinWallet(profile, 1).bonus, 9, "Phantom spending remains available");
@@ -104,7 +105,7 @@ async function main() {
   const duplicateTerminal = await handlePaystackRefundEvent({ ...second, status: "processed" });
   assert.equal(duplicateTerminal.recorded, false);
   await handlePaystackRefundEvent({ ...second, status: "failed" });
-  assert.equal(records.get("users/buyer").coinRefundReviewRequired, true, "terminal processed refund cannot be downgraded");
+  assert.equal(records.get("coinWalletControls/buyer").coinRefundReviewRequired, true, "terminal processed refund cannot be downgraded");
 
   const ambiguous = {
     transaction_reference: "payment-ref-0002", amount: "30000",
@@ -112,9 +113,9 @@ async function main() {
   };
   await handlePaystackRefundEvent(ambiguous);
   await handlePaystackRefundEvent({ ...ambiguous, status: "failed" });
-  assert.equal(records.get("users/buyer-two").coinRefundHold, true,
+  assert.equal(records.get("coinWalletControls/buyer-two").coinRefundHold, true,
     "failure without a stable refund ID must not release a potentially shared partial-refund hold");
-  assert.equal(records.get("users/buyer-two").coinRefundReviewRequired, true);
+  assert.equal(records.get("coinWalletControls/buyer-two").coinRefundReviewRequired, true);
 
   const invalid = await handlePaystackRefundEvent({ ...event, currency: "USD" });
   assert.equal(invalid.recorded, false, "non-NGN refund event must not mutate wallet state");
