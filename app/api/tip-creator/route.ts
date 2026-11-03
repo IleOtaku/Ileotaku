@@ -3,7 +3,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { NotificationType } from "@/types";
 import { CREATOR_SPLITS } from "@/lib/earningsConfig";
-import { coinWalletPatch, creditMixedCoins, spendCoinWallet } from "@/lib/server/coinWallet";
+import { coinWalletPatch, creditMixedCoins, spendPurchasedCoinWallet } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
 
       const sender = senderSnap.data()!;
       const creator = creatorSnap.data()!;
-      const senderWallet = spendCoinWallet(sender, coins);
+      const senderWallet = spendPurchasedCoinWallet(sender, coins);
       const creatorShare = Math.round(coins * CREATOR_SPLITS.tips * 100) / 100;
       const cashEligibleCoins = Math.round(senderWallet.paidSpent * CREATOR_SPLITS.tips * 100) / 100;
       const creatorWallet = creditMixedCoins(creator, creatorShare, cashEligibleCoins);
@@ -140,8 +140,8 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "UNKNOWN";
     const friendly =
-      message === "INSUFFICIENT_BALANCE"
-        ? "Not enough coins for this tip."
+      message === "INSUFFICIENT_PAID_BALANCE"
+        ? "Not enough Purchased Coins for this tip. Phantom Coins cannot be tipped."
         : message === "CREATOR_NOT_FOUND"
           ? "This creator isn't set up to receive tips yet."
           : "Couldn't complete the tip. Please try again.";
