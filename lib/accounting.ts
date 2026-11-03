@@ -50,10 +50,12 @@ export async function getMonthlyRevenue(now: Date = new Date()): Promise<Monthly
     const tx = d.data() as CoinTransaction;
     const bucket = tx.createdAt.startsWith(thisKey) ? thisMonth : tx.createdAt.startsWith(lastKey) ? lastMonth : null;
     if (!bucket) return;
-    if (tx.category === "coins" && tx.amountNGN) bucket.coinSalesNGN += tx.amountNGN;
-    else if (tx.category === "platinum" && tx.amountNGN) bucket.platinumNGN += tx.amountNGN;
-    else if (tx.category === "tip" && tx.type === "spend") bucket.tipsCoinValueNGN += Math.abs(tx.amount) * COIN_TO_NGN;
-    else if (tx.category === "boost" && tx.type === "spend") bucket.boostsCoinValueNGN += Math.abs(tx.amount) * COIN_TO_NGN;
+    if (tx.serverVerified === true && tx.category === "coins" && typeof tx.amountNGN === "number") bucket.coinSalesNGN += tx.amountNGN;
+    else if (tx.serverVerified === true && tx.category === "platinum" && typeof tx.amountNGN === "number") bucket.platinumNGN += tx.amountNGN;
+    else if (tx.serverVerified === true && tx.category === "tip" && tx.type === "spend" &&
+      typeof tx.cashEligibleCoins === "number") bucket.tipsCoinValueNGN += Math.max(0, tx.cashEligibleCoins) * COIN_TO_NGN;
+    else if (tx.serverVerified === true && tx.category === "boost" && tx.type === "spend" &&
+      typeof tx.cashEligibleCoins === "number") bucket.boostsCoinValueNGN += Math.max(0, tx.cashEligibleCoins) * COIN_TO_NGN;
   });
   for (const b of [thisMonth, lastMonth]) b.cashRevenueNGN = b.coinSalesNGN + b.platinumNGN + b.adsNGN;
 
