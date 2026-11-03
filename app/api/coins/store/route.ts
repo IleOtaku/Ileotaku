@@ -1,6 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { coinWalletPatch, creditMixedCoins, spendCoinWallet } from "@/lib/server/coinWallet";
+import { coinWalletPatch, creditBonusCoins, readCoinWallet, spendPhantomCoinWallet, spendPurchasedCoinWallet } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -62,11 +62,17 @@ export async function POST(request: Request) {
         category = "profile_visitor_reveal";
       }
       const creatorSnap = creatorRef ? await tx.get(creatorRef) : null;
-      const balance = user.coins;
-      if (typeof balance !== "number" || !Number.isFinite(balance) || balance < cost) {
-        throw new HttpError(402, "Not enough coins for this purchase.");
+      const coinBalances = readCoinWallet(user);
+      const available = body.item === "sticker_pack" ? coinBalances.bonus : coinBalances.paid;
+      if (available < cost) {
+        const currency = body.item === "sticker_pack" ? "Phantom Coins" : "Purchased Coins";
+        throw new HttpError(402, `Not enough ${currency} for this purchase.`);
       }
-      const walletAfter = spendCoinWallet(user, cost);
+      // Sticker packs are cosmetic inventory: they can only consume Phantom Coins.
+      // Visitor reveals are a functional perk and require Purchased Coins.
+      const walletAfter = body.item === "sticker_pack"
+        ? spendPhantomCoinWallet(user, cost)
+        : spendPurchasedCoinWallet(user, cost);
       const nextBalance = walletAfter.total;
       const nowIso = new Date(now).toISOString();
       tx.update(userRef, coinWalletPatch(walletAfter));
@@ -85,15 +91,14 @@ export async function POST(request: Request) {
         serverVerified: true, createdAt: nowIso,
       });
       if (creatorRef && creatorSnap?.exists && creatorCredit > 0) {
-        const sellerWallet = creditMixedCoins(creatorSnap.data()!, creatorCredit,
-          Math.round(walletAfter.paidSpent * 0.7 * 10) / 10);
+        // Cosmetic sales never create creator cash earnings. Seller proceeds are Phantom Coins.
+        const sellerWallet = creditBonusCoins(creatorSnap.data()!, creatorCredit);
         const credited = sellerWallet.total;
         tx.update(creatorRef, coinWalletPatch(sellerWallet));
         tx.create(creatorRef.collection("transactions").doc(), {
           userId: creatorRef.id, type: "reward", amount: creatorCredit,
           balanceAfter: credited, description: "Sticker pack sale",
           category: "sticker_sale",
-          cashEligibleCoins: Math.round(walletAfter.paidSpent * 0.7 * 10) / 10,
           serverVerified: true, createdAt: nowIso,
         });
       }
