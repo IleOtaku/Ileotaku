@@ -8,7 +8,7 @@ import {
   WHITE_VERIFICATION_DAYS,
   WHITE_VERIFICATION_PRICE_COINS,
 } from "@/lib/catalog";
-import { coinWalletPatch, spendCoinWallet } from "@/lib/server/coinWallet";
+import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -65,11 +65,11 @@ export async function POST(request: Request) {
       if (!snap.exists) throw new Error("NO_PROFILE");
       const user = snap.data()!;
 
-      const balance = user.coins ?? 0;
-      if (balance < price) throw new Error("INSUFFICIENT_COINS");
+      const purchasedBalance = readCoinWallet(user).paid;
+      if (purchasedBalance < price) throw new Error("INSUFFICIENT_PAID_COINS");
 
       const now = new Date();
-      const walletAfter = spendCoinWallet(user, price);
+      const walletAfter = spendPurchasedCoinWallet(user, price);
       const balanceAfter = walletAfter.total;
       const patch: Record<string, unknown> = coinWalletPatch(walletAfter);
       let description: string;
@@ -129,8 +129,8 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "UNKNOWN";
     const friendly =
-      message === "INSUFFICIENT_COINS"
-        ? "You don't have enough coins for this."
+      message === "INSUFFICIENT_PAID_COINS"
+        ? "Not enough Purchased Coins. Phantom Coins cannot be used for this purchase."
         : message === "ALREADY_ADS_FREE"
           ? "Your Platinum membership already removes ads."
         : message === "NO_PROFILE"
