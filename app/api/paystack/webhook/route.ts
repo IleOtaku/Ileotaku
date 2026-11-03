@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/server/firebaseAdmin";
 import { deriveRunStatus, notifyUser } from "@/lib/server/payoutHelpers";
@@ -24,7 +24,10 @@ export async function POST(request: Request) {
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return NextResponse.json({ ok: false }, { status: 401 });
 
-  let event: { event?: string; data?: { reference?: string; reason?: string; status?: string; metadata?: { uid?: string; type?: string } } };
+  let event: { event?: string; data?: {
+    reference?: string; reason?: string; status?: string; metadata?: { uid?: string; type?: string };
+    transaction_reference?: string; refund_reference?: string | null; amount?: string | number; currency?: string;
+  } };
   try {
     event = JSON.parse(raw);
   } catch {
@@ -33,6 +36,72 @@ export async function POST(request: Request) {
 
   const kind = event.event;
   const reference = event.data?.reference;
+
+  // Refund notifications use transaction_reference (not data.reference). Keep a
+  // durable, idempotent record for every signed lifecycle event. Only "processed"
+  // means the customer's money has actually been returned.
+  if (typeof kind === "string" && kind.startsWith("refund.")) {
+    const refund = event.data;
+    const transactionReference = refund?.transaction_reference;
+    const refundStatus = kind.slice("refund.".length);
+    const amountKobo = typeof refund?.amount === "string" && /^\\d+$/.test(refund.amount)
+      ? Number(refund.amount)
+      : typeof refund?.amount === "number" ? refund.amount : NaN;
+    if (typeof transactionReference !== "string" ||
+        !/^[A-Za-z0-9_.-]{6,160}$/.test(transactionReference) ||
+        !["pending", "processing", "needs-attention", "failed", "processed"].includes(refundStatus) ||
+        !Number.isSafeInteger(amountKobo) || amountKobo <= 0 || refund?.currency !== "NGN") {
+      console.warn("[paystack webhook] Ignoring malformed refund event.");
+      return NextResponse.json({ ok: true, ignored: true });
+    }
+
+    const db = adminDb();
+    const chargeRef = db.collection("paystackCharges").doc(transactionReference);
+    const eventKey = createHash("sha256").update(raw).digest("hex");
+    const refundEventRef = db.collection("paystackRefundEvents").doc(eventKey);
+    const outcome = await db.runTransaction(async (tx) => {
+      const [eventSnap, chargeSnap] = await Promise.all([tx.get(refundEventRef), tx.get(chargeRef)]);
+      if (eventSnap.exists) return "duplicate";
+      const charge = chargeSnap.data() as { uid?: string; kind?: string } | undefined;
+      const userRef = charge?.uid ? db.collection("users").doc(charge.uid) : null;
+      const userSnap = userRef && refundStatus === "processed" ? await tx.get(userRef) : null;
+      const needsReview = refundStatus === "processed" && (!charge || !userSnap?.exists);
+      tx.create(refundEventRef, {
+        event: kind, status: refundStatus, transactionReference,
+        refundReference: refund?.refund_reference ?? null,
+        amountKobo, currency: refund.currency,
+        chargeFound: !!charge, reviewRequired: needsReview || refundStatus === "processed",
+        receivedAt: new Date().toISOString(),
+      });
+      if (chargeSnap.exists) {
+        tx.set(chargeRef, {
+          lastRefundStatus: refundStatus,
+          lastRefundAmountKobo: amountKobo,
+          lastRefundReference: refund?.refund_reference ?? null,
+          lastRefundEventAt: new Date().toISOString(),
+        }, { merge: true });
+      }
+      if (refundStatus === "processed" && userRef && userSnap?.exists) {
+        const reviewField = charge?.kind === "coins" ? "coinWalletReviewRequired" : "billingReviewRequired";
+        tx.set(userRef, {
+          [reviewField]: true,
+          coinWalletReviewReason: charge?.kind === "coins"
+            ? "A Paystack coin-pack refund was processed. Reconcile the affected purchase before allowing further coin spending."
+            : undefined,
+          billingReviewReason: charge?.kind !== "coins"
+            ? "A Paystack refund was processed. Review the affected paid entitlement."
+            : undefined,
+          billingReviewTransactionReference: transactionReference,
+          billingReviewAt: new Date().toISOString(),
+        }, { merge: true });
+      }
+      return needsReview ? "unmatched" : "recorded";
+    });
+    if (outcome === "unmatched") {
+      console.error("[paystack webhook] Processed refund needs manual reconciliation:", transactionReference);
+    }
+    return NextResponse.json({ ok: true, refund: outcome });
+  }
   // Browser callbacks are not reliable after redirects, tab closure or network
   // loss. Paystack retries this signed charge-success notification instead.
   if (kind === "charge.success") {
