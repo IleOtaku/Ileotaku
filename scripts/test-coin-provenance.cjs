@@ -42,6 +42,20 @@ assert.throws(
   /INSUFFICIENT_PHANTOM_BALANCE/
 );
 
+// A processed Paystack refund locks both coin buckets until an administrator reconciles the purchase.
+assert.throws(
+  () => spendPurchasedCoinWallet({ coins: 100, paidCoins: 80, bonusCoins: 20, coinWalletReviewRequired: true }, 1),
+  /COIN_WALLET_REVIEW_REQUIRED/
+);
+assert.throws(
+  () => spendPhantomCoinWallet({ coins: 100, paidCoins: 80, bonusCoins: 20, coinWalletReviewRequired: true }, 1),
+  /COIN_WALLET_REVIEW_REQUIRED/
+);
+assert.throws(
+  () => spendPurchasedCoinWallet({ coins: 100, paidCoins: 80, bonusCoins: 20, billingReviewRequired: true }, 1),
+  /COIN_WALLET_REVIEW_REQUIRED/
+);
+
 // Spending Phantom Coins never changes the existing purchased balance.
 assert.equal(spentPhantom.paid, 50);
 assert.equal(spentPurchased.bonus, 130);
