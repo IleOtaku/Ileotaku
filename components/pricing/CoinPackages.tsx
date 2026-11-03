@@ -28,7 +28,7 @@ export default function CoinPackages() {
     try {
       const result = await purchaseCoins(user, pack);
       if (result.success) {
-        toast.success("Coins added to your wallet! 🪙");
+        toast.success("Purchased Coins and any Phantom bonus added! 🪙");
         const fresh = await getUserProfile(user.uid);
         useAuth.getState().setProfile(fresh);
       } else {
