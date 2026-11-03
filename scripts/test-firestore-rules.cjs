@@ -23,8 +23,10 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       await setDoc(doc(db,"users","refund-held"), {
         isVerified: false, isAdmin: false, isFounder: false,
         coins: 10, paidCoins: 10, bonusCoins: 0,
-        coinRefundHold: true, coinRefundHoldCount: 1, coinRefundReviewRequired: true,
         role: "reader", tier: "free", streakDays: [],
+      });
+      await setDoc(doc(db,"coinWalletControls","refund-held"), {
+        coinRefundHold: true, coinRefundHoldCount: 1, coinRefundReviewRequired: true,
       });
       await setDoc(doc(db,"users","admin"), { isAdmin: true, adminType: "super", coins: 0 });
       await setDoc(doc(db,"creatorWorks","work"), { creatorId: "creator", status: "published", title: "Demo" });
@@ -163,9 +165,11 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     await assertFails(updateDoc(doc(reader,"users","reader"), { coins: 99999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { paidCoins: 99999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { bonusCoins: 99999 }));
-    await assertFails(updateDoc(doc(refundHeld,"users","refund-held"), { coinRefundHold: false }));
-    await assertFails(updateDoc(doc(refundHeld,"users","refund-held"), { coinRefundHoldCount: 0 }));
-    await assertFails(updateDoc(doc(refundHeld,"users","refund-held"), { coinRefundReviewRequired: false }));
+    await assertFails(getDoc(doc(refundHeld,"coinWalletControls","refund-held")));
+    await assertFails(updateDoc(doc(refundHeld,"coinWalletControls","refund-held"), { coinRefundHold: false }));
+    await assertFails(updateDoc(doc(refundHeld,"coinWalletControls","refund-held"), { coinRefundHoldCount: 0 }));
+    await assertFails(updateDoc(doc(refundHeld,"coinWalletControls","refund-held"), { coinRefundReviewRequired: false }));
+    await assertFails(setDoc(doc(refundHeld,"coinWalletControls","forged"), { coinRefundHold: false }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralCount: 99 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralCoins: 999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralCode: "FORGED" }));
