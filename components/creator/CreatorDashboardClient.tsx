@@ -236,7 +236,7 @@ export default function CreatorDashboardClient() {
   }
 
   const totalWorks = works.length;
-  const totalViews = works.reduce((sum, w) => sum + w.views, 0);
+  const totalViews = works.reduce((sum, w) => sum + (Number.isFinite(w.views) ? Math.max(0, w.views) : 0), 0);
   const published = works.filter((w) => w.status === "published").length;
   const totalEarned = cashEarningsNGN;
 
