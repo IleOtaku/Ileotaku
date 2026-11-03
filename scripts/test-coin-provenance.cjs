@@ -92,4 +92,59 @@ assert.throws(
   () => spendPhantomCoinWallet({ coins: 10, paidCoins: 0, bonusCoins: 10 }, 11),
   /INSUFFICIENT_PHANTOM_BALANCE/
 );
+const accountingSource = fs.readFileSync("lib/coinAccounting.ts", "utf8");
+const accountingCompiled = ts.transpileModule(accountingSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const accountingModule = { exports: {} };
+vm.runInNewContext(accountingCompiled, {
+  module: accountingModule, exports: accountingModule.exports, Math, Number,
+});
+const { getTransactionCoinBreakdown } = accountingModule.exports;
+
+assert.deepEqual(
+  { ...getTransactionCoinBreakdown({
+    amount: 60, type: "purchase", category: "coins", serverVerified: true,
+    paidCoinsCredited: 50, bonusCoinsCredited: 10,
+  }) },
+  { purchased: 50, phantom: 10, unclassified: 0 }
+);
+assert.deepEqual(
+  { ...getTransactionCoinBreakdown({
+    amount: -10, type: "spend", category: "chapter_unlock",
+    cashEligibleCoins: 10, serverVerified: true,
+  }) },
+  { purchased: 10, phantom: 0, unclassified: 0 }
+);
+assert.deepEqual(
+  { ...getTransactionCoinBreakdown({
+    amount: -10, type: "spend", category: "example_mixed",
+    cashEligibleCoins: 6, serverVerified: true,
+  }) },
+  { purchased: 6, phantom: 4, unclassified: 0 }
+);
+assert.deepEqual(
+  { ...getTransactionCoinBreakdown({
+    amount: 5, type: "reward", category: "referral", serverVerified: true,
+  }) },
+  { purchased: 0, phantom: 5, unclassified: 0 }
+);
+assert.deepEqual(
+  { ...getTransactionCoinBreakdown({
+    amount: 5, type: "reward", category: "ad_reward", serverVerified: true,
+  }) },
+  { purchased: 0, phantom: 5, unclassified: 0 }
+);
+// Missing or unverified provenance must never be guessed as cash-backed.
+assert.deepEqual(
+  { ...getTransactionCoinBreakdown({ amount: 8, type: "reward", category: "legacy" }) },
+  { purchased: 0, phantom: 0, unclassified: 8 }
+);
+assert.deepEqual(
+  { ...getTransactionCoinBreakdown({
+    amount: 5, type: "spend", category: "tip", cashEligibleCoins: 5,
+  }) },
+  { purchased: 0, phantom: 0, unclassified: 5 }
+);
+
 console.log("Purchased and Phantom coin separation tests passed.");
