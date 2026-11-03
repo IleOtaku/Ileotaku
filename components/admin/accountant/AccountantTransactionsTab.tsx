@@ -130,7 +130,7 @@ export default function AccountantTransactionsTab() {
         <p className="rounded-2xl border border-dashed border-muted2 p-8 text-center font-noto text-sm text-muted">No transactions match these filters.</p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-bg4">
-          <table className="w-full min-w-[860px] border-collapse text-left">
+          <table className="w-full min-w-[1040px] border-collapse text-left">
             <thead>
               <tr className="border-b border-bg4 bg-bg3">
                 {["Date", "Type", "Purchased", "Phantom", "Unclassified", "Amount (NGN)", "User", "Transaction ID", "Reference"].map((h) => (
@@ -169,7 +169,7 @@ export default function AccountantTransactionsTab() {
           </table>
         </div>
       )}
-      <p className="font-noto text-[11px] text-muted">Showing the latest 500 transactions across all users.</p>
+      <p className="font-noto text-[11px] text-muted">Purchased = verified Paystack-backed coins. Phantom = rewards, bonuses and cosmetic currency. Unclassified = historical activity without reliable provenance; it is excluded from cash-backed totals. Showing the latest 500 transactions across all users.</p>
     </div>
   );
 }
