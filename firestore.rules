@@ -289,6 +289,13 @@ service cloud.firestore {
         // Only the audited server route can revoke or restore creator access.
         && request.resource.data.get('creatorAccessRevoked', false) == resource.data.get('creatorAccessRevoked', false)
         && request.resource.data.get('creatorAccessReason', null) == resource.data.get('creatorAccessReason', null)
+        // Refund-review locks are server-only. A client must never clear a wallet/billing hold.
+        && request.resource.data.get('coinWalletReviewRequired', false) == resource.data.get('coinWalletReviewRequired', false)
+        && request.resource.data.get('coinWalletReviewReason', null) == resource.data.get('coinWalletReviewReason', null)
+        && request.resource.data.get('billingReviewRequired', false) == resource.data.get('billingReviewRequired', false)
+        && request.resource.data.get('billingReviewReason', null) == resource.data.get('billingReviewReason', null)
+        && request.resource.data.get('billingReviewTransactionReference', null) == resource.data.get('billingReviewTransactionReference', null)
+        && request.resource.data.get('billingReviewAt', null) == resource.data.get('billingReviewAt', null)
         && request.resource.data.get('creatorAccessChangedAt', null) == resource.data.get('creatorAccessChangedAt', null)
         && (resource.data.get('creatorAccessRevoked', false) != true
           || (request.resource.data.get('isCreator', false) == resource.data.get('isCreator', false)
@@ -1562,6 +1569,11 @@ service cloud.firestore {
     // Admin SDK, which bypasses rules — no client may read or write it, and a client that COULD
     // create one could pre-burn a reference to block a legitimate payment.
     match /paystackCharges/{reference} {
+      allow read, write: if false;
+    }
+
+    // Refund webhook receipts are a server-only audit ledger; clients cannot forge or erase them.
+    match /paystackRefundEvents/{eventId} {
       allow read, write: if false;
     }
 
