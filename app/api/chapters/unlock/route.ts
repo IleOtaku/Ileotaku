@@ -50,7 +50,10 @@ export async function POST(request: Request) {
       const balance = typeof reader.coins === "number" ? reader.coins : 0;
       const purchasedBalance = readCoinWallet(reader).paid;
       if (currentUnlock.exists || alternateUnlock.exists) {
-        return { success: true, alreadyUnlocked: true, balance };
+        return {
+          success: true, alreadyUnlocked: true, balance,
+          purchasedBalance: readCoinWallet(reader).paid,
+        };
       }
 
       const author = authorSnap?.exists ? authorSnap.data()! : null;
@@ -73,7 +76,9 @@ export async function POST(request: Request) {
         (reader.isFounder === true || reader.isAdmin === true ||
           (Number.isFinite(until) && until > Date.now()));
 
-      if (isFree || hasPlatinum) return { success: true, free: true, balance };
+      if (isFree || hasPlatinum) {
+        return { success: true, free: true, balance, purchasedBalance: purchasedBalance };
+      }
       if (!Number.isFinite(purchasedBalance) || purchasedBalance < price) {
         throw new HttpError(402, "Not enough Purchased Coins to unlock this chapter. Phantom Coins cannot be used here.");
       }
@@ -92,7 +97,10 @@ export async function POST(request: Request) {
         cashEligibleCoins: walletAfter.paidSpent,
         serverVerified: true, createdAt: at,
       });
-      return { success: true, balance: remaining, paidCoins: walletAfter.paidSpent };
+      return {
+        success: true, balance: remaining, paidCoins: walletAfter.paidSpent,
+        purchasedBalance: walletAfter.paid,
+      };
     });
     return Response.json(result);
   });
