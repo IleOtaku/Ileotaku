@@ -859,6 +859,7 @@ export interface FinanceSummary {
   percentChange: number;
   coinsNGN: number;
   platinumNGN: number;
+  otherNGN: number;
 }
 
 export async function getFinanceSummary(): Promise<FinanceSummary> {
@@ -868,7 +869,7 @@ export async function getFinanceSummary(): Promise<FinanceSummary> {
   const percentChange = totalLastMonthNGN === 0
     ? (totalThisMonthNGN > 0 ? 100 : 0)
     : Math.round(((totalThisMonthNGN - totalLastMonthNGN) / totalLastMonthNGN) * 100);
-  return { totalAllTimeNGN, totalThisMonthNGN, totalLastMonthNGN, percentChange, coinsNGN, platinumNGN };
+  return { totalAllTimeNGN, totalThisMonthNGN, totalLastMonthNGN, percentChange, coinsNGN, platinumNGN, otherNGN };
 }
 
 export interface TransactionLogEntry extends CoinTransaction {
