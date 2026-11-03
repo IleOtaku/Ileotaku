@@ -51,7 +51,7 @@ function ChapterRow({ chapter, onEdit, onToggleStatus, onDelete, busy, workId }:
           </span>
         </div>
         <p className="mt-0.5 font-noto text-xs text-muted">
-          {chapter.coinPrice === 0 ? "Free" : `${chapter.coinPrice} coins`} · {(chapter.readCount ?? 0).toLocaleString()} reads
+          {chapter.coinPrice === 0 ? "Free" : `${chapter.coinPrice} Purchased Coins`} · {(chapter.readCount ?? 0).toLocaleString()} reads
           {!isDraft && <> · Published {formatDate(chapter.publishedAt)}</>}
         </p>
       </div>
