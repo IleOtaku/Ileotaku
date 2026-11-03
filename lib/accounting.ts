@@ -14,7 +14,7 @@ export interface RevenueBreakdown {
   /** No ad network attributes revenue yet (see AdminFinanceTab) — always 0 until one is wired. */
   adsNGN: number;
   /** Coin-denominated spends, valued at COIN_TO_NGN — NOT cash received (the cash was counted when
-   * the coins were bought), shown so the accountant can see where coins are being spent. */
+   * the coins were bought), and only where the ledger proves the spend used Purchased Coins. */
   tipsCoinValueNGN: number;
   boostsCoinValueNGN: number;
   /** Cash actually collected via Paystack: coin packs + Platinum + ads. */
@@ -36,7 +36,7 @@ export interface MonthlyRevenue {
   percentChange: number;
 }
 
-/** One collection-group query covering last month + this month, split into the two buckets. */
+/** One collection-group query covering last month + this month. Cash revenue and coin use are split by verified provenance. */
 export async function getMonthlyRevenue(now: Date = new Date()): Promise<MonthlyRevenue> {
   const thisKey = periodKeyOf(now);
   const lastKey = periodKeyOf(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)));
