@@ -8,6 +8,7 @@ import { motion } from "framer-motion";
 import toast from "react-hot-toast";
 import { Check, Coins, Crown, Loader2, Sparkles } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { getCoinBalances } from "@/lib/coinBalances";
 import { getUserProfile } from "@/lib/firestore";
 import {
   COIN_PACKS,
@@ -102,7 +103,7 @@ export default function HeroAndPlans() {
   }
 
   const platinumCoinPrice = PLATINUM_COIN_PRICES[platinumTier];
-  const coinBalance = profile?.coins ?? 0;
+  const coinBalance = getCoinBalances(profile).purchased;
 
   return (
     <section className="px-4 pb-20 pt-16 sm:px-6">
@@ -235,7 +236,7 @@ export default function HeroAndPlans() {
             onClick={handlePayWithCoins}
             disabled={subscribing || payingWithCoins}
             className="btn-ghost mt-2 justify-center text-sm"
-            title={user && coinBalance < platinumCoinPrice ? `You have ${coinBalance.toLocaleString()} coins` : undefined}
+            title={user && coinBalance < platinumCoinPrice ? `You have ${coinBalance.toLocaleString()} Purchased Coins` : undefined}
           >
             {payingWithCoins ? (
               <Loader2 className="h-4 w-4 animate-spin" />

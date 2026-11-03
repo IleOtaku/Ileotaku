@@ -10,9 +10,11 @@ export interface UserProfile {
   bio?: string;
   role: UserRole;
   tier: SubscriptionTier;
+  /** Spendable total of the two separate coin buckets. */
   coins: number;
-  /** Server-maintained provenance buckets; legacy balances are treated as promotional until reconciled. */
+  /** Purchased Coins backed by a verified Paystack coin-pack settlement. */
   paidCoins?: number;
+  /** Phantom Coins: promotional rewards, referral/reading rewards, roulette prizes and pack bonuses. */
   bonusCoins?: number;
   favorites: string[];
   following: string[];

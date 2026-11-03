@@ -7,6 +7,7 @@ import { Coins, Loader2 } from "lucide-react";
 import { Modal } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { useAuth } from "@/hooks/useAuth";
+import { getCoinBalances } from "@/lib/coinBalances";
 import { getUserProfile } from "@/lib/firestore";
 import { tipCreator } from "@/lib/payments";
 import { isSuspended, suspensionMessage } from "@/lib/suspension";
@@ -36,7 +37,7 @@ export default function TipModal({ open, onClose, creatorId, creatorName, mangaI
   const [customAmount, setCustomAmount] = useState("");
   const [sending, setSending] = useState(false);
 
-  const balance = profile?.coins ?? 0;
+  const balance = getCoinBalances(profile).purchased;
   const effectiveAmount = customAmount ? Number(customAmount) || 0 : amount;
   const insufficientBalance = effectiveAmount > balance;
 
@@ -117,7 +118,7 @@ export default function TipModal({ open, onClose, creatorId, creatorName, mangaI
             </div>
 
             <div className="flex items-center justify-between font-noto text-xs text-muted">
-              <span>Your balance</span>
+              <span>Purchased Coins</span>
               <span className="flex items-center gap-1 text-gold2">
                 <Coins className="h-3.5 w-3.5" /> {balance.toLocaleString()}
               </span>
@@ -125,7 +126,7 @@ export default function TipModal({ open, onClose, creatorId, creatorName, mangaI
 
             {insufficientBalance && (
               <p className="rounded-lg border border-clay/30 bg-clay/10 p-3 font-noto text-xs text-clay2">
-                Not enough coins for this tip.{" "}
+                Not enough Purchased Coins for this tip. Phantom Coins cannot be tipped.{" "}
                 <Link href="/pricing#coins" className="underline">
                   Get more coins
                 </Link>

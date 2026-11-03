@@ -195,7 +195,6 @@ export default function ProfileClient() {
       onClick: () => setFollowingOpen(true),
     },
     { label: "Day Streak", value: `${profile?.streakDays?.length ?? 0} 🔥` },
-    { label: "Coins", value: (profile?.coins ?? 0).toLocaleString() },
     { label: "Member Since", value: joinDate || "—" },
   ];
 

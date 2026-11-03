@@ -3,7 +3,8 @@
  *
  * A user's visible `coins` balance remains the spendable total. paidCoins tracks only
  * base coins granted by a verified Paystack coin-pack settlement (or an explicitly
- * cash-backed transfer). bonusCoins tracks promotional/reward coins and pack bonuses.
+ * cash-backed transfer). bonusCoins tracks Phantom Coins: promotional/reward coins and pack bonuses.
+ * Purchased and Phantom balances are never interchangeable at spend time.
  *
  * Legacy wallets without a consistent split are conservatively classified as promotional.
  * This prevents old, untraceable balances from becoming withdrawable money by assumption.
@@ -36,22 +37,35 @@ export function readCoinWallet(profile: Record<string, unknown>): CoinWallet {
   return { total, paid: 0, bonus: total };
 }
 
-export function spendCoinWallet(profile: Record<string, unknown>, amount: number): CoinSpend {
+function spendFromBucket(profile: Record<string, unknown>, amount: number, bucket: "paid" | "bonus"): CoinSpend {
   const wallet = readCoinWallet(profile);
-  if (!Number.isFinite(amount) || amount <= 0 || wallet.total + 0.0001 < amount) {
-    throw new Error("INSUFFICIENT_BALANCE");
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error("INVALID_COIN_SPEND");
   }
-  // Spend promotional coins first so they cannot be converted into creator cash by
-  // simply leaving purchased coins untouched while spending rewards.
-  const bonusSpent = roundCoin(Math.min(wallet.bonus, amount));
-  const paidSpent = roundCoin(amount - bonusSpent);
+  const spendAmount = roundCoin(amount);
+  const available = bucket === "paid" ? wallet.paid : wallet.bonus;
+  if (spendAmount <= 0 || available + 0.0001 < spendAmount) {
+    throw new Error(bucket === "paid" ? "INSUFFICIENT_PAID_BALANCE" : "INSUFFICIENT_PHANTOM_BALANCE");
+  }
+  const paidSpent = bucket === "paid" ? spendAmount : 0;
+  const bonusSpent = bucket === "bonus" ? spendAmount : 0;
   return {
-    total: roundCoin(wallet.total - amount),
+    total: roundCoin(wallet.total - spendAmount),
     paid: roundCoin(wallet.paid - paidSpent),
     bonus: roundCoin(wallet.bonus - bonusSpent),
     paidSpent,
     bonusSpent,
   };
+}
+
+/** Debits only Paystack-funded Purchased Coins. Promotional balances are left untouched. */
+export function spendPurchasedCoinWallet(profile: Record<string, unknown>, amount: number): CoinSpend {
+  return spendFromBucket(profile, amount, "paid");
+}
+
+/** Debits only Phantom Coins. Purchased Coins are left untouched. */
+export function spendPhantomCoinWallet(profile: Record<string, unknown>, amount: number): CoinSpend {
+  return spendFromBucket(profile, amount, "bonus");
 }
 
 export function creditBonusCoins(profile: Record<string, unknown>, amount: number): CoinWallet {

@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { Loader2, Rocket } from "lucide-react";
 import { Modal } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
+import { getCoinBalances } from "@/lib/coinBalances";
 import { BOOST_TIERS, boostPost } from "@/lib/creatorFeed";
 
 export interface BoostModalProps {
@@ -25,7 +26,7 @@ const TIER_LEVELS: (1 | 2 | 3)[] = [1, 2, 3];
 export default function BoostModal({ open, onClose, postId, onBoosted }: BoostModalProps) {
   const { user, profile } = useAuth();
   const [boostingLevel, setBoostingLevel] = useState<1 | 2 | 3 | null>(null);
-  const balance = profile?.coins ?? 0;
+  const balance = getCoinBalances(profile).purchased;
 
   async function handleBoost(level: 1 | 2 | 3) {
     if (!user) return;
@@ -47,7 +48,7 @@ export default function BoostModal({ open, onClose, postId, onBoosted }: BoostMo
   return (
     <Modal open={open} onClose={onClose} title="Boost This Post">
       <p className="mb-4 font-noto text-xs text-muted">
-        Spend coins to multiply this post&apos;s For You ranking for a limited time. Your balance:{" "}
+        Spend Purchased Coins to multiply this post&apos;s For You ranking for a limited time. Your balance:{" "}
         <span className="font-semibold text-gold">{balance} 🪙</span>
       </p>
       <div className="flex flex-col gap-2">

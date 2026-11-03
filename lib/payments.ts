@@ -6,6 +6,7 @@ import { bumpChapterUnlockCount } from "./analytics";
 import { logError } from "./errorLogger";
 import { db } from "./firebase";
 import { getUserProfile } from "./firestore";
+import { getCoinBalances } from "./coinBalances";
 import { initializePaystackPayment } from "./paystack";
 
 /* ---------------------------- Coin packs & Platinum plans ---------------------------- */
@@ -250,8 +251,8 @@ export async function tipCreator(
   }
 
   const sender = await getUserProfile(user.uid);
-  if (!sender || (sender.coins ?? 0) < coins) {
-    return { success: false, message: "Not enough coins for this tip." };
+  if (getCoinBalances(sender).purchased < coins) {
+    return { success: false, message: "Not enough Purchased Coins for this tip. Phantom Coins cannot be tipped." };
   }
 
   try {

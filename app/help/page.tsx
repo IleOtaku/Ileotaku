@@ -14,7 +14,7 @@ const FAQS = [
 
   {
     q: "How do I unlock a chapter with coins?",
-    a: "Open the chapter — if it's beyond a title's free chapters, you'll see a coin-price overlay. Tap Unlock to spend coins from your balance, or watch a short ad on chapters that offer that option instead. Platinum members never see a lock on imported titles.",
+    a: "Open the chapter — if it's beyond a title's free chapters, you'll see a price overlay. Tap Unlock to spend Purchased Coins, or watch a short ad on chapters that offer that option instead. Phantom Coins are for cosmetic items and cannot unlock chapters. Platinum members never see a lock on imported titles.",
   },
   {
     q: "What does Platinum include?",

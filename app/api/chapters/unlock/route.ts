@@ -1,6 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { coinWalletPatch, spendCoinWallet } from "@/lib/server/coinWallet";
+import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -48,8 +48,12 @@ export async function POST(request: Request) {
           : Promise.resolve(null),
       ]);
       const balance = typeof reader.coins === "number" ? reader.coins : 0;
+      const purchasedBalance = readCoinWallet(reader).paid;
       if (currentUnlock.exists || alternateUnlock.exists) {
-        return { success: true, alreadyUnlocked: true, balance };
+        return {
+          success: true, alreadyUnlocked: true, balance,
+          purchasedBalance: readCoinWallet(reader).paid,
+        };
       }
 
       const author = authorSnap?.exists ? authorSnap.data()! : null;
@@ -72,11 +76,13 @@ export async function POST(request: Request) {
         (reader.isFounder === true || reader.isAdmin === true ||
           (Number.isFinite(until) && until > Date.now()));
 
-      if (isFree || hasPlatinum) return { success: true, free: true, balance };
-      if (!Number.isFinite(balance) || balance < price) {
-        throw new HttpError(402, "Not enough coins to unlock this chapter.");
+      if (isFree || hasPlatinum) {
+        return { success: true, free: true, balance, purchasedBalance: purchasedBalance };
       }
-      const walletAfter = spendCoinWallet(reader, price);
+      if (!Number.isFinite(purchasedBalance) || purchasedBalance < price) {
+        throw new HttpError(402, "Not enough Purchased Coins to unlock this chapter. Phantom Coins cannot be used here.");
+      }
+      const walletAfter = spendPurchasedCoinWallet(reader, price);
       const remaining = walletAfter.total;
       const at = new Date().toISOString();
       tx.update(userRef, coinWalletPatch(walletAfter));
@@ -91,7 +97,10 @@ export async function POST(request: Request) {
         cashEligibleCoins: walletAfter.paidSpent,
         serverVerified: true, createdAt: at,
       });
-      return { success: true, balance: remaining, paidCoins: walletAfter.paidSpent };
+      return {
+        success: true, balance: remaining, paidCoins: walletAfter.paidSpent,
+        purchasedBalance: walletAfter.paid,
+      };
     });
     return Response.json(result);
   });

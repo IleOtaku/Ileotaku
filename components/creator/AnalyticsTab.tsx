@@ -321,7 +321,7 @@ export default function AnalyticsTab({ uid }: { uid: string }) {
                     Completion
                   </th>
                   <th className="cursor-pointer pb-2 pr-3 font-semibold" onClick={() => setSortCol("unlocks")}>
-                    Coin Unlocks
+                    Purchased Coin Unlocks
                   </th>
                   <th className="cursor-pointer pb-2 font-semibold" onClick={() => setSortCol("date")}>
                     Published

@@ -15,6 +15,7 @@ import {
   type LockConfig,
 } from "@/lib/contentLocking";
 import { proxyImg } from "@/lib/manga-api";
+import { getCoinBalances } from "@/lib/coinBalances";
 import type { UserProfile } from "@/types";
 
 export interface ImportedContentGateProps {
@@ -66,11 +67,11 @@ export default function ImportedContentGate({
   onOpened,
 }: ImportedContentGateProps) {
   const [state, setState] = useState<GateState>({ status: "checking" });
-  const [balance, setBalance] = useState(userProfile?.coins ?? 0);
+  const [balance, setBalance] = useState(getCoinBalances(userProfile).purchased);
 
   useEffect(() => {
-    setBalance(userProfile?.coins ?? 0);
-  }, [userProfile?.coins]);
+    setBalance(getCoinBalances(userProfile).purchased);
+  }, [userProfile?.coins, userProfile?.paidCoins, userProfile?.bonusCoins]);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,7 +136,7 @@ export default function ImportedContentGate({
             toast.error(result.message ?? "Couldn't unlock this chapter.");
             return false;
           }
-          setBalance(result.balance ?? balance);
+          setBalance(result.purchasedBalance ?? balance);
           setState({ status: "open" });
           return true;
         }}
@@ -293,7 +294,7 @@ function AdGate({
                 className="flex items-center gap-1.5 rounded-full border border-gold/50 px-4 py-1.5 font-noto text-xs font-semibold text-gold hover:bg-gold/10 disabled:opacity-50"
               >
                 {payingCoins ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Coins className="h-3.5 w-3.5" />}
-                {balance < coinPrice ? `Skip the ads — ${coinPrice} 🪙 (you have ${balance})` : `Skip the ads — unlock for ${coinPrice} 🪙`}
+                {balance < coinPrice ? `Skip ads — ${coinPrice} Purchased Coins (you have ${balance})` : `Skip ads — unlock for ${coinPrice} Purchased Coins`}
               </button>
             )}
 
@@ -383,17 +384,17 @@ function CoinGate({
               </span>
               <div>
                 <h2 className="font-cinzel text-lg text-text">{chapterLabel}</h2>
-                <p className="mt-1 font-noto text-sm text-muted">Unlock for {coinPrice} coins</p>
+                <p className="mt-1 font-noto text-sm text-muted">Unlock for {coinPrice} Purchased Coins</p>
               </div>
 
               <p className="flex items-center gap-1.5 font-noto text-xs text-muted">
-                <Coins className="h-3.5 w-3.5 text-gold" /> Your balance: {balance} coins
+                <Coins className="h-3.5 w-3.5 text-gold" /> Purchased Coins: {balance}
               </p>
 
               {insufficient ? (
                 <div className="flex w-full flex-col items-center gap-2 rounded-xl border border-clay/40 bg-clay/10 p-3">
                   <p className="font-noto text-xs font-semibold text-clay2">
-                    Insufficient coins — you have {balance}, this chapter costs {coinPrice}.
+                    Insufficient Purchased Coins — you have {balance}, this chapter costs {coinPrice}.
                   </p>
                   <Link href="/pricing#coins" className="font-noto text-xs font-semibold text-gold hover:underline">
                     Get Coins →

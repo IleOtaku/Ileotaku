@@ -54,7 +54,7 @@ const FEATURE_CHIPS = [
   {
     icon: Wallet,
     label: "Revenue Share",
-    text: "Keep the majority of every coin, ad and Platinum read you earn.",
+    text: "Cash payouts come from paid chapter unlocks, eligible tips and the Platinum read pool.",
   },
   {
     icon: BadgeCheck,
@@ -320,7 +320,7 @@ export default function CreatorDashboardClient() {
 
           <div className="glass rounded-2xl p-6">
             <p className="font-syne text-xs uppercase tracking-[0.2em] text-muted">
-              Where every coin goes
+              Creator share by income source
             </p>
             <EarningsChart />
           </div>

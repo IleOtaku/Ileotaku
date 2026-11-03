@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import { Coins, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getUserProfile } from "@/lib/firestore";
+import { getCoinBalances } from "@/lib/coinBalances";
 import { COIN_PACKS, purchaseCoins, type CoinPack } from "@/lib/payments";
 import { formatDualPrice } from "@/lib/utils";
 import PaymentReviewSheet from "./PaymentReviewSheet";
@@ -27,7 +28,7 @@ export default function CoinPackages() {
     try {
       const result = await purchaseCoins(user, pack);
       if (result.success) {
-        toast.success("Coins added to your wallet! 🪙");
+        toast.success("Purchased Coins and any Phantom bonus added! 🪙");
         const fresh = await getUserProfile(user.uid);
         useAuth.getState().setProfile(fresh);
       } else {
@@ -46,19 +47,24 @@ export default function CoinPackages() {
         <div className="mb-3 text-center">
           <h2 className="font-cinzel text-2xl text-text sm:text-3xl">{tPricing("buyCoins")}</h2>
           <p className="mt-2 font-noto text-sm text-muted">
-            Unlock individual premium chapters or tip a creator directly — no subscription
-            required. Use coins to unlock premium manga chapters at 3–15 coins each, based on how
-            popular a title is.
+            Use Purchased Coins to unlock premium chapters, buy Platinum and tip creators.
+            Phantom Coins are promotional rewards reserved for cosmetic items like sticker packs.
           </p>
           <p className="mt-1.5 font-noto text-xs text-muted">
             Charged in Nigerian Naira via Paystack — USD shown is an approximate equivalent for
             reference. Your bank or card network converts to your local currency automatically.
           </p>
           {user && (
-            <p className="mt-3 flex items-center justify-center gap-1.5 font-noto text-xs text-muted">
-              <Coins className="h-3.5 w-3.5 text-gold2" /> Your balance:{" "}
-              <span className="text-gold2">{(profile?.coins ?? 0).toLocaleString()}</span>
-            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 font-noto text-xs text-muted">
+              <span className="flex items-center gap-1.5">
+                <Coins className="h-3.5 w-3.5 text-gold2" />
+                Purchased: <strong className="text-gold2">{getCoinBalances(profile).purchased.toLocaleString()}</strong>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Coins className="h-3.5 w-3.5 text-muted" />
+                Phantom: <strong className="text-text">{getCoinBalances(profile).phantom.toLocaleString()}</strong>
+              </span>
+            </div>
           )}
         </div>
 
@@ -76,11 +82,11 @@ export default function CoinPackages() {
                 </span>
               )}
               <Coins className="h-8 w-8 text-gold" />
-              <p className="font-cinzel text-xl text-text">
-                {pack.coins}
-                {pack.bonus > 0 && <span className="text-green2"> +{pack.bonus}</span>}
-              </p>
-              <p className="font-noto text-xs text-muted">coins</p>
+              <p className="font-cinzel text-xl text-text">{pack.coins}</p>
+              <p className="font-noto text-xs text-muted">Purchased Coins</p>
+              {pack.bonus > 0 && (
+                <p className="font-noto text-xs text-green2">+{pack.bonus} Phantom Coins bonus</p>
+              )}
               <p className="font-syne text-lg font-bold text-gold2">
                 {formatDualPrice(pack.priceNGN, pack.priceUSD)}
               </p>
@@ -107,7 +113,7 @@ export default function CoinPackages() {
         </div>
         {selectedPack && (
           <PaymentReviewSheet open title={`${selectedPack.coins + selectedPack.bonus} ÍléOtaku Coins`}
-            description="Unlock chapters and support creators. Your coins are credited automatically after Paystack verifies the charge."
+            description="Purchased Coins are credited after Paystack verification. Any package bonus is credited separately as Phantom Coins."
             amountNGN={selectedPack.priceNGN} loading={purchasingId !== null}
             onClose={() => setSelectedPack(null)}
             onConfirm={async () => { await handleBuy(selectedPack); setSelectedPack(null); }} />

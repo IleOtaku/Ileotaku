@@ -7,6 +7,7 @@ import { Check, Coins, Copy, Crown, Dices, Flame, Users } from "lucide-react";
 import CoinRoulette from "@/components/monetisation/CoinRoulette";
 import { Modal } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
+import { getCoinBalances } from "@/lib/coinBalances";
 import { ensureReferralCode, referralLink } from "@/lib/referrals";
 import type { UserProfile } from "@/types";
 
@@ -56,11 +57,18 @@ export default function ProfileSidebar({ profile }: ProfileSidebarProps) {
     <div className="flex flex-col gap-5">
       <div className="rounded-2xl border border-bg4 bg-bg2 p-5">
         <span className="flex items-center gap-2 font-syne text-sm font-semibold text-text">
-          <Coins className="h-4 w-4 text-gold" /> Coin Balance
+          <Coins className="h-4 w-4 text-gold" /> Coin Wallet
         </span>
-        <p className="mt-2 font-cinzel text-2xl text-gold2">
-          {(profile?.coins ?? 0).toLocaleString()}
-        </p>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <div className="rounded-xl bg-bg3 p-3">
+            <p className="font-noto text-[11px] text-muted">Purchased Coins</p>
+            <p className="mt-1 font-cinzel text-xl text-gold2">{getCoinBalances(profile).purchased.toLocaleString()}</p>
+          </div>
+          <div className="rounded-xl bg-bg3 p-3">
+            <p className="font-noto text-[11px] text-muted">Phantom Coins</p>
+            <p className="mt-1 font-cinzel text-xl text-text">{getCoinBalances(profile).phantom.toLocaleString()}</p>
+          </div>
+        </div>
         <div className="mt-3 flex gap-2">
           <Link href="/pricing#coins" className="btn-gold flex-1 justify-center text-sm">
             Top Up

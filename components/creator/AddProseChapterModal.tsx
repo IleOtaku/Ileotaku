@@ -158,7 +158,7 @@ export default function AddProseChapterModal({
             />
           </div>
           <div>
-            <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">Coin Price</label>
+            <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">Purchased Coin Price</label>
             <input
               type="number"
               min={0}
@@ -174,7 +174,7 @@ export default function AddProseChapterModal({
               <p className="mt-1 text-xs text-muted">Get verified to set chapter prices — it&apos;s free. Apply in Settings → Verification.</p>
             ) : chapterNumber <= FREE_CREATOR_CHAPTERS ? (
               <p className="mt-1 text-xs text-muted">The first five chapters are always free.</p>
-            ) : <p className="mt-1 text-xs text-muted">0 = free; paid chapters cost 1–15 coins.</p>}
+            ) : <p className="mt-1 text-xs text-muted">0 = free; paid chapters cost 1–15 Purchased Coins.</p>}
           </div>
         </div>
 

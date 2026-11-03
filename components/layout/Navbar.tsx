@@ -25,6 +25,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { useAuth } from "@/hooks/useAuth";
 import { logout } from "@/lib/auth";
 import { subscribeToUnreadDMCount } from "@/lib/dms";
+import { getCoinBalances } from "@/lib/coinBalances";
 
 // Missing Features sprint, Part 17 — `key` maps to messages/{en,fr}.json's `nav.*`; see NAV_LINKS
 // usage below for the useTranslations("nav") lookup.
@@ -70,6 +71,10 @@ export default function Navbar() {
   }, [dropdownOpen, unreadDMs]);
 
   const isPlatinum = profile?.isPlatinum === true;
+  const coinBalances = getCoinBalances(profile);
+  const hidePhantomWalletBalance =
+    profile?.role === "creator" || profile?.isCreator === true ||
+    profile?.isPublisher === true || profile?.isAdmin === true;
   const isAdmin = profile?.isAdmin === true;
   const canModerate = profile?.isCreator === true || isAdmin;
   // profile.photoURL (Firestore, via this same Zustand store) rather than user.photoURL
@@ -127,14 +132,19 @@ export default function Navbar() {
           <Link href="/download-app" className="btn-ghost whitespace-nowrap px-2 text-xs">
             <Download className="h-4 w-4" /> Download app
           </Link>
-          {/* Reads useAuth().profile.coins — live via subscribeToUserProfile (hooks/useAuth.ts),
-              so a purchase or spend anywhere in the app updates this without a page refresh. */}
+          {/* Wallet buckets are displayed separately. Creator dashboards expose Purchased Coins only. */}
           {user && (
             <Link
-              href="/pricing#coins"
-              className="flex items-center gap-1.5 rounded-full border border-muted2 bg-bg3 px-3 py-1.5 font-syne text-sm text-gold2 transition-colors hover:border-gold"
+              href="/profile"
+              aria-label="Open coin wallet"
+              className="flex flex-col gap-0.5 rounded-xl border border-muted2 bg-bg3 px-3 py-1.5 font-syne text-[11px] leading-tight transition-colors hover:border-gold"
             >
-              <Coins className="h-4 w-4" /> {(profile?.coins ?? 0).toLocaleString()}
+              <span className="flex items-center gap-1.5 text-gold2">
+                <Coins className="h-3.5 w-3.5" /> Purchased: {coinBalances.purchased.toLocaleString()}
+              </span>
+              {!hidePhantomWalletBalance && (
+                <span className="pl-5 text-muted">Phantom: {coinBalances.phantom.toLocaleString()}</span>
+              )}
             </Link>
           )}
           <NotificationBell />
