@@ -151,6 +151,12 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
       date:"2026-11-04", reads:1
     }));
 
+    // Public readers may increment only the creator work view counter by exactly one.
+    await assertSucceeds(updateDoc(doc(anon,"creatorWorks","work"), { views:1 }));
+    await assertSucceeds(updateDoc(doc(anon,"creatorWorks","work"), { views:2 }));
+    await assertFails(updateDoc(doc(anon,"creatorWorks","work"), { views:999 }));
+    await assertFails(updateDoc(doc(anon,"creatorWorks","work"), { title:"Counter write bypass" }));
+
     // Feed delivery tiers: browsers cannot grant themselves high-resolution processing.
     await assertSucceeds(setDoc(doc(reader,"creatorFeed","reader-standard"), {
       uid:"reader",forYouEligible:true,boostLevel:0,boostExpiresAt:null,videoResolution:"480p"
