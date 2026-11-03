@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test:coin-provenance": "node scripts/test-coin-provenance.cjs",
+    "test:paystack-refunds": "node scripts/test-paystack-refund-guardrails.cjs",
     "seed:admin": "node scripts/seed-admin.js"
   },
   "dependencies": {
