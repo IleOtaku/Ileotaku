@@ -16,6 +16,7 @@ import CommentSection from "@/components/social/CommentSection";
 import { Skeleton } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { useAuth } from "@/hooks/useAuth";
+import { getCoinBalances } from "@/lib/coinBalances";
 import { checkAndAwardAchievements } from "@/lib/achievements";
 import { recordChapterCompletion } from "@/lib/analytics";
 import { bumpCommunityChallengeProgress, recordChapterForChallenge } from "@/lib/challenges";
@@ -252,8 +253,8 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   );
 
   useEffect(() => {
-    setBalance(profile?.coins ?? 0);
-  }, [profile?.coins]);
+    setBalance(getCoinBalances(profile).purchased);
+  }, [profile?.coins, profile?.paidCoins, profile?.bonusCoins]);
 
   // ---- Chapter lock check — mirrors ImportedContentGate exactly, minus the ad path (creator
   // content is never ad-gated, only coin-gated by its own author). ----
@@ -662,10 +663,10 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
                   <Lock className="h-6 w-6 text-clay2" />
                   <p className="font-cinzel text-lg">{chapterLabel}</p>
                   <p className="font-noto text-sm" style={{ color: palette.muted }}>
-                    Unlock for {gate.config?.coinPrice ?? 0} coins
+                    Unlock for {gate.config?.coinPrice ?? 0} Purchased Coins
                   </p>
                   <p className="flex items-center gap-1.5 font-noto text-xs" style={{ color: palette.muted }}>
-                    <Coins className="h-3.5 w-3.5 text-gold" /> Your balance: {balance} coins
+                    <Coins className="h-3.5 w-3.5 text-gold" /> Purchased Coins: {balance}
                   </p>
                   <button type="button" onClick={handleUnlock} disabled={unlocking} className="btn-primary">
                     {unlocking ? <Loader2 className="h-4 w-4 animate-spin" /> : tReader("unlock", { price: gate.config?.coinPrice ?? 0 })}
