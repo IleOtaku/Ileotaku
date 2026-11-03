@@ -1642,7 +1642,14 @@ service cloud.firestore {
 
       match /daily/{date} {
         allow read: if isSignedIn() && (isSeriesAuthor(workId) || isAdmin());
-        allow write: if isSignedIn();
+        // Public reading is supported without an account. Let every reader increment exactly
+        // one daily read at a time, matching the public publishedSeries.totalReads counter,
+        // without allowing arbitrary counter resets or date/document spoofing.
+        allow create: if request.resource.data.keys().hasOnly(["date", "reads"])
+          && request.resource.data.date == date
+          && request.resource.data.reads == 1;
+        allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(["reads"])
+          && request.resource.data.get("reads", 0) == resource.data.get("reads", 0) + 1;
       }
       match /chapters/{chapterId} {
         allow read: if isSignedIn() && (isSeriesAuthor(workId) || isAdmin());
