@@ -322,7 +322,7 @@ export default function VerificationApplicationSection() {
             className="btn-ghost w-fit disabled:opacity-40"
             data-testid="verify-coins"
           >
-            {`or ${WHITE_VERIFICATION_PRICE_COINS.toLocaleString()} 🪙`}
+            {`or ${WHITE_VERIFICATION_PRICE_COINS.toLocaleString()} Purchased Coins`}
           </button>
         </div>
         <p className="font-noto text-[11px] text-muted">
