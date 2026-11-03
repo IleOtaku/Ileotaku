@@ -85,12 +85,9 @@ export async function POST(request: Request) {
         const reviewField = charge?.kind === "coins" ? "coinWalletReviewRequired" : "billingReviewRequired";
         tx.set(userRef, {
           [reviewField]: true,
-          coinWalletReviewReason: charge?.kind === "coins"
-            ? "A Paystack coin-pack refund was processed. Reconcile the affected purchase before allowing further coin spending."
-            : undefined,
-          billingReviewReason: charge?.kind !== "coins"
-            ? "A Paystack refund was processed. Review the affected paid entitlement."
-            : undefined,
+          ...(charge?.kind === "coins"
+            ? { coinWalletReviewReason: "A Paystack coin-pack refund was processed. Reconcile the affected purchase before allowing further coin spending." }
+            : { billingReviewReason: "A Paystack refund was processed. Review the affected paid entitlement." }),
           billingReviewTransactionReference: transactionReference,
           billingReviewAt: new Date().toISOString(),
         }, { merge: true });
