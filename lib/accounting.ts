@@ -46,16 +46,30 @@ export async function getMonthlyRevenue(now: Date = new Date()): Promise<Monthly
   const thisMonth = empty();
   const lastMonth = empty();
 
+  const seenPaystackRefs = new Set<string>();
   snap.forEach((d) => {
     const tx = d.data() as CoinTransaction;
     const bucket = tx.createdAt.startsWith(thisKey) ? thisMonth : tx.createdAt.startsWith(lastKey) ? lastMonth : null;
-    if (!bucket) return;
-    if (tx.serverVerified === true && tx.category === "coins" && typeof tx.amountNGN === "number") bucket.coinSalesNGN += tx.amountNGN;
-    else if (tx.serverVerified === true && tx.category === "platinum" && typeof tx.amountNGN === "number") bucket.platinumNGN += tx.amountNGN;
-    else if (tx.serverVerified === true && tx.category === "tip" && tx.type === "spend" &&
-      typeof tx.cashEligibleCoins === "number") bucket.tipsCoinValueNGN += Math.max(0, tx.cashEligibleCoins) * COIN_TO_NGN;
-    else if (tx.serverVerified === true && tx.category === "boost" && tx.type === "spend" &&
-      typeof tx.cashEligibleCoins === "number") bucket.boostsCoinValueNGN += Math.max(0, tx.cashEligibleCoins) * COIN_TO_NGN;
+    if (!bucket || tx.serverVerified !== true) return;
+
+    // Count each verified Paystack charge once, even if an old duplicate ledger row exists.
+    if (tx.type === "purchase" && typeof tx.paystackRef === "string" &&
+        tx.paystackRef.trim() && typeof tx.amountNGN === "number" &&
+        Number.isFinite(tx.amountNGN) && tx.amountNGN > 0) {
+      if (!seenPaystackRefs.has(tx.paystackRef)) {
+        seenPaystackRefs.add(tx.paystackRef);
+        if (tx.category === "coins") bucket.coinSalesNGN += tx.amountNGN;
+        else if (tx.category === "platinum") bucket.platinumNGN += tx.amountNGN;
+      }
+    }
+
+    // Coin-use estimates include only the Purchased portion proven by the ledger.
+    if (tx.type === "spend" && typeof tx.cashEligibleCoins === "number" &&
+        Number.isFinite(tx.cashEligibleCoins)) {
+      const purchasedValue = Math.max(0, tx.cashEligibleCoins) * COIN_TO_NGN;
+      if (tx.category === "tip") bucket.tipsCoinValueNGN += purchasedValue;
+      else if (tx.category === "boost") bucket.boostsCoinValueNGN += purchasedValue;
+    }
   });
   for (const b of [thisMonth, lastMonth]) b.cashRevenueNGN = b.coinSalesNGN + b.platinumNGN + b.adsNGN;
 
