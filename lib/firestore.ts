@@ -260,8 +260,9 @@ export async function getCreatorStats(
   // The legacy creatorWorks.views field no longer receives these reads, so aggregating it
   // made creator search cards and spotlight stats show zero for current works.
   const snap = await getDocs(query(collection(db, "publishedSeries"), where("authorId", "==", uid)));
-  const published = snap.docs.map((entry) => entry.data())
-    .filter((work) => work.status === "published");
+  // A document's presence in publishedSeries means it has passed approval; unlike
+  // creatorWorks, this collection intentionally has no status field.
+  const published = snap.docs.map((entry) => entry.data());
   const totalReads = published.reduce((sum, work) => {
     const current = typeof work.totalReads === "number" && Number.isFinite(work.totalReads) ? work.totalReads : 0;
     const legacy = typeof work.views === "number" && Number.isFinite(work.views) ? work.views : 0;
