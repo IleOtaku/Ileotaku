@@ -139,12 +139,14 @@ export async function POST(request: Request) {
     return Response.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "UNKNOWN";
-    const friendly =
-      message === "INSUFFICIENT_PAID_BALANCE"
+    const locked = message.includes("temporarily locked while a Paystack refund");
+    const friendly = locked
+      ? message
+      : message === "INSUFFICIENT_PAID_BALANCE"
         ? "Not enough Purchased Coins for this tip. Phantom Coins cannot be tipped."
         : message === "CREATOR_NOT_FOUND"
           ? "This creator isn't set up to receive tips yet."
           : "Couldn't complete the tip. Please try again.";
-    return Response.json({ success: false, message: friendly }, { status: 400 });
+    return Response.json({ success: false, message: friendly }, { status: locked ? 423 : 400 });
   }
 }
