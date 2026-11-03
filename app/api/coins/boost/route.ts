@@ -16,11 +16,15 @@ export async function POST(request: Request) {
     const tier = BOOST_TIERS[body.level];
     const db = adminDb();
     const userRef = db.collection("users").doc(caller.uid);
+    const walletControlRef = db.collection("coinWalletControls").doc(caller.uid);
     const postRef = db.collection("creatorFeed").doc(body.postId);
     const result = await db.runTransaction(async tx => {
-      const [userSnap, postSnap] = await Promise.all([tx.get(userRef), tx.get(postRef)]);
+      const [userSnap, walletControlSnap, postSnap] = await Promise.all([
+        tx.get(userRef), tx.get(walletControlRef), tx.get(postRef),
+      ]);
       if (!userSnap.exists || !postSnap.exists) throw new HttpError(404, "Account or post missing.");
       const profile = userSnap.data()!;
+      const walletProfile = { ...profile, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
       const post = postSnap.data()!;
       if (profile.isBanned === true) throw new HttpError(403, "Account cannot boost.");
       if (post.uid !== caller.uid) throw new HttpError(403, "You can only boost your own posts.");
@@ -35,7 +39,7 @@ export async function POST(request: Request) {
         watchTime: post.watchTime ?? 0, createdAt: post.createdAt ?? now.toISOString(),
         boostLevel: body.level, boostExpiresAt: until,
       } as Parameters<typeof calculateForYouScore>[0]);
-      const walletAfter = spendPurchasedCoinWallet(profile, tier.cost);
+      const walletAfter = spendPurchasedCoinWallet(walletProfile, tier.cost);
       const remaining = walletAfter.total;
       tx.update(userRef, coinWalletPatch(walletAfter));
       tx.update(postRef, { boostLevel: body.level, boostExpiresAt: until, forYouScore });
