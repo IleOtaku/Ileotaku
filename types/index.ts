@@ -16,6 +16,14 @@ export interface UserProfile {
   paidCoins?: number;
   /** Phantom Coins: promotional rewards, referral/reading rewards, roulette prizes and pack bonuses. */
   bonusCoins?: number;
+  /** Server-set safety lock after a processed Paystack refund; coin spending stays disabled until reconciliation. */
+  coinWalletReviewRequired?: boolean;
+  coinWalletReviewReason?: string;
+  /** Server-set safety lock for refunded non-coin paid entitlements. */
+  billingReviewRequired?: boolean;
+  billingReviewReason?: string;
+  billingReviewTransactionReference?: string;
+  billingReviewAt?: string;
   favorites: string[];
   following: string[];
   /** UIDs of users who follow this profile — the inverse edge of `following`. */
