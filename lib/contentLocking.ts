@@ -175,6 +175,7 @@ export interface UnlockResult {
   success: boolean;
   message?: string;
   balance?: number;
+  purchasedBalance?: number;
   paidCoins?: number;
   alreadyUnlocked?: boolean;
 }
