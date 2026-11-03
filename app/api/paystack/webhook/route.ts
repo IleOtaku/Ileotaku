@@ -68,6 +68,7 @@ export async function POST(request: Request) {
       const needsReview = refundStatus === "processed" && (!charge || !userSnap?.exists);
       tx.create(refundEventRef, {
         event: kind, status: refundStatus, transactionReference,
+        uid: charge?.uid ?? null, chargeKind: charge?.kind ?? null,
         refundReference: refund?.refund_reference ?? null,
         amountKobo, currency: refund.currency,
         chargeFound: !!charge, reviewRequired: needsReview || refundStatus === "processed",
