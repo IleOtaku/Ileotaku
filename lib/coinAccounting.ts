@@ -17,13 +17,13 @@ export function getTransactionCoinBreakdown(tx: CoinTransaction): TransactionCoi
   const paidCredit = tx.paidCoinsCredited;
   const phantomCredit = tx.bonusCoinsCredited;
 
-  if (typeof paidCredit === "number" || typeof phantomCredit === "number") {
+  if (tx.serverVerified === true && (typeof paidCredit === "number" || typeof phantomCredit === "number")) {
     const purchased = Math.min(total, Math.max(0, Number(paidCredit) || 0));
     const phantom = Math.min(total - purchased, Math.max(0, Number(phantomCredit) || 0));
     return { purchased, phantom, unclassified: Math.max(0, total - purchased - phantom) };
   }
 
-  if (typeof tx.cashEligibleCoins === "number" && Number.isFinite(tx.cashEligibleCoins)) {
+  if (tx.serverVerified === true && typeof tx.cashEligibleCoins === "number" && Number.isFinite(tx.cashEligibleCoins)) {
     const purchased = Math.min(total, Math.max(0, tx.cashEligibleCoins));
     return { purchased, phantom: total - purchased, unclassified: 0 };
   }
