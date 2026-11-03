@@ -232,7 +232,14 @@ export async function incrementSeriesReads(workId: string): Promise<void> {
     // increment to creatorWorks.views because the Creator Studio's legacy Works cards and
     // lifetime summary still read that field.
     await updateDoc(doc(db, PUBLISHED_SERIES, workId), { totalReads: increment(1) });
-    await updateDoc(doc(db, "creatorWorks", workId), { views: increment(1) });
+    await updateDoc(doc(db, PUBLISHED_SERIES, workId), { totalReads: increment(1) });
+    try {
+      await updateDoc(doc(db, "creatorWorks", workId), { views: increment(1) });
+    } catch (mirrorError) {
+      // The published-series counter remains canonical; a missing legacy dashboard mirror
+      // must never prevent daily analytics from recording the read.
+      await logError(mirrorError, { operation: "incrementSeriesReads.legacyMirror", workId });
+    }
     bumpDailyReads(workId);
   } catch (error) {
     await logError(error, { operation: "incrementSeriesReads", workId });
