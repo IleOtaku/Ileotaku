@@ -56,7 +56,14 @@ const walletJs = ts.transpileModule(walletSource, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const walletModule = { exports: {} };
-vm.runInNewContext(walletJs, { module: walletModule, exports: walletModule.exports, Math, Number, Error });
+class MockHttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+vm.runInNewContext(walletJs, {
+  module: walletModule, exports: walletModule.exports, Math, Number, Error,
+  require(id) {
+    if (id === "./firebaseAdmin") return { HttpError: MockHttpError };
+    throw new Error("Unexpected wallet dependency: " + id);
+  },
+});
 const { spendPurchasedCoinWallet, spendPhantomCoinWallet } = walletModule.exports;
 
 async function main() {
@@ -88,7 +95,8 @@ async function main() {
   assert.equal(profile.coinRefundHold, true);
   assert.equal(profile.coinRefundReviewRequired, true, "processed refund requires manual reconciliation");
   assert.equal(profile.paidCoins, 50, "refund webhook must never guess or rewrite a fungible paid balance");
-  assert.throws(() => spendPurchasedCoinWallet(profile, 1), /PURCHASED_COINS_LOCKED_FOR_REFUND_REVIEW/);
+  assert.throws(() => spendPurchasedCoinWallet(profile, 1), error =>
+    error instanceof MockHttpError && error.status === 423 && /temporarily locked/.test(error.message));
   assert.equal(spendPhantomCoinWallet(profile, 1).bonus, 9, "Phantom spending remains available");
 
   const duplicateTerminal = await handlePaystackRefundEvent({ ...second, status: "processed" });
