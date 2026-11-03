@@ -64,6 +64,7 @@ import { getAllUsers, getUserProfile } from "./firestore";
 import { createNotification, sendPushToUser } from "./notifications";
 import { deleteWork } from "./publishedSeries";
 import { computeVerifiedType } from "./verification";
+import { getTransactionCoinBreakdown } from "./coinAccounting";
 
 const USERS = "users";
 const CREATOR_WORKS = "creatorWorks";
@@ -858,16 +859,17 @@ export interface FinanceSummary {
   percentChange: number;
   coinsNGN: number;
   platinumNGN: number;
+  otherNGN: number;
 }
 
 export async function getFinanceSummary(): Promise<FinanceSummary> {
   const report = await getVerifiedRevenueReport();
   const { allTimeNGN: totalAllTimeNGN, thisMonthNGN: totalThisMonthNGN,
-    lastMonthNGN: totalLastMonthNGN, coinsNGN, platinumNGN } = report;
+    lastMonthNGN: totalLastMonthNGN, coinsNGN, platinumNGN, otherNGN } = report;
   const percentChange = totalLastMonthNGN === 0
     ? (totalThisMonthNGN > 0 ? 100 : 0)
     : Math.round(((totalThisMonthNGN - totalLastMonthNGN) / totalLastMonthNGN) * 100);
-  return { totalAllTimeNGN, totalThisMonthNGN, totalLastMonthNGN, percentChange, coinsNGN, platinumNGN };
+  return { totalAllTimeNGN, totalThisMonthNGN, totalLastMonthNGN, percentChange, coinsNGN, platinumNGN, otherNGN };
 }
 
 export interface TransactionLogEntry extends CoinTransaction {
@@ -877,7 +879,7 @@ export interface TransactionLogEntry extends CoinTransaction {
 }
 
 /** Last `take` real-money transactions across every user, newest first, with the paying
- * user's email resolved in for display — used by the Finance tab's transaction log + CSV export. */
+ * user's email resolved for display — used by the Finance tab's complete ledger + CSV export. */
 export async function getRecentTransactions(take = 50): Promise<TransactionLogEntry[]> {
   const q = query(collectionGroup(db, "transactions"), orderBy("createdAt", "desc"), limit(take));
   const txs = await safeQueryDocs<CoinTransaction>(q);
@@ -905,20 +907,25 @@ export async function markPayoutPaid(earningId: string): Promise<void> {
 
 /** Builds a CSV string from the transaction log — used by the Finance tab's Export CSV button. */
 export function transactionsToCsv(transactions: TransactionLogEntry[]): string {
-  const header = ["Date", "Transaction ID", "Type", "Category", "Coins", "Amount (NGN)", "User Name", "User Email", "Paystack Reference", "Description"];
+  const header = ["Date", "Transaction ID", "Type", "Category", "Purchased Coins", "Phantom Coins", "Unclassified Coins", "Amount (NGN)", "User Name", "User Email", "Paystack Reference", "Description"];
   const quote = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  const rows = transactions.map((t) => [
+  const rows = transactions.map((t) => {
+    const coinBreakdown = getTransactionCoinBreakdown(t);
+    return [
     t.createdAt,
     t.id,
     t.type,
     t.category ?? "",
-    String(t.amount),
+    String(coinBreakdown.purchased),
+    String(coinBreakdown.phantom),
+    String(coinBreakdown.unclassified),
     t.amountNGN?.toString() ?? "",
     quote(t.userName ?? ""),
     t.userEmail ?? "",
     t.paystackRef ?? "",
     quote(t.description),
-  ]);
+  ];
+  });
   return [header, ...rows].map((row) => row.join(",")).join("\n");
 }
 

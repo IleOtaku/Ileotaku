@@ -87,7 +87,7 @@ export default function AccountantOverviewTab() {
   const active = earnings?.creators.filter((c) => c.totalNetNGN > 0).length ?? null;
   const up = percentChange >= 0;
 
-  const max = Math.max(thisMonth.coinSalesNGN, thisMonth.platinumNGN, thisMonth.adsNGN, thisMonth.tipsCoinValueNGN, thisMonth.boostsCoinValueNGN, 1);
+  const max = Math.max(thisMonth.coinSalesNGN, thisMonth.platinumNGN, thisMonth.otherPurchasesNGN, thisMonth.adsNGN, thisMonth.tipsCoinValueNGN, thisMonth.boostsCoinValueNGN, 1);
 
   return (
     <div className="flex flex-col gap-6">
@@ -134,12 +134,13 @@ export default function AccountantOverviewTab() {
         <div className="flex flex-col gap-4">
           <Bar label="Coin sales" amount={thisMonth.coinSalesNGN} max={max} color="bg-clay" />
           <Bar label="Platinum" amount={thisMonth.platinumNGN} max={max} color="bg-gold" />
+          <Bar label="Other purchases" amount={thisMonth.otherPurchasesNGN} max={max} color="bg-muted2" note="e.g. verification" />
           <Bar label="Ads" amount={thisMonth.adsNGN} max={max} color="bg-muted2" note="no ad network wired yet" />
           <Bar label="Tips" amount={thisMonth.tipsCoinValueNGN} max={max} color="bg-green2" note="coin value, not cash" />
           <Bar label="Boosts" amount={thisMonth.boostsCoinValueNGN} max={max} color="bg-plat" note="coin value, not cash" />
         </div>
         <p className="mt-4 font-noto text-[11px] text-muted">
-          Revenue counts real money only (coin packs + Platinum + ads). Tips and boosts are coins already paid for, valued here at ₦{COIN_TO_NGN}/coin so you can see where they&apos;re being spent.
+          Cash revenue counts verified Paystack purchases (coin packs, Platinum and other paid items) plus ads. Tips and boosts below show only Purchased Coins with verified cash provenance, valued at ₦{COIN_TO_NGN}/coin. Phantom and unclassified coins are excluded from creator-support and financial totals.
         </p>
       </section>
     </div>

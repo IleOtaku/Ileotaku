@@ -6,10 +6,14 @@ import { Download, Search } from "lucide-react";
 import { Skeleton } from "@/components/ui";
 import { getRecentTransactions, transactionsToCsv, type TransactionLogEntry } from "@/lib/admin";
 import { formatNGN } from "@/lib/earningsConfig";
+import { getTransactionCoinBreakdown } from "@/lib/coinAccounting";
 
 const TYPE_FILTERS: { label: string; match: (t: TransactionLogEntry) => boolean }[] = [
   { label: "All types", match: () => true },
   { label: "Coin purchases", match: (t) => t.category === "coins" },
+  { label: "Purchased Coin activity", match: (t) => getTransactionCoinBreakdown(t).purchased > 0 },
+  { label: "Phantom Coin activity", match: (t) => getTransactionCoinBreakdown(t).phantom > 0 },
+  { label: "Unclassified coin activity", match: (t) => getTransactionCoinBreakdown(t).unclassified > 0 },
   { label: "Platinum", match: (t) => t.category === "platinum" },
   { label: "Tips", match: (t) => t.category === "tip" },
   { label: "Chapter unlocks", match: (t) => t.category === "chapter_unlock" },
@@ -126,10 +130,10 @@ export default function AccountantTransactionsTab() {
         <p className="rounded-2xl border border-dashed border-muted2 p-8 text-center font-noto text-sm text-muted">No transactions match these filters.</p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-bg4">
-          <table className="w-full min-w-[860px] border-collapse text-left">
+          <table className="w-full min-w-[1040px] border-collapse text-left">
             <thead>
               <tr className="border-b border-bg4 bg-bg3">
-                {["Date", "Type", "Coins", "Amount (NGN)", "User", "Transaction ID", "Reference"].map((h) => (
+                {["Date", "Type", "Purchased", "Phantom", "Unclassified", "Amount (NGN)", "User", "Transaction ID", "Reference"].map((h) => (
                   <th key={h} className="p-2.5 font-syne text-[11px] font-semibold uppercase tracking-wide text-muted">
                     {h}
                   </th>
@@ -141,7 +145,9 @@ export default function AccountantTransactionsTab() {
                 <tr key={`${t.userId}-${t.id}`} className="border-b border-bg4 last:border-0">
                   <td className="whitespace-nowrap p-2.5 font-noto text-xs text-muted">{new Date(t.createdAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</td>
                   <td className="p-2.5 font-noto text-xs text-text">{t.category ?? t.type}</td>
-                  <td className={`p-2.5 font-noto text-xs ${t.amount < 0 ? "text-clay2" : "text-green2"}`}>{t.amount > 0 ? `+${t.amount}` : t.amount}</td>
+                  <td className="p-2.5 font-noto text-xs text-gold2">{getTransactionCoinBreakdown(t).purchased || "—"}</td>
+                  <td className="p-2.5 font-noto text-xs text-muted">{getTransactionCoinBreakdown(t).phantom || "—"}</td>
+                  <td className="p-2.5 font-noto text-xs text-muted2">{getTransactionCoinBreakdown(t).unclassified || "—"}</td>
                   <td className="p-2.5 font-noto text-xs text-text">{t.amountNGN ? formatNGN(t.amountNGN) : "—"}</td>
                   <td className="max-w-[200px] p-2.5">
                     <p className="truncate font-noto text-xs text-text">
@@ -163,7 +169,7 @@ export default function AccountantTransactionsTab() {
           </table>
         </div>
       )}
-      <p className="font-noto text-[11px] text-muted">Showing the latest 500 transactions across all users.</p>
+      <p className="font-noto text-[11px] text-muted">Purchased = verified Paystack-backed coins. Phantom = rewards, bonuses and cosmetic currency. Unclassified = historical activity without reliable provenance; it is excluded from cash-backed totals. Showing the latest 500 transactions across all users.</p>
     </div>
   );
 }

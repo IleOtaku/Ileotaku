@@ -14,6 +14,7 @@ import {
 } from "@/lib/admin";
 import { Skeleton } from "@/components/ui";
 import type { EarningsRecord } from "@/types";
+import { getTransactionCoinBreakdown } from "@/lib/coinAccounting";
 
 function BreakdownBar({ label, amount, max, colorClass }: { label: string; amount: number; max: number; colorClass: string }) {
   const pct = max > 0 ? Math.max(2, (amount / max) * 100) : 0;
@@ -118,7 +119,7 @@ export default function AdminFinanceTab() {
     );
   }
 
-  const maxBreakdown = Math.max(summary.coinsNGN, summary.platinumNGN, 1);
+  const maxBreakdown = Math.max(summary.coinsNGN, summary.platinumNGN, summary.otherNGN, 1);
 
   return (
     <div className="flex flex-col gap-6">
@@ -146,6 +147,7 @@ export default function AdminFinanceTab() {
         <div className="flex flex-col gap-4">
           <BreakdownBar label="Coin Sales" amount={summary.coinsNGN} max={maxBreakdown} colorClass="bg-clay" />
           <BreakdownBar label="Platinum Subscriptions" amount={summary.platinumNGN} max={maxBreakdown} colorClass="bg-gold" />
+          <BreakdownBar label="Other Paid Items" amount={summary.otherNGN} max={maxBreakdown} colorClass="bg-muted2" />
           <BreakdownBar label="Ad Revenue" amount={0} max={maxBreakdown} colorClass="bg-muted2" />
         </div>
         <p className="mt-3 font-noto text-[11px] text-muted">
@@ -209,10 +211,10 @@ export default function AdminFinanceTab() {
           <p className="font-noto text-sm text-muted">No transactions match &ldquo;{txSearch}&rdquo;.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-left">
+            <table className="w-full min-w-[1040px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-bg4">
-                  {["Date", "Type", "Amount (NGN)", "User", "ID", "Reference"].map((h) => (
+                  {["Date", "Type", "Purchased", "Phantom", "Unclassified", "Amount (NGN)", "User", "ID", "Reference"].map((h) => (
                     <th key={h} className="p-2.5 font-syne text-[11px] font-semibold uppercase tracking-wide text-muted">
                       {h}
                     </th>
@@ -226,6 +228,9 @@ export default function AdminFinanceTab() {
                       {new Date(t.createdAt).toLocaleDateString()}
                     </td>
                     <td className="p-2.5 font-noto text-xs text-text">{t.category ?? t.type}</td>
+                    <td className="p-2.5 font-noto text-xs text-gold2">{getTransactionCoinBreakdown(t).purchased || "—"}</td>
+                    <td className="p-2.5 font-noto text-xs text-muted">{getTransactionCoinBreakdown(t).phantom || "—"}</td>
+                    <td className="p-2.5 font-noto text-xs text-muted2">{getTransactionCoinBreakdown(t).unclassified || "—"}</td>
                     <td className="p-2.5 font-noto text-xs text-text">
                       {t.amountNGN ? `₦${t.amountNGN.toLocaleString()}` : "—"}
                     </td>
@@ -242,6 +247,7 @@ export default function AdminFinanceTab() {
             </table>
           </div>
         )}
+        <p className="mt-3 font-noto text-[11px] text-muted">Purchased = verified Paystack-backed coins. Phantom = promotional and cosmetic currency. Unclassified historical entries are not treated as cash-backed.</p>
       </section>
     </div>
   );
