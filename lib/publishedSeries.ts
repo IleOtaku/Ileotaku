@@ -228,7 +228,11 @@ export async function searchPublishedWorks(
  * analytics point, not a broken page. */
 export async function incrementSeriesReads(workId: string): Promise<void> {
   try {
+    // publishedSeries.totalReads is the canonical public counter. Mirror the same atomic
+    // increment to creatorWorks.views because the Creator Studio's legacy Works cards and
+    // lifetime summary still read that field.
     await updateDoc(doc(db, PUBLISHED_SERIES, workId), { totalReads: increment(1) });
+    await updateDoc(doc(db, "creatorWorks", workId), { views: increment(1) });
     bumpDailyReads(workId);
   } catch (error) {
     await logError(error, { operation: "incrementSeriesReads", workId });
