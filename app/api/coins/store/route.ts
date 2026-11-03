@@ -72,7 +72,10 @@ export async function POST(request: Request) {
       } else {
         if (!coverStyle || typeof coverStyle.price !== "number") throw new HttpError(400, "Invalid cover style.");
         const owned = Array.isArray(user.ownedCoverStyles) ? user.ownedCoverStyles : [];
-        if (owned.includes(coverStyle.id)) return { success: true, alreadyOwned: true };
+        if (owned.includes(coverStyle.id)) {
+          tx.update(userRef, { coverStyle: coverStyle.id, coverPhotoURL: null });
+          return { success: true, alreadyOwned: true };
+        }
         cost = coverStyle.price;
         description = "Profile cover style: " + coverStyle.label;
         category = "profile_cover_style";
