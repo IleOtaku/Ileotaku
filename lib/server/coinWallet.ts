@@ -1,3 +1,5 @@
+import { HttpError } from "./firebaseAdmin";
+
 /**
  * Server-only coin provenance helpers.
  *
@@ -61,7 +63,7 @@ function spendFromBucket(profile: Record<string, unknown>, amount: number, bucke
 /** Debits only Paystack-funded Purchased Coins. Promotional balances are left untouched. */
 export function spendPurchasedCoinWallet(profile: Record<string, unknown>, amount: number): CoinSpend {
   if (profile.coinRefundHold === true || profile.coinRefundReviewRequired === true) {
-    throw new Error("PURCHASED_COINS_LOCKED_FOR_REFUND_REVIEW");
+    throw new HttpError(423, "Purchased Coins are temporarily locked while a Paystack refund is being reconciled.");
   }
   return spendFromBucket(profile, amount, "paid");
 }
