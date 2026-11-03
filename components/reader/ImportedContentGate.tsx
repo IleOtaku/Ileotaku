@@ -136,7 +136,7 @@ export default function ImportedContentGate({
             toast.error(result.message ?? "Couldn't unlock this chapter.");
             return false;
           }
-          setBalance(result.balance ?? balance);
+          setBalance(result.purchasedBalance ?? balance);
           setState({ status: "open" });
           return true;
         }}
