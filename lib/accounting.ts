@@ -19,7 +19,7 @@ export interface RevenueBreakdown {
    * the coins were bought), and only where the ledger proves the spend used Purchased Coins. */
   tipsCoinValueNGN: number;
   boostsCoinValueNGN: number;
-  /** Cash actually collected via Paystack: coin packs + Platinum + ads. */
+  /** Cash actually collected via Paystack: coin packs + Platinum + other paid items + ads. */
   cashRevenueNGN: number;
 }
 
