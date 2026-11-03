@@ -467,17 +467,19 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
                   <>
                     <div className="my-1 border-t border-bg4" />
                     {u.isAdmin ? (
-                      <MenuItem
-                        danger
-                        onClick={() =>
-                          runAction(u, "remove-admin", () => removeAdminRole(u.uid), {
-                            isAdmin: false,
-                            adminType: undefined,
-                          })
-                        }
-                      >
-                        Remove Admin
-                      </MenuItem>
+                      u.adminType && u.adminType !== "super" ? (
+                        <MenuItem
+                          danger
+                          onClick={() =>
+                            runAction(u, "remove-admin", () => removeAdminRole(u.uid), {
+                              isAdmin: false,
+                              adminType: undefined,
+                            })
+                          }
+                        >
+                          Remove Admin
+                        </MenuItem>
+                      ) : null
                     ) : (
                       <MenuItem
                         onClick={() => {
