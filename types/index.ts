@@ -626,7 +626,12 @@ export type TransactionCategory =
   | "boost"
   | "resolution"
   | "ads_free"
-  | "verification";
+  | "verification"
+  | "referral"
+  | "ad_reward"
+  | "sticker_pack"
+  | "sticker_sale"
+  | "profile_visitor_reveal";
 
 export interface CoinTransaction {
   id: string;
