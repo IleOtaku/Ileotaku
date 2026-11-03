@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import { Check, Coins, Loader2, Settings2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getUserProfile } from "@/lib/firestore";
+import { getCoinBalances } from "@/lib/coinBalances";
 import { addFreePackToUser, getStorePacks, getUserOwnedPackIds, purchasePack } from "@/lib/stickers";
 import type { StickerPack } from "@/types";
 
@@ -66,7 +67,7 @@ function PackCard({ pack, owned, onAdded }: { pack: StickerPack; owned: boolean;
           "Add"
         ) : (
           <>
-            <Coins className="h-4 w-4" /> {pack.price}
+            <Coins className="h-4 w-4" /> {pack.price} Phantom
           </>
         )}
       </button>
@@ -77,7 +78,7 @@ function PackCard({ pack, owned, onAdded }: { pack: StickerPack; owned: boolean;
 /** PART 6 — Sticker Store: browse official free packs and coin-priced premium packs (official or
  * creator-submitted, once approved), and add them to your own collection. */
 export default function StickerStoreClient() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const ui = useUiText();
   const [free, setFree] = useState<StickerPack[]>([]);
   const [premium, setPremium] = useState<StickerPack[]>([]);
@@ -108,8 +109,15 @@ export default function StickerStoreClient() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
-      <div className="mb-8 flex items-center justify-between">
-        <h1 className="font-cinzel text-3xl text-text">{ui("Sticker Store")} 🎭</h1>
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-cinzel text-3xl text-text">{ui("Sticker Store")} 🎭</h1>
+          {user && (
+            <p className="mt-1 font-noto text-xs text-muted">
+              Phantom Coins available: <strong className="text-text">{getCoinBalances(profile).phantom.toLocaleString()}</strong>
+            </p>
+          )}
+        </div>
         <Link href="/stickers/my" className="btn-ghost text-sm">
           <Settings2 className="h-4 w-4" /> {ui("Manage My Stickers")}
         </Link>
