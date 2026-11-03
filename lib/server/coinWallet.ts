@@ -42,14 +42,15 @@ function spendFromBucket(profile: Record<string, unknown>, amount: number, bucke
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error("INVALID_COIN_SPEND");
   }
+  const spendAmount = roundCoin(amount);
   const available = bucket === "paid" ? wallet.paid : wallet.bonus;
-  if (available + 0.0001 < amount) {
+  if (spendAmount <= 0 || available + 0.0001 < spendAmount) {
     throw new Error(bucket === "paid" ? "INSUFFICIENT_PAID_BALANCE" : "INSUFFICIENT_PHANTOM_BALANCE");
   }
-  const paidSpent = bucket === "paid" ? roundCoin(amount) : 0;
-  const bonusSpent = bucket === "bonus" ? roundCoin(amount) : 0;
+  const paidSpent = bucket === "paid" ? spendAmount : 0;
+  const bonusSpent = bucket === "bonus" ? spendAmount : 0;
   return {
-    total: roundCoin(wallet.total - amount),
+    total: roundCoin(wallet.total - spendAmount),
     paid: roundCoin(wallet.paid - paidSpent),
     bonus: roundCoin(wallet.bonus - bonusSpent),
     paidSpent,
