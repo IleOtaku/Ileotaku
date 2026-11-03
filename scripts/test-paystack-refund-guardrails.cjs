@@ -8,6 +8,8 @@ const crypto = require("node:crypto");
 const records = new Map([
   ["paystackCharges/payment-ref-0001", { uid: "buyer", kind: "coins", amountNGN: 300 }],
   ["users/buyer", { coins: 60, paidCoins: 50, bonusCoins: 10 }],
+  ["paystackCharges/payment-ref-0002", { uid: "buyer-two", kind: "coins", amountNGN: 300 }],
+  ["users/buyer-two", { coins: 50, paidCoins: 50, bonusCoins: 0 }],
 ]);
 function doc(path) { return { path }; }
 function collection(path) { return { doc: id => doc(path + "/" + id) }; }
@@ -103,6 +105,16 @@ async function main() {
   assert.equal(duplicateTerminal.recorded, false);
   await handlePaystackRefundEvent({ ...second, status: "failed" });
   assert.equal(records.get("users/buyer").coinRefundReviewRequired, true, "terminal processed refund cannot be downgraded");
+
+  const ambiguous = {
+    transaction_reference: "payment-ref-0002", amount: "30000",
+    currency: "NGN", status: "pending",
+  };
+  await handlePaystackRefundEvent(ambiguous);
+  await handlePaystackRefundEvent({ ...ambiguous, status: "failed" });
+  assert.equal(records.get("users/buyer-two").coinRefundHold, true,
+    "failure without a stable refund ID must not release a potentially shared partial-refund hold");
+  assert.equal(records.get("users/buyer-two").coinRefundReviewRequired, true);
 
   const invalid = await handlePaystackRefundEvent({ ...event, currency: "USD" });
   assert.equal(invalid.recorded, false, "non-NGN refund event must not mutate wallet state");
