@@ -62,13 +62,17 @@ export async function POST(request: Request) {
     const outcome = await db.runTransaction(async (tx) => {
       const [eventSnap, chargeSnap] = await Promise.all([tx.get(refundEventRef), tx.get(chargeRef)]);
       if (eventSnap.exists) return "duplicate";
-      const charge = chargeSnap.data() as { uid?: string; kind?: string } | undefined;
+      const charge = chargeSnap.data() as { uid?: string; kind?: string; chargedAmountKobo?: number; coinsCredited?: number; paidCoinsCredited?: number; bonusCoinsCredited?: number } | undefined;
       const userRef = charge?.uid ? db.collection("users").doc(charge.uid) : null;
       const userSnap = userRef && refundStatus === "processed" ? await tx.get(userRef) : null;
       const needsReview = refundStatus === "processed" && (!charge || !userSnap?.exists);
       tx.create(refundEventRef, {
         event: kind, status: refundStatus, transactionReference,
         uid: charge?.uid ?? null, chargeKind: charge?.kind ?? null,
+        chargeAmountKobo: charge?.chargedAmountKobo ?? null,
+        coinsCredited: charge?.coinsCredited ?? null,
+        paidCoinsCredited: charge?.paidCoinsCredited ?? null,
+        bonusCoinsCredited: charge?.bonusCoinsCredited ?? null,
         refundReference: refund?.refund_reference ?? null,
         amountKobo, currency: refund.currency,
         chargeFound: !!charge, reviewRequired: needsReview || refundStatus === "processed",
