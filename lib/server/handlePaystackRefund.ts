@@ -38,6 +38,8 @@ export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Pro
     return { recorded: false, matched: false, reviewRequired: false };
   }
 
+  const hasStableIdentity = event.id != null ||
+    (typeof event.refund_reference === "string" && event.refund_reference.length > 0);
   const identity = event.id != null ? String(event.id)
     : event.refund_reference ? event.refund_reference
     : `${reference}:${amount}`;
@@ -77,8 +79,15 @@ export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Pro
         holdApplied = true;
       }
       if (status === "failed" && holdApplied) {
-        holdCount = Math.max(0, holdCount - 1);
-        holdApplied = false;
+        if (hasStableIdentity) {
+          holdCount = Math.max(0, holdCount - 1);
+          holdApplied = false;
+        } else {
+          // Paystack's documented pending payload may omit both refund ID fields.
+          // Do not release a hold on an ambiguous failure: another same-value partial
+          // refund could still be pending. Require manual reconciliation instead.
+          reviewRequired = true;
+        }
       }
       if (status === "processed") reviewRequired = true;
 
@@ -105,6 +114,7 @@ export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Pro
       currency,
       matched: isCoinPurchase,
       holdApplied,
+      identityAmbiguous: !hasStableIdentity,
       ...(isCoinPurchase ? { uid: charge.uid } : {}),
       updatedAt: new Date().toISOString(),
       ...(status === "processed" ? { reconciliationRequired: isCoinPurchase } : {}),
