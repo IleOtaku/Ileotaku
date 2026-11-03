@@ -20,20 +20,23 @@ export async function POST(request: Request) {
     }
     const db = adminDb();
     const userRef = db.collection("users").doc(caller.uid);
+    const walletControlRef = db.collection("coinWalletControls").doc(caller.uid);
     const packRef = body.item === "sticker_pack" ? db.collection("stickerPacks").doc(body.packId!) : null;
     const purchasedRef = packRef ? userRef.collection("stickerPacks").doc(packRef.id) : null;
     const visitorRef = userRef.collection("revealedVisitors").doc(caller.uid);
 
     const result = await db.runTransaction(async (tx) => {
       // Firestore transaction reads MUST precede all writes, including creator credits.
-      const [userSnap, packSnap, purchasedSnap, visitorSnap] = await Promise.all([
+      const [userSnap, walletControlSnap, packSnap, purchasedSnap, visitorSnap] = await Promise.all([
         tx.get(userRef),
+        tx.get(walletControlRef),
         packRef ? tx.get(packRef) : Promise.resolve(null),
         purchasedRef ? tx.get(purchasedRef) : Promise.resolve(null),
         body.item === "visitor_reveal" ? tx.get(visitorRef) : Promise.resolve(null),
       ]);
       if (!userSnap.exists) throw new HttpError(403, "Account not found.");
       const user = userSnap.data()!;
+      const walletProfile = { ...user, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
       if (user.isBanned === true) throw new HttpError(403, "Account cannot purchase items.");
       const now = Date.now();
 
@@ -72,7 +75,7 @@ export async function POST(request: Request) {
       // Visitor reveals are a functional perk and require Purchased Coins.
       const walletAfter = body.item === "sticker_pack"
         ? spendPhantomCoinWallet(user, cost)
-        : spendPurchasedCoinWallet(user, cost);
+        : spendPurchasedCoinWallet(walletProfile, cost);
       const nextBalance = walletAfter.total;
       const nowIso = new Date(now).toISOString();
       tx.update(userRef, coinWalletPatch(walletAfter));
