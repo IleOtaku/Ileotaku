@@ -21,6 +21,7 @@ const AdminAppealsTab = dynamic(() => import("./AdminAppealsTab"), { ssr: false 
 const AdminFeedbackTab = dynamic(() => import("./AdminFeedbackTab"), { ssr: false });
 const AdminFeedTab = dynamic(() => import("./AdminFeedTab"), { ssr: false });
 const AdminFinanceTab = dynamic(() => import("./AdminFinanceTab"), { ssr: false });
+const PaystackRecoveryTab = dynamic(() => import("./PaystackRecoveryTab"), { ssr: false });
 const AdminGroupReportsTab = dynamic(() => import("./AdminGroupReportsTab"), { ssr: false });
 const AdminOverviewTab = dynamic(() => import("./AdminOverviewTab"), { ssr: false });
 const AdminReportsTab = dynamic(() => import("./AdminReportsTab"), { ssr: false });
@@ -42,6 +43,7 @@ type SuperAdminTab =
   | "announcements"
   | "challenges"
   | "finance"
+  | "recovery"
   | "feedback"
   | "appeals"
   | "verification";
@@ -113,6 +115,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
     { label: "Announcements", value: "announcements" },
     { label: "Challenges", value: "challenges" },
     { label: "Finance", value: "finance" },
+    { label: "Payment Recovery", value: "recovery" },
     { label: unresolvedFeedback > 0 ? `Feedback (${unresolvedFeedback})` : "Feedback", value: "feedback" },
     { label: pendingAppeals > 0 ? `Appeals (${pendingAppeals})` : "Appeals", value: "appeals" },
     {
@@ -199,6 +202,8 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
           {tab === "challenges" && <AdminChallengesTab />}
 
           {isSuperAdmin && tab === "finance" && <AdminFinanceTab />}
+
+          {isSuperAdmin && tab === "recovery" && <PaystackRecoveryTab />}
 
           {tab === "feedback" && <AdminFeedbackTab />}
 
