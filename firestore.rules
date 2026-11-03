@@ -625,7 +625,11 @@ service cloud.firestore {
       // document paths, not run a query, and the request doc's id is a random auto-id with no
       // deterministic path to look up. Same trust-the-app-layer precedent already used for the
       // `conversations` group-admin fields above.
-      allow update: if isAdmin()
+      // Readers increment only the legacy dashboard view mirror; no other field can
+      // be changed through this public counter carve-out.
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(["views"])
+          && request.resource.data.get("views", 0) == resource.data.get("views", 0) + 1
+        || isAdmin()
         || (canPublish() && resource.data.creatorId == request.auth.uid
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
             ["creatorId", "authorId", "isFeatured", "isHidden", "earnings", "views", "certId",
