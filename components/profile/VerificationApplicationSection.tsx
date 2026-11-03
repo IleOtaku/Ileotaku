@@ -8,6 +8,7 @@ import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
 import { Select } from "@/components/ui";
 import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import { useAuth } from "@/hooks/useAuth";
+import { getCoinBalances } from "@/lib/coinBalances";
 import {
   purchaseWhiteVerification,
   purchaseWhiteVerificationWithCard,
@@ -278,7 +279,7 @@ export default function VerificationApplicationSection() {
         year: "numeric",
       })
     : "";
-  const balance = profile?.coins ?? 0;
+  const balance = getCoinBalances(profile).purchased;
 
   return (
     <section>
@@ -326,7 +327,7 @@ export default function VerificationApplicationSection() {
         </div>
         <p className="font-noto text-[11px] text-muted">
           {balance < WHITE_VERIFICATION_PRICE_COINS
-            ? `You have ${balance.toLocaleString()} coins — you need ${WHITE_VERIFICATION_PRICE_COINS.toLocaleString()}. `
+            ? `You have ${balance.toLocaleString()} Purchased Coins — you need ${WHITE_VERIFICATION_PRICE_COINS.toLocaleString()}. `
             : ""}
           Creator and Publisher verification is free instead — activate a creator account to apply.{" "}
           <Link href="/creator" className="text-gold hover:underline">
