@@ -64,7 +64,18 @@ const walletSource = fs.readFileSync("lib/server/coinWallet.ts", "utf8");
 const walletJs = ts.transpileModule(walletSource, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-vm.runInNewContext(walletJs, { module: walletModule, exports: walletModule.exports });
+vm.runInNewContext(walletJs, {
+  module: walletModule,
+  exports: walletModule.exports,
+  require(id) {
+    if (id === "./firebaseAdmin") {
+      return { HttpError: class HttpError extends Error {
+        constructor(status, message) { super(message); this.status = status; }
+      } };
+    }
+    throw new Error("Unexpected wallet dependency " + id);
+  },
+});
 const moduleObject = { exports: {} };
 const source = fs.readFileSync("lib/server/settlePaystackCharge.ts", "utf8");
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
