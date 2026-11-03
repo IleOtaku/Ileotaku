@@ -1,7 +1,7 @@
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { BOOST_TIERS } from "@/lib/boostConfig";
 import { calculateForYouScore } from "@/lib/forYouScore";
-import { coinWalletPatch, spendCoinWallet } from "@/lib/server/coinWallet";
+import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -24,9 +24,9 @@ export async function POST(request: Request) {
       const post = postSnap.data()!;
       if (profile.isBanned === true) throw new HttpError(403, "Account cannot boost.");
       if (post.uid !== caller.uid) throw new HttpError(403, "You can only boost your own posts.");
-      const balance = profile.coins;
-      if (typeof balance !== "number" || !Number.isFinite(balance) || balance < tier.cost)
-        throw new HttpError(402, "Not enough coins to boost this post.");
+      const balance = readCoinWallet(profile).paid;
+      if (!Number.isFinite(balance) || balance < tier.cost)
+        throw new HttpError(402, "Not enough Purchased Coins to boost this post.");
       const now = new Date();
       const until = new Date(now.getTime() + tier.hours * 3_600_000).toISOString();
       const forYouScore = calculateForYouScore({
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
         watchTime: post.watchTime ?? 0, createdAt: post.createdAt ?? now.toISOString(),
         boostLevel: body.level, boostExpiresAt: until,
       } as Parameters<typeof calculateForYouScore>[0]);
-      const walletAfter = spendCoinWallet(profile, tier.cost);
+      const walletAfter = spendPurchasedCoinWallet(profile, tier.cost);
       const remaining = walletAfter.total;
       tx.update(userRef, coinWalletPatch(walletAfter));
       tx.update(postRef, { boostLevel: body.level, boostExpiresAt: until, forYouScore });
