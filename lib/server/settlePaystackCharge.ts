@@ -163,6 +163,12 @@ export async function settlePaystackReference(uid: string, reference: string): P
     tx.set(userRef.collection("transactions").doc(), ledger);
     tx.create(chargeRef, {
       reference, uid, kind: entitlement.kind, amountNGN: entitlement.expectedNGN,
+      productAmountKobo: expectedKobo, chargedAmountKobo: verified.amount, currency: "NGN",
+      ...(entitlement.kind === "coins" ? {
+        coinsCredited: entitlement.coins,
+        paidCoinsCredited: entitlement.paidCoins,
+        bonusCoinsCredited: entitlement.coins - entitlement.paidCoins,
+      } : {}),
       settledAt: now.toISOString(), settledVia: "verified-paystack",
     });
     return { success: true as const };
