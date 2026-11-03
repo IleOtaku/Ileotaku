@@ -878,7 +878,7 @@ export interface TransactionLogEntry extends CoinTransaction {
 }
 
 /** Last `take` real-money transactions across every user, newest first, with the paying
- * user's email resolved in for display — used by the Finance tab's transaction log + CSV export. */
+ * user's email resolved for display — used by the Finance tab's complete ledger + CSV export. */
 export async function getRecentTransactions(take = 50): Promise<TransactionLogEntry[]> {
   const q = query(collectionGroup(db, "transactions"), orderBy("createdAt", "desc"), limit(take));
   const txs = await safeQueryDocs<CoinTransaction>(q);
