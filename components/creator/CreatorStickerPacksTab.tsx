@@ -129,7 +129,7 @@ export default function CreatorStickerPacksTab({ creatorUid, creatorName }: Crea
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <p className="font-noto text-sm text-muted">
-          Create your own sticker pack — earn 70% of every coin purchase once it&apos;s approved.
+          Create a sticker pack for the cosmetic store. Approved pack sales use Phantom Coins and do not generate cash payouts.
         </p>
         {!creating && (
           <button type="button" onClick={() => setCreating(true)} className="btn-primary text-sm">
@@ -155,7 +155,7 @@ export default function CreatorStickerPacksTab({ creatorUid, creatorName }: Crea
           />
           <div>
             <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">
-              Price (coins — 0 for free)
+              Price (Phantom Coins — 0 for free)
             </label>
             <input
               type="number"
@@ -229,7 +229,7 @@ export default function CreatorStickerPacksTab({ creatorUid, creatorName }: Crea
                 ))}
               </div>
               <p className="font-noto text-xs text-muted">
-                {pack.stickerCount} stickers · {pack.price === 0 ? "Free" : `${pack.price} coins`} · {pack.downloads} downloads
+                {pack.stickerCount} stickers · {pack.price === 0 ? "Free" : `${pack.price} Phantom Coins`} · {pack.downloads} downloads
               </p>
             </div>
           ))}
