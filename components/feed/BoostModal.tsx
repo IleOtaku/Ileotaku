@@ -48,7 +48,7 @@ export default function BoostModal({ open, onClose, postId, onBoosted }: BoostMo
   return (
     <Modal open={open} onClose={onClose} title="Boost This Post">
       <p className="mb-4 font-noto text-xs text-muted">
-        Spend coins to multiply this post&apos;s For You ranking for a limited time. Your Purchased Coins:{" "}
+        Spend Purchased Coins to multiply this post&apos;s For You ranking for a limited time. Your balance:{" "}
         <span className="font-semibold text-gold">{balance} 🪙</span>
       </p>
       <div className="flex flex-col gap-2">
