@@ -236,7 +236,7 @@ export default function HeroAndPlans() {
             onClick={handlePayWithCoins}
             disabled={subscribing || payingWithCoins}
             className="btn-ghost mt-2 justify-center text-sm"
-            title={user && coinBalance < platinumCoinPrice ? `You have ${coinBalance.toLocaleString()} coins` : undefined}
+            title={user && coinBalance < platinumCoinPrice ? `You have ${coinBalance.toLocaleString()} Purchased Coins` : undefined}
           >
             {payingWithCoins ? (
               <Loader2 className="h-4 w-4 animate-spin" />
