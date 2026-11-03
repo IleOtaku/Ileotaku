@@ -78,7 +78,7 @@ export default function AddAdminModal({ open, onClose }: AddAdminModalProps) {
 
   async function handleRemove(uid: string) {
     const target = admins.find((a) => a.uid === uid);
-    if (!target || target.adminType === undefined || target.adminType === "super") {
+    if (!target || !target.adminType || target.adminType === "super") {
       toast.error("Super-admin accounts must be managed through Super-admin appointments.");
       return;
     }
@@ -170,8 +170,8 @@ export default function AddAdminModal({ open, onClose }: AddAdminModalProps) {
                 <button
                   type="button"
                   onClick={() => handleRemove(a.uid)}
-                  disabled={removingUid === a.uid || a.adminType === undefined || a.adminType === "super"}
-                  title={a.adminType === undefined || a.adminType === "super" ? "Manage Super Admins in Super-admin appointments" : "Remove admin access"}
+                  disabled={removingUid === a.uid || !a.adminType || a.adminType === "super"}
+                  title={!a.adminType || a.adminType === "super" ? "Manage Super Admins in Super-admin appointments" : "Remove admin access"}
                   aria-label={`Remove ${a.displayName}'s admin access`}
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-clay2 hover:bg-bg4 disabled:opacity-50"
                 >
