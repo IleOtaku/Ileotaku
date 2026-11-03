@@ -59,6 +59,7 @@ import {
 } from "@/types";
 import { logError } from "./errorLogger";
 import { auth, db } from "./firebase";
+import { authenticatedJson } from "./apiClient";
 import { getAllUsers, getUserProfile } from "./firestore";
 import { createNotification, sendPushToUser } from "./notifications";
 import { deleteWork } from "./publishedSeries";
