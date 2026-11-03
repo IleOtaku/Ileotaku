@@ -135,6 +135,14 @@ assert.deepEqual(
   }) },
   { purchased: 0, phantom: 5, unclassified: 0 }
 );
+assert.deepEqual(
+  { ...getTransactionCoinBreakdown({
+    amount: -45, type: "spend", category: "profile_cover_style",
+    cashEligibleCoins: 0, serverVerified: true,
+  }) },
+  { purchased: 0, phantom: 45, unclassified: 0 }
+);
+
 // Missing or unverified provenance must never be guessed as cash-backed.
 assert.deepEqual(
   { ...getTransactionCoinBreakdown({ amount: 8, type: "reward", category: "legacy" }) },
