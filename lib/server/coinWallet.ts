@@ -38,6 +38,9 @@ export function readCoinWallet(profile: Record<string, unknown>): CoinWallet {
 }
 
 function spendFromBucket(profile: Record<string, unknown>, amount: number, bucket: "paid" | "bonus"): CoinSpend {
+  if (profile.coinWalletReviewRequired === true || profile.billingReviewRequired === true) {
+    throw new Error("COIN_WALLET_REVIEW_REQUIRED");
+  }
   const wallet = readCoinWallet(profile);
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error("INVALID_COIN_SPEND");
