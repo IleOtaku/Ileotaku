@@ -50,9 +50,10 @@ export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Pro
     const [chargeSnap, refundSnap] = await Promise.all([tx.get(chargeRef), tx.get(refundRef)]);
     const charge = chargeSnap.exists ? chargeSnap.data() ?? {} : {};
     const prior = refundSnap.exists ? refundSnap.data() ?? {} : {};
-    const isCoinPurchase = chargeSnap.exists && charge.kind === "coins" && typeof charge.uid === "string";
-    const userRef = isCoinPurchase ? db.collection("users").doc(charge.uid as string) : null;
+    const chargeIsCoinPurchase = chargeSnap.exists && charge.kind === "coins" && typeof charge.uid === "string";
+    const userRef = chargeIsCoinPurchase ? db.collection("users").doc(charge.uid as string) : null;
     const userSnap = userRef ? await tx.get(userRef) : null;
+    const isCoinPurchase = chargeIsCoinPurchase && userSnap?.exists === true;
     const user = userSnap?.exists ? userSnap.data() ?? {} : {};
 
     const priorStatus = typeof prior.status === "string" ? prior.status : "";
