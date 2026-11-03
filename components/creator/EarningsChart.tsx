@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
+import { CREATOR_SPLITS, PLATINUM_POOL_PERCENT } from "@/lib/earningsConfig";
 
 export interface EarningsBreakdownItem {
   label: string;
@@ -9,11 +10,17 @@ export interface EarningsBreakdownItem {
   color: string;
 }
 
+// These are actual creator allocations, not a made-up revenue mix. Phantom rewards and
+// cosmetic purchases are excluded from cash earnings entirely.
 const DEFAULT_BREAKDOWN: EarningsBreakdownItem[] = [
-  { label: "Coins", percent: 40, color: "bg-gold" },
-  { label: "Ads", percent: 25, color: "bg-plat" },
-  { label: "Platinum", percent: 30, color: "bg-clay2" },
-  { label: "Bonuses", percent: 5, color: "bg-green2" },
+  { label: "Paid Chapter Unlocks", percent: Math.round(CREATOR_SPLITS.coinUnlocks * 100), color: "bg-gold" },
+  { label: "Tips", percent: Math.round(CREATOR_SPLITS.tips * 100), color: "bg-clay2" },
+  {
+    label: "Platinum Read Pool",
+    percent: Math.round(PLATINUM_POOL_PERCENT * CREATOR_SPLITS.platinumPool * 100),
+    color: "bg-plat",
+  },
+  { label: "Ad Revenue", percent: Math.round(CREATOR_SPLITS.adRevenue * 100), color: "bg-green2" },
 ];
 
 export interface EarningsChartProps {
