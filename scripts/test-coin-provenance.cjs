@@ -55,5 +55,12 @@ assert.deepEqual({ ...tipped }, { total: 18.5, paid: 14.25, bonus: 4.25 });
 const inconsistent = readCoinWallet({ coins: 100, paidCoins: 70, bonusCoins: 10 });
 assert.deepEqual({ ...inconsistent }, { total: 100, paid: 0, bonus: 100 });
 
-assert.throws(() => spendCoinWallet({ coins: 10 }, 11), /INSUFFICIENT_BALANCE/);
+assert.throws(
+  () => spendPurchasedCoinWallet({ coins: 10, paidCoins: 0, bonusCoins: 10 }, 1),
+  /INSUFFICIENT_PAID_BALANCE/
+);
+assert.throws(
+  () => spendPhantomCoinWallet({ coins: 10, paidCoins: 0, bonusCoins: 10 }, 11),
+  /INSUFFICIENT_PHANTOM_BALANCE/
+);
 console.log("Purchased and Phantom coin separation tests passed.");
