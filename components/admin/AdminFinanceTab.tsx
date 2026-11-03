@@ -119,7 +119,7 @@ export default function AdminFinanceTab() {
     );
   }
 
-  const maxBreakdown = Math.max(summary.coinsNGN, summary.platinumNGN, 1);
+  const maxBreakdown = Math.max(summary.coinsNGN, summary.platinumNGN, summary.otherNGN, 1);
 
   return (
     <div className="flex flex-col gap-6">
@@ -147,6 +147,7 @@ export default function AdminFinanceTab() {
         <div className="flex flex-col gap-4">
           <BreakdownBar label="Coin Sales" amount={summary.coinsNGN} max={maxBreakdown} colorClass="bg-clay" />
           <BreakdownBar label="Platinum Subscriptions" amount={summary.platinumNGN} max={maxBreakdown} colorClass="bg-gold" />
+          <BreakdownBar label="Other Paid Items" amount={summary.otherNGN} max={maxBreakdown} colorClass="bg-muted2" />
           <BreakdownBar label="Ad Revenue" amount={0} max={maxBreakdown} colorClass="bg-muted2" />
         </div>
         <p className="mt-3 font-noto text-[11px] text-muted">
