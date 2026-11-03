@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { Coins, Loader2, Lock } from "lucide-react";
 import { Skeleton } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
+import { getCoinBalances } from "@/lib/coinBalances";
 import { getUserProfile } from "@/lib/firestore";
 import { proxyImg } from "@/lib/manga-api";
 import { isChapterUnlocked, purchaseChapterWithCoins } from "@/lib/payments";
@@ -70,7 +71,7 @@ export default function CoinGate({ mangaId, chapterId, previewImage, price, chil
     return <>{children}</>;
   }
 
-  const balance = profile?.coins ?? 0;
+  const balance = getCoinBalances(profile).purchased;
   const insufficientBalance = balance < price;
 
   return (
@@ -88,9 +89,9 @@ export default function CoinGate({ mangaId, chapterId, previewImage, price, chil
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gold/15 text-gold">
           <Lock className="h-4 w-4" />
         </span>
-        <p className="font-syne text-sm font-semibold text-text">Unlock for {price} coins</p>
+        <p className="font-syne text-sm font-semibold text-text">Unlock for {price} Purchased Coins</p>
         <p className="flex items-center gap-1 font-noto text-xs text-muted">
-          <Coins className="h-3.5 w-3.5 text-gold2" /> Your balance: {balance.toLocaleString()}
+          <Coins className="h-3.5 w-3.5 text-gold2" /> Purchased Coins: {balance.toLocaleString()}
         </p>
         {insufficientBalance ? (
           <Link href="/pricing#coins" className="btn-gold text-xs">
@@ -103,7 +104,7 @@ export default function CoinGate({ mangaId, chapterId, previewImage, price, chil
             disabled={unlocking || !user}
             className="btn-gold text-xs"
           >
-            {unlocking ? <Loader2 className="h-4 w-4 animate-spin" /> : `Unlock for ${price} coins`}
+            {unlocking ? <Loader2 className="h-4 w-4 animate-spin" /> : `Unlock for ${price} Purchased Coins`}
           </button>
         )}
       </div>
