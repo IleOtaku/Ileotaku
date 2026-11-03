@@ -64,6 +64,7 @@ import { getAllUsers, getUserProfile } from "./firestore";
 import { createNotification, sendPushToUser } from "./notifications";
 import { deleteWork } from "./publishedSeries";
 import { computeVerifiedType } from "./verification";
+import { getTransactionCoinBreakdown } from "./coinAccounting";
 
 const USERS = "users";
 const CREATOR_WORKS = "creatorWorks";
@@ -905,20 +906,25 @@ export async function markPayoutPaid(earningId: string): Promise<void> {
 
 /** Builds a CSV string from the transaction log — used by the Finance tab's Export CSV button. */
 export function transactionsToCsv(transactions: TransactionLogEntry[]): string {
-  const header = ["Date", "Transaction ID", "Type", "Category", "Coins", "Amount (NGN)", "User Name", "User Email", "Paystack Reference", "Description"];
+  const header = ["Date", "Transaction ID", "Type", "Category", "Purchased Coins", "Phantom Coins", "Unclassified Coins", "Amount (NGN)", "User Name", "User Email", "Paystack Reference", "Description"];
   const quote = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  const rows = transactions.map((t) => [
+  const rows = transactions.map((t) => {
+    const coinBreakdown = getTransactionCoinBreakdown(t);
+    return [
     t.createdAt,
     t.id,
     t.type,
     t.category ?? "",
-    String(t.amount),
+    String(coinBreakdown.purchased),
+    String(coinBreakdown.phantom),
+    String(coinBreakdown.unclassified),
     t.amountNGN?.toString() ?? "",
     quote(t.userName ?? ""),
     t.userEmail ?? "",
     t.paystackRef ?? "",
     quote(t.description),
-  ]);
+  ];
+  });
   return [header, ...rows].map((row) => row.join(",")).join("\n");
 }
 
