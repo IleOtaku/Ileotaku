@@ -29,7 +29,7 @@ export function getTransactionCoinBreakdown(tx: CoinTransaction): TransactionCoi
   }
 
   if (tx.serverVerified === true &&
-      ["roulette", "streak", "sticker_pack", "sticker_sale"].includes(tx.category ?? "")) {
+      ["roulette", "streak", "referral", "ad_reward", "sticker_pack", "sticker_sale"].includes(tx.category ?? "")) {
     return { purchased: 0, phantom: total, unclassified: 0 };
   }
 
