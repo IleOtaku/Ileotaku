@@ -12,6 +12,15 @@ Do not use customer emails, screenshots, browser callbacks, bank settlement cred
 2. Using an authorized Firebase Admin operator in the correct production project, export:
    - `paystackCharges` documents as `charges`
    - every user's `transactions` subcollection as `transactions`
+   - `paystackRefunds` documents as `refunds`
+
+   The repository includes a project-guarded, read-only exporter. With ADC or `GOOGLE_APPLICATION_CREDENTIALS` configured:
+   ```sh
+   node scripts/export-paystack-ledger.cjs \
+     --project-id ileotaku-17a2d --confirm-project ileotaku-17a2d \
+     --out /private/path/firestore-ledger.json
+   ```
+   It requires the project ID to be repeated as confirmation, refuses output paths inside the repository, creates the file without overwriting an existing one, and performs zero Firestore writes.
 3. Put the exports in a private working directory. Do not commit raw exports, bank details, customer emails, service-account keys, or secrets to Git.
 
 The ledger snapshot JSON format is:
@@ -50,7 +59,7 @@ Paystack CSV `amount` is interpreted as NGN and converted to kobo. If the export
 - `MANUAL_REVIEW`: missing, duplicated, mismatched, unsupported, or incomplete evidence. Do not infer or patch.
 - `LEDGER_WITHOUT_EXPORT`: a coin-purchase ledger row has no corresponding transaction in the supplied Paystack export.
 
-A match is a candidate for historical accounting review, not an instruction to issue creator payouts. Refund exports and `paystackRefunds` / refund-hold state must be reviewed separately. Partial refunds, reversals, chargebacks, duplicated events, and historical client-originated ledger rows require human review.
+A match is a candidate for historical accounting review, not an instruction to issue creator payouts. Any linked refund record or refund-review flag forces `MANUAL_REVIEW`; even a partial or processed refund must not be netted automatically. Compare Paystack's refund export with `paystackRefunds`, charge-level refund fields, and refund holds. Reversals, chargebacks, duplicated events, and historical client-originated ledger rows require human review.
 
 ## Historical creator earnings
 
