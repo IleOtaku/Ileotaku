@@ -83,5 +83,19 @@ const badFeeTotal = reconcile([{
 assert.equal(badFeeTotal[0].result, "MANUAL_REVIEW");
 assert.match(badFeeTotal[0].notes, /does not equal requested amount plus/);
 
+
+const refunded = reconcile([parsed[0]], {
+  charges: [{
+    reference: "ref-001", uid: "buyer-1", kind: "coins", amountNGN: 300,
+    refundStatus: "processed", refundReviewRequired: true,
+  }],
+  transactions: [{ paystackRef: "ref-001", userId: "buyer-1", type: "purchase", category: "coins" }],
+  refunds: [{
+    transactionReference: "ref-001", status: "processed", amountKobo: 30000, currency: "NGN",
+  }],
+});
+assert.equal(refunded[0].result, "MANUAL_REVIEW");
+assert.match(refunded[0].notes, /refund/i);
+
 assert.match(writeCsv(report), /MATCHED_VERIFIED/);
 console.log("Historical Paystack reconciliation tests passed.");
