@@ -77,6 +77,12 @@ function reconcile(paystackRows, ledger) {
   const charges = Array.isArray(ledger.charges) ? ledger.charges : [];
   const transactions = Array.isArray(ledger.transactions) ? ledger.transactions : [];
   const refunds = Array.isArray(ledger.refunds) ? ledger.refunds : [];
+  // Explicitly documented manual credits are evidence that a buyer was already
+  // compensated. They are never silently treated as a verified Paystack charge.
+  const manualCredits = Array.isArray(ledger.manualCredits) ? ledger.manualCredits : [];
+  const manualCreditByRef = new Map(manualCredits
+    .filter(row => typeof row.reference === "string" && row.reference)
+    .map(row => [row.reference, row]));
   const refundsByRef = new Map();
   for (const refund of refunds) {
     const ref = String(refund.transactionReference ?? "");
@@ -122,6 +128,7 @@ function reconcile(paystackRows, ledger) {
     const txs = ledgerByRef.get(reference) ?? [];
     const purchaseTxs = txs.filter(tx => tx.type === "purchase" && (tx.category === "coins" || tx.category === "coin_purchase"));
     const linkedRefunds = refundsByRef.get(reference) ?? [];
+    const manualCredit = manualCreditByRef.get(reference);
     let result = "REVIEW";
     const notes = [];
 
@@ -143,6 +150,7 @@ function reconcile(paystackRows, ledger) {
     if (purchaseTxs.length > 1) notes.push("Multiple purchase ledger rows share this reference");
     if (!charge) notes.push("No paystackCharges document for reference");
     if (!purchaseTxs.length) notes.push("No coin purchase ledger row for reference");
+    if (manualCredit) notes.push("Buyer was manually credited; do not credit again");
 
     const productAmountKobo = requestedKobo ?? amountKobo;
     const exactProductAmount = expectedNGN !== null && productAmountKobo === expectedNGN * 100;
@@ -157,7 +165,8 @@ function reconcile(paystackRows, ledger) {
       !!charge && charge.kind === "coins" && charge.amountNGN === expectedNGN &&
       exactUid && purchaseTxs.length === 1 &&
       !notes.some(n => n.toLowerCase().includes("refund"));
-    if (eligible) result = "MATCHED_VERIFIED";
+    if (manualCredit) result = "MANUAL_CREDIT_ALREADY_APPLIED";
+    else if (eligible) result = "MATCHED_VERIFIED";
     else if (notes.some(n => n.includes("Test-mode"))) result = "EXCLUDE_TEST";
     else if (status !== "success") result = "EXCLUDE_NOT_SUCCESS";
     else result = "MANUAL_REVIEW";
