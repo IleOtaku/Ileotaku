@@ -1,6 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { coinWalletPatch, creditBonusCoins, readCoinWallet, spendPhantomCoinWallet, spendPurchasedCoinWallet } from "@/lib/server/coinWallet";
+import { COVER_STYLES } from "@/lib/coverStyles";
 
 export const dynamic = "force-dynamic";
 
@@ -9,15 +10,20 @@ export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request, "user");
     const body = (await request.json().catch(() => ({}))) as {
-      item?: "sticker_pack" | "visitor_reveal"; packId?: string;
+      item?: "sticker_pack" | "visitor_reveal" | "cover_style"; packId?: string; styleId?: string;
     };
-    if (body.item !== "sticker_pack" && body.item !== "visitor_reveal") {
+    if (body.item !== "sticker_pack" && body.item !== "visitor_reveal" && body.item !== "cover_style") {
       throw new HttpError(400, "Invalid purchase.");
     }
     if (body.item === "sticker_pack" &&
       (typeof body.packId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(body.packId))) {
       throw new HttpError(400, "Invalid sticker pack.");
     }
+    const coverStyle = body.item === "cover_style"
+      ? COVER_STYLES.find((style) => style.id === body.styleId && typeof style.price === "number")
+      : null;
+    if (body.item === "cover_style" && !coverStyle) throw new HttpError(400, "Invalid cover style.");
+
     const db = adminDb();
     const userRef = db.collection("users").doc(caller.uid);
     const walletControlRef = db.collection("coinWalletControls").doc(caller.uid);
@@ -56,33 +62,51 @@ export async function POST(request: Request) {
         }
         description = "Sticker pack: " + (typeof pack.name === "string" ? pack.name : packRef.id);
         category = "sticker_pack";
-      } else {
+      } else if (body.item === "visitor_reveal") {
         const until = typeof visitorSnap?.data()?.expiresAt === "string"
           ? new Date(visitorSnap.data()!.expiresAt).getTime() : 0;
         if (Number.isFinite(until) && until > now) return { success: true, alreadyOwned: true };
         cost = 10;
         description = "Reveal profile visitors for 24 hours";
         category = "profile_visitor_reveal";
+      } else {
+        if (!coverStyle || typeof coverStyle.price !== "number") throw new HttpError(400, "Invalid cover style.");
+        const owned = Array.isArray(user.ownedCoverStyles) ? user.ownedCoverStyles : [];
+        if (owned.includes(coverStyle.id)) {
+          tx.update(userRef, { coverStyle: coverStyle.id, coverPhotoURL: null });
+          return { success: true, alreadyOwned: true };
+        }
+        cost = coverStyle.price;
+        description = "Profile cover style: " + coverStyle.label;
+        category = "profile_cover_style";
       }
       const creatorSnap = creatorRef ? await tx.get(creatorRef) : null;
       const coinBalances = readCoinWallet(user);
-      const available = body.item === "sticker_pack" ? coinBalances.bonus : coinBalances.paid;
+      const usesPhantom = body.item !== "visitor_reveal";
+      const available = usesPhantom ? coinBalances.bonus : coinBalances.paid;
       if (available < cost) {
-        const currency = body.item === "sticker_pack" ? "Phantom Coins" : "Purchased Coins";
+        const currency = usesPhantom ? "Phantom Coins" : "Purchased Coins";
         throw new HttpError(402, `Not enough ${currency} for this purchase.`);
       }
-      // Sticker packs are cosmetic inventory: they can only consume Phantom Coins.
+      // Sticker packs and profile cover styles are cosmetic: Phantom Coins only.
       // Visitor reveals are a functional perk and require Purchased Coins.
-      const walletAfter = body.item === "sticker_pack"
+      const walletAfter = usesPhantom
         ? spendPhantomCoinWallet(user, cost)
         : spendPurchasedCoinWallet(walletProfile, cost);
       const nextBalance = walletAfter.total;
       const nowIso = new Date(now).toISOString();
-      tx.update(userRef, coinWalletPatch(walletAfter));
+      tx.update(userRef, {
+        ...coinWalletPatch(walletAfter),
+        ...(coverStyle ? {
+          ownedCoverStyles: FieldValue.arrayUnion(coverStyle.id),
+          coverStyle: coverStyle.id,
+          coverPhotoURL: null,
+        } : {}),
+      });
       if (body.item === "sticker_pack" && purchasedRef && packRef) {
         tx.create(purchasedRef, { addedAt: nowIso, purchasedWithCoins: cost });
         tx.update(packRef, { downloads: FieldValue.increment(1) });
-      } else {
+      } else if (body.item === "visitor_reveal") {
         tx.set(visitorRef, {
           revealedAt: nowIso,
           expiresAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(),

@@ -77,7 +77,7 @@ export default function CreatorFeedTab({ uid }: CreatorFeedTabProps) {
               </div>
               <div className="mt-3 flex items-center gap-4 border-t border-bg4 pt-3 font-noto text-xs text-muted">
                 <span className="flex items-center gap-1.5">
-                  <Eye className="h-3.5 w-3.5" /> {post.views ?? 0} views
+                  <Eye className="h-3.5 w-3.5" /> {post.viewCount ?? post.views ?? 0} views
                 </span>
                 <span className="flex items-center gap-1.5">
                   <Heart className="h-3.5 w-3.5" /> {post.likes.length} likes

@@ -8,6 +8,8 @@ import { Modal } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { uploadImage } from "@/lib/cloudinary";
 import { getUserProfile, updateUserPrefs } from "@/lib/firestore";
+import { getCoinBalances } from "@/lib/coinBalances";
+import { purchaseCoverStyle } from "@/lib/cosmetics";
 import { COVER_STYLES } from "@/lib/coverStyles";
 import type { CoverStyleId } from "@/types";
 
@@ -25,8 +27,7 @@ export interface CoverStylePickerProps {
   onClose: () => void;
 }
 
-/** Six-preset picker for the profile banner's background gradient — saves directly to
- * Firestore's `coverStyle` field on the user's profile. */
+/** Profile cover picker. Premium gradients are permanently unlocked with Phantom Coins. */
 export default function CoverStylePicker({ open, onClose }: CoverStylePickerProps) {
   const { user, profile } = useAuth();
   const [saving, setSaving] = useState<CoverStyleId | null>(null);
@@ -76,13 +77,28 @@ export default function CoverStylePicker({ open, onClose }: CoverStylePickerProp
 
   async function handleSelect(id: CoverStyleId) {
     if (!user || saving) return;
+    const style = COVER_STYLES.find((entry) => entry.id === id);
+    const needsPurchase = typeof style?.price === "number" && !profile?.ownedCoverStyles?.includes(id);
     setSaving(id);
     try {
-      // Choosing a preset replaces any uploaded photo (the photo would otherwise hide the change).
-      await updateUserPrefs(user.uid, { coverStyle: id, coverPhotoURL: null });
-      const fresh = await getUserProfile(user.uid);
-      useAuth.getState().setProfile(fresh);
-      toast.success("Cover updated!");
+      if (needsPurchase) {
+        if (getCoinBalances(profile).phantom < (style?.price ?? 0)) {
+          toast.error("Not enough Phantom Coins for this cover.");
+          return;
+        }
+        const result = await purchaseCoverStyle(id);
+        if (!result.success) {
+          toast.error(result.message ?? "Couldn't unlock this cover.");
+          return;
+        }
+        await refresh();
+        toast.success(result.alreadyOwned ? "Cover applied!" : "Cover unlocked and applied!");
+      } else {
+        // Choosing a preset replaces any uploaded photo (the photo would otherwise hide the change).
+        await updateUserPrefs(user.uid, { coverStyle: id, coverPhotoURL: null });
+        await refresh();
+        toast.success("Cover updated!");
+      }
       onClose();
     } catch {
       toast.error("Couldn't update your cover. Please try again.");
@@ -128,7 +144,7 @@ export default function CoverStylePicker({ open, onClose }: CoverStylePickerProp
         onCancel={() => setCropFile(null)}
         onConfirm={handlePhotoConfirmed}
       />
-      <p className="mb-2 font-syne text-xs font-semibold uppercase tracking-wide text-muted">Or pick a colour</p>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="font-syne text-xs font-semibold uppercase tracking-wide text-muted">Profile cover styles</p><p className="font-noto text-[10px] text-muted">Premium covers stay unlocked after purchase · {getCoinBalances(profile).phantom.toLocaleString()} Phantom available</p></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {COVER_STYLES.map((style) => (
           <button
@@ -143,6 +159,11 @@ export default function CoverStylePicker({ open, onClose }: CoverStylePickerProp
             {current === style.id && (
               <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-bg/70">
                 <Check className="h-3 w-3 text-gold" />
+              </span>
+            )}
+            {style.price !== undefined && !profile?.ownedCoverStyles?.includes(style.id) && (
+              <span className="absolute right-1.5 top-1.5 rounded-full bg-black/70 px-1.5 py-0.5 font-noto text-[9px] font-semibold text-gold2">
+                {style.price} Phantom
               </span>
             )}
             {saving === style.id && (

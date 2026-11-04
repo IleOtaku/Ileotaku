@@ -256,12 +256,19 @@ export async function getPopularCreators(take = 6): Promise<UserProfile[]> {
 export async function getCreatorStats(
   uid: string
 ): Promise<{ publishedCount: number; totalReads: number }> {
-  const works = await getCreatorWorks(uid);
-  const published = works.filter((w) => w.status === "published");
-  return {
-    publishedCount: published.length,
-    totalReads: published.reduce((sum, w) => sum + (w.views ?? 0), 0),
-  };
+  // Public creator works now live in publishedSeries and readers increment totalReads there.
+  // The legacy creatorWorks.views field no longer receives these reads, so aggregating it
+  // made creator search cards and spotlight stats show zero for current works.
+  const snap = await getDocs(query(collection(db, "publishedSeries"), where("authorId", "==", uid)));
+  // A document's presence in publishedSeries means it has passed approval; unlike
+  // creatorWorks, this collection intentionally has no status field.
+  const published = snap.docs.map((entry) => entry.data());
+  const totalReads = published.reduce((sum, work) => {
+    const current = typeof work.totalReads === "number" && Number.isFinite(work.totalReads) ? work.totalReads : 0;
+    const legacy = typeof work.views === "number" && Number.isFinite(work.views) ? work.views : 0;
+    return sum + Math.max(0, current, legacy);
+  }, 0);
+  return { publishedCount: published.length, totalReads };
 }
 
 /** Looks up a public creator profile by their @handle, for the /creator/[handle] page. */
@@ -546,9 +553,18 @@ export async function getRecentChatMessages(roomId: string, take = 50): Promise<
 /* ------------------------- Creator works ------------------------- */
 
 export async function getCreatorWorks(creatorId: string): Promise<CreatorWork[]> {
-  const q = query(collection(db, CREATOR_WORKS), where("creatorId", "==", creatorId));
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as CreatorWork);
+  const [worksSnap, publishedSnap] = await Promise.all([
+    getDocs(query(collection(db, CREATOR_WORKS), where("creatorId", "==", creatorId))),
+    getDocs(query(collection(db, "publishedSeries"), where("authorId", "==", creatorId))),
+  ]);
+  const readsById = new Map(publishedSnap.docs.map((d) => {
+    const value = d.data().totalReads;
+    return [d.id, typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0] as const;
+  }));
+  return worksSnap.docs.map((d) => {
+    const work = { id: d.id, ...d.data() } as CreatorWork;
+    return { ...work, views: Math.max(readsById.get(d.id) ?? 0, Number.isFinite(work.views) ? work.views : 0) };
+  });
 }
 
 /** Real-time version of getCreatorWorks — the creator dashboard's Works/Earnings tabs use this
@@ -558,12 +574,34 @@ export function subscribeToCreatorWorks(
   creatorId: string,
   callback: (works: CreatorWork[]) => void
 ): Unsubscribe {
-  const q = query(collection(db, CREATOR_WORKS), where("creatorId", "==", creatorId));
-  return onSnapshot(
-    q,
-    (snap) => callback(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as CreatorWork)),
-    () => callback([])
-  );
+  const worksQuery = query(collection(db, CREATOR_WORKS), where("creatorId", "==", creatorId));
+  const publishedQuery = query(collection(db, "publishedSeries"), where("authorId", "==", creatorId));
+  let works: CreatorWork[] = [];
+  let readsById = new Map<string, number>();
+  const emit = () => callback(works.map((work) => ({
+    ...work,
+    // publishedSeries.totalReads is canonical; retain an older creatorWorks.views value
+    // only when it is higher, so historic counts are not silently lost.
+    views: Math.max(readsById.get(work.id) ?? 0, Number.isFinite(work.views) ? work.views : 0),
+  })));
+  const stopWorks = onSnapshot(worksQuery, (snap) => {
+    works = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as CreatorWork);
+    emit();
+  }, () => callback([]));
+  const stopPublished = onSnapshot(publishedQuery, (snap) => {
+    readsById = new Map(snap.docs.map((d) => {
+      const value = d.data().totalReads;
+      return [d.id, typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0] as const;
+    }));
+    emit();
+  }, () => {
+    readsById = new Map();
+    emit();
+  });
+  return () => {
+    stopWorks();
+    stopPublished();
+  };
 }
 
 export async function submitWork(

@@ -21,6 +21,8 @@ export interface CoverStyleOption {
   label: string;
   /** Tailwind gradient classes applied to the banner element. */
   className: string;
+  /** Phantom Coin price. Omitted means included for every account. */
+  price?: number;
 }
 
 export const COVER_STYLES: CoverStyleOption[] = [
@@ -30,6 +32,12 @@ export const COVER_STYLES: CoverStyleOption[] = [
   { id: "green", label: "Green", className: "bg-gradient-to-br from-green2 via-green to-bg3" },
   { id: "plat", label: "Platinum", className: "bg-gradient-to-br from-plat2 via-plat to-bg3" },
   { id: "purple", label: "Deep Purple", className: "bg-gradient-to-br from-[#a78bfa] via-[#6d28d9] to-bg3" },
+  { id: "sakura", label: "Sakura Bloom", className: "bg-gradient-to-br from-[#f9a8d4] via-[#be185d] to-bg3", price: 35 },
+  { id: "aurora", label: "Aurora", className: "bg-gradient-to-br from-[#5eead4] via-[#0f766e] to-[#312e81]", price: 45 },
+  { id: "midnight", label: "Midnight", className: "bg-gradient-to-br from-[#64748b] via-[#172554] to-[#020617]", price: 35 },
+  { id: "nebula", label: "Nebula", className: "bg-gradient-to-br from-[#c084fc] via-[#7e22ce] to-[#1e1b4b]", price: 50 },
+  { id: "ocean", label: "Abyssal Ocean", className: "bg-gradient-to-br from-[#67e8f9] via-[#0369a1] to-[#082f49]", price: 40 },
+  { id: "ember", label: "Dragon Ember", className: "bg-gradient-to-br from-[#f97316] via-[#991b1b] to-[#1c1917]", price: 45 },
 ];
 
 const COVER_STYLE_MAP: Record<CoverStyleId, string> = Object.fromEntries(
@@ -58,6 +66,12 @@ export const COVER_GRADIENTS: Record<CoverStyleId, string> = {
   green: "linear-gradient(135deg, #4e8a64, #3d6b4f 55%, #1a1510)",
   plat: "linear-gradient(135deg, #c8e8f8, #9ecfef 55%, #1a1510)",
   purple: "linear-gradient(135deg, #a78bfa, #6d28d9 55%, #1a1510)",
+  sakura: "linear-gradient(135deg, #f9a8d4, #be185d 55%, #1a1510)",
+  aurora: "linear-gradient(135deg, #5eead4, #0f766e 45%, #312e81)",
+  midnight: "linear-gradient(135deg, #64748b, #172554 55%, #020617)",
+  nebula: "linear-gradient(135deg, #c084fc, #7e22ce 50%, #1e1b4b)",
+  ocean: "linear-gradient(135deg, #67e8f9, #0369a1 55%, #082f49)",
+  ember: "linear-gradient(135deg, #f97316, #991b1b 55%, #1c1917)",
 };
 
 export function getCoverGradient(id: CoverStyleId | undefined): string {

@@ -139,6 +139,18 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     await assertSucceeds(getDoc(doc(creator,"series","work","chapters","paid")));
     await assertFails(getDocs(query(collection(reader,"series","work","chapters"),orderBy("chapterNumber"))));
 
+    // Anonymous chapter readers may increment daily analytics exactly once per write,
+    // but cannot reset or forge the counter/date.
+    await assertSucceeds(setDoc(doc(anon,"analytics","work","daily","2026-11-04"), {
+      date:"2026-11-04", reads:1
+    }));
+    await assertSucceeds(updateDoc(doc(anon,"analytics","work","daily","2026-11-04"), { reads:2 }));
+    await assertFails(updateDoc(doc(anon,"analytics","work","daily","2026-11-04"), { reads:999 }));
+    await assertFails(updateDoc(doc(anon,"analytics","work","daily","2026-11-04"), { date:"2026-11-05" }));
+    await assertFails(setDoc(doc(anon,"analytics","work","daily","2026-11-05"), {
+      date:"2026-11-04", reads:1
+    }));
+
     // Feed delivery tiers: browsers cannot grant themselves high-resolution processing.
     await assertSucceeds(setDoc(doc(reader,"creatorFeed","reader-standard"), {
       uid:"reader",forYouEligible:true,boostLevel:0,boostExpiresAt:null,videoResolution:"480p"

@@ -161,6 +161,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   const furthestParagraphRef = useRef(0);
   const initializedFromUrl = useRef(false);
   const recordedRef = useRef<Set<string>>(new Set());
+  const countedReadsRef = useRef<Set<string>>(new Set());
   const trackedCompletions = useRef<Set<string>>(new Set());
   const historyTrackingRef = useRef<{ id: string; startedAt: number } | null>(null);
   const themeSyncedFromProfile = useRef(false);
@@ -364,14 +365,20 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
 
   // ---- Record a read + history + bookmark once the chapter is actually open ----
   useEffect(() => {
-    if (!user || !series || !currentChapter || gate.status !== "open") return;
-    const key = `${workId}:${currentChapter.id}`;
-    if (recordedRef.current.has(key)) return;
-    recordedRef.current.add(key);
+    if (!series || !currentChapter || gate.status !== "open") return;
+    const readKey = `${workId}:${currentChapter.id}`;
+    if (!countedReadsRef.current.has(readKey)) {
+      countedReadsRef.current.add(readKey);
+      // Reading is public, so count the open even when the reader is signed out.
+      incrementSeriesReads(workId);
+      incrementChapterReads(workId, currentChapter.id);
+    }
+    if (!user) return;
+    const progressKey = `${workId}:${currentChapter.id}:${user.uid}`;
+    if (recordedRef.current.has(progressKey)) return;
+    recordedRef.current.add(progressKey);
 
     const uid = user.uid;
-    incrementSeriesReads(workId);
-    incrementChapterReads(workId, currentChapter.id);
     (async () => {
       try {
         const freshProfile = await getUserProfile(uid);

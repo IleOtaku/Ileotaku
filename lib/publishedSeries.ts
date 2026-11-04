@@ -228,6 +228,8 @@ export async function searchPublishedWorks(
  * analytics point, not a broken page. */
 export async function incrementSeriesReads(workId: string): Promise<void> {
   try {
+    // publishedSeries.totalReads is the canonical counter used by public cards and
+    // joined into Creator Studio through subscribeToCreatorWorks().
     await updateDoc(doc(db, PUBLISHED_SERIES, workId), { totalReads: increment(1) });
     bumpDailyReads(workId);
   } catch (error) {
@@ -433,15 +435,20 @@ export async function getPublishedSeriesByAuthor(opts: {
   handle?: string;
   uid?: string;
 }): Promise<PublishedSeries[]> {
-  const field = opts.handle ? "authorHandle" : "authorId";
-  const value = opts.handle ?? opts.uid;
-  if (!value) return [];
+  if (!opts.handle && !opts.uid) return [];
   try {
-    const q = query(collection(db, PUBLISHED_SERIES), where(field, "==", value));
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => ({ id: d.id, ...d.data() }) as PublishedSeries)
-      .sort((a, b) => (a.publishedAt < b.publishedAt ? 1 : -1));
+    // Older published works may not have the denormalized authorHandle field. When both
+    // identifiers are available, query both and merge by document id so those works and their
+    // accumulated totalReads remain visible on the public creator profile.
+    const snapshots = await Promise.all([
+      ...(opts.uid ? [getDocs(query(collection(db, PUBLISHED_SERIES), where("authorId", "==", opts.uid)))] : []),
+      ...(opts.handle ? [getDocs(query(collection(db, PUBLISHED_SERIES), where("authorHandle", "==", opts.handle)))] : []),
+    ]);
+    const byId = new Map<string, PublishedSeries>();
+    for (const snap of snapshots) {
+      for (const d of snap.docs) byId.set(d.id, { id: d.id, ...d.data() } as PublishedSeries);
+    }
+    return [...byId.values()].sort((a, b) => (a.publishedAt < b.publishedAt ? 1 : -1));
   } catch (error) {
     await logError(error, { operation: "getPublishedSeriesByAuthor", opts });
     return [];

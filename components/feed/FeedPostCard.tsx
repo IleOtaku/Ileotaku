@@ -33,7 +33,7 @@ import MentionText from "@/components/ui/MentionText";
 import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import { getOptimizedImageUrl } from "@/lib/cloudinary";
 import { tierImageUrl, tierVideoUrl } from "@/lib/mediaQuality";
-import { deletePost, incrementPostViews, incrementViewCount, likePost, pinPost, trackWatchTime, unpinPost } from "@/lib/creatorFeed";
+import { deletePost, incrementViewCount, likePost, pinPost, trackWatchTime, unpinPost } from "@/lib/creatorFeed";
 import { useAuth } from "@/hooks/useAuth";
 import { getUserProfile } from "@/lib/firestore";
 import { usePostDownload } from "@/hooks/usePostDownload";
@@ -199,7 +199,6 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
           if (!isOwnPost && !viewCounted.current && !viewTimer.current) {
             viewTimer.current = setTimeout(() => {
               viewCounted.current = true;
-              incrementPostViews(post.id);
               incrementViewCount(post.id, user?.uid);
             }, 3000);
           }

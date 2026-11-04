@@ -176,7 +176,7 @@ export default function WorkCard({
         )}
 
         <div className="mt-auto flex items-center justify-between border-t border-bg4 pt-3 font-noto text-xs text-muted">
-          <span>{work.views.toLocaleString()} views</span>
+          <span>{(Number.isFinite(work.views) ? Math.max(0, work.views) : 0).toLocaleString()} views</span>
           <span>Submitted {formatTime(work.createdAt)}</span>
         </div>
 

@@ -87,7 +87,11 @@ export default async function CreatorProfilePage({ params }: CreatorProfilePageP
     safeGetPublishedWorks(creator.handle, creator.uid),
     safeGetPosts(creator.uid),
   ]);
-  const totalReads = works.reduce((sum, w) => sum + w.totalReads, 0);
+  const totalReads = works.reduce((sum, w) => {
+    const current = typeof w.totalReads === "number" && Number.isFinite(w.totalReads) ? w.totalReads : 0;
+    const legacy = typeof (w as PublishedSeries & { views?: number }).views === "number" && Number.isFinite((w as PublishedSeries & { views?: number }).views) ? (w as PublishedSeries & { views?: number }).views! : 0;
+    return sum + Math.max(0, current, legacy);
+  }, 0);
   const followerCount = creator.followers?.length ?? 0;
   // createdAt can be missing (or unparseable) on older/seed accounts — never surface the
   // literal "Invalid Date" string that Date().toLocaleDateString() produces in that case.
