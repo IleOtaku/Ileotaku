@@ -32,6 +32,9 @@ The ledger snapshot JSON format is:
   ],
   "transactions": [
     { "paystackRef": "paystack-reference", "userId": "firebase-user-id", "type": "purchase", "category": "coins" }
+  ],
+  "manualCredits": [
+    { "reference": "manually-credited-paystack-reference", "uid": "firebase-user-id", "creditedCoins": 50, "creditedAt": "2026-11-04T12:00:00.000Z", "note": "Admin-confirmed manual credit" }
   ]
 }
 ```
@@ -58,6 +61,7 @@ Paystack CSV `amount` is interpreted as NGN and converted to kobo. If the export
 - `EXCLUDE_NOT_SUCCESS`: payment was not successful.
 - `MANUAL_REVIEW`: missing, duplicated, mismatched, unsupported, or incomplete evidence. Do not infer or patch.
 - `LEDGER_WITHOUT_EXPORT`: a coin-purchase ledger row has no corresponding transaction in the supplied Paystack export.
+- `MANUAL_CREDIT_ALREADY_APPLIED`: the reference appears in the explicit `manualCredits` exception list; do not credit the buyer again. Keep the evidence for the manual credit in the private archive.
 
 A match is a candidate for historical accounting review, not an instruction to issue creator payouts. Any linked refund record or refund-review flag forces `MANUAL_REVIEW`; even a partial or processed refund must not be netted automatically. Compare Paystack's refund export with `paystackRefunds`, charge-level refund fields, and refund holds. Reversals, chargebacks, duplicated events, and historical client-originated ledger rows require human review.
 
