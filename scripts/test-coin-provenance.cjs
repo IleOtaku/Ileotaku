@@ -166,4 +166,4 @@ assert.match(earningsSource, /if \(tx\.tipAccountingVersion === 2\) return;/);
 const tipRouteSource = fs.readFileSync("app/api/tip-creator/route.ts", "utf8");
 assert.match(tipRouteSource, /tipAccountingVersion: 2/);
 assert.match(tipRouteSource, /transferredPurchasedCoins: cashEligibleCoins/);
-assert.match(tipRouteSource, /cashEligibleCoins: 0/);
+assert.match(tipRouteSource, /cashEligibleCoins,/);

@@ -118,7 +118,9 @@ export async function POST(request: Request) {
         // a second creator payout. A later qualifying spend can generate earnings.
         tipAccountingVersion: 2,
         transferredPurchasedCoins: cashEligibleCoins,
-        cashEligibleCoins: 0,
+        // Keep this field for Purchased/Phantom transaction display only.
+        // Earnings excludes the receipt via tipAccountingVersion: 2.
+        cashEligibleCoins,
         serverVerified: true,
         ...(mangaId ? { relatedMangaId: mangaId } : {}),
         createdAt: now,
