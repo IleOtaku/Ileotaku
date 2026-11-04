@@ -10,6 +10,27 @@ export interface CoinSpend extends CoinWallet { paidSpent: number; bonusSpent: n
 const roundCoin = (value: number) => Math.round(value * 100) / 100;
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
 
+/**
+ * Merge public balances with trusted private controls. Cost-basis fields and refund
+ * locks must come exclusively from coinWalletControls, never from a public profile.
+ */
+export function mergeCoinWalletProfile(
+  profile: Record<string, unknown>,
+  control: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    ...profile,
+    ...control,
+    coins: profile.coins,
+    paidCoins: profile.paidCoins,
+    bonusCoins: profile.bonusCoins,
+    pricedPaidCoins: control.pricedPaidCoins,
+    paidCoinCostBasisNGN: control.paidCoinCostBasisNGN,
+    coinRefundHold: control.coinRefundHold,
+    coinRefundReviewRequired: control.coinRefundReviewRequired,
+  };
+}
+
 export function readCoinWallet(profile: Record<string, unknown>): CoinWallet {
   const total = typeof profile.coins === "number" && Number.isFinite(profile.coins) && profile.coins >= 0 ? roundCoin(profile.coins) : 0;
   const paid = profile.paidCoins, bonus = profile.bonusCoins;

@@ -1,6 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch } from "@/lib/server/coinWallet";
+import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
       const work = workSnap.data()!;
       const chapter = chapterSnap.data()!;
       const reader = readerSnap.data()!;
-      const walletProfile = { ...reader, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
+      const walletProfile = mergeCoinWalletProfile(reader, walletControlSnap.exists ? walletControlSnap.data() ?? {} : {});
       if (work.source !== "creator" && work.source !== "african" && work.isClassic !== true) {
         throw new HttpError(400, "This chapter does not support direct coin unlock.");
       }

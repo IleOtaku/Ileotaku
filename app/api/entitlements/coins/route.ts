@@ -8,7 +8,7 @@ import {
   WHITE_VERIFICATION_DAYS,
   WHITE_VERIFICATION_PRICE_COINS,
 } from "@/lib/catalog";
-import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch } from "@/lib/server/coinWallet";
+import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
       const [snap, walletControlSnap] = await Promise.all([tx.get(userRef), tx.get(walletControlRef)]);
       if (!snap.exists) throw new Error("NO_PROFILE");
       const user = snap.data()!;
-      const walletProfile = { ...user, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
+      const walletProfile = mergeCoinWalletProfile(user, walletControlSnap.exists ? walletControlSnap.data() ?? {} : {});
 
       const purchasedBalance = readCoinWallet(user).paid;
       if (purchasedBalance < price) throw new Error("INSUFFICIENT_PAID_COINS");

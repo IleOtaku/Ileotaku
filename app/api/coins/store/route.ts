@@ -1,6 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { coinWalletPatch, creditBonusCoins, readCoinWallet, spendPhantomCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch } from "@/lib/server/coinWallet";
+import { coinWalletPatch, creditBonusCoins, readCoinWallet, spendPhantomCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 import { COVER_STYLES } from "@/lib/coverStyles";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
       ]);
       if (!userSnap.exists) throw new HttpError(403, "Account not found.");
       const user = userSnap.data()!;
-      const walletProfile = { ...user, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
+      const walletProfile = mergeCoinWalletProfile(user, walletControlSnap.exists ? walletControlSnap.data() ?? {} : {});
       if (user.isBanned === true) throw new HttpError(403, "Account cannot purchase items.");
       const now = Date.now();
 

@@ -3,7 +3,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { NotificationType } from "@/types";
 import { CREATOR_SPLITS } from "@/lib/earningsConfig";
-import { coinWalletPatch, coinWalletControlPatch, creditMixedCoins, spendPurchasedCoinWallet, coinSpendLedgerFields } from "@/lib/server/coinWallet";
+import { coinWalletPatch, coinWalletControlPatch, creditMixedCoins, spendPurchasedCoinWallet, coinSpendLedgerFields, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -79,9 +79,9 @@ export async function POST(request: Request) {
       if (!creatorSnap.exists) throw new Error("CREATOR_NOT_FOUND");
 
       const sender = senderSnap.data()!;
-      const senderWalletProfile = { ...sender, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
+      const senderWalletProfile = mergeCoinWalletProfile(sender, walletControlSnap.exists ? walletControlSnap.data() ?? {} : {});
       const creator = creatorSnap.data()!;
-      const creatorWalletProfile = { ...creator, ...(creatorWalletControlSnap.exists ? creatorWalletControlSnap.data() : {}) };
+      const creatorWalletProfile = mergeCoinWalletProfile(creator, creatorWalletControlSnap.exists ? creatorWalletControlSnap.data() ?? {} : {});
       const senderWallet = spendPurchasedCoinWallet(senderWalletProfile, tipCoins);
       const creatorShare = Math.round(senderWallet.paidSpent * CREATOR_SPLITS.tips * 100) / 100;
       const transferredPricedCoins = Math.min(creatorShare, Math.round(senderWallet.pricedPaidSpent * CREATOR_SPLITS.tips * 100) / 100);

@@ -16,7 +16,14 @@ vm.runInNewContext(compiled, {
     throw new Error("Unexpected wallet dependency: " + id);
   },
 });
-const { readCoinWallet, spendPurchasedCoinWallet, spendPhantomCoinWallet, creditBonusCoins, creditMixedCoins, coinWalletPatch, coinWalletControlPatch, coinSpendLedgerFields } = moduleObject.exports;
+const { readCoinWallet, mergeCoinWalletProfile, spendPurchasedCoinWallet, spendPhantomCoinWallet, creditBonusCoins, creditMixedCoins, coinWalletPatch, coinWalletControlPatch, coinSpendLedgerFields } = moduleObject.exports;
+
+const forgedProfile = mergeCoinWalletProfile({ coins: 100, paidCoins: 100, bonusCoins: 0, pricedPaidCoins: 100, paidCoinCostBasisNGN: 600 }, {});
+assert.equal(readCoinWallet(forgedProfile).pricedPaid, 0, "public profile fields cannot forge cost basis");
+assert.equal(readCoinWallet(forgedProfile).costBasisNGN, 0);
+const trustedProfile = mergeCoinWalletProfile({ coins: 100, paidCoins: 100, bonusCoins: 0 }, { pricedPaidCoins: 100, paidCoinCostBasisNGN: 500 });
+assert.equal(readCoinWallet(trustedProfile).pricedPaid, 100);
+assert.equal(readCoinWallet(trustedProfile).costBasisNGN, 500);
 
 const legacy = readCoinWallet({ coins: 120 });
 assert.deepEqual({ ...legacy }, { total: 120, paid: 0, bonus: 120, pricedPaid: 0, costBasisNGN: 0 });
@@ -234,3 +241,5 @@ assert.match(tipRouteSource, /cashEligibleCoins: transferredPricedCoins/);
 assert.match(settlementSource, /entitlement\.paidCoins, entitlement\.expectedNGN/);
 assert.match(settlementSource, /coinWalletControlPatch\(credited\)/);
 assert.match(rulesSource, /match \/coinWalletControls\/\{uid\}/);
+assert.match(rulesSource, /next\.get\('pricedPaidCoins', 0\) == prev\.get\('pricedPaidCoins', 0\)/);
+assert.match(rulesSource, /next\.get\('paidCoinCostBasisNGN', 0\) == prev\.get\('paidCoinCostBasisNGN', 0\)/);
