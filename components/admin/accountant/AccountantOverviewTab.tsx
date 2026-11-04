@@ -140,7 +140,7 @@ export default function AccountantOverviewTab() {
           <Bar label="Boosts" amount={thisMonth.boostsCoinValueNGN} max={max} color="bg-plat" note="coin value, not cash" />
         </div>
         <p className="mt-4 font-noto text-[11px] text-muted">
-          Cash revenue counts verified Paystack purchases (coin packs, Platinum and other paid items) plus ads. Tips and boosts below show only Purchased Coins with verified cash provenance, valued at ₦{COIN_TO_NGN}/coin. Phantom and unclassified coins are excluded from creator-support and financial totals.
+          Cash revenue counts verified Paystack purchases (coin packs, Platinum and other paid items) plus ads. Tips and boosts below use verified Purchased Coin cost basis for new versioned spends; older ledger rows retain the legacy ₦{COIN_TO_NGN}/coin estimate. Phantom and unclassified coins are excluded.
         </p>
       </section>
     </div>

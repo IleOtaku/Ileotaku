@@ -8,7 +8,7 @@ import {
   WHITE_VERIFICATION_DAYS,
   WHITE_VERIFICATION_PRICE_COINS,
 } from "@/lib/catalog";
-import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet } from "@/lib/server/coinWallet";
+import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -114,6 +114,7 @@ export async function POST(request: Request) {
       }
 
       tx.update(userRef, patch);
+      tx.set(walletControlRef, coinWalletControlPatch(walletAfter), { merge: true });
       tx.set(userRef.collection("transactions").doc(), {
         userId: uid,
         type: "spend",
@@ -121,7 +122,7 @@ export async function POST(request: Request) {
         balanceAfter,
         description,
         category,
-        cashEligibleCoins: walletAfter.paidSpent,
+        ...coinSpendLedgerFields(walletAfter),
         serverVerified: true,
         createdAt: now.toISOString(),
       });

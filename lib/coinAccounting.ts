@@ -23,6 +23,11 @@ export function getTransactionCoinBreakdown(tx: CoinTransaction): TransactionCoi
     return { purchased, phantom, unclassified: Math.max(0, total - purchased - phantom) };
   }
 
+  if (tx.serverVerified === true && typeof tx.paidCoinsSpent === "number" && Number.isFinite(tx.paidCoinsSpent)) {
+    const purchased = Math.min(total, Math.max(0, tx.paidCoinsSpent));
+    return { purchased, phantom: total - purchased, unclassified: 0 };
+  }
+
   if (tx.serverVerified === true && typeof tx.cashEligibleCoins === "number" && Number.isFinite(tx.cashEligibleCoins)) {
     const purchased = Math.min(total, Math.max(0, tx.cashEligibleCoins));
     return { purchased, phantom: total - purchased, unclassified: 0 };

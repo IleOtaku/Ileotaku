@@ -9,7 +9,7 @@
  *  - Coin unlocks: readers' `chapter_unlock` transactions, attributed to whoever authored the
  *    series (`publishedSeries/{id}.authorId`). Imported titles have no author and earn nobody
  *    anything.
- *  - Tips: the creator's own `tip` reward transactions, with only the Paystack-backed portion eligible for cash.
+ *  - Tips: legacy reward rows retain their old treatment; version-2 tips transfer cost basis without creating earnings at receipt.
  *  - Ad revenue: `creatorAdRevenue/{period}_{uid}.grossNGN`. No ad network attributes revenue to
  *    creators yet (the Finance tab shows ads at ₦0), so this is 0 unless someone records it.
  *  - Platinum pool: PLATINUM_POOL_PERCENT of the period's Platinum revenue, split by each creator's
@@ -74,7 +74,9 @@ export interface PeriodData {
   seriesAuthor: Map<string, string>;
   /** creator uid -> Paystack-backed coins spent unlocking their chapters. */
   unlockCoinsByCreator: Map<string, number>;
-  /** creator uid -> Paystack-backed coins received as tips (already creator-split). */
+  /** NGN cost basis consumed by qualifying unlocks; legacy rows use the historical conversion. */
+  unlockValueNGNByCreator: Map<string, number>;
+  /** Legacy creator tip rewards only; v2 transfers are not earnings at receipt. */
   tipCoinsByCreator: Map<string, number>;
   adRevenueByCreator: Map<string, number>;
   /** creator uid -> reads of their work by Platinum members. */
@@ -120,6 +122,7 @@ export async function loadPeriodData(periodStart: Date, periodEnd: Date, db: Fir
   });
 
   const unlockCoinsByCreator = new Map<string, number>();
+  const unlockValueNGNByCreator = new Map<string, number>();
   const tipCoinsByCreator = new Map<string, number>();
   let platinumRevenueNGN = 0;
   txSnap.forEach((d: QueryDocumentSnapshot) => {
@@ -133,8 +136,12 @@ export async function loadPeriodData(periodStart: Date, periodEnd: Date, db: Fir
       // A creator unlocking their own chapter is coins moving between their own pockets, not income.
       const eligible = typeof tx.cashEligibleCoins === "number" && Number.isFinite(tx.cashEligibleCoins)
         ? Math.max(0, tx.cashEligibleCoins) : 0;
-      if (creator && creator !== tx.userId && eligible > 0) {
+      const valueNGN = tx.coinAccountingVersion === 2
+        ? (typeof tx.cashEligibleValueNGN === "number" && Number.isFinite(tx.cashEligibleValueNGN) ? Math.max(0, tx.cashEligibleValueNGN) : 0)
+        : eligible * COIN_TO_NGN;
+      if (creator && creator !== tx.userId && eligible > 0 && valueNGN > 0) {
         unlockCoinsByCreator.set(creator, (unlockCoinsByCreator.get(creator) ?? 0) + eligible);
+        unlockValueNGNByCreator.set(creator, (unlockValueNGNByCreator.get(creator) ?? 0) + valueNGN);
       }
     } else if (tx.category === "tip" && tx.type === "reward") {
       // V2 tip rewards transfer Purchased Coins but do not create a payout
@@ -148,6 +155,9 @@ export async function loadPeriodData(periodStart: Date, periodEnd: Date, db: Fir
     } else if (tx.category === "platinum") {
       if (tx.type === "purchase" && typeof tx.amountNGN === "number" && Number.isFinite(tx.amountNGN)) {
         platinumRevenueNGN += Math.max(0, tx.amountNGN);
+      } else if (tx.type === "spend" && tx.coinAccountingVersion === 2 &&
+          typeof tx.cashEligibleValueNGN === "number" && Number.isFinite(tx.cashEligibleValueNGN)) {
+        platinumRevenueNGN += Math.max(0, tx.cashEligibleValueNGN);
       } else if (tx.type === "spend" && typeof tx.cashEligibleCoins === "number" && Number.isFinite(tx.cashEligibleCoins)) {
         platinumRevenueNGN += Math.max(0, tx.cashEligibleCoins) * COIN_TO_NGN;
       }
@@ -192,6 +202,7 @@ export async function loadPeriodData(periodStart: Date, periodEnd: Date, db: Fir
     users,
     seriesAuthor,
     unlockCoinsByCreator,
+    unlockValueNGNByCreator,
     tipCoinsByCreator,
     adRevenueByCreator,
     platinumReadsByCreator,
@@ -241,7 +252,7 @@ export function computeCreatorEarnings(data: PeriodData, uid: string): CreatorEa
   const poolShareGross =
     data.platinumReadsTotal > 0 ? data.platinumPoolNGN * ((data.platinumReadsByCreator.get(uid) ?? 0) / data.platinumReadsTotal) : 0;
 
-  const coinUnlocksGross = coinUnlocksCoins * COIN_TO_NGN;
+  const coinUnlocksGross = data.unlockValueNGNByCreator.get(uid) ?? coinUnlocksCoins * COIN_TO_NGN;
   const coinUnlocksNGN = round2(coinUnlocksGross * CREATOR_SPLITS.coinUnlocks);
   // Tips already contain the creator's share at each tip's historical rate; convert without applying a second cut.
   const tipsNGN = round2(tipsCoins * COIN_TO_NGN);

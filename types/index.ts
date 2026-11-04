@@ -650,8 +650,21 @@ export interface CoinTransaction {
    * (coin-pack purchases, Platinum subscriptions) — the finance dashboard's revenue figures
    * sum this field rather than `amount`, which is coin-denominated. */
   amountNGN?: number;
-  /** Portion of this coin transaction traceable to verified Paystack-funded coins. */
+  /** Priced Purchased Coin quantity eligible for new cost-basis accounting (legacy rows retain their old meaning). */
   cashEligibleCoins?: number;
+  /** Total Purchased Coins debited by a version-2 spend, including legacy unpriced paid coins. */
+  paidCoinsSpent?: number;
+  /** NGN cost basis consumed by a version-2 spend or transferred reward. */
+  cashEligibleValueNGN?: number;
+  /** Cost-basis accounting schema version. */
+  coinAccountingVersion?: number;
+  /** Accounting schema for tip transfers; version 2 does not create earnings on receipt. */
+  tipAccountingVersion?: number;
+  pricedPaidCoinsCredited?: number;
+  paidCoinCostBasisNGNCredited?: number;
+  transferredPurchasedCoins?: number;
+  transferredPricedPurchasedCoins?: number;
+  transferredCostBasisNGN?: number;
   /** Exact Purchased Coins credited by a verified coin-pack settlement. */
   paidCoinsCredited?: number;
   /** Exact Phantom Coins credited as pack bonuses or promotions. */

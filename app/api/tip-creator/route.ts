@@ -3,7 +3,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { NotificationType } from "@/types";
 import { CREATOR_SPLITS } from "@/lib/earningsConfig";
-import { coinWalletPatch, creditMixedCoins, spendPurchasedCoinWallet } from "@/lib/server/coinWallet";
+import { coinWalletPatch, coinWalletControlPatch, creditMixedCoins, spendPurchasedCoinWallet, coinSpendLedgerFields } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -60,16 +60,18 @@ export async function POST(request: Request) {
   const senderRef = db.collection("users").doc(fromUserId);
   const walletControlRef = db.collection("coinWalletControls").doc(fromUserId);
   const creatorRef = db.collection("users").doc(toCreatorId);
+  const creatorWalletControlRef = db.collection("coinWalletControls").doc(toCreatorId);
   const postRef = postId ? db.collection("creatorFeed").doc(postId) : null;
 
   try {
     const result = await db.runTransaction(async (tx) => {
       // Every read in a Firestore transaction must happen before any write — postSnap included,
       // even though its own write (tipCount) is conditional on it existing.
-      const [senderSnap, walletControlSnap, creatorSnap, postSnap] = await Promise.all([
+      const [senderSnap, walletControlSnap, creatorSnap, creatorWalletControlSnap, postSnap] = await Promise.all([
         tx.get(senderRef),
         tx.get(walletControlRef),
         tx.get(creatorRef),
+        tx.get(creatorWalletControlRef),
         postRef ? tx.get(postRef) : Promise.resolve(null),
       ]);
       if (!senderSnap.exists) throw new Error("SENDER_NOT_FOUND");
@@ -78,15 +80,19 @@ export async function POST(request: Request) {
       const sender = senderSnap.data()!;
       const senderWalletProfile = { ...sender, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
       const creator = creatorSnap.data()!;
+      const creatorWalletProfile = { ...creator, ...(creatorWalletControlSnap.exists ? creatorWalletControlSnap.data() : {}) };
       const senderWallet = spendPurchasedCoinWallet(senderWalletProfile, coins);
       const creatorShare = Math.round(coins * CREATOR_SPLITS.tips * 100) / 100;
-      const cashEligibleCoins = Math.round(senderWallet.paidSpent * CREATOR_SPLITS.tips * 100) / 100;
-      const creatorWallet = creditMixedCoins(creator, creatorShare, cashEligibleCoins);
+      const transferredPricedCoins = Math.round(senderWallet.pricedPaidSpent * CREATOR_SPLITS.tips * 100) / 100;
+      const transferredCostBasisNGN = Math.round(senderWallet.costBasisSpentNGN * CREATOR_SPLITS.tips * 100) / 100;
+      const creatorWallet = creditMixedCoins(creatorWalletProfile, creatorShare, creatorShare, transferredPricedCoins, transferredCostBasisNGN);
       const senderBalance = senderWallet.total;
       const creatorBalance = creatorWallet.total;
 
       tx.update(senderRef, coinWalletPatch(senderWallet));
+      tx.set(walletControlRef, coinWalletControlPatch(senderWallet), { merge: true });
       tx.update(creatorRef, coinWalletPatch(creatorWallet));
+      tx.set(creatorWalletControlRef, coinWalletControlPatch(creatorWallet), { merge: true });
 
       // Missing Features sprint, Part 8: tipping on feed posts — a post-scoped tip also bumps
       // that post's own visible tip counter, inside the same transaction as the money movement.
@@ -102,7 +108,7 @@ export async function POST(request: Request) {
         balanceAfter: senderBalance,
         description: `Tipped ${creator.displayName ?? "a creator"}`,
         category: "tip",
-        cashEligibleCoins: senderWallet.paidSpent,
+        ...coinSpendLedgerFields(senderWallet),
         serverVerified: true,
         ...(mangaId ? { relatedMangaId: mangaId } : {}),
         createdAt: now,
@@ -117,10 +123,16 @@ export async function POST(request: Request) {
         // V2 tips transfer existing Purchased Coin value; receipt itself is not
         // a second creator payout. A later qualifying spend can generate earnings.
         tipAccountingVersion: 2,
-        transferredPurchasedCoins: cashEligibleCoins,
-        // Keep this field for Purchased/Phantom transaction display only.
-        // Earnings excludes the receipt via tipAccountingVersion: 2.
-        cashEligibleCoins,
+        coinAccountingVersion: 2,
+        transferredPurchasedCoins: creatorShare,
+        transferredPricedPurchasedCoins: transferredPricedCoins,
+        transferredCostBasisNGN,
+        paidCoinsCredited: creatorShare,
+        bonusCoinsCredited: 0,
+        pricedPaidCoinsCredited: transferredPricedCoins,
+        paidCoinCostBasisNGNCredited: transferredCostBasisNGN,
+        cashEligibleCoins: transferredPricedCoins,
+        cashEligibleValueNGN: transferredCostBasisNGN,
         serverVerified: true,
         ...(mangaId ? { relatedMangaId: mangaId } : {}),
         createdAt: now,
