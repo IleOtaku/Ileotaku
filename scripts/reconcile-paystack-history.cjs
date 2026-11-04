@@ -76,6 +76,15 @@ function writeCsv(rows) {
 function reconcile(paystackRows, ledger) {
   const charges = Array.isArray(ledger.charges) ? ledger.charges : [];
   const transactions = Array.isArray(ledger.transactions) ? ledger.transactions : [];
+  const refunds = Array.isArray(ledger.refunds) ? ledger.refunds : [];
+  const refundsByRef = new Map();
+  for (const refund of refunds) {
+    const ref = String(refund.transactionReference ?? "");
+    if (!ref) continue;
+    const list = refundsByRef.get(ref) ?? [];
+    list.push(refund);
+    refundsByRef.set(ref, list);
+  }
   const chargeByRef = new Map();
   for (const charge of charges) {
     const ref = pick(charge, "reference", "id", "documentId");
@@ -112,6 +121,7 @@ function reconcile(paystackRows, ledger) {
     const charge = chargeByRef.get(reference);
     const txs = ledgerByRef.get(reference) ?? [];
     const purchaseTxs = txs.filter(tx => tx.type === "purchase" && (tx.category === "coins" || tx.category === "coin_purchase"));
+    const linkedRefunds = refundsByRef.get(reference) ?? [];
     let result = "REVIEW";
     const notes = [];
 
@@ -127,6 +137,9 @@ function reconcile(paystackRows, ledger) {
     if (uid && charge && charge.uid && String(charge.uid) !== uid) notes.push("Buyer UID differs from paystackCharges");
     if (charge && charge.kind && charge.kind !== "coins") notes.push("paystackCharges kind is not coins");
     if (charge && typeof charge.amountNGN === "number" && expectedNGN !== null && charge.amountNGN !== expectedNGN) notes.push("Charge document amount differs from catalogue");
+    if (charge?.refundReviewRequired === true) notes.push("Charge is flagged for refund reconciliation");
+    if (charge?.refundStatus && !["failed", "cancelled"].includes(String(charge.refundStatus).toLowerCase())) notes.push("Charge has a non-failed refund status");
+    if (linkedRefunds.some(refund => !["failed", "cancelled"].includes(String(refund.status ?? "").toLowerCase()))) notes.push("Linked refund record requires manual review");
     if (purchaseTxs.length > 1) notes.push("Multiple purchase ledger rows share this reference");
     if (!charge) notes.push("No paystackCharges document for reference");
     if (!purchaseTxs.length) notes.push("No coin purchase ledger row for reference");
@@ -142,7 +155,8 @@ function reconcile(paystackRows, ledger) {
       exactProductAmount && feeTotalValid && metadata.type === "coin_purchase" && expectedNGN !== null &&
       !metadata.test && !notes.some(n => n.includes("Duplicate reference")) &&
       !!charge && charge.kind === "coins" && charge.amountNGN === expectedNGN &&
-      exactUid && purchaseTxs.length === 1;
+      exactUid && purchaseTxs.length === 1 &&
+      !notes.some(n => n.toLowerCase().includes("refund"));
     if (eligible) result = "MATCHED_VERIFIED";
     else if (notes.some(n => n.includes("Test-mode"))) result = "EXCLUDE_TEST";
     else if (status !== "success") result = "EXCLUDE_NOT_SUCCESS";
