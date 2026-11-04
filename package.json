@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "test:coin-provenance": "node scripts/test-coin-provenance.cjs",
     "test:paystack-refunds": "node scripts/test-paystack-refund-guardrails.cjs",
+    "test:paystack-reconciliation": "node scripts/reconcile-paystack-history.test.cjs",
     "seed:admin": "node scripts/seed-admin.js"
   },
   "dependencies": {
