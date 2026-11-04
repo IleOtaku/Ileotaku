@@ -61,5 +61,27 @@ const duplicate = reconcile([parsed[0], parsed[0]], {
 assert.equal(duplicate[1].result, "MANUAL_REVIEW");
 assert.match(duplicate[1].notes, /Duplicate reference/);
 
+
+const feeInclusive = reconcile([{
+  reference: "ref-fee-01", status: "success", amount: "309", currency: "NGN",
+  requested_amount: "30000", fees: "900",
+  metadata: JSON.stringify({ uid: "buyer-fee", type: "coin_purchase", packId: "pack-50" }),
+}], {
+  charges: [{ reference: "ref-fee-01", uid: "buyer-fee", kind: "coins", amountNGN: 300 }],
+  transactions: [{ paystackRef: "ref-fee-01", userId: "buyer-fee", type: "purchase", category: "coins" }],
+});
+assert.equal(feeInclusive[0].result, "MATCHED_VERIFIED", "processing fees are separate from the catalogue amount");
+
+const badFeeTotal = reconcile([{
+  reference: "ref-fee-02", status: "success", amount: "310", currency: "NGN",
+  requested_amount: "30000", fees: "900",
+  metadata: JSON.stringify({ uid: "buyer-fee", type: "coin_purchase", packId: "pack-50" }),
+}], {
+  charges: [{ reference: "ref-fee-02", uid: "buyer-fee", kind: "coins", amountNGN: 300 }],
+  transactions: [{ paystackRef: "ref-fee-02", userId: "buyer-fee", type: "purchase", category: "coins" }],
+});
+assert.equal(badFeeTotal[0].result, "MANUAL_REVIEW");
+assert.match(badFeeTotal[0].notes, /does not equal requested amount plus/);
+
 assert.match(writeCsv(report), /MATCHED_VERIFIED/);
 console.log("Historical Paystack reconciliation tests passed.");
