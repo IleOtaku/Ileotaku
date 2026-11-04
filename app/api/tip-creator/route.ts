@@ -85,8 +85,11 @@ export async function POST(request: Request) {
       const senderWallet = spendPurchasedCoinWallet(senderWalletProfile, tipCoins);
       const creatorShare = Math.round(senderWallet.paidSpent * CREATOR_SPLITS.tips * 100) / 100;
       const transferredPricedCoins = Math.min(creatorShare, Math.round(senderWallet.pricedPaidSpent * CREATOR_SPLITS.tips * 100) / 100);
+      const pricedTransferRatio = senderWallet.pricedPaidSpent > 0
+        ? transferredPricedCoins / senderWallet.pricedPaidSpent
+        : 0;
       const transferredCostBasisNGN = transferredPricedCoins > 0
-        ? Math.round(senderWallet.costBasisSpentNGN * CREATOR_SPLITS.tips * 100) / 100
+        ? Math.round(senderWallet.costBasisSpentNGN * pricedTransferRatio * 100) / 100
         : 0;
       const creatorWallet = creditMixedCoins(creatorWalletProfile, creatorShare, creatorShare, transferredPricedCoins, transferredCostBasisNGN);
       const senderBalance = senderWallet.total;
