@@ -15,6 +15,10 @@ assert.ok(helper.includes("charge.exists"), "Webhook and client retries must be 
 assert.ok(route.includes("settlePaystackReference(uid, body.reference)"), "Browser callback shares trusted path.");
 assert.ok(webhook.includes('kind === "charge.success"'), "Charge webhook must recover purchases.");
 assert.ok(webhook.includes("settlePaystackReference(uid, reference)"), "Webhook must use same trusted transaction.");
+assert.ok(webhook.includes("/transaction/verify/"), "Webhook must recover missing buyer metadata from Paystack verify.");
+assert.ok(webhook.includes("verified.data?.metadata?.uid"), "Recovered UID must come from verified transaction metadata.");
+assert.ok(webhook.includes("reconciliationRequired: true"), "Unrecoverable successful charges must be surfaced for reconciliation.");
+assert.ok(webhook.includes('status: 503'), "Missing verified buyer metadata must remain retryable, never silently acknowledged.");
 assert.ok(webhook.includes('request.headers.get("x-paystack-signature")'), "Webhook HMAC verification required.");
 assert.ok(webhook.indexOf('kind === "charge.success"') > webhook.indexOf("timingSafeEqual"), "Webhook cannot credit before HMAC verification.");
 assert.ok(webhook.includes("status: 503"), "Transient failures should trigger provider retry.");

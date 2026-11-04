@@ -67,28 +67,54 @@ export async function POST(request: Request) {
   // Browser callbacks are not reliable after redirects, tab closure or network
   // loss. Paystack retries this signed charge-success notification instead.
   if (kind === "charge.success") {
-    const uid = event.data?.metadata?.uid;
-    // The signed event may omit its product type even though transaction/verify
-    // returns the full metadata. Only the VERIFIED Paystack response may decide
-    // which item is credited.
-    if (typeof reference !== "string" || typeof uid !== "string" ||
-        !/^[A-Za-z0-9_.-]{6,160}$/.test(reference) || !uid.trim()) {
-      return NextResponse.json({ ok: true, ignored: true });
+    if (typeof reference !== "string" || !/^[A-Za-z0-9_.-]{6,160}$/.test(reference)) {
+      console.error("[paystack webhook] charge.success missing a valid reference");
+      return NextResponse.json({ ok: false, retry: true }, { status: 503 });
     }
+
     try {
+      let uid = event.data?.metadata?.uid;
+      // Webhook payloads can omit metadata. Recover the account from Paystack's
+      // authenticated verify endpoint rather than acknowledging and dropping a
+      // successful charge. The settlement helper verifies the transaction and
+      // checks that this UID matches the verified metadata before any credit.
+      if (typeof uid !== "string" || !uid.trim()) {
+        const verifyResponse = await fetch(
+          "https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference),
+          {
+            headers: { Authorization: "Bearer " + secret },
+            cache: "no-store",
+            signal: AbortSignal.timeout(12000),
+          }
+        );
+        if (!verifyResponse.ok) {
+          console.error("[paystack webhook] UID recovery verification unavailable", { reference, status: verifyResponse.status });
+          return NextResponse.json({ ok: false, retry: true }, { status: 503 });
+        }
+        const verified = await verifyResponse.json() as {
+          data?: { status?: string; metadata?: { uid?: unknown } };
+        };
+        const verifiedUid = verified.data?.metadata?.uid;
+        if (verified.data?.status !== "success" || typeof verifiedUid !== "string" || !verifiedUid.trim()) {
+          // Do not return 200 here. A paid transaction with incomplete metadata
+          // needs investigation/retry, not silent loss.
+          console.error("[paystack webhook] Successful charge lacks recoverable buyer UID", { reference });
+          return NextResponse.json({ ok: false, retry: true, reconciliationRequired: true }, { status: 503 });
+        }
+        uid = verifiedUid;
+      }
+
       const result = await settlePaystackReference(uid, reference);
+      console.info("[paystack webhook] Charge settled", { reference, alreadySettled: !!result.alreadySettled });
       return NextResponse.json({ ok: true, settled: true, alreadySettled: !!result.alreadySettled });
     } catch (error) {
-      // An upstream outage, missing profile, or missing server credentials
-      // should return non-2xx so Paystack can retry. Permanent invalid
-      // transactions do not deserve infinite retries.
-      // 402 is NOT permanently invalid: Paystack may send charge.success
-      // before transaction/verify reflects success. Ask for another delivery.
+      // 400/403 are permanent validation failures; 402 means Paystack verify
+      // has not caught up yet and remains retryable.
       if (error instanceof SettlementError && [400, 403].includes(error.status)) {
-        console.warn("[paystack webhook] Invalid charge ignored:", error.message);
+        console.warn("[paystack webhook] Invalid charge ignored", { reference, message: error.message });
         return NextResponse.json({ ok: true, ignored: true });
       }
-      console.error("[paystack webhook] Settlement deferred:", error);
+      console.error("[paystack webhook] Settlement deferred", { reference, error });
       return NextResponse.json({ ok: false, retry: true }, { status: 503 });
     }
   }
