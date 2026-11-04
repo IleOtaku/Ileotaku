@@ -4,13 +4,9 @@
  * Change a number here and every surface follows.
  */
 
-/** What one coin is worth in Naira when converting coin-denominated creator income to cash.
- *
- * The payout spec suggested ₦15/coin, but at the new coin-pack prices a coin sells for ₦6 (50 coins
- * for ₦300) down to ~₦4 (880 coins for ₦3,500) — paying creators ₦15 x 70% = ₦10.50 per coin would
- * hand out more than the platform ever collected for that coin. ₦6, the price of a coin in the
- * smallest pack, is the highest a coin ever actually sold for, so payouts can't exceed revenue.
- * Raise it deliberately if that's what you want. */
+/** Legacy fallback for pre-cost-basis ledger rows only. New versioned spends use the wallet's
+ * weighted-average NGN cost basis from verified Paystack coin-pack purchases. Historical rows
+ * remain on this rate until transaction-level reconciliation is approved. */
 export const COIN_TO_NGN = 6;
 
 /** Creator's share of each income stream. Coin unlocks / tips / Platinum follow the payout spec;

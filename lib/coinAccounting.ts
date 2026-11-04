@@ -8,9 +8,10 @@ export interface TransactionCoinBreakdown {
 
 /**
  * Classifies ledger coin amounts without guessing historical provenance.
- * Verified Paystack settlements carry an explicit purchased/phantom credit split;
- * spends and transfers carry cashEligibleCoins. Older entries without either
- * signal remain unclassified rather than being promoted to cash-backed coins.
+ * Verified Paystack settlements carry an explicit Purchased/Phantom credit split.
+ * Version-2 spends separately record total Purchased Coins spent and the priced
+ * subset/cost basis eligible for cash accounting. Older entries without trusted
+ * provenance remain unclassified rather than being promoted to cash-backed coins.
  */
 export function getTransactionCoinBreakdown(tx: CoinTransaction): TransactionCoinBreakdown {
   const total = Number.isFinite(tx.amount) ? Math.abs(tx.amount) : 0;
@@ -21,6 +22,11 @@ export function getTransactionCoinBreakdown(tx: CoinTransaction): TransactionCoi
     const purchased = Math.min(total, Math.max(0, Number(paidCredit) || 0));
     const phantom = Math.min(total - purchased, Math.max(0, Number(phantomCredit) || 0));
     return { purchased, phantom, unclassified: Math.max(0, total - purchased - phantom) };
+  }
+
+  if (tx.serverVerified === true && typeof tx.paidCoinsSpent === "number" && Number.isFinite(tx.paidCoinsSpent)) {
+    const purchased = Math.min(total, Math.max(0, tx.paidCoinsSpent));
+    return { purchased, phantom: total - purchased, unclassified: 0 };
   }
 
   if (tx.serverVerified === true && typeof tx.cashEligibleCoins === "number" && Number.isFinite(tx.cashEligibleCoins)) {

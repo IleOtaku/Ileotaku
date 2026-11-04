@@ -1,7 +1,7 @@
 import "server-only";
 import { adminDb } from "@/lib/server/firebaseAdmin";
 import { COIN_PACKS, PLATINUM_PLANS, WHITE_VERIFICATION_DAYS, WHITE_VERIFICATION_PRICE_NGN } from "@/lib/catalog";
-import { creditMixedCoins, coinWalletPatch } from "@/lib/server/coinWallet";
+import { creditMixedCoins, coinWalletPatch, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 
 interface PaystackVerifyResponse {
   data?: {
@@ -123,14 +123,16 @@ export async function settlePaystackReference(uid: string, reference: string): P
   const db = adminDb();
   const chargeRef = db.collection("paystackCharges").doc(reference);
   const userRef = db.collection("users").doc(uid);
+  const walletControlRef = db.collection("coinWalletControls").doc(uid);
   return db.runTransaction(async tx => {
-    const [charge, buyer] = await Promise.all([tx.get(chargeRef), tx.get(userRef)]);
+    const [charge, buyer, walletControlSnap] = await Promise.all([tx.get(chargeRef), tx.get(userRef), tx.get(walletControlRef)]);
     if (charge.exists) {
       if (charge.data()?.uid !== uid) throw new SettlementError(403, "Reference belongs to another buyer.");
       return { success: true as const, alreadySettled: true };
     }
     if (!buyer.exists) throw new SettlementError(404, "Buyer profile not found.");
     const profile = buyer.data()!;
+    const walletProfile = mergeCoinWalletProfile(profile, walletControlSnap.exists ? walletControlSnap.data() ?? {} : {});
     const now = new Date();
     const previous = typeof profile.coins === "number" ? profile.coins : 0;
     let balanceAfter = previous;
@@ -140,12 +142,16 @@ export async function settlePaystackReference(uid: string, reference: string): P
       paystackRef: reference, serverVerified: true, createdAt: now.toISOString(),
     };
     if (entitlement.kind === "coins") {
-      const credited = creditMixedCoins(profile, entitlement.coins, entitlement.paidCoins);
+      const credited = creditMixedCoins(walletProfile, entitlement.coins, entitlement.paidCoins, entitlement.paidCoins, entitlement.expectedNGN);
       balanceAfter = credited.total;
       tx.update(userRef, coinWalletPatch(credited));
+      tx.set(walletControlRef, coinWalletControlPatch(credited), { merge: true });
       ledger.amount = entitlement.coins; ledger.category = "coins";
       ledger.paidCoinsCredited = entitlement.paidCoins;
       ledger.bonusCoinsCredited = entitlement.coins - entitlement.paidCoins;
+      ledger.coinAccountingVersion = 2;
+      ledger.pricedPaidCoinsCredited = entitlement.paidCoins;
+      ledger.paidCoinCostBasisNGNCredited = entitlement.expectedNGN;
     } else if (entitlement.kind === "platinum") {
       const expiry = profile.platinumUntil ? Date.parse(String(profile.platinumUntil)) : NaN;
       const base = Number.isFinite(expiry) && expiry > now.getTime() ? new Date(expiry) : now;

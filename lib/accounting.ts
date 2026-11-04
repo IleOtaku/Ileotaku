@@ -70,7 +70,10 @@ export async function getMonthlyRevenue(now: Date = new Date()): Promise<Monthly
     // Coin-use estimates include only the Purchased portion proven by the ledger.
     if (tx.type === "spend" && typeof tx.cashEligibleCoins === "number" &&
         Number.isFinite(tx.cashEligibleCoins)) {
-      const purchasedValue = Math.max(0, tx.cashEligibleCoins) * COIN_TO_NGN;
+      const purchasedValue = tx.coinAccountingVersion === 2 &&
+        typeof tx.cashEligibleValueNGN === "number" && Number.isFinite(tx.cashEligibleValueNGN)
+        ? Math.max(0, tx.cashEligibleValueNGN)
+        : Math.max(0, tx.cashEligibleCoins) * COIN_TO_NGN;
       if (tx.category === "tip") bucket.tipsCoinValueNGN += purchasedValue;
       else if (tx.category === "boost") bucket.boostsCoinValueNGN += purchasedValue;
     }

@@ -1,6 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet } from "@/lib/server/coinWallet";
+import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
       const work = workSnap.data()!;
       const chapter = chapterSnap.data()!;
       const reader = readerSnap.data()!;
-      const walletProfile = { ...reader, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
+      const walletProfile = mergeCoinWalletProfile(reader, walletControlSnap.exists ? walletControlSnap.data() ?? {} : {});
       if (work.source !== "creator" && work.source !== "african" && work.isClassic !== true) {
         throw new HttpError(400, "This chapter does not support direct coin unlock.");
       }
@@ -88,6 +88,7 @@ export async function POST(request: Request) {
       const remaining = walletAfter.total;
       const at = new Date().toISOString();
       tx.update(userRef, coinWalletPatch(walletAfter));
+      tx.set(walletControlRef, coinWalletControlPatch(walletAfter), { merge: true });
       tx.create(userRef.collection("unlocked").doc(unlockId), {
         unlockedVia: "coins", coinsSpent: price, mangaId: workId, chapterId,
         unlockedAt: FieldValue.serverTimestamp(),
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
         userId: caller.uid, type: "spend", amount: -price, balanceAfter: remaining,
         description: "Unlocked a creator chapter with coins",
         category: "chapter_unlock", relatedMangaId: workId, relatedChapterId: chapterId,
-        cashEligibleCoins: walletAfter.paidSpent,
+        ...coinSpendLedgerFields(walletAfter),
         serverVerified: true, createdAt: at,
       });
       return {

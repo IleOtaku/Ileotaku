@@ -594,11 +594,11 @@ the spec's "was" values only match the image tiers.
 
 ## Creator payout system — decisions that need your confirmation
 
-- **`COIN_TO_NGN = 6`, not the spec's 15** (`lib/earningsConfig.ts`). At the new pack prices a coin sells for ₦6 (smallest pack) down to ~₦4; paying ₦15 × 70% = ₦10.50/coin would pay creators more than the platform ever collected. One line to change.
+- **`COIN_TO_NGN = 6` is now a legacy fallback only** (`lib/earningsConfig.ts`). New version-2 creator earnings and coin-funded Platinum accounting use the weighted-average NGN cost basis of verified Purchased Coins, rather than assuming every coin came from the ₦6 pack. Historical rows retain the legacy conversion until transaction-level Paystack reconciliation is approved.
 - **Split percentages** follow the payout spec (unlocks 70%, tips 65%, ads 60%, Platinum pool 70%) **but do not match the published Creator Agreement page** (70 / 85 / 60 / 0% for feed ads). Reconcile before the first real payout.
 - **Platinum pool size (30% of Platinum revenue) is a placeholder** — the spec never defines it. Shared by creators' proportion of Platinum members' reads; self-reads excluded.
 - **Ad revenue is ₦0 for everyone** — no ad network attributes revenue to creators yet. It reads `creatorAdRevenue/{period}_{uid}.grossNGN` if finance records it; otherwise use the adjustment field.
-- **Tip coins are already credited to the creator's coin balance** when the tip is sent; the payout also pays tips in Naira. Decide whether tip coins should stop being credited, or tips should be left out of cash payouts, or you'll pay twice.
+- **Version-2 tips transfer Purchased Coins and their matching cost basis without creating an immediate cash payout.** The recipient can generate creator earnings only when those transferred coins are later spent on qualifying creator content. Legacy tip reward rows retain their historical calculation; do not rewrite them without reconciliation.
 - The transfer route takes the caller's identity from their verified ID token, not from the request body (`adminUid` in the spec would be forgeable), requires a Super Admin, and refuses to let the person who prepared a run approve it.
 - No retry for individually failed transfers yet (references are deterministic, so a plain re-send can't double-pay, but a failed creator needs a new reference). Handle via next month's adjustment for now.
 

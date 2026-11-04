@@ -3,7 +3,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { NotificationType } from "@/types";
 import { CREATOR_SPLITS } from "@/lib/earningsConfig";
-import { coinWalletPatch, creditMixedCoins, spendPurchasedCoinWallet } from "@/lib/server/coinWallet";
+import { coinWalletPatch, coinWalletControlPatch, creditMixedCoins, spendPurchasedCoinWallet, coinSpendLedgerFields, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const { idToken, toCreatorId, coins, mangaId, postId } = await request.json();
 
-  if (!idToken || !toCreatorId || typeof coins !== "number" || coins <= 0) {
+  const tipCoins = typeof coins === "number" && Number.isFinite(coins) ? Math.round(coins * 100) / 100 : 0;
+  if (!idToken || !toCreatorId || tipCoins <= 0) {
     return Response.json({ success: false, message: "Invalid tip request." }, { status: 400 });
   }
 
@@ -60,49 +61,60 @@ export async function POST(request: Request) {
   const senderRef = db.collection("users").doc(fromUserId);
   const walletControlRef = db.collection("coinWalletControls").doc(fromUserId);
   const creatorRef = db.collection("users").doc(toCreatorId);
+  const creatorWalletControlRef = db.collection("coinWalletControls").doc(toCreatorId);
   const postRef = postId ? db.collection("creatorFeed").doc(postId) : null;
 
   try {
     const result = await db.runTransaction(async (tx) => {
       // Every read in a Firestore transaction must happen before any write — postSnap included,
       // even though its own write (tipCount) is conditional on it existing.
-      const [senderSnap, walletControlSnap, creatorSnap, postSnap] = await Promise.all([
+      const [senderSnap, walletControlSnap, creatorSnap, creatorWalletControlSnap, postSnap] = await Promise.all([
         tx.get(senderRef),
         tx.get(walletControlRef),
         tx.get(creatorRef),
+        tx.get(creatorWalletControlRef),
         postRef ? tx.get(postRef) : Promise.resolve(null),
       ]);
       if (!senderSnap.exists) throw new Error("SENDER_NOT_FOUND");
       if (!creatorSnap.exists) throw new Error("CREATOR_NOT_FOUND");
 
       const sender = senderSnap.data()!;
-      const senderWalletProfile = { ...sender, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
+      const senderWalletProfile = mergeCoinWalletProfile(sender, walletControlSnap.exists ? walletControlSnap.data() ?? {} : {});
       const creator = creatorSnap.data()!;
-      const senderWallet = spendPurchasedCoinWallet(senderWalletProfile, coins);
-      const creatorShare = Math.round(coins * CREATOR_SPLITS.tips * 100) / 100;
-      const cashEligibleCoins = Math.round(senderWallet.paidSpent * CREATOR_SPLITS.tips * 100) / 100;
-      const creatorWallet = creditMixedCoins(creator, creatorShare, cashEligibleCoins);
+      const creatorWalletProfile = mergeCoinWalletProfile(creator, creatorWalletControlSnap.exists ? creatorWalletControlSnap.data() ?? {} : {});
+      const senderWallet = spendPurchasedCoinWallet(senderWalletProfile, tipCoins);
+      const creatorShare = Math.round(senderWallet.paidSpent * CREATOR_SPLITS.tips * 100) / 100;
+      const transferredPricedCoins = Math.min(creatorShare, Math.round(senderWallet.pricedPaidSpent * CREATOR_SPLITS.tips * 100) / 100);
+      const pricedTransferRatio = senderWallet.pricedPaidSpent > 0
+        ? transferredPricedCoins / senderWallet.pricedPaidSpent
+        : 0;
+      const transferredCostBasisNGN = transferredPricedCoins > 0
+        ? Math.round(senderWallet.costBasisSpentNGN * pricedTransferRatio * 100) / 100
+        : 0;
+      const creatorWallet = creditMixedCoins(creatorWalletProfile, creatorShare, creatorShare, transferredPricedCoins, transferredCostBasisNGN);
       const senderBalance = senderWallet.total;
       const creatorBalance = creatorWallet.total;
 
       tx.update(senderRef, coinWalletPatch(senderWallet));
+      tx.set(walletControlRef, coinWalletControlPatch(senderWallet), { merge: true });
       tx.update(creatorRef, coinWalletPatch(creatorWallet));
+      tx.set(creatorWalletControlRef, coinWalletControlPatch(creatorWallet), { merge: true });
 
       // Missing Features sprint, Part 8: tipping on feed posts — a post-scoped tip also bumps
       // that post's own visible tip counter, inside the same transaction as the money movement.
       if (postRef && postSnap?.exists) {
-        tx.update(postRef, { tipCount: (postSnap.data()?.tipCount ?? 0) + coins });
+        tx.update(postRef, { tipCount: (postSnap.data()?.tipCount ?? 0) + tipCoins });
       }
 
       const now = new Date().toISOString();
       tx.set(senderRef.collection("transactions").doc(), {
         userId: fromUserId,
         type: "spend",
-        amount: -coins,
+        amount: -tipCoins,
         balanceAfter: senderBalance,
         description: `Tipped ${creator.displayName ?? "a creator"}`,
         category: "tip",
-        cashEligibleCoins: senderWallet.paidSpent,
+        ...coinSpendLedgerFields(senderWallet),
         serverVerified: true,
         ...(mangaId ? { relatedMangaId: mangaId } : {}),
         createdAt: now,
@@ -114,7 +126,19 @@ export async function POST(request: Request) {
         balanceAfter: creatorBalance,
         description: `Tip received from ${sender.displayName ?? "a reader"}`,
         category: "tip",
-        cashEligibleCoins,
+        // V2 tips transfer existing Purchased Coin value; receipt itself is not
+        // a second creator payout. A later qualifying spend can generate earnings.
+        tipAccountingVersion: 2,
+        coinAccountingVersion: 2,
+        transferredPurchasedCoins: creatorShare,
+        transferredPricedPurchasedCoins: transferredPricedCoins,
+        transferredCostBasisNGN,
+        paidCoinsCredited: creatorShare,
+        bonusCoinsCredited: 0,
+        pricedPaidCoinsCredited: transferredPricedCoins,
+        paidCoinCostBasisNGNCredited: transferredCostBasisNGN,
+        cashEligibleCoins: transferredPricedCoins,
+        cashEligibleValueNGN: transferredCostBasisNGN,
         serverVerified: true,
         ...(mangaId ? { relatedMangaId: mangaId } : {}),
         createdAt: now,
@@ -129,8 +153,8 @@ export async function POST(request: Request) {
         type: NotificationType.COINS_RECEIVED,
         title: "You got tipped!",
         body: postId
-          ? `${result.senderDisplayName ?? "Someone"} tipped you ${coins} coins on your post!`
-          : `${result.senderDisplayName ?? "Someone"} tipped you ${coins} coins.`,
+          ? `${result.senderDisplayName ?? "Someone"} tipped you ${tipCoins} coins on your post!`
+          : `${result.senderDisplayName ?? "Someone"} tipped you ${tipCoins} coins.`,
         actionURL: postId ? `/feed/${postId}` : "/profile",
         isRead: false,
         createdAt: new Date().toISOString(),

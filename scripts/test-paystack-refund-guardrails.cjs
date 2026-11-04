@@ -8,8 +8,10 @@ const crypto = require("node:crypto");
 const records = new Map([
   ["paystackCharges/payment-ref-0001", { uid: "buyer", kind: "coins", amountNGN: 300 }],
   ["users/buyer", { coins: 60, paidCoins: 50, bonusCoins: 10 }],
+  ["coinWalletControls/buyer", { pricedPaidCoins: 50, paidCoinCostBasisNGN: 300 }],
   ["paystackCharges/payment-ref-0002", { uid: "buyer-two", kind: "coins", amountNGN: 300 }],
   ["users/buyer-two", { coins: 50, paidCoins: 50, bonusCoins: 0 }],
+  ["coinWalletControls/buyer-two", { pricedPaidCoins: 50, paidCoinCostBasisNGN: 300 }],
 ]);
 function doc(path) { return { path }; }
 function collection(path) { return { doc: id => doc(path + "/" + id) }; }
@@ -77,6 +79,8 @@ async function main() {
   assert.equal(result.matched, true);
   assert.equal(records.get("coinWalletControls/buyer").coinRefundHold, true);
   assert.equal(records.get("coinWalletControls/buyer").coinRefundHoldCount, 1);
+  assert.equal(records.get("coinWalletControls/buyer").pricedPaidCoins, 50, "pending refund must preserve priced coin quantity");
+  assert.equal(records.get("coinWalletControls/buyer").paidCoinCostBasisNGN, 300, "pending refund must preserve NGN basis");
   assert.equal(records.get("users/buyer").paidCoins, 50, "pending refund must not mutate paid balance");
 
   await handlePaystackRefundEvent(event);
@@ -89,6 +93,8 @@ async function main() {
   assert.equal(records.get("coinWalletControls/buyer").coinRefundHold, false, "failed refund releases the temporary hold");
   assert.equal(records.get("coinWalletControls/buyer").coinRefundHoldCount, 0);
   assert.equal(records.get("coinWalletControls/buyer").coinRefundReviewRequired, false);
+  assert.equal(records.get("coinWalletControls/buyer").pricedPaidCoins, 50, "failed refund must preserve priced quantity");
+  assert.equal(records.get("coinWalletControls/buyer").paidCoinCostBasisNGN, 300, "failed refund must preserve cost basis");
 
   const second = { ...event, id: 7002, status: "pending" };
   await handlePaystackRefundEvent(second);
@@ -97,6 +103,8 @@ async function main() {
   assert.equal(profile.coinRefundHold, true);
   assert.equal(profile.coinRefundReviewRequired, true, "processed refund requires manual reconciliation");
   assert.equal(profile.paidCoins, 50, "refund webhook must never guess or rewrite a fungible paid balance");
+  assert.equal(profile.pricedPaidCoins, 50, "refund reconciliation hold must preserve priced quantity");
+  assert.equal(profile.paidCoinCostBasisNGN, 300, "refund reconciliation hold must preserve cost basis");
   assert.equal(records.get("users/buyer").coinRefundHold, undefined, "private refund state must not leak onto public user profiles");
   assert.throws(() => spendPurchasedCoinWallet(profile, 1), error =>
     error instanceof MockHttpError && error.status === 423 && /temporarily locked/.test(error.message));

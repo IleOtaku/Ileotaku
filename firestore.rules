@@ -121,6 +121,8 @@ service cloud.firestore {
         && p.get('coins', 0) == 0
         && p.get('paidCoins', 0) == 0
         && p.get('bonusCoins', 0) == 0
+        && p.get('pricedPaidCoins', 0) == 0
+        && p.get('paidCoinCostBasisNGN', 0) == 0
         && p.get('lastRouletteSpin', null) == null
         && p.get('streakDays', []).size() == 0
         && p.get('referralCode', null) == null
@@ -159,6 +161,9 @@ service cloud.firestore {
         // A client must never be able to relabel promotional coins as paid coins.
         && next.get('paidCoins', 0) == prev.get('paidCoins', 0)
         && next.get('bonusCoins', 0) == prev.get('bonusCoins', 0)
+        // Private wallet provenance must never be forged through the public user profile.
+        && next.get('pricedPaidCoins', 0) == prev.get('pricedPaidCoins', 0)
+        && next.get('paidCoinCostBasisNGN', 0) == prev.get('paidCoinCostBasisNGN', 0)
         // Refund holds are server-owned. A client must never clear a lock created
         // by a signed Paystack refund webhook or forge its reconciliation state.
         // Referral codes and rewards are only issued by authenticated server
