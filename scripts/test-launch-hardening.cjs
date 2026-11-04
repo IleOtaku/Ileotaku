@@ -19,7 +19,7 @@ assert.ok(screen.includes('document.visibilityState === "visible") markDMRead'),
 assert.ok(rules.includes("request.resource.data.seenBy[request.resource.data.seenBy.size() - 1].uid == request.auth.uid"), "Cannot forge others' read receipts.");
 assert.ok(backend.includes("launchWaitlist") && backend.includes("tx.create(subscriber"), "Waitlist must persist.");
 assert.ok(form.includes('fetch("/api/waitlist"') && !form.includes("setTimeout(resolve, 500)"));
-assert.ok(tips.includes("coins * CREATOR_SPLITS.tips"), "Tip route must use published split.");
+assert.ok(tips.includes("senderWallet.paidSpent * CREATOR_SPLITS.tips"), "Tip route must apply the published split only to Purchased Coins actually spent.");
 for (const [label, value] of [["tips", "0.85"], ["adRevenue", "0"], ["platinumPool", "0.6"]]) {
   assert.ok(earnings.includes(label + ": " + value), label + " mismatch.");
 }
