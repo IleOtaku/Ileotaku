@@ -654,6 +654,8 @@ export interface CoinTransaction {
   cashEligibleCoins?: number;
   /** Total Purchased Coins debited by a version-2 spend, including legacy unpriced paid coins. */
   paidCoinsSpent?: number;
+  /** Subset of a version-2 spend backed by a verified NGN cost basis. */
+  pricedPaidCoinsSpent?: number;
   /** NGN cost basis consumed by a version-2 spend or transferred reward. */
   cashEligibleValueNGN?: number;
   /** Cost-basis accounting schema version. */

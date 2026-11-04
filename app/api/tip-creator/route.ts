@@ -30,7 +30,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const { idToken, toCreatorId, coins, mangaId, postId } = await request.json();
 
-  if (!idToken || !toCreatorId || typeof coins !== "number" || coins <= 0) {
+  const tipCoins = typeof coins === "number" && Number.isFinite(coins) ? Math.round(coins * 100) / 100 : 0;
+  if (!idToken || !toCreatorId || tipCoins <= 0) {
     return Response.json({ success: false, message: "Invalid tip request." }, { status: 400 });
   }
 
@@ -81,10 +82,12 @@ export async function POST(request: Request) {
       const senderWalletProfile = { ...sender, ...(walletControlSnap.exists ? walletControlSnap.data() : {}) };
       const creator = creatorSnap.data()!;
       const creatorWalletProfile = { ...creator, ...(creatorWalletControlSnap.exists ? creatorWalletControlSnap.data() : {}) };
-      const senderWallet = spendPurchasedCoinWallet(senderWalletProfile, coins);
-      const creatorShare = Math.round(coins * CREATOR_SPLITS.tips * 100) / 100;
-      const transferredPricedCoins = Math.round(senderWallet.pricedPaidSpent * CREATOR_SPLITS.tips * 100) / 100;
-      const transferredCostBasisNGN = Math.round(senderWallet.costBasisSpentNGN * CREATOR_SPLITS.tips * 100) / 100;
+      const senderWallet = spendPurchasedCoinWallet(senderWalletProfile, tipCoins);
+      const creatorShare = Math.round(senderWallet.paidSpent * CREATOR_SPLITS.tips * 100) / 100;
+      const transferredPricedCoins = Math.min(creatorShare, Math.round(senderWallet.pricedPaidSpent * CREATOR_SPLITS.tips * 100) / 100);
+      const transferredCostBasisNGN = transferredPricedCoins > 0
+        ? Math.round(senderWallet.costBasisSpentNGN * CREATOR_SPLITS.tips * 100) / 100
+        : 0;
       const creatorWallet = creditMixedCoins(creatorWalletProfile, creatorShare, creatorShare, transferredPricedCoins, transferredCostBasisNGN);
       const senderBalance = senderWallet.total;
       const creatorBalance = creatorWallet.total;
@@ -97,14 +100,14 @@ export async function POST(request: Request) {
       // Missing Features sprint, Part 8: tipping on feed posts — a post-scoped tip also bumps
       // that post's own visible tip counter, inside the same transaction as the money movement.
       if (postRef && postSnap?.exists) {
-        tx.update(postRef, { tipCount: (postSnap.data()?.tipCount ?? 0) + coins });
+        tx.update(postRef, { tipCount: (postSnap.data()?.tipCount ?? 0) + tipCoins });
       }
 
       const now = new Date().toISOString();
       tx.set(senderRef.collection("transactions").doc(), {
         userId: fromUserId,
         type: "spend",
-        amount: -coins,
+        amount: -tipCoins,
         balanceAfter: senderBalance,
         description: `Tipped ${creator.displayName ?? "a creator"}`,
         category: "tip",
@@ -147,8 +150,8 @@ export async function POST(request: Request) {
         type: NotificationType.COINS_RECEIVED,
         title: "You got tipped!",
         body: postId
-          ? `${result.senderDisplayName ?? "Someone"} tipped you ${coins} coins on your post!`
-          : `${result.senderDisplayName ?? "Someone"} tipped you ${coins} coins.`,
+          ? `${result.senderDisplayName ?? "Someone"} tipped you ${tipCoins} coins on your post!`
+          : `${result.senderDisplayName ?? "Someone"} tipped you ${tipCoins} coins.`,
         actionURL: postId ? `/feed/${postId}` : "/profile",
         isRead: false,
         createdAt: new Date().toISOString(),
