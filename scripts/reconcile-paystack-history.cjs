@@ -113,7 +113,7 @@ function reconcile(paystackRows, ledger) {
     const requestedRaw = pick(raw, "requested_amount_kobo", "requested_amount");
     const requestedKobo = toKobo(requestedRaw, requestedRaw !== undefined);
     const feesRaw = pick(raw, "fees_kobo", "fees");
-    const feesKobo = feesRaw === undefined ? 0 : toKobo(feesRaw, raw.fees_kobo !== undefined);
+    const feesKobo = feesRaw === undefined ? 0 : toKobo(feesRaw, true);
     const metadata = parseMetadata(pick(raw, "metadata", "meta_data"));
     const uid = String(pick(metadata, "uid", "userId") ?? pick(raw, "metadata_uid", "uid") ?? "").trim();
     const product = String(pick(metadata, "packId", "pack_id") ?? "").trim();
