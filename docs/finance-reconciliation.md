@@ -40,7 +40,7 @@ node scripts/reconcile-paystack-history.cjs \
 
 The command refuses to overwrite an existing report file. Use a new output filename for each run.
 
-Paystack CSV `amount` is interpreted as NGN and converted to kobo. If the export explicitly supplies `amount_kobo`, it is interpreted as kobo. The tool matches coin-pack metadata to the canonical catalogue prices in `lib/catalog.ts` (50/130/300+30/800+80 packs).
+Paystack CSV `amount` is interpreted as NGN and converted to kobo. If the export explicitly supplies `amount_kobo` or `amount_in_kobo`, it is interpreted as kobo. If the export includes `requested_amount` and `fees`, both are interpreted as kobo, the requested amount is checked against the catalogue price, and the total debit must equal requested amount plus fees. The tool matches coin-pack metadata to the canonical catalogue prices in `lib/catalog.ts` (50/130/300+30/800+80 packs).
 
 ## Result meanings
 
