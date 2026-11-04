@@ -97,5 +97,16 @@ const refunded = reconcile([parsed[0]], {
 assert.equal(refunded[0].result, "MANUAL_REVIEW");
 assert.match(refunded[0].notes, /refund/i);
 
+
+const manuallyCredited = reconcile([parsed[0]], {
+  charges: [], transactions: [],
+  manualCredits: [{
+    reference: "ref-001", uid: "buyer-1", creditedCoins: 50,
+    creditedAt: "2026-11-04T12:00:00.000Z", note: "Admin manually credited after Paystack confirmation",
+  }],
+});
+assert.equal(manuallyCredited[0].result, "MANUAL_CREDIT_ALREADY_APPLIED");
+assert.match(manuallyCredited[0].notes, /do not credit again/);
+
 assert.match(writeCsv(report), /MATCHED_VERIFIED/);
 console.log("Historical Paystack reconciliation tests passed.");
