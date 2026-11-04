@@ -8,9 +8,10 @@ export interface TransactionCoinBreakdown {
 
 /**
  * Classifies ledger coin amounts without guessing historical provenance.
- * Verified Paystack settlements carry an explicit purchased/phantom credit split;
- * spends and transfers carry cashEligibleCoins. Older entries without either
- * signal remain unclassified rather than being promoted to cash-backed coins.
+ * Verified Paystack settlements carry an explicit Purchased/Phantom credit split.
+ * Version-2 spends separately record total Purchased Coins spent and the priced
+ * subset/cost basis eligible for cash accounting. Older entries without trusted
+ * provenance remain unclassified rather than being promoted to cash-backed coins.
  */
 export function getTransactionCoinBreakdown(tx: CoinTransaction): TransactionCoinBreakdown {
   const total = Number.isFinite(tx.amount) ? Math.abs(tx.amount) : 0;

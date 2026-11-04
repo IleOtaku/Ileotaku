@@ -7,8 +7,8 @@
  *
  * Where each income stream comes from (all in [periodStart, periodEnd)):
  *  - Coin unlocks: readers' `chapter_unlock` transactions, attributed to whoever authored the
- *    series (`publishedSeries/{id}.authorId`). Imported titles have no author and earn nobody
- *    anything.
+ *    series (`publishedSeries/{id}.authorId`). Version-2 rows use consumed NGN cost basis;
+ *    historical rows retain the legacy conversion. Imported titles have no author and earn nobody.
  *  - Tips: legacy reward rows retain their old treatment; version-2 tips transfer cost basis without creating earnings at receipt.
  *  - Ad revenue: `creatorAdRevenue/{period}_{uid}.grossNGN`. No ad network attributes revenue to
  *    creators yet (the Finance tab shows ads at ₦0), so this is 0 unless someone records it.
