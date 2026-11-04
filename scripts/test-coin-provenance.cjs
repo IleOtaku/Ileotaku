@@ -200,7 +200,7 @@ assert.equal(legacyFirst.costBasisNGN, 3500);
 assert.equal(legacyFirst.pricedPaidSpent, 0);
 assert.equal(legacyFirst.costBasisSpentNGN, 0);
 
-const pricedSpend = spendPurchasedCoinWallet(legacyFirst, 100);
+const pricedSpend = spendPurchasedCoinWallet(mergeCoinWalletProfile(coinWalletPatch(legacyFirst), coinWalletControlPatch(legacyFirst)), 100);
 assert.equal(pricedSpend.pricedPaidSpent, 100);
 assert.equal(pricedSpend.costBasisSpentNGN, 437.5);
 assert.equal(pricedSpend.pricedPaid, 700);
