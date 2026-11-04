@@ -137,6 +137,10 @@ export async function loadPeriodData(periodStart: Date, periodEnd: Date, db: Fir
         unlockCoinsByCreator.set(creator, (unlockCoinsByCreator.get(creator) ?? 0) + eligible);
       }
     } else if (tx.category === "tip" && tx.type === "reward") {
+      // V2 tip rewards transfer Purchased Coins but do not create a payout
+      // liability at receipt. The same backing may generate earnings only
+      // when the recipient later spends it on qualifying creator content.
+      if (tx.tipAccountingVersion === 2) return;
       const creator = tx.userId as string;
       const eligible = typeof tx.cashEligibleCoins === "number" && Number.isFinite(tx.cashEligibleCoins)
         ? Math.max(0, tx.cashEligibleCoins) : 0;

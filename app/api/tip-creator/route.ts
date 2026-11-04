@@ -114,7 +114,11 @@ export async function POST(request: Request) {
         balanceAfter: creatorBalance,
         description: `Tip received from ${sender.displayName ?? "a reader"}`,
         category: "tip",
-        cashEligibleCoins,
+        // V2 tips transfer existing Purchased Coin value; receipt itself is not
+        // a second creator payout. A later qualifying spend can generate earnings.
+        tipAccountingVersion: 2,
+        transferredPurchasedCoins: cashEligibleCoins,
+        cashEligibleCoins: 0,
         serverVerified: true,
         ...(mangaId ? { relatedMangaId: mangaId } : {}),
         createdAt: now,

@@ -156,3 +156,14 @@ assert.deepEqual(
 );
 
 console.log("Purchased and Phantom coin separation tests passed.");
+
+
+// V2 tip receipts transfer purchased value but must not create an immediate
+// cash payout. The payout calculator explicitly ignores only the versioned
+// receipt; legacy tip rewards retain their historical treatment.
+const earningsSource = fs.readFileSync("lib/earnings.ts", "utf8");
+assert.match(earningsSource, /if \(tx\.tipAccountingVersion === 2\) return;/);
+const tipRouteSource = fs.readFileSync("app/api/tip-creator/route.ts", "utf8");
+assert.match(tipRouteSource, /tipAccountingVersion: 2/);
+assert.match(tipRouteSource, /transferredPurchasedCoins: cashEligibleCoins/);
+assert.match(tipRouteSource, /cashEligibleCoins: 0/);
