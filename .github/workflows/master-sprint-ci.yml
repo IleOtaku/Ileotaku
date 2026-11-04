@@ -38,6 +38,8 @@ jobs:
           node --check scripts/audit-classics.js
           node --check scripts/test-reader-routes.cjs
           node --check scripts/backfill-chapter-pricing.js
+          node --check scripts/export-paystack-ledger.cjs
+          node --check scripts/reconcile-paystack-history.cjs
           node scripts/test-classics-catalog.cjs
           node scripts/test-reader-routes.cjs
           node scripts/test-chapter-index-auth.cjs
