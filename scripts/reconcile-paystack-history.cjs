@@ -95,8 +95,16 @@ function reconcile(paystackRows, ledger) {
     const reference = String(pick(raw, "reference", "transaction_reference", "transaction_ref") ?? "").trim();
     const status = String(pick(raw, "status") ?? "").toLowerCase().trim();
     const currency = String(pick(raw, "currency") ?? "").toUpperCase().trim();
-    const amountRaw = pick(raw, "amount_kobo", "amount");
+    const amountRaw = pick(raw, "amount_kobo", "amount_in_kobo", "amount");
     const amountKobo = toKobo(amountRaw, raw.amount_kobo !== undefined || raw.amount_in_kobo !== undefined);
+    // Paystack's verify API reports requested_amount and fees in kobo. When
+    // exported, validate product price against requested_amount and reconcile
+    // the customer debit as requested amount + fees rather than mistaking the
+    // processing fee for an overpayment.
+    const requestedRaw = pick(raw, "requested_amount_kobo", "requested_amount");
+    const requestedKobo = toKobo(requestedRaw, requestedRaw !== undefined);
+    const feesRaw = pick(raw, "fees_kobo", "fees");
+    const feesKobo = feesRaw === undefined ? 0 : toKobo(feesRaw, raw.fees_kobo !== undefined);
     const metadata = parseMetadata(pick(raw, "metadata", "meta_data"));
     const uid = String(pick(metadata, "uid", "userId") ?? pick(raw, "metadata_uid", "uid") ?? "").trim();
     const product = String(pick(metadata, "packId", "pack_id") ?? "").trim();
@@ -123,12 +131,15 @@ function reconcile(paystackRows, ledger) {
     if (!charge) notes.push("No paystackCharges document for reference");
     if (!purchaseTxs.length) notes.push("No coin purchase ledger row for reference");
 
-    const exactAmount = expectedNGN !== null && amountKobo === expectedNGN * 100;
-    if (expectedNGN !== null && amountKobo !== null && !exactAmount) notes.push("Paystack amount does not equal catalogue price; inspect requested_amount/fees and export columns");
+    const productAmountKobo = requestedKobo ?? amountKobo;
+    const exactProductAmount = expectedNGN !== null && productAmountKobo === expectedNGN * 100;
+    const feeTotalValid = requestedKobo === null || (feesKobo !== null && amountKobo === requestedKobo + feesKobo);
+    if (expectedNGN !== null && productAmountKobo !== null && !exactProductAmount) notes.push("Paystack requested/product amount does not equal catalogue price");
+    if (!feeTotalValid) notes.push("Customer debit does not equal requested amount plus Paystack fees");
     const exactUid = !!uid && !!charge && String(charge.uid ?? "") === uid &&
       purchaseTxs.length === 1 && String(purchaseTxs[0].userId ?? purchaseTxs[0].uid ?? "") === uid;
     const eligible = status === "success" && currency === "NGN" && amountKobo !== null &&
-      exactAmount && metadata.type === "coin_purchase" && expectedNGN !== null &&
+      exactProductAmount && feeTotalValid && metadata.type === "coin_purchase" && expectedNGN !== null &&
       !metadata.test && !notes.some(n => n.includes("Duplicate reference")) &&
       !!charge && charge.kind === "coins" && charge.amountNGN === expectedNGN &&
       exactUid && purchaseTxs.length === 1;
