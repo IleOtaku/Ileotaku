@@ -15,6 +15,7 @@ const refundInvocations = [];
 let settlementError;
 class MockSettlementError extends Error { constructor(status, message) { super(message); this.status = status; } }
 let settlementOutcome = { success: true };
+let verifiedMetadata = { uid: "recovered-buyer" };
 const context = vm.createContext({
   module: moduleObject, exports: moduleObject.exports,
   require(id) {
@@ -44,7 +45,8 @@ const context = vm.createContext({
     throw new Error("Unexpected dependency: " + id);
   },
   process: { env: { PAYSTACK_SECRET_KEY: "paystack-webhook-test-key" } },
-  Response, Buffer, console, Date
+  Response, Buffer, console, Date,
+  async fetch() { return new Response(JSON.stringify({ data: { status: "success", metadata: verifiedMetadata } }), { status: 200 }); }
 });
 vm.runInContext(code, context);
 const { POST } = moduleObject.exports;
@@ -82,9 +84,15 @@ async function main() {
   assert.equal((await POST(signed(event))).status, 200, "Permanently invalid charge should be ignored");
   settlementError = undefined;
 
-  const notOurs = await POST(signed({ event: "charge.success", data: { reference: "unrelated_charge", metadata: {} } }));
-  assert.equal((await notOurs.json()).ignored, true);
-  assert.equal(invocations.length, 5, "Unrelated charges must not enter settlement");
+  const missingUid = await POST(signed({ event: "charge.success", data: { reference: "ileotaku_missing_uid", metadata: {} } }));
+  assert.equal(missingUid.status, 200, "Missing webhook UID should recover from Paystack verify");
+  assert.equal(invocations.at(-1)?.uid, "recovered-buyer");
+
+  verifiedMetadata = {};
+  const unrecoverable = await POST(signed({ event: "charge.success", data: { reference: "unrelated_charge", metadata: {} } }));
+  assert.equal(unrecoverable.status, 503, "Successful charge without verified buyer UID must remain retryable");
+  assert.equal((await unrecoverable.json()).reconciliationRequired, true);
+  assert.equal(invocations.length, 6, "Unrecoverable charges must not enter settlement");
 
   const refund = await POST(signed({
     event: "refund.processed",
