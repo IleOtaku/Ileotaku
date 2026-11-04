@@ -45,7 +45,7 @@ const context = vm.createContext({
     throw new Error("Unexpected dependency: " + id);
   },
   process: { env: { PAYSTACK_SECRET_KEY: "paystack-webhook-test-key" } },
-  Response, Buffer, console, Date,
+  Response, Buffer, console, Date, AbortSignal,
   async fetch() { return new Response(JSON.stringify({ data: { status: "success", metadata: verifiedMetadata } }), { status: 200 }); }
 });
 vm.runInContext(code, context);
