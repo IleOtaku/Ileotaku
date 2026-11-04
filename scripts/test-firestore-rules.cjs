@@ -177,6 +177,8 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     await assertFails(updateDoc(doc(reader,"users","reader"), { coins: 99999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { paidCoins: 99999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { bonusCoins: 99999 }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { pricedPaidCoins: 99999 }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { paidCoinCostBasisNGN: 99999 }));
     await assertFails(getDoc(doc(refundHeld,"coinWalletControls","refund-held")));
     await assertFails(updateDoc(doc(refundHeld,"coinWalletControls","refund-held"), { coinRefundHold: false }));
     await assertFails(updateDoc(doc(refundHeld,"coinWalletControls","refund-held"), { coinRefundHoldCount: 0 }));
