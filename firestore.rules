@@ -89,11 +89,8 @@ service cloud.firestore {
      * a moderation sanction, claim founding cohort, or forge a paid role/tier.
      * All new user docs must pass safeNewProfile(), not only updates.
      *
-     * NOT covered here: `coins`. Coin balances are still client-written by roulette, streaks,
-     * challenge milestones, chapter unlocks, ad rewards and more — locking the field means moving
-     * all of those server-side first. That migration is listed as outstanding work rather than
-     * half-done here, because a partial lock would break earning coins without actually securing
-     * them.
+     * Coin balances (`coins`, `paidCoins`, `bonusCoins`) are locked too: every credit and spend
+     * now runs through an Admin SDK route (see noSelfGrantedEntitlements below).
      */
     // A new Firebase Auth user is NOT an administrator, publisher, founder,
     // verified account or paying subscriber. Privileged fields are granted only
@@ -378,12 +375,17 @@ service cloud.firestore {
       // Financially meaningful transactions are issued only by authenticated server
       // routes. Browser-generated streak and achievement entries remain possible
       // temporarily, but cannot impersonate a payout-relevant source or mark trusted.
+      // The coin ledger is APPEND-ONLY: no client, admin or otherwise, may edit or delete a row
+      // (corrections are new rows written by the server). Earlier, any admin — including
+      // sub/technical admins — could rewrite server-verified rows that earnings were computed from.
       match /transactions/{txId} {
         allow read: if isOwner(uid) || isAdmin();
         allow create: if isOwner(uid)
           && request.resource.data.get('serverVerified', false) == false
-          && !(request.resource.data.get('category', '') in ['chapter_unlock', 'tip', 'platinum']);
-        allow update, delete: if isAdmin();
+          && !(request.resource.data.get('category', '') in ['chapter_unlock', 'tip', 'platinum'])
+          && !('creatorEarningKobo' in request.resource.data)
+          && !('creatorLedgerEntryId' in request.resource.data);
+        allow update, delete: if false;
       }
 
       // Only Admin SDK payment/ad routes can award chapter unlocks.
@@ -1152,41 +1154,66 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // ---------------------------- admin: creator payouts ----------------------------
-    // A creator may read their own payout rows; only admins can read the full ledger or write.
-    match /earnings/{earningId} {
-      allow read: if isAdmin() || (isSignedIn() && resource.data.creatorId == request.auth.uid);
-      allow write: if isAdmin();
+    // ---------------------------- creator ledger + payouts ----------------------------
+    // Every document in this section is written ONLY by the Admin SDK (server routes in
+    // lib/server/creatorLedger.ts, payoutRuns.ts, platinumPool.ts, ledgerAdjustments.ts).
+    // Creators may read their own balance and ledger; finance roles may read everything.
+
+    // creatorBalances/{uid} and its append-only ledgerEntries — what each creator is owed.
+    match /creatorBalances/{creatorUid} {
+      allow read: if isOwner(creatorUid) || isAccountant() || isSuperAdmin();
+      allow write: if false;
+      match /ledgerEntries/{entryId} {
+        allow read: if isOwner(creatorUid) || isAccountant() || isSuperAdmin();
+        allow write: if false;
+      }
+    }
+    match /{path=**}/ledgerEntries/{entryId} {
+      allow read: if isAccountant() || isSuperAdmin();
     }
 
-    // ---------------------------- admin: payout runs ----------------------------
-    // payouts/{YYYY-MM}: one run per month, prepared by an Accountant, approved and SENT by a Super
-    // Admin (via app/api/paystack/transfer, which uses firebase-admin and so isn't bound by these).
-    // What the rules enforce is the separation of duties: an accountant can create a run and edit it
-    // only while it's a draft or has been sent back — never once it's pending/approved/sent, and
-    // never by setting an approved/processing/completed status themselves; a Super Admin can only
-    // send a pending run back for changes here (touching just status/reviewNotes/updatedAt).
+    // Server-built payout runs (amounts come from balances, never from a browser).
+    match /payoutRuns/{runId} {
+      allow read: if isAccountant() || isSuperAdmin();
+      allow write: if false;
+    }
+
+    // Two-person manual corrections: proposed and decided only through /api/admin/ledger-adjustments.
+    match /ledgerAdjustments/{adjustmentId} {
+      allow read: if isAccountant() || isSuperAdmin();
+      allow write: if false;
+    }
+
+    // Platinum pool inputs and close records. Read receipts are written only by
+    // /api/reading/receipt after checking the reader's paid membership at read time.
+    match /platinumRevenue/{sliceId} {
+      allow read: if isAccountant() || isSuperAdmin();
+      allow write: if false;
+    }
+    match /platinumReadReceipts/{receiptId} {
+      allow read: if isAccountant() || isSuperAdmin();
+      allow write: if false;
+    }
+    match /platinumPoolCloses/{period} {
+      allow read: if isAccountant() || isSuperAdmin();
+      allow write: if false;
+    }
+
+    // Legacy pre-ledger payout rows (read-only history). A creator may read their own.
+    match /earnings/{earningId} {
+      allow read: if isAccountant() || isSuperAdmin() || (isSignedIn() && resource.data.creatorId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Legacy pre-ledger `payouts/{YYYY-MM}` runs: read-only history. The old flow let the
+    // accountant's browser write payout amounts that were then sent as-is; nothing writes here now.
     match /payouts/{payoutId} {
       allow read: if isAccountant() || isSuperAdmin();
-      allow create: if isAccountant()
-        && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.status in ['draft', 'pending_approval'];
-      allow update: if (isAccountant()
-          && resource.data.status in ['draft', 'changes_requested']
-          && request.resource.data.status in ['draft', 'pending_approval']
-          && request.resource.data.createdBy == resource.data.createdBy)
-        || (isSuperAdmin()
-          && resource.data.status == 'pending_approval'
-          && request.resource.data.status == 'changes_requested'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewNotes', 'updatedAt']));
-      allow delete: if isAccountant() && resource.data.status == 'draft';
+      allow write: if false;
     }
 
-    // Ad revenue attributed to a creator for a month ({period}_{uid}) — the one input to the earnings
-    // calculation that no code produces yet, so finance maintains it by hand.
-    match /creatorAdRevenue/{entryId} {
-      allow read, write: if isAccountant() || isSuperAdmin();
-    }
+    // creatorAdRevenue was a hand-typed input to earnings; removed (ads are 0% to creators during
+    // launch, per the Creator Agreement). No rule matches it, so all client access is denied.
 
     // payoutTransfers/{reference} (reference -> payout run lookup for the Paystack webhook) is
     // server-only: no rule matches it, so every client read and write is denied.

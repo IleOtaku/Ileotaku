@@ -220,24 +220,22 @@ assert.equal(finalSpend.costBasisSpentNGN, 3062.5);
 console.log("Purchased, Phantom, and NGN cost-basis coin tests passed.");
 
 
-// V2 tip receipts transfer purchased value but must not create an immediate
-// cash payout. The payout calculator explicitly ignores only the versioned
-// receipt; legacy tip rewards retain their historical treatment.
-const earningsSource = fs.readFileSync("lib/earnings.ts", "utf8");
-assert.match(earningsSource, /if \(tx\.tipAccountingVersion === 2\) return;/);
+// Creator cash comes ONLY from the verified NGN cost basis of Purchased Coins actually spent, and
+// is posted to the creator ledger inside the same transaction as the spend. Tips (v3) are cash
+// earnings for the creator and never ALSO hand them spendable Purchased Coins (no double value).
+const unlockRouteSource = fs.readFileSync("app/api/chapters/unlock/route.ts", "utf8");
 const tipRouteSource = fs.readFileSync("app/api/tip-creator/route.ts", "utf8");
 const settlementSource = fs.readFileSync("lib/server/settlePaystackCharge.ts", "utf8");
 const rulesSource = fs.readFileSync("firestore.rules", "utf8");
-const financeSource = fs.readFileSync("lib/accounting.ts", "utf8");
-assert.match(earningsSource, /unlockValueNGNByCreator/);
-assert.match(earningsSource, /cashEligibleValueNGN/);
-assert.match(earningsSource, /platinumRevenueNGN \+= Math.max\(0, tx\.cashEligibleValueNGN\)/);
-assert.match(financeSource, /tx\.coinAccountingVersion === 2/);
-assert.match(tipRouteSource, /const pricedTransferRatio = senderWallet\.pricedPaidSpent > 0/);
-assert.match(tipRouteSource, /coinWalletControlPatch\(creatorWallet\)/);
-assert.match(tipRouteSource, /tipAccountingVersion: 2/);
-assert.match(tipRouteSource, /transferredPurchasedCoins: creatorShare/);
-assert.match(tipRouteSource, /cashEligibleCoins: transferredPricedCoins/);
+assert.match(unlockRouteSource, /shareOfKobo\(ngnToKobo\(walletAfter\.costBasisSpentNGN\), CREATOR_SHARE_BPS\.chapterUnlock\)/);
+assert.match(unlockRouteSource, /postEntryInTransaction\(tx, db,/);
+assert.match(unlockRouteSource, /creatorUid !== caller\.uid/, "self-unlocks never earn");
+assert.match(tipRouteSource, /shareOfKobo\(ngnToKobo\(senderWallet\.costBasisSpentNGN\), CREATOR_SHARE_BPS\.tip\)/);
+assert.match(tipRouteSource, /postEntryInTransaction\(tx, db,/);
+assert.match(tipRouteSource, /tipAccountingVersion: 3/);
+assert.doesNotMatch(tipRouteSource, /creditMixedCoins/, "tips must not credit the creator Purchased Coins as well as cash");
+assert.match(tipRouteSource, /paidCoinsCredited: 0/);
+assert.ok(!fs.existsSync("lib/earnings.ts"), "the scan-based earnings calculator is replaced by the ledger");
 assert.match(settlementSource, /entitlement\.paidCoins, entitlement\.expectedNGN/);
 assert.match(settlementSource, /coinWalletControlPatch\(credited\)/);
 assert.match(rulesSource, /match \/coinWalletControls\/\{uid\}/);

@@ -1,3 +1,9 @@
+> **Status (Nov 2026): superseded by the user-centric pool in [creator-ledger.md](creator-ledger.md).**
+> The data-integrity concerns below are resolved: reads now come from server-written receipts that
+> snapshot paid membership at read time, each reader's fee only funds what that reader read, annual
+> plans are recognised across their months, and refunded charges are excluded at close. The
+> business/legal sign-off items (revenue basis, tax, effective date) remain on the release checklist.
+
 # Platinum creator pool: policy and data-integrity review
 
 ## Current implementation (not a payout approval)

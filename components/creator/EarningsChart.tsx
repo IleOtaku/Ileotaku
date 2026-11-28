@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { CREATOR_SPLITS, PLATINUM_POOL_PERCENT } from "@/lib/earningsConfig";
+import { CREATOR_SPLITS } from "@/lib/earningsConfig";
 
 export interface EarningsBreakdownItem {
   label: string;
@@ -10,17 +10,13 @@ export interface EarningsBreakdownItem {
   color: string;
 }
 
-// These are actual creator allocations, not a made-up revenue mix. Phantom rewards and
-// cosmetic purchases are excluded from cash earnings entirely.
+// Your share of the verified naira behind each stream (lib/earningsConfig.ts — the same numbers
+// the server ledger posts). Phantom rewards and cosmetic purchases never create cash earnings.
 const DEFAULT_BREAKDOWN: EarningsBreakdownItem[] = [
   { label: "Paid Chapter Unlocks", percent: Math.round(CREATOR_SPLITS.coinUnlocks * 100), color: "bg-gold" },
   { label: "Tips", percent: Math.round(CREATOR_SPLITS.tips * 100), color: "bg-clay2" },
-  {
-    label: "Platinum Read Pool",
-    percent: Math.round(PLATINUM_POOL_PERCENT * CREATOR_SPLITS.platinumPool * 100),
-    color: "bg-plat",
-  },
-  { label: "Ad Revenue", percent: Math.round(CREATOR_SPLITS.adRevenue * 100), color: "bg-green2" },
+  { label: "Platinum (share of each reader's fee)", percent: Math.round(CREATOR_SPLITS.platinum * 100), color: "bg-plat" },
+  { label: "Feed Ads (launch period)", percent: Math.round(CREATOR_SPLITS.adRevenue * 100), color: "bg-green2" },
 ];
 
 export interface EarningsChartProps {

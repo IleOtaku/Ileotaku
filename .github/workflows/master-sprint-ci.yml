@@ -40,6 +40,7 @@ jobs:
           node --check scripts/backfill-chapter-pricing.js
           node --check scripts/export-paystack-ledger.cjs
           node --check scripts/reconcile-paystack-history.cjs
+          node --check scripts/migrate-creator-ledger.cjs
           node scripts/test-classics-catalog.cjs
           node scripts/test-reader-routes.cjs
           node scripts/test-chapter-index-auth.cjs
@@ -61,6 +62,8 @@ jobs:
           node scripts/test-paystack-refund-guardrails.cjs
           node scripts/test-coin-provenance.cjs
           node scripts/test-paystack-webhook-behavior.cjs
+          node scripts/test-creator-ledger.cjs
+          node scripts/test-creator-ledger-backfill.cjs
           node --test scripts/*.test.cjs
           node scripts/test-reader-username-dm-polish.cjs
           node scripts/test-dm-private-media-responsive.cjs

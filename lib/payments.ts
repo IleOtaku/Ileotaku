@@ -157,7 +157,7 @@ export async function purchasePlatinumWithCoins(
 /**
  * Master sprint Part A — the verification overhaul.
  *
- * Only the WHITE ("general") badge is sold: ₦1,000 or 100 coins buys 30 days, granted instantly
+ * Only the WHITE ("general") badge is sold: ₦1,000 or its coin parity price buys 30 days, granted instantly
  * with no application. Creator (blue) and Publisher (purple) verification is FREE and granted
  * only by admin approval of an application, so the old per-tier price table
  * (VERIFICATION_PRICES: white ₦1,000 / creator ₦1,500 / publisher ₦2,000) and the renewal and

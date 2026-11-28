@@ -44,6 +44,7 @@ import {
 } from "@/lib/publishedSeries";
 import { clearReadingActivity, updateReadingActivity } from "@/lib/readingActivity";
 import type { PublishedChapter, PublishedSeries, ReadingPreferences } from "@/types";
+import { recordPlatinumRead } from "@/lib/platinumReads";
 
 export interface ProseReaderClientProps {
   workId: string;
@@ -386,6 +387,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
         await updateUserPrefs(uid, { chaptersRead });
         recordChapterForChallenge(uid).catch(() => {});
         bumpCommunityChallengeProgress(uid, freshProfile?.displayName ?? "Reader").catch(() => {});
+        recordPlatinumRead(user, freshProfile?.isPlatinum, workId, currentChapter.id);
         const historyId = await addHistoryEntry(uid, {
           mangaId: workId,
           title: series.title,

@@ -206,7 +206,7 @@ export default function AdminVerificationTab() {
                     <ShieldCheck className="h-3.5 w-3.5" /> Approve as Publisher
                   </button>
                   {/* Master sprint Part A: "Approve (General)" is gone. The white badge is BOUGHT
-                      (instantly, ₦1,000 or 100 coins), never applied for, so an application can
+                      (instantly, for ₦1,000 or the coin equivalent), never applied for, so an application can
                       only ever resolve to Creator or Publisher. */}
                   <button
                     type="button"
@@ -234,7 +234,7 @@ export default function AdminVerificationTab() {
       <div className="mt-6 rounded-2xl border border-bg4 bg-bg2 p-5">
         <h3 className="font-syne text-sm font-semibold text-text">Active paid verifications</h3>
         <p className="mt-1 font-noto text-[11px] text-muted">
-          White badges bought for ₦1,000 / 100 coins a month. Instant — nothing to approve here, shown read-only.
+          White badges bought for ₦1,000 (or the coin equivalent) a month. Instant — nothing to approve here, shown read-only.
         </p>
         {paidVerifications.length === 0 ? (
           <p className="mt-3 font-noto text-xs text-muted">No active paid verifications.</p>

@@ -1,22 +1,60 @@
 import { NextResponse } from "next/server";
-import { calculateCreatorEarnings } from "@/lib/earnings";
-import { periodBounds, periodKeyOf } from "@/lib/earningsConfig";
-import { authenticate, handle } from "@/lib/server/firebaseAdmin";
+import { MIN_PAYOUT_KOBO, isValidPeriod, periodKeyOf } from "@/lib/earningsConfig";
+import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { CREATOR_BALANCES, LEDGER_ENTRIES, readBalance } from "@/lib/server/creatorLedger";
+import { bankHoldReason, payoutsEnabled } from "@/lib/server/payoutRuns";
+import { PLATINUM_READ_RECEIPTS } from "@/lib/server/platinumPool";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
 
-/** GET -> the CALLER's own estimated earnings so far this month (never anyone else's). Powers the
- * "This month" figure on the creator's Payout tab, and (with `?period=YYYY-MM`) the Analytics
- * dashboard's this-month-vs-last-month comparison — any other period is computed the same way,
- * still scoped to the caller. */
+/**
+ * GET [?period=YYYY-MM] → the CALLER's own creator earnings (never anyone else's): balance,
+ * the month's earnings by source, Platinum reads recorded so far this month, and recent ledger
+ * activity. Reads a handful of the caller's own documents — no platform-wide scans.
+ *
+ * `earnings.totalNetNGN` is kept for older dashboard widgets.
+ */
 export async function GET(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request, "user");
-    const requestedPeriod = new URL(request.url).searchParams.get("period");
-    const period = requestedPeriod ?? periodKeyOf(new Date());
-    const { start, end } = periodBounds(period);
-    const earnings = await calculateCreatorEarnings(caller.uid, start, end);
-    return NextResponse.json({ success: true, period, earnings });
+    const requested = new URL(request.url).searchParams.get("period");
+    const current = periodKeyOf(new Date());
+    const period = requested ?? current;
+    if (!isValidPeriod(period) || period > current) throw new HttpError(400, "Choose a valid month.");
+
+    const db = adminDb();
+    const balanceDoc = db.collection(CREATOR_BALANCES).doc(caller.uid);
+    const [balanceSnap, periodEntries, recentEntries, platinumReads, bankSnap] = await Promise.all([
+      balanceDoc.get(),
+      balanceDoc.collection(LEDGER_ENTRIES).where("period", "==", period).get(),
+      balanceDoc.collection(LEDGER_ENTRIES).orderBy("createdAt", "desc").limit(30).get(),
+      db.collection(PLATINUM_READ_RECEIPTS).where("creatorUid", "==", caller.uid).where("period", "==", period).count().get(),
+      db.collection("users").doc(caller.uid).collection("payoutDetails").doc("bank").get(),
+    ]);
+
+    const summary = { chapterUnlockKobo: 0, tipKobo: 0, platinumKobo: 0, adjustmentKobo: 0, totalKobo: 0 };
+    periodEntries.forEach((d) => {
+      const e = d.data();
+      const a = Number.isSafeInteger(e.amountKobo) ? (e.amountKobo as number) : 0;
+      if (e.type === "chapter_unlock") summary.chapterUnlockKobo += a;
+      else if (e.type === "tip") summary.tipKobo += a;
+      else if (e.type === "platinum_pool") summary.platinumKobo += a;
+      else if (e.type === "adjustment" || e.type === "clawback") summary.adjustmentKobo += a;
+      else return;
+      summary.totalKobo += a;
+    });
+
+    return NextResponse.json({
+      success: true,
+      period,
+      balance: readBalance(caller.uid, balanceSnap.data()),
+      summary,
+      platinumReads: platinumReads.data().count,
+      recentEntries: recentEntries.docs.map((d) => ({ id: d.id, ...d.data() })),
+      minimumPayoutKobo: MIN_PAYOUT_KOBO,
+      payoutHold: bankHoldReason(bankSnap.data()),
+      payoutsEnabled: payoutsEnabled(),
+      earnings: { totalNetNGN: summary.totalKobo / 100 },
+    }, { headers: { "Cache-Control": "private, no-store" } });
   });
 }

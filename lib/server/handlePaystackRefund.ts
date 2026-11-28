@@ -96,12 +96,19 @@ export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Pro
         coinRefundReviewRequired: reviewRequired,
         updatedAt: new Date().toISOString(),
       }, { merge: true });
+    }
+
+    // Record refund state on EVERY settled charge kind. The Platinum pool close excludes any
+    // charge with refund activity, so a refunded subscription can never fund creator payouts;
+    // a processed Platinum/verification refund is flagged for an admin to revoke the entitlement.
+    if (chargeSnap.exists) {
       tx.update(chargeRef, {
         refundStatus: status,
         refundAmountKobo: amount,
         refundCurrency: currency,
         refundUpdatedAt: new Date().toISOString(),
         ...(status === "processed" ? { refundReviewRequired: true } : {}),
+        ...(status === "processed" && charge.kind !== "coins" ? { entitlementReviewRequired: true } : {}),
       });
     }
 
@@ -113,11 +120,12 @@ export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Pro
       amountKobo: amount,
       currency,
       matched: isCoinPurchase,
+      chargeKind: chargeSnap.exists ? charge.kind ?? null : null,
       holdApplied,
       identityAmbiguous: !hasStableIdentity,
       ...(isCoinPurchase ? { uid: charge.uid } : {}),
       updatedAt: new Date().toISOString(),
-      ...(status === "processed" ? { reconciliationRequired: isCoinPurchase } : {}),
+      ...(status === "processed" ? { reconciliationRequired: chargeSnap.exists } : {}),
     }, { merge: true });
 
     return { recorded: true, matched: isCoinPurchase, reviewRequired };
