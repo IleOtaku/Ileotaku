@@ -345,13 +345,22 @@ service cloud.firestore {
         allow delete: if isOwner(uid) || isAdmin();
       }
 
-      // Reading history is written only by the account itself, but read more broadly: the
-      // Friend Activity widget shows what people you follow are reading, so any signed-in
-      // reader can see it — treat it like the rest of this app's largely-public activity data.
+      // Reading history is PRIVATE to the account (plus admins, for aggregate stats). It used to
+      // be readable by any signed-in user — everyone's full reading log, including mature titles.
+      // Friend Activity now uses readingActivity, which honours the showReadingActivity setting.
+      // History no longer feeds money (the Platinum pool uses server read receipts), but creates
+      // are still shape-checked so the log can't be stuffed with arbitrary data.
       match /history/{historyId} {
-        allow read: if isSignedIn();
-        allow create: if isOwner(uid);
-        allow update, delete: if isOwner(uid) || isAdmin();
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['mangaId', 'title', 'coverURL', 'chapterLabel', 'readAt', 'readingTimeMinutes'])
+          && request.resource.data.mangaId is string && request.resource.data.mangaId.size() <= 200
+          && request.resource.data.readAt is string && request.resource.data.readAt.size() <= 40;
+        allow update: if isOwner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readingTimeMinutes'])
+          && request.resource.data.readingTimeMinutes is number
+          && request.resource.data.readingTimeMinutes >= 0 && request.resource.data.readingTimeMinutes <= 1440;
+        allow delete: if isOwner(uid) || isAdmin();
       }
 
       // PART 6: which sticker packs `uid` owns (addFreePackToUser/purchasePack), and stickers
@@ -531,9 +540,31 @@ service cloud.firestore {
     // else's document, but only touching a narrow field" shape as creatorFeed's likes toggle —
     // here the whole document is small and ephemeral enough that a full write rule (rather than
     // an affectedKeys().hasOnly(["listeners"]) restriction) is an acceptable simplification.
+    // The host controls the session. A listener may only add/remove THEMSELVES, and the track
+    // fields must match what the host is actually playing (users/{host}/nowPlaying/default) —
+    // previously any signed-in user could point every listener at an audio URL of their choice.
     match /listenSessions/{hostUid} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow delete: if isOwner(hostUid);
+      allow create: if isSignedIn() && request.resource.data.hostUid == hostUid
+        && (isOwner(hostUid) || (request.resource.data.listeners == [request.auth.uid] && listenTrackMatchesHost(hostUid)));
+      allow update: if isSignedIn() && request.resource.data.hostUid == hostUid
+        && (isOwner(hostUid) || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(["listeners", "previewUrl", "trackName", "startedAt"])
+          && onlySelfChanged(resource.data.get("listeners", []), request.resource.data.get("listeners", []))
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["previewUrl", "trackName"])
+            || listenTrackMatchesHost(hostUid))));
+    }
+    function listenTrackMatchesHost(hostUid) {
+      let playing = /databases/$(database)/documents/users/$(hostUid)/nowPlaying/default;
+      return exists(playing)
+        && get(playing).data.get("previewUrl", null) == request.resource.data.get("previewUrl", null)
+        && get(playing).data.get("trackName", null) == request.resource.data.get("trackName", null);
+    }
+    function onlySelfChanged(before, after) {
+      return after is list
+        && after.toSet().difference(before.toSet()).union(before.toSet().difference(after.toSet()))
+             .hasOnly([request.auth.uid]);
     }
 
     // Collection-group reads for `transactions`/`history` (lib/admin.ts's revenue/stats
@@ -548,7 +579,7 @@ service cloud.firestore {
       allow read: if isSignedIn() && (isAdmin() || path[1] == request.auth.uid);
     }
     match /{path=**}/history/{historyId} {
-      allow read: if isSignedIn();
+      allow read: if isAdmin();
     }
     // Missing Features sprint, Part 11 — notifySeriesSubscribers()/getSeriesSubscriberCount()
     // (lib/notifications.ts) both run a collectionGroup query across every user's
@@ -703,16 +734,11 @@ service cloud.firestore {
         || (isSignedIn() && resource.data.authorId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(["authorName", "authorHandle", "authorPhotoURL"]))
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["totalReads"])
-        // Master sprint Part E (audit fix): submitRating/deleteRating recompute the series'
-        // rating rollup, and the rater is almost never the author. Without this, the rollup only
-        // ever landed on `series/{id}` and `publishedSeries.averageRating` stayed at the 0 that
-        // approveWork wrote — which is why Explore's "Top Rated" rail (it filters
-        // averageRating > 0) was permanently empty, search's highest-rated sort did nothing, and
-        // recommendations' rating term always contributed 0. Same "any signed-in user, these
-        // fields only" shape as the totalReads carve-out above.
-        || (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(["averageRating", "ratingCount"]));
+        // Anyone (even logged out) may count one read at a time — never set an arbitrary total.
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["totalReads"])
+          && request.resource.data.totalReads == resource.data.get("totalReads", 0) + 1);
+        // averageRating / ratingCount are written only by /api/ratings/recompute (Admin SDK),
+        // computed from the real ratings. They used to be settable by any signed-in user.
       allow delete: if isAdmin() || (isSignedIn() && resource.data.authorId == request.auth.uid);
     }
 
@@ -739,12 +765,31 @@ service cloud.firestore {
     }
 
     // ---------------------------- series (comments & ratings) ----------------------------
+    function validRating(userId) {
+      let r = request.resource.data.rating;
+      return request.resource.data.userId == userId
+        && r is number && r >= 0.5 && r <= 5 && math.floor(r * 2) == r * 2;
+    }
+    // A viewer may add or remove ONLY their own uid from helpfulBy, and helpfulCount must equal
+    // the resulting list size — so the count can't be set to an arbitrary number.
+    function validHelpfulToggle() {
+      let before = resource.data.get('helpfulBy', []).toSet();
+      let after = request.resource.data.helpfulBy;
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['helpfulBy', 'helpfulCount'])
+        && after is list
+        && after.size() == after.toSet().size()
+        && request.resource.data.helpfulCount == after.size()
+        && after.toSet().difference(before).union(before.difference(after.toSet())) == [request.auth.uid].toSet();
+    }
+
     // `series/{seriesId}` is keyed by the creator work's own id (see lib/publishedSeries.ts) —
     // it holds each work's chapters subcollection plus social metadata: comments, ratings, and
     // the average/count rollup submitRating recomputes.
     match /series/{seriesId} {
       allow read: if true;
-      allow create, update: if isSignedIn();
+      // The rating rollup on this doc is computed by /api/ratings/recompute (Admin SDK). It used to
+      // be writable by any signed-in user, so anyone could set any title's average.
+      allow create, update: if isAdmin();
       allow delete: if isAdmin();
 
       match /comments/{commentId} {
@@ -864,9 +909,12 @@ service cloud.firestore {
       // as users/{uid}'s own followers/following carve-out above.
       match /ratings/{userId} {
         allow read: if true;
-        allow create: if isOwner(userId);
-        allow update: if isOwner(userId)
-          || (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['helpfulBy', 'helpfulCount']));
+        // One rating per account, 0.5–5 in half-star steps (RatingWidget's StarInput).
+        allow create: if isOwner(userId) && validRating(userId)
+          && !('helpfulBy' in request.resource.data) && !('helpfulCount' in request.resource.data);
+        allow update: if (isOwner(userId) && validRating(userId)
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['helpfulBy', 'helpfulCount']))
+          || (isSignedIn() && validHelpfulToggle());
         allow delete: if isOwner(userId) || isAdmin();
       }
     }
@@ -1353,7 +1401,21 @@ service cloud.firestore {
     // client as they read, not from some privileged/admin-only process.
     match /mangaStats/{mangaId} {
       allow read: if true;
-      allow write: if isSignedIn();
+      // trackMangaRead() only ever creates at 1 read or adds exactly one. engagementTier must be
+      // the tier for the new count, or unchanged (a reader's slightly stale snapshot near a
+      // threshold) — so a client can't jump a title's tier or total.
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(["totalReads", "engagementTier", "source", "updatedAt"])
+        && request.resource.data.totalReads == 1
+        && request.resource.data.engagementTier == "low";
+      allow update: if isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["totalReads", "engagementTier", "source", "updatedAt"])
+        && request.resource.data.totalReads == resource.data.get("totalReads", 0) + 1
+        && (request.resource.data.engagementTier == engagementTierFor(request.resource.data.totalReads)
+          || request.resource.data.engagementTier == resource.data.get("engagementTier", "low"));
+    }
+    function engagementTierFor(n) {
+      return n >= 10000 ? "viral" : n >= 1000 ? "high" : n >= 100 ? "medium" : "low";
     }
 
     // ---------------------------- sounds ----------------------------
@@ -1436,7 +1498,13 @@ service cloud.firestore {
     // happens to load first that day that triggers the fan-out, not the birthday person
     // themselves (they may not even be online). Contains no personal data beyond a date.
     match /birthdayNotified/{uid} {
-      allow read, write: if isSignedIn();
+      allow read: if isSignedIn();
+      // Any visitor's client may mark today's birthday as notified (lazy, client-driven), but only
+      // with the one date field.
+      allow write: if isSignedIn()
+        && request.resource.data.keys().hasOnly(["lastNotifiedDate"])
+        && request.resource.data.lastNotifiedDate is string
+        && request.resource.data.lastNotifiedDate.size() == 10;
     }
 
     // ---------------------------- PART 5: voice calls ----------------------------
@@ -1618,7 +1686,24 @@ service cloud.firestore {
     // unfollowTag() incrementing followCount) — a plain counter document, not owner-scoped data.
     match /tags/{tag} {
       allow read: if true;
-      allow write: if isSignedIn();
+      // postCount only ever goes up by one (a new post using the tag). followCount moves by one
+      // only in the same batch as the caller's OWN followedTags doc being created (+1) or deleted
+      // (-1), so follows can't be inflated without actually following.
+      allow create: if isSignedIn() && validTagWrite(tag, {})
+        && request.resource.data.get("followCount", 0) in [0, 1];
+      allow update: if isSignedIn() && validTagWrite(tag, resource.data);
+    }
+    function validTagWrite(tag, prev) {
+      let next = request.resource.data;
+      let posts = next.get("postCount", 0) - prev.get("postCount", 0);
+      let follows = next.get("followCount", 0) - prev.get("followCount", 0);
+      let followDoc = /databases/$(database)/documents/users/$(request.auth.uid)/followedTags/$(tag);
+      return next.keys().hasOnly(["tag", "postCount", "followCount", "createdAt"])
+        && next.tag == tag
+        && posts in [0, 1]
+        && (follows == 0
+          || (follows == 1 && !exists(followDoc) && existsAfter(followDoc))
+          || (follows == -1 && exists(followDoc) && !existsAfter(followDoc)));
     }
 
     // Part 2 — collections/{collectionId}: a user-curated reading list. Public collections are
@@ -1685,7 +1770,12 @@ service cloud.firestore {
       }
       match /chapters/{chapterId} {
         allow read: if isSignedIn() && (isSeriesAuthor(workId) || isAdmin());
-        allow write: if isSignedIn();
+        // Only recordChapterUnlock()'s +1 — creators' analytics can't be inflated or reset.
+        allow create: if isSignedIn()
+          && request.resource.data.keys().hasOnly(["unlockCount"]) && request.resource.data.unlockCount == 1;
+        allow update: if isSignedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["unlockCount"])
+          && request.resource.data.unlockCount == resource.data.get("unlockCount", 0) + 1;
 
         match /completions/{uid} {
           allow read: if isSignedIn() && (isSeriesAuthor(workId) || isAdmin());

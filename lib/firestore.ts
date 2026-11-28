@@ -406,55 +406,6 @@ async function deleteAllInBatches(refs: ReturnType<typeof doc>[]): Promise<void>
   }
 }
 
-export interface FriendActivityEntry {
-  uid: string;
-  displayName: string;
-  photoURL?: string;
-  mangaId: string;
-  title: string;
-  coverURL: string;
-  readAt: string;
-}
-
-/** Reading activity from the last 48h for up to 20 followed users, merged and newest-first.
- * Fans out one query per followed uid — fine at this app's scale, but not something to point
- * at a follow-list of hundreds without adding a denormalized activity feed instead. */
-export async function getFriendActivity(
-  followingUids: string[],
-  take = 15
-): Promise<FriendActivityEntry[]> {
-  const uids = followingUids.slice(0, 20);
-  if (uids.length === 0) return [];
-
-  const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
-  const perUser = await Promise.all(
-    uids.map(async (uid) => {
-      const [snap, profile] = await Promise.all([
-        getDocs(
-          query(historyCollection(uid), where("readAt", ">=", cutoff), orderBy("readAt", "desc"), limit(5))
-        ),
-        getUserProfile(uid),
-      ]);
-      return snap.docs.map((d) => {
-        const entry = d.data() as HistoryEntry;
-        return {
-          uid,
-          displayName: profile?.displayName ?? "Reader",
-          ...(profile?.photoURL ? { photoURL: profile.photoURL } : {}),
-          mangaId: entry.mangaId,
-          title: entry.title,
-          coverURL: entry.coverURL,
-          readAt: entry.readAt,
-        } satisfies FriendActivityEntry;
-      });
-    })
-  );
-
-  return perUser
-    .flat()
-    .sort((a, b) => (a.readAt < b.readAt ? 1 : -1))
-    .slice(0, take);
-}
 
 /* ---------------------------- Chat ---------------------------- */
 
@@ -839,14 +790,17 @@ export async function submitRating(
  * anything still pending.
  */
 async function recomputeRatingRollup(seriesId: string): Promise<void> {
-  const all = await getRatings(seriesId);
-  const averageRating = all.length > 0 ? all.reduce((sum, r) => sum + r.rating, 0) / all.length : 0;
-  const rollup: SeriesMeta = { averageRating, ratingCount: all.length };
-
-  await setDoc(doc(db, SERIES, seriesId), rollup, { merge: true });
-  await updateDoc(doc(db, "publishedSeries", seriesId), { ...rollup }).catch(() => {
-    // Not yet approved (no publishedSeries doc) — nothing to mirror onto.
+  // Server-computed from the real ratings (app/api/ratings/recompute) — clients may not write
+  // the rollup fields any more, so a single account can't set a title's rating.
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) return;
+  const res = await fetch("/api/ratings/recompute", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ seriesId }),
   });
+  // Non-fatal: the rating itself is saved; a stale average self-corrects on the next rating.
+  if (!res.ok) await logError(new Error(`Rating rollup refresh failed (${res.status})`), { operation: "recomputeRatingRollup", seriesId });
 }
 
 /** Beta feedback (Missing Features sprint, Part 5): "Edit and Delete options" on your own review.

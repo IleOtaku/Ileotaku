@@ -14,9 +14,8 @@ export function getNotificationPermissionStatus(): NotificationPermissionStatus 
 
 /**
  * Asks the browser for notification permission, then (if granted) registers for an FCM token
- * and saves it to the user's `fcmTokens` array in Firestore — a Cloud Function
- * (functions/index.ts) delivers pushes to every token in that array whenever a notification
- * document is created. Requires NEXT_PUBLIC_FIREBASE_VAPID_KEY (from the Firebase Console's
+ * and saves it to the user's `fcmTokens` array in Firestore — app/api/notifications/send
+ * delivers pushes to every token in that array when lib/notifications.ts creates a notification. Requires NEXT_PUBLIC_FIREBASE_VAPID_KEY (from the Firebase Console's
  * Cloud Messaging settings) to be set.
  */
 export async function requestNotificationPermission(uid: string): Promise<NotificationPermissionStatus> {
