@@ -11,6 +11,8 @@ import {
   type DailyReadPoint,
 } from "@/lib/analytics";
 import { getPostsByCreator } from "@/lib/creatorFeed";
+import { recentPeriods } from "@/lib/earningsConfig";
+import { getMyEarnings } from "@/lib/payouts";
 import { getPublishedSeriesByAuthor, getSeriesChapters } from "@/lib/publishedSeries";
 import type { CreatorPost, PublishedChapter, PublishedSeries } from "@/types";
 import {
@@ -81,7 +83,7 @@ function OverviewCard({
  * and a multi-month reading-session cohort log this app doesn't keep; see the sprint report for
  * that scope note instead of faking numbers here. */
 export default function AnalyticsTab({ uid }: { uid: string }) {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const [works, setWorks] = useState<PublishedSeries[] | null>(null);
   const [selectedWorkId, setSelectedWorkId] = useState<string>("all");
   const [chaptersByWork, setChaptersByWork] = useState<Record<string, PublishedChapter[]>>({});
@@ -122,18 +124,15 @@ export default function AnalyticsTab({ uid }: { uid: string }) {
   useEffect(() => {
     getFollowerGainStats(uid).then(setFollowerStats);
     getPostsByCreator(uid).then(setPosts);
-    fetch("/api/creator/earnings")
-      .then((r) => r.json())
-      .then((d) => d.success && setEarningsThisMonth(d.earnings))
-      .catch(() => {});
-    const now = new Date();
-    const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const lastPeriod = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}`;
-    fetch(`/api/creator/earnings?period=${lastPeriod}`)
-      .then((r) => r.json())
-      .then((d) => d.success && setEarningsLastMonth(d.earnings))
-      .catch(() => {});
   }, [uid]);
+
+  // Earnings need the caller's ID token (the route only ever returns the caller's own figures).
+  useEffect(() => {
+    if (!user) return;
+    const [, lastPeriod] = recentPeriods(2);
+    getMyEarnings(user).then((d) => setEarningsThisMonth(d.earnings)).catch(() => {});
+    getMyEarnings(user, lastPeriod).then((d) => setEarningsLastMonth(d.earnings)).catch(() => {});
+  }, [user]);
 
   const chapters = useMemo(
     () => (selectedWorkId === "all" ? Object.values(chaptersByWork).flat() : chaptersByWork[selectedWorkId] ?? []),

@@ -66,22 +66,34 @@ export const PLATINUM_PLANS: PlatinumPlan[] = [
 /** The two tiers /pricing actually sells. */
 export const PLATINUM_SELLABLE_TIERS: PlatinumTier[] = ["monthly", "annual"];
 
-/** Coin price of each Platinum tier purchasable with coins. Annual is 25% off 12× the monthly
- * rate (200 × 12 = 2400; 1800 is 25% off that). */
+/** Cheapest naira cost of one Purchased Coin across COIN_PACKS (₦3,500 ÷ 800 = ₦4.375). Anything
+ * sold for both naira and coins is priced so coins are never cheaper than cash at this best rate —
+ * otherwise every rational buyer converts cash to coins first, and creator pools (funded by the
+ * coins' verified cost basis) shrink with it. */
+export const BEST_COIN_COST_NGN = Math.min(...COIN_PACKS.map((p) => p.priceNGN / p.coins));
+
+/** Coins needed to match a naira price at the best pack rate, rounded up to a tidy 10. */
+export function coinParityPrice(priceNGN: number): number {
+  return Math.ceil(priceNGN / BEST_COIN_COST_NGN / 10) * 10;
+}
+
+/** Coin price of each Platinum tier purchasable with coins: cash parity (₦2,000 → 460 coins;
+ * ₦20,000 → 4,580 coins). The annual plan's discount is already in its naira price. Previously
+ * 200 / 1,800 coins — 56–61% cheaper than paying cash. */
 export const PLATINUM_COIN_PRICES: Record<"monthly" | "annual", number> = {
-  monthly: 200,
-  annual: 1800,
+  monthly: coinParityPrice(2000),
+  annual: coinParityPrice(20000),
 };
 
 /* ---------------------------- Verification ---------------------------- */
 
 /**
- * Master sprint Part A: only the white ("general") badge is ever sold — ₦1,000 or 100 coins buys
- * 30 days, granted instantly with no application. Creator and Publisher verification is FREE and
- * granted only by admin approval of an application, so neither has a price here at all.
+ * Master sprint Part A: only the white ("general") badge is ever sold — ₦1,000 (or its coin parity
+ * price) buys 30 days, granted instantly with no application. Creator and Publisher verification
+ * is FREE and granted only by admin approval of an application, so neither has a price here.
  */
-export const WHITE_VERIFICATION_PRICE_COINS = 100;
 export const WHITE_VERIFICATION_PRICE_NGN = 1000;
+export const WHITE_VERIFICATION_PRICE_COINS = coinParityPrice(WHITE_VERIFICATION_PRICE_NGN);
 export const WHITE_VERIFICATION_DAYS = 30;
 
 /** Five coins per hour of ad-free reading; verified server-side. */

@@ -23,8 +23,9 @@ const context = vm.createContext({
     if (id === "next/server") return { NextResponse: { json: (body, options = {}) =>
       new Response(JSON.stringify(body), { status: options.status ?? 200, headers: { "Content-Type": "application/json" } }) } };
     if (id === "@/lib/server/firebaseAdmin") return { adminDb: () => { throw new Error("Payout DB should not be called for charge events."); } };
-    if (id === "@/lib/server/payoutHelpers") return { deriveRunStatus: () => ({}), notifyUser: async () => {} };
-    if (id === "@/lib/earningsConfig") return { formatNGN: n => n, periodLabel: x => x };
+    if (id === "@/lib/server/payoutHelpers") return { deriveLegacyRunStatus: () => ({}), notifyUser: async () => {} };
+    if (id === "@/lib/server/payoutRuns") return { applyTransferOutcome: async () => { throw new Error("Transfer handling should not run for charge events."); } };
+    if (id === "@/lib/earningsConfig") return { formatNGN: n => n, formatKobo: n => n, periodLabel: x => x };
     if (id === "@/lib/server/handlePaystackRefund") return {
       async handlePaystackRefundEvent(event) {
         refundInvocations.push(event);

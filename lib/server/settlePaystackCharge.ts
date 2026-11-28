@@ -2,6 +2,7 @@ import "server-only";
 import { adminDb } from "@/lib/server/firebaseAdmin";
 import { COIN_PACKS, PLATINUM_PLANS, WHITE_VERIFICATION_DAYS, WHITE_VERIFICATION_PRICE_NGN } from "@/lib/catalog";
 import { creditMixedCoins, coinWalletPatch, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
+import { platinumWindow, recordPlatinumRevenueInTx } from "@/lib/server/platinumPool";
 
 interface PaystackVerifyResponse {
   data?: {
@@ -153,12 +154,16 @@ export async function settlePaystackReference(uid: string, reference: string): P
       ledger.pricedPaidCoinsCredited = entitlement.paidCoins;
       ledger.paidCoinCostBasisNGNCredited = entitlement.expectedNGN;
     } else if (entitlement.kind === "platinum") {
-      const expiry = profile.platinumUntil ? Date.parse(String(profile.platinumUntil)) : NaN;
-      const base = Number.isFinite(expiry) && expiry > now.getTime() ? new Date(expiry) : now;
-      const until = new Date(base);
-      until.setMonth(until.getMonth() + entitlement.months);
-      tx.update(userRef, { isPlatinum: true, platinumTier: entitlement.tier, platinumUntil: until.toISOString() });
+      const window = platinumWindow(profile, entitlement.months, now);
+      tx.update(userRef, { isPlatinum: true, platinumTier: entitlement.tier, platinumUntil: window.end.toISOString() });
+      // Recognise the fee across the months it pays for; this is what funds creators.
+      recordPlatinumRevenueInTx(tx, db, {
+        uid, source: "paystack", sourceRef: reference, window,
+        amountKobo: entitlement.expectedNGN * 100, tier: entitlement.tier,
+      });
       ledger.category = "platinum";
+      ledger.platinumWindowStart = window.start.toISOString();
+      ledger.platinumWindowEnd = window.end.toISOString();
     } else {
       const expiry = profile.verificationExpiresAt ? Date.parse(String(profile.verificationExpiresAt)) : NaN;
       const base = Number.isFinite(expiry) && expiry > now.getTime() ? expiry : now.getTime();

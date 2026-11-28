@@ -54,7 +54,7 @@ const FEATURE_CHIPS = [
   {
     icon: Wallet,
     label: "Revenue Share",
-    text: "Cash payouts come from paid chapter unlocks, eligible tips and the Platinum read pool.",
+    text: "Cash earnings come from paid chapter unlocks, tips and your Platinum readers.",
   },
   {
     icon: BadgeCheck,
@@ -79,7 +79,7 @@ const GUIDELINES = [
   },
   {
     title: "Revenue Timeline",
-    text: "Earnings are calculated monthly and paid out within 15 days of month-end.",
+    text: "Earnings land in your balance instantly; payouts go out monthly once you have ₦1,000 or more.",
   },
   {
     title: "Removal Policy",
@@ -136,9 +136,9 @@ export default function CreatorDashboardClient() {
       setCashEarningsNGN(0);
       return;
     }
-    callApi<{ earnings: { totalNetNGN: number } }>(user, "/api/creator/earnings")
+    callApi<{ balance: { lifetimeEarnedKobo: number } }>(user, "/api/creator/earnings")
       .then((result) => {
-        if (!cancelled) setCashEarningsNGN(Number(result.earnings.totalNetNGN) || 0);
+        if (!cancelled) setCashEarningsNGN((Number(result.balance.lifetimeEarnedKobo) || 0) / 100);
       })
       .catch(() => {
         if (!cancelled) setCashEarningsNGN(0);
@@ -264,7 +264,7 @@ export default function CreatorDashboardClient() {
           <p className="mt-2 max-w-xl font-noto text-sm text-muted">
             {isCreator
               ? "Track every series, its earnings and where it stands in review."
-              : "Publish chapters for free. Approved Creator/Publisher verification lets you price chapters 6+ at 1–15 coins; tips and ad earnings remain available to unverified creators."}
+              : "Publish chapters for free. Approved Creator/Publisher verification lets you price chapters 6+ at 1–15 coins; tips and Platinum read earnings remain available to unverified creators."}
           </p>
         </div>
 
@@ -331,7 +331,7 @@ export default function CreatorDashboardClient() {
             <StatCard icon={FileStack} label="Total Works" value={totalWorks.toString()} />
             <StatCard icon={Eye} label="Total Views" value={totalViews.toLocaleString()} />
             <StatCard icon={BadgeCheck} label="Published" value={published.toString()} />
-            <StatCard icon={Wallet} label="Cash-backed earnings" value={formatNGN(totalEarned)} />
+            <StatCard icon={Wallet} label="Lifetime earnings" value={formatNGN(totalEarned)} />
           </section>
 
           {pendingTransfers.length > 0 && (

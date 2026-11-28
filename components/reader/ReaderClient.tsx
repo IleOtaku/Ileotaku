@@ -52,6 +52,7 @@ import ReaderFab from "./ReaderFab";
 import ReaderPages from "./ReaderPages";
 import ReaderSidebar, { ChatTab, type ReaderSidebarTab } from "./ReaderSidebar";
 import ReaderToolbar from "./ReaderToolbar";
+import { recordPlatinumRead } from "@/lib/platinumReads";
 
 type ReadingMode = "scroll" | "paged";
 
@@ -282,6 +283,7 @@ export default function ReaderClient() {
         await updateUserPrefs(uid, { chaptersRead });
         recordChapterForChallenge(uid).catch(() => {});
         bumpCommunityChallengeProgress(uid, profile?.displayName ?? "Reader").catch(() => {});
+        recordPlatinumRead(user, profile?.isPlatinum, detail.id ?? selectedId ?? "", currentChapter.id);
         const historyId = await addHistoryEntry(uid, {
           mangaId: detail.id ?? selectedId ?? "",
           title: detail.title,

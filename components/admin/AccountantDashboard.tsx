@@ -12,15 +12,16 @@ const CreatorEarningsTab = dynamic(() => import("./accountant/CreatorEarningsTab
 const AccountantTransactionsTab = dynamic(() => import("./accountant/AccountantTransactionsTab"), { ssr: false, loading: Loading });
 const PayoutHistoryTab = dynamic(() => import("./accountant/PayoutHistoryTab"), { ssr: false, loading: Loading });
 
-type AccountantTab = "overview" | "earnings" | "transactions" | "history";
+type AccountantTab = "overview" | "balances" | "runs" | "transactions";
 
 export interface AccountantDashboardProps {
   adminName: string;
 }
 
-/** Accountant console: revenue overview, per-creator earnings + payout preparation, the
- * transaction ledger, and payout history. No user data, works, reports or announcements are
- * reachable from here. Payouts prepared here are only ever SENT by a Super Admin. */
+/** Accountant console: finance overview, creator balances (the server ledger) with adjustments and
+ * the Platinum month close, payout runs, and the coin transaction log. No user data, works, reports
+ * or announcements are reachable from here. Runs prepared here are only ever SENT by a different
+ * Super Admin, and every amount comes from the server ledger. */
 export default function AccountantDashboard({ adminName }: AccountantDashboardProps) {
   const [tab, setTab] = useState<AccountantTab>("overview");
 
@@ -42,9 +43,9 @@ export default function AccountantDashboard({ adminName }: AccountantDashboardPr
           <Tabs
             tabs={[
               { label: "Overview", value: "overview" },
-              { label: "Creator Earnings", value: "earnings" },
+              { label: "Creator Balances", value: "balances" },
+              { label: "Payout Runs", value: "runs" },
               { label: "Transactions", value: "transactions" },
-              { label: "Payout History", value: "history" },
             ]}
             value={tab}
             onChange={(v) => setTab(v as AccountantTab)}
@@ -53,9 +54,9 @@ export default function AccountantDashboard({ adminName }: AccountantDashboardPr
 
         <div className="mt-8">
           {tab === "overview" && <AccountantOverviewTab />}
-          {tab === "earnings" && <CreatorEarningsTab />}
+          {tab === "balances" && <CreatorEarningsTab />}
+          {tab === "runs" && <PayoutHistoryTab />}
           {tab === "transactions" && <AccountantTransactionsTab />}
-          {tab === "history" && <PayoutHistoryTab />}
         </div>
       </section>
     </div>

@@ -1,11 +1,18 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
+import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
+import { ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
+import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
 
 export const dynamic = "force-dynamic";
 
 /** Authorized, atomic creator-chapter unlock. Never accepts price or uid from the browser.
  * Firestore rules prohibit browser writes to unlocks and payout-relevant ledgers.
+ *
+ * The creator's cash earning (CREATOR_SHARE_BPS.chapterUnlock of the verified NGN cost basis of
+ * the Purchased Coins spent) is posted to the creator ledger inside this same transaction, so an
+ * unlock and its earning can never exist without each other.
  */
 export async function POST(request: Request) {
   return handle(async () => {
@@ -87,19 +94,43 @@ export async function POST(request: Request) {
       const walletAfter = spendPurchasedCoinWallet(walletProfile, price);
       const remaining = walletAfter.total;
       const at = new Date().toISOString();
+      const creatorUid = typeof work.authorId === "string" ? work.authorId : "";
+      // Only coins with a verified Paystack cost basis create cash; legacy unpriced coins and
+      // self-unlocks earn nothing.
+      const creatorEarningKobo = creatorUid && creatorUid !== caller.uid && earnsMoney(author)
+        ? shareOfKobo(ngnToKobo(walletAfter.costBasisSpentNGN), CREATOR_SHARE_BPS.chapterUnlock)
+        : 0;
+      const transactionRef = userRef.collection("transactions").doc();
+      const ledgerEntryId = `unlock_${transactionRef.id}`;
       tx.update(userRef, coinWalletPatch(walletAfter));
       tx.set(walletControlRef, coinWalletControlPatch(walletAfter), { merge: true });
       tx.create(userRef.collection("unlocked").doc(unlockId), {
         unlockedVia: "coins", coinsSpent: price, mangaId: workId, chapterId,
         unlockedAt: FieldValue.serverTimestamp(),
       });
-      tx.create(userRef.collection("transactions").doc(), {
+      tx.create(transactionRef, {
         userId: caller.uid, type: "spend", amount: -price, balanceAfter: remaining,
         description: "Unlocked a creator chapter with coins",
         category: "chapter_unlock", relatedMangaId: workId, relatedChapterId: chapterId,
         ...coinSpendLedgerFields(walletAfter),
+        ...(creatorUid ? { creatorUid } : {}),
+        creatorEarningKobo,
+        ...(creatorEarningKobo > 0 ? { creatorLedgerEntryId: ledgerEntryId } : {}),
         serverVerified: true, createdAt: at,
       });
+      if (creatorEarningKobo > 0) {
+        // The entry deliberately carries no reader identity: creators can read their own ledger.
+        postEntryInTransaction(tx, db, {
+          uid: creatorUid,
+          entryId: ledgerEntryId,
+          type: "chapter_unlock",
+          amountKobo: creatorEarningKobo,
+          period: periodKeyOf(new Date(at)),
+          description: `Chapter unlock — ${typeof work.title === "string" ? work.title : "your series"}`,
+          refs: { workId, chapterId, coinsSpent: price },
+          createdAt: at,
+        });
+      }
       return {
         success: true, balance: remaining, paidCoins: walletAfter.paidSpent,
         purchasedBalance: walletAfter.paid,

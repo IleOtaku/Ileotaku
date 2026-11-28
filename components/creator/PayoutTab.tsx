@@ -1,14 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { CheckCircle2, ChevronDown, Loader2, Lock, Search } from "lucide-react";
+import { CheckCircle2, ChevronDown, Loader2, Lock, Search, TriangleAlert } from "lucide-react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { Skeleton } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { db } from "@/lib/firebase";
-import { formatNGN, periodLabel } from "@/lib/earningsConfig";
-import { callApi, getMyPayoutDetails } from "@/lib/payouts";
+import { CREATOR_SPLITS, formatKobo, formatNGN, periodLabel } from "@/lib/earningsConfig";
+import { ENTRY_LABEL, callApi, getMyEarnings, getMyPayoutDetails, type MyEarnings } from "@/lib/payouts";
 import type { EarningsRecord, PayoutDetails } from "@/types";
 
 interface Bank {
@@ -16,7 +16,7 @@ interface Bank {
   code: string;
 }
 
-const STATUS_STYLE: Record<string, { label: string; className: string }> = {
+const LEGACY_STATUS_STYLE: Record<string, { label: string; className: string }> = {
   pending: { label: "Processing", className: "bg-gold/15 text-gold" },
   processing: { label: "Processing", className: "bg-gold/15 text-gold" },
   paid: { label: "Paid", className: "bg-green/20 text-green2" },
@@ -100,15 +100,16 @@ function BankSelect({ banks, value, onChange, disabled }: { banks: Bank[]; value
   );
 }
 
-/** Creator dashboard → Payout tab: earnings summary, bank account (verified with Paystack before it
- * can be saved), and payout history. Bank details are only ever written by the server
+/** Creator dashboard → Payout tab: live creator balance (from the server ledger — earnings post the
+ * moment a reader unlocks, tips, or a Platinum month closes), this month by source, every ledger
+ * entry, and the bank account payouts go to. Bank details are only ever written by the server
  * (app/api/paystack/create-recipient), which resolves the account name from Paystack itself. */
 export default function PayoutTab() {
   const { user } = useAuth();
   const uid = user?.uid;
 
-  const [rows, setRows] = useState<EarningsRecord[] | null>(null);
-  const [thisMonthNGN, setThisMonthNGN] = useState<number | null>(null);
+  const [legacyRows, setLegacyRows] = useState<EarningsRecord[]>([]);
+  const [earnings, setEarnings] = useState<MyEarnings | null | undefined>(undefined);
   const [saved, setSaved] = useState<PayoutDetails | null | undefined>(undefined);
   const [editing, setEditing] = useState(false);
 
@@ -122,33 +123,27 @@ export default function PayoutTab() {
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Own payout rows (what the server wrote when payouts were sent) — live.
+  // Payouts from the pre-ledger system, if any — shown read-only under "Earlier payouts".
   useEffect(() => {
     if (!uid) return;
     return onSnapshot(
       query(collection(db, "earnings"), where("creatorId", "==", uid)),
-      (snap) => setRows(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as EarningsRecord)),
-      () => setRows([])
+      (snap) => setLegacyRows(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as EarningsRecord)),
+      () => setLegacyRows([])
     );
   }, [uid]);
 
-  // This month's estimate is computed server-side (it needs other users' reads/unlocks, which the
-  // browser can't and shouldn't read) — so it refreshes on a timer instead of a live listener.
-  const loadEstimate = useCallback(async () => {
-    if (!user) return;
-    try {
-      const res = await callApi<{ earnings: { totalNetNGN: number } }>(user, "/api/creator/earnings");
-      setThisMonthNGN(res.earnings.totalNetNGN);
-    } catch {
-      setThisMonthNGN((prev) => prev ?? 0);
-    }
-  }, [user]);
-
+  // Server-computed from the caller's own ledger; refreshed every minute.
   useEffect(() => {
-    loadEstimate();
-    const timer = setInterval(loadEstimate, 60_000);
-    return () => clearInterval(timer);
-  }, [loadEstimate]);
+    if (!user) return;
+    let cancelled = false;
+    const load = () => getMyEarnings(user)
+      .then((data) => { if (!cancelled) setEarnings(data); })
+      .catch(() => { if (!cancelled) setEarnings((prev) => prev ?? null); });
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [user]);
 
   useEffect(() => {
     if (!uid) return;
@@ -194,7 +189,7 @@ export default function PayoutTab() {
         method: "POST",
         body: { bankCode: bank.code, bankName: bank.name, accountNumber, accountName: verifiedName, creatorUid: user.uid },
       });
-      toast.success("Bank account saved. You're set up for payouts!");
+      toast.success(saved ? "Bank account changed. For your security, payouts pause for 72 hours." : "Bank account saved. You're set up for payouts!");
       setSaved(await getMyPayoutDetails(user.uid));
       setEditing(false);
       setBank(null);
@@ -207,16 +202,13 @@ export default function PayoutTab() {
     }
   }
 
-  const sortedRows = useMemo(
-    () => [...(rows ?? [])].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
-    [rows]
+  const sortedLegacy = useMemo(
+    () => [...legacyRows].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
+    [legacyRows]
   );
-  const pendingNGN = sortedRows
-    .filter((r) => r.payoutStatus === "pending" || r.payoutStatus === "processing")
-    .reduce((s, r) => s + r.amount, 0);
-  const paidNGN = sortedRows.filter((r) => r.payoutStatus === "paid").reduce((s, r) => s + r.amount, 0);
-  const lastPaid = sortedRows.find((r) => r.payoutStatus === "paid");
-  const allTimeNGN = paidNGN + pendingNGN + (thisMonthNGN ?? 0);
+  const balance = earnings?.balance;
+  const minimum = earnings?.minimumPayoutKobo ?? 100_000;
+  const progress = balance ? Math.min(100, Math.round((balance.availableKobo / minimum) * 100)) : 0;
 
   const showForm = editing || saved === null;
 
@@ -228,21 +220,48 @@ export default function PayoutTab() {
       </div>
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {rows === null || thisMonthNGN === null ? (
+        {earnings === undefined ? (
           [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full rounded-2xl" />)
+        ) : earnings === null || !balance ? (
+          <p className="col-span-full font-noto text-sm text-clay2">Couldn&apos;t load your earnings. Refresh to try again.</p>
         ) : (
           <>
-            <StatCard label="This month" value={formatNGN(thisMonthNGN)} hint="Estimate · refreshes every minute" />
-            <StatCard label="Pending payout" value={formatNGN(pendingNGN)} />
-            <StatCard label="All time earned" value={formatNGN(allTimeNGN)} />
-            <StatCard
-              label="Last payout"
-              value={lastPaid ? formatNGN(lastPaid.amount) : "—"}
-              hint={lastPaid?.paidAt ? new Date(lastPaid.paidAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "No payouts yet"}
-            />
+            <StatCard label="Available balance" value={formatKobo(balance.availableKobo)} hint={balance.availableKobo >= minimum ? "Included in the next payout" : `Paid once it reaches ${formatKobo(minimum)}`} />
+            <StatCard label="In a payout right now" value={formatKobo(balance.reservedKobo)} hint={balance.reservedKobo > 0 ? "Reserved, awaiting transfer" : "Nothing in transit"} />
+            <StatCard label="Lifetime earned" value={formatKobo(balance.lifetimeEarnedKobo)} />
+            <StatCard label="Paid out" value={formatKobo(balance.lifetimePaidOutKobo)} />
           </>
         )}
       </section>
+
+      {earnings && balance && (
+        <section className="rounded-2xl border border-bg4 bg-bg2 p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-syne text-sm font-semibold text-text">{periodLabel(earnings.period)} so far</h3>
+            <span className="font-cinzel text-lg text-gold">{formatKobo(earnings.summary.totalKobo)}</span>
+          </div>
+          <div className="mt-3 grid gap-2 font-noto text-xs text-text sm:grid-cols-3">
+            <p>Chapter unlocks ({Math.round(CREATOR_SPLITS.coinUnlocks * 100)}%): <strong>{formatKobo(earnings.summary.chapterUnlockKobo)}</strong></p>
+            <p>Tips ({Math.round(CREATOR_SPLITS.tips * 100)}%): <strong>{formatKobo(earnings.summary.tipKobo)}</strong></p>
+            <p>Platinum: <strong>{formatKobo(earnings.summary.platinumKobo)}</strong></p>
+          </div>
+          <p className="mt-2 font-noto text-[11px] text-muted">
+            {earnings.platinumReads} chapter read{earnings.platinumReads === 1 ? "" : "s"} by Platinum members this month.
+            Your share of each reader&apos;s subscription is added two days after the month ends.
+          </p>
+          <div className="mt-4">
+            <div className="mb-1 flex justify-between font-noto text-[11px] text-muted">
+              <span>Towards the {formatKobo(minimum)} payout minimum</span><span>{progress}%</span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-bg4"><div className="h-full rounded-full bg-gold" style={{ width: `${progress}%` }} /></div>
+          </div>
+          {earnings.payoutHold && (
+            <p className="mt-3 flex items-start gap-2 rounded-xl bg-red-500/10 p-3 font-noto text-xs text-red-300">
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /> Payouts paused: {earnings.payoutHold}. Your earnings keep accruing and nothing is lost.
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="rounded-2xl border border-bg4 bg-bg2 p-5">
         <h3 className="mb-4 font-syne text-sm font-semibold text-text">Bank Account</h3>
@@ -341,36 +360,48 @@ export default function PayoutTab() {
       </section>
 
       <section className="rounded-2xl border border-bg4 bg-bg2 p-5">
-        <h3 className="mb-4 font-syne text-sm font-semibold text-text">Payout History</h3>
-        {rows === null ? (
+        <h3 className="mb-4 font-syne text-sm font-semibold text-text">Activity</h3>
+        {earnings === undefined ? (
           <Skeleton className="h-16 w-full rounded-xl" />
-        ) : sortedRows.length === 0 ? (
-          <p className="font-noto text-sm text-muted">No payouts yet — they&apos;ll show up here once your first one is sent.</p>
+        ) : !earnings || earnings.recentEntries.length === 0 ? (
+          <p className="font-noto text-sm text-muted">No earnings yet — they appear here the moment a reader unlocks a paid chapter, tips you, or a Platinum month closes.</p>
         ) : (
           <ul className="flex flex-col gap-2">
-            {sortedRows.map((r) => {
-              const badge = STATUS_STYLE[r.payoutStatus] ?? STATUS_STYLE.pending;
+            {earnings.recentEntries.map((e) => (
+              <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-bg3 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="font-syne text-sm font-semibold text-text">{ENTRY_LABEL[e.type] ?? e.type}</p>
+                  <p className="font-noto text-xs text-muted">
+                    {e.description} · {new Date(e.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                  </p>
+                </div>
+                <span className={`font-syne text-sm font-bold ${e.amountKobo < 0 ? "text-muted" : "text-green2"}`}>{e.amountKobo > 0 ? "+" : ""}{formatKobo(e.amountKobo)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {sortedLegacy.length > 0 && (
+        <section className="rounded-2xl border border-bg4 bg-bg2 p-5">
+          <h3 className="mb-4 font-syne text-sm font-semibold text-text">Earlier payouts</h3>
+          <ul className="flex flex-col gap-2">
+            {sortedLegacy.map((r) => {
+              const badge = LEGACY_STATUS_STYLE[r.payoutStatus] ?? LEGACY_STATUS_STYLE.pending;
               return (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-bg3 px-4 py-3">
                   <div className="min-w-0">
                     <p className="font-syne text-sm font-semibold text-text">{formatNGN(r.amount)}</p>
-                    <p className="font-noto text-xs text-muted">
-                      {periodLabel(r.period)} · {new Date(r.paidAt ?? r.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-                    </p>
-                    {r.payoutStatus === "paid" && r.paystackReference && (
-                      <p className="mt-0.5 break-all font-noto text-[10px] text-muted2">Ref: {r.paystackReference}</p>
-                    )}
-                    {r.payoutStatus === "failed" && r.failureReason && (
-                      <p className="mt-0.5 font-noto text-[11px] text-red-400">{r.failureReason}</p>
-                    )}
+                    <p className="font-noto text-xs text-muted">{periodLabel(r.period)}</p>
+                    {r.payoutStatus === "failed" && r.failureReason && <p className="mt-0.5 font-noto text-[11px] text-red-400">{r.failureReason}</p>}
                   </div>
                   <span className={`rounded-full px-2.5 py-1 font-syne text-[11px] font-semibold ${badge.className}`}>{badge.label}</span>
                 </li>
               );
             })}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }

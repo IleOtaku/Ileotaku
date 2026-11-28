@@ -10,6 +10,8 @@
     "test:coin-provenance": "node scripts/test-coin-provenance.cjs",
     "test:paystack-refunds": "node scripts/test-paystack-refund-guardrails.cjs",
     "test:paystack-reconciliation": "node scripts/reconcile-paystack-history.test.cjs",
+    "test:creator-ledger": "node scripts/test-creator-ledger.cjs && node scripts/test-creator-ledger-backfill.cjs",
+    "finance:migrate-creator-ledger": "node scripts/migrate-creator-ledger.cjs",
     "finance:export-paystack-ledger": "node scripts/export-paystack-ledger.cjs",
     "finance:reconcile-paystack": "node scripts/reconcile-paystack-history.cjs",
     "seed:admin": "node scripts/seed-admin.js"

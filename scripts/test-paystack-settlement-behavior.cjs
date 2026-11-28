@@ -8,6 +8,8 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const ts = require("typescript");
 const { randomUUID } = require("node:crypto");
+const { loadTs } = require("./ts-loader.cjs");
+const { FieldValue } = require("./fake-firestore.cjs");
 
 const COIN_PACKS = [{ id: "starter", label: "Starter", coins: 50, bonus: 5, priceNGN: 300 }];
 const PLATINUM_PLANS = [{ tier: "monthly", label: "Monthly", months: 1, priceNGN: 1500 }];
@@ -76,6 +78,11 @@ vm.runInNewContext(walletJs, {
     throw new Error("Unexpected wallet dependency " + id);
   },
 });
+class MockHttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+const platinumPool = loadTs("lib/server/platinumPool.ts", {
+  "firebase-admin/firestore": { FieldValue },
+  "./firebaseAdmin": { HttpError: MockHttpError },
+});
 const moduleObject = { exports: {} };
 const source = fs.readFileSync("lib/server/settlePaystackCharge.ts", "utf8");
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -87,6 +94,7 @@ const context = vm.createContext({
     if (id === "server-only") return {};
     if (id === "@/lib/server/firebaseAdmin") return { adminDb: () => db };
     if (id === "@/lib/server/coinWallet") return walletModule.exports;
+    if (id === "@/lib/server/platinumPool") return platinumPool;
     if (id === "@/lib/catalog") return catalog;
     throw new Error("Unexpected dependency " + id);
   },
@@ -133,6 +141,14 @@ async function main() {
   await settlePaystackReference("buyer", "payment-platinum-0001");
   assert.ok(records.get("users/buyer").isPlatinum);
   assert.ok(new Date(records.get("users/buyer").platinumUntil) > new Date("2026-11-12T00:00:00Z"));
+  // The fee is recognised across the calendar months the membership covers, in exact kobo,
+  // so it funds creators for the months it actually pays for.
+  const slices = [...records.entries()].filter(([k]) => k.startsWith("platinumRevenue/ps_payment-platinum-0001_"));
+  assert.ok(slices.length >= 1 && slices.length <= 2, "a one-month window spans one or two calendar months");
+  assert.equal(slices.reduce((sum, [, v]) => sum + v.amountKobo, 0), 150000, "recognised slices sum to the plan price");
+  assert.ok(slices.every(([, v]) => v.uid === "buyer" && v.source === "paystack" && v.sourceRef === "payment-platinum-0001"));
+  const platinumLedger = [...records.entries()].find(([k, v]) => k.includes("/transactions/") && v.paystackRef === "payment-platinum-0001")[1];
+  assert.ok(platinumLedger.platinumWindowStart && platinumLedger.platinumWindowEnd);
 
   verified("verification", { tier: "white" }, 250000);
   await settlePaystackReference("buyer", "payment-badge-0001");

@@ -55,10 +55,12 @@ async function runChecks(): Promise<CheckResult[]> {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     }),
     timed(async () => {
-      const res = await fetch("/api/paystack/verify?reference=healthcheck", { cache: "no-store" });
-      // A 400/500 with a JSON body still proves the route (and therefore Paystack's API) is
-      // reachable — only a network-level failure should count as "down".
-      await res.json();
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch("/api/paystack/health", { cache: "no-store", headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const data = (await res.json()) as { configured?: boolean; reachable?: boolean; message?: string };
+      if (!res.ok) throw new Error(data.message ?? `HTTP ${res.status}`);
+      if (!data.configured) throw new Error("Secret key not configured");
+      if (!data.reachable) throw new Error("Paystack unreachable");
     }),
   ]);
 

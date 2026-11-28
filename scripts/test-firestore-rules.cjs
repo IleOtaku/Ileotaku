@@ -290,6 +290,48 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     await assertFails(setDoc(doc(reader, "verificationApplications", "reader"), { uid: "reader", status: "approved" }));
     await assertFails(updateDoc(doc(admin, "verificationApplications", "revoked"), { status: "approved" }));
     await assertFails(setDoc(doc(admin, "accountTypeAudit", "forged"), { targetUid: "revoked" }));
+    // ---- Creator ledger and payouts: server-written only; creators see only their own. ----
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db,"users","accountant"), { isAdmin: true, adminType: "accountant" });
+      await setDoc(doc(db,"users","reader","transactions","verified"), { userId:"reader", category:"chapter_unlock", serverVerified:true, amount:-10, createdAt:"2026-11-01T00:00:00Z" });
+      await setDoc(doc(db,"creatorBalances","creator"), { uid:"creator", availableKobo: 3062, reservedKobo: 0, lifetimeEarnedKobo: 3062, lifetimePaidOutKobo: 0 });
+      await setDoc(doc(db,"creatorBalances","creator","ledgerEntries","unlock_1"), { uid:"creator", type:"chapter_unlock", amountKobo:3062, period:"2026-11", createdAt:"2026-11-01T00:00:00Z" });
+      await setDoc(doc(db,"payoutRuns","run_1"), { status:"pending_approval", preparedBy:"accountant", lines:[], totalKobo:0, preparedAt:"2026-11-01T00:00:00Z" });
+      await setDoc(doc(db,"payouts","2026-10"), { status:"draft", createdBy:"accountant", creators:[] });
+      await setDoc(doc(db,"platinumReadReceipts","r1"), { period:"2026-11", readerUid:"reader", creatorUid:"creator" });
+    });
+    const accountant = env.authenticatedContext("accountant").firestore();
+    // The coin ledger is append-only — not even a Super Admin or sub-admin may rewrite a row.
+    await assertFails(updateDoc(doc(admin,"users","reader","transactions","verified"), { amount: -1000 }));
+    await assertFails(updateDoc(doc(subAdmin,"users","reader","transactions","verified"), { serverVerified: false }));
+    await assertFails(setDoc(doc(reader,"users","reader","transactions","forged-earning"), { category:"streak", serverVerified:false, creatorEarningKobo: 99999 }));
+    await assertSucceeds(setDoc(doc(reader,"users","reader","transactions","streak"), { category:"streak", serverVerified:false, amount: 5 }));
+    // Balances and entries: owner + finance can read; nobody can write.
+    await assertSucceeds(getDoc(doc(creator,"creatorBalances","creator")));
+    await assertSucceeds(getDocs(collection(creator,"creatorBalances","creator","ledgerEntries")));
+    await assertSucceeds(getDoc(doc(accountant,"creatorBalances","creator")));
+    await assertFails(getDoc(doc(reader,"creatorBalances","creator")));
+    await assertFails(getDoc(doc(subAdmin,"creatorBalances","creator")));
+    await assertFails(setDoc(doc(creator,"creatorBalances","creator"), { availableKobo: 99999999 }));
+    await assertFails(setDoc(doc(creator,"creatorBalances","creator","ledgerEntries","forged"), { type:"adjustment", amountKobo: 99999999 }));
+    await assertFails(setDoc(doc(admin,"creatorBalances","creator","ledgerEntries","forged"), { type:"adjustment", amountKobo: 99999999 }));
+    // Payout runs are built server-side; the old client-written run documents are frozen.
+    await assertSucceeds(getDoc(doc(accountant,"payoutRuns","run_1")));
+    await assertFails(getDoc(doc(creator,"payoutRuns","run_1")));
+    await assertFails(updateDoc(doc(accountant,"payoutRuns","run_1"), { totalKobo: 1 }));
+    await assertFails(setDoc(doc(accountant,"payoutRuns","run_new"), { status:"pending_approval", preparedBy:"accountant", lines:[] }));
+    await assertFails(updateDoc(doc(accountant,"payouts","2026-10"), { status:"pending_approval", creators:[{ uid:"accountant", finalPayoutNGN: 1e6 }] }));
+    await assertFails(setDoc(doc(accountant,"payouts","2026-12"), { status:"draft", createdBy:"accountant", creators:[] }));
+    await assertFails(setDoc(doc(admin,"earnings","2026-10_creator"), { creatorId:"creator", payoutStatus:"paid", amount: 1 }));
+    await assertFails(setDoc(doc(accountant,"creatorAdRevenue","2026-11_creator"), { uid:"creator", grossNGN: 1e6 }));
+    await assertFails(setDoc(doc(accountant,"ledgerAdjustments","x"), { uid:"creator", amountKobo: 1, status:"approved" }));
+    // Platinum pool inputs cannot be forged by readers (the old pool read browser-written history).
+    await assertFails(setDoc(doc(reader,"platinumReadReceipts","forged"), { period:"2026-11", readerUid:"reader", creatorUid:"creator", serverVerified:true }));
+    await assertFails(setDoc(doc(reader,"platinumRevenue","forged"), { uid:"reader", period:"2026-11", amountKobo: 1e9 }));
+    await assertFails(getDoc(doc(creator,"platinumReadReceipts","r1")));
+    await assertSucceeds(getDoc(doc(accountant,"platinumReadReceipts","r1")));
+
     process.stdout.write("Firestore security tests passed.\n");
   } finally {
     await env.cleanup();

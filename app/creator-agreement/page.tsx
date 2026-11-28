@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
 import { SectionEyebrow } from "@/components/ui";
+import { CREATOR_SPLITS, MIN_PAYOUT_KOBO, formatKobo } from "@/lib/earningsConfig";
 
 export const metadata: Metadata = {
   title: "Creator Agreement",
 };
 
+const pct = (share: number) => `${Math.round(share * 100)}%`;
+
+/** Rendered from lib/earningsConfig.ts — the same numbers the server ledger uses. */
 const REVENUE_SPLIT = [
-  { source: "Chapter coin unlocks", creator: "70%", platform: "30%" },
-  { source: "Reader tips", creator: "85%", platform: "15%" },
-  { source: "Platinum reads (pooled share)", creator: "60%", platform: "40%" },
+  { source: "Chapter coin unlocks", creator: pct(CREATOR_SPLITS.coinUnlocks), platform: pct(1 - CREATOR_SPLITS.coinUnlocks) },
+  { source: "Reader tips", creator: pct(CREATOR_SPLITS.tips), platform: pct(1 - CREATOR_SPLITS.tips) },
+  { source: "Platinum subscriptions (each subscriber's fee, shared by what they read)", creator: pct(CREATOR_SPLITS.platinum), platform: pct(1 - CREATOR_SPLITS.platinum) },
   { source: "Feed ad & boost revenue (launch period)", creator: "0%", platform: "100%" },
 ];
 
@@ -29,13 +33,23 @@ export default function CreatorAgreementPage() {
       <div className="text-center">
         <SectionEyebrow>Legal</SectionEyebrow>
         <h1 className="font-cinzel text-3xl text-gold sm:text-4xl">Creator Agreement</h1>
-        <p className="mt-3 font-noto text-xs text-muted">Last updated: September 2025</p>
+        <p className="mt-3 font-noto text-xs text-muted">Last updated: November 2026</p>
       </div>
 
       <div className="prose mt-12 flex max-w-none flex-col gap-10">
         <Section title="Revenue Split">
           <p>What you keep from every way your work earns on ÍléOtaku:</p>
-          <p>Platinum reads are allocated from a subscription revenue pool, not directly from every subscription. The allocation percentage is published separately before payouts.</p>
+          <p>
+            Shares apply to the real naira behind each action. Coin unlocks and tips earn your share of
+            what the reader actually paid for those coins; promotional (Phantom) coins carry no cash value
+            and never create earnings.
+          </p>
+          <p>
+            Platinum is shared <strong>per subscriber</strong>: {pct(CREATOR_SPLITS.platinum)} of each
+            subscriber&rsquo;s monthly fee is divided among the creators that subscriber read that month, in
+            proportion to the chapters they opened (each chapter counts once a month). Annual plans are
+            spread evenly across the months they cover. Reading your own work never counts.
+          </p>
           <div className="overflow-hidden rounded-2xl border border-bg4">
             <table className="w-full border-collapse text-left">
               <thead>
@@ -94,17 +108,36 @@ export default function CreatorAgreementPage() {
           </p>
           <p>
             Unverified creators can still publish free chapters, receive tips, and earn their
-            eligible share of advertising. If creator or publisher verification is revoked,
+            share of Platinum reads. If creator or publisher verification is revoked,
             priced chapters become free to read while past reader unlocks remain recorded.
           </p>
         </Section>
 
         <Section title="Payout Terms">
           <p>
-            Earnings are calculated monthly and paid out via Paystack. There is no minimum payout
-            threshold for African creators — even a small monthly balance is paid out in full
-            rather than held over.
+            Earnings are added to your creator balance the moment they happen, and you can see every
+            entry in Creator Studio → Payout. Payouts are sent monthly through Paystack to your verified
+            Nigerian bank account.
           </p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>
+              Balances of {formatKobo(MIN_PAYOUT_KOBO)} or more are paid in full. Smaller balances roll over to
+              the next payout — nothing is ever forfeited.
+            </li>
+            <li>ÍléOtaku pays the Paystack transfer fee; it is never deducted from your payout.</li>
+            <li>
+              If a transfer fails or is reversed by the bank, the money goes straight back to your balance
+              and is included in the next payout.
+            </li>
+            <li>
+              For your security, payouts pause for 72 hours after you change your bank account, and we
+              notify you whenever it changes.
+            </li>
+            <li>
+              Platinum shares for a month are finalised two days after it ends. Purchases that are refunded
+              or disputed are excluded, and confirmed fraud may be reversed with a written explanation.
+            </li>
+          </ul>
         </Section>
 
         <Section title="Feed Monetization Disclosure">

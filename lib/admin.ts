@@ -45,7 +45,6 @@ import {
   type CoinTransaction,
   type ContactMessage,
   type CreatorWork,
-  type EarningsRecord,
   type ErrorLogEntry,
   type ErrorLogStatus,
   type MaintenanceRequest,
@@ -739,9 +738,6 @@ export interface AdminOverviewStats {
   todaySignups: number;
 }
 
-function monthKey(date: Date = new Date()): string {
-  return date.toISOString().slice(0, 7); // "YYYY-MM"
-}
 
 function dayKey(date: Date = new Date()): string {
   return date.toISOString().slice(0, 10); // "YYYY-MM-DD"
@@ -832,17 +828,17 @@ export interface TopCreatorEntry {
   amount: number;
 }
 
-/** Top earners for the current month, from the `earnings` payout ledger (see Finance section
- * below) — empty until payout records exist for the month, rather than approximated from
- * lifetime CreatorWork.earnings totals, which carry no month boundary at all. */
+/** Top creators by lifetime earnings, from the server-maintained creator ledger balances.
+ * Readable by finance roles only (firestore.rules); anyone else gets an empty list. */
 export async function getTopCreatorsByEarningsThisMonth(take = 5): Promise<TopCreatorEntry[]> {
-  const q = query(collection(db, "earnings"), where("period", "==", monthKey()));
-  const snap = await getDocs(q);
-  return snap.docs
-    .map((d) => d.data() as EarningsRecord)
-    .sort((a, b) => b.amount - a.amount)
-    .slice(0, take)
-    .map((e) => ({ creatorId: e.creatorId, creatorName: e.creatorName, amount: e.amount }));
+  try {
+    const snap = await getDocs(query(collection(db, "creatorBalances"), orderBy("lifetimeEarnedKobo", "desc"), limit(take)));
+    const rows = snap.docs.map((d) => ({ uid: d.id, kobo: Number(d.data().lifetimeEarnedKobo) || 0 })).filter((r) => r.kobo > 0);
+    const profiles = await Promise.all(rows.map((r) => getUserProfile(r.uid)));
+    return rows.map((r, i) => ({ creatorId: r.uid, creatorName: profiles[i]?.displayName ?? "Unknown", amount: r.kobo / 100 }));
+  } catch {
+    return [];
+  }
 }
 
 export async function getRecentSignups(take = 10): Promise<UserProfile[]> {
@@ -890,19 +886,6 @@ export async function getRecentTransactions(take = 50): Promise<TransactionLogEn
   const nameByUid = new Map(uniqueUserIds.map((uid, i) => [uid, profiles[i]?.displayName]));
 
   return txs.map((t) => ({ ...t, userEmail: emailByUid.get(t.userId), userName: nameByUid.get(t.userId) }));
-}
-
-export async function getPendingPayouts(): Promise<EarningsRecord[]> {
-  const q = query(collection(db, "earnings"), where("payoutStatus", "==", "pending"));
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as EarningsRecord);
-}
-
-export async function markPayoutPaid(earningId: string): Promise<void> {
-  await updateDoc(doc(db, "earnings", earningId), {
-    payoutStatus: "paid",
-    paidAt: new Date().toISOString(),
-  });
 }
 
 /** Builds a CSV string from the transaction log — used by the Finance tab's Export CSV button. */

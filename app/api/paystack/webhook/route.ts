@@ -1,16 +1,18 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/server/firebaseAdmin";
-import { deriveRunStatus, notifyUser } from "@/lib/server/payoutHelpers";
-import { formatNGN, periodLabel } from "@/lib/earningsConfig";
+import { deriveLegacyRunStatus, notifyUser } from "@/lib/server/payoutHelpers";
+import { formatKobo, formatNGN, periodLabel } from "@/lib/earningsConfig";
+import { applyTransferOutcome } from "@/lib/server/payoutRuns";
 import { settlePaystackReference, SettlementError } from "@/lib/server/settlePaystackCharge";
 import { handlePaystackRefundEvent } from "@/lib/server/handlePaystackRefund";
-import type { PayoutRun } from "@/types";
+import type { LegacyPayoutRun } from "@/types";
 
 export const dynamic = "force-dynamic";
 
-/** Paystack webhook — the only thing that ever moves a payout from "Processing" to "Paid" or "Failed"
- * after the transfer request itself. Register `https://<your-domain>/api/paystack/webhook` under
+/** Paystack webhook — settles charges and refunds, and moves payout transfers to paid / failed /
+ * reversed. A failed or reversed transfer (even one that had already succeeded) returns the money
+ * to the creator's ledger balance, so it is paid again in the next run. Register `https://<your-domain>/api/paystack/webhook` under
  * Paystack Dashboard -> Settings -> API Keys & Webhooks. The request is authenticated by an HMAC
  * SHA-512 of the raw body signed with the secret key (x-paystack-signature); anything else is
  * rejected before it touches Firestore. */
@@ -123,31 +125,63 @@ export async function POST(request: Request) {
   }
 
   const db = adminDb();
-  const link = (await db.collection("payoutTransfers").doc(reference).get()).data() as { payoutId: string; uid: string } | undefined;
-  if (!link) return NextResponse.json({ ok: true, ignored: true });
-
   const paid = kind === "transfer.success";
   const reason = paid ? undefined : event.data?.reason || (kind === "transfer.reversed" ? "Transfer was reversed" : "Transfer failed");
+
+  // Ledger-era payout runs.
+  try {
+    const applied = await applyTransferOutcome(db, reference, {
+      status: paid ? "paid" : kind === "transfer.reversed" ? "reversed" : "failed",
+      ...(reason ? { reason } : {}),
+    });
+    if (applied) {
+      if (applied.changed) {
+        await notifyUser(
+          db,
+          applied.uid,
+          paid ? "Payout received ✅" : "Payout couldn't be completed",
+          paid
+            ? `${formatKobo(applied.amountKobo)} has landed in your bank account.`
+            : `Your ${formatKobo(applied.amountKobo)} payout ${kind === "transfer.reversed" ? "was reversed" : "failed"} (${reason}). The money is back in your creator balance and will be included in the next payout — check your bank details in Creator Studio → Payout.`,
+          "/creator"
+        );
+      }
+      return NextResponse.json({ ok: true });
+    }
+  } catch (error) {
+    console.error("[paystack webhook] transfer outcome deferred", { reference, error });
+    return NextResponse.json({ ok: false, retry: true }, { status: 503 });
+  }
+
+  // Pre-ledger `payouts/{YYYY-MM}` runs (read-only history; kept so in-flight legacy transfers resolve).
+  const link = (await db.collection("payoutTransfers").doc(reference).get()).data() as { payoutId?: string; uid?: string } | undefined;
+  if (!link?.payoutId || !link.uid) return NextResponse.json({ ok: true, ignored: true });
   const runRef = db.collection("payouts").doc(link.payoutId);
 
   const notify = await db.runTransaction(async (tx) => {
     const snap = await tx.get(runRef);
     if (!snap.exists) return null;
-    const run = { id: snap.id, ...snap.data() } as PayoutRun;
+    const run = { id: snap.id, ...snap.data() } as LegacyPayoutRun;
     const line = run.creators.find((l) => l.uid === link.uid);
-    if (!line || line.status === "paid" || line.status === (paid ? "paid" : "failed")) return null; // already applied
+    if (!line) return null;
+    const target = paid ? "paid" : "failed";
+    if (line.status === target) return null; // already applied
+    const reversedAfterPaid = !paid && line.status === "paid";
     const at = new Date().toISOString();
 
-    line.status = paid ? "paid" : "failed";
+    line.status = target;
     if (paid) line.paidAt = at;
-    if (reason) line.failureReason = reason;
+    if (reason) line.failureReason = reversedAfterPaid ? `${reason} (after it had been marked paid)` : reason;
     else delete line.failureReason;
 
-    const { status, failedCount } = deriveRunStatus(run.creators);
-    tx.update(runRef, { creators: run.creators, status, failedCount, updatedAt: at });
+    const { status, failedCount } = deriveLegacyRunStatus(run.creators);
+    tx.update(runRef, {
+      creators: run.creators, status, failedCount, updatedAt: at,
+      ...(reversedAfterPaid ? { lastError: `${line.displayName}'s transfer was reversed after payment — reconcile manually.` } : {}),
+    });
     tx.set(
       db.collection("earnings").doc(`${run.id}_${link.uid}`),
-      { payoutStatus: line.status, ...(paid ? { paidAt: at } : {}), ...(reason ? { failureReason: reason } : {}) },
+      { payoutStatus: line.status, ...(paid ? { paidAt: at } : {}), ...(line.failureReason ? { failureReason: line.failureReason } : {}) },
       { merge: true }
     );
     return { amount: line.finalPayoutNGN, period: run.period, bankName: line.bankName };

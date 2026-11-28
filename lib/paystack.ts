@@ -1,7 +1,8 @@
 /**
  * Thin wrapper around Paystack's inline checkout (https://js.paystack.co/v1/inline.js).
- * All calls are client-side only — the actual charge is verified server-side afterward via
- * app/api/paystack/verify/route.ts, which is the only place PAYSTACK_SECRET_KEY is used.
+ * All calls are client-side only — the charge is then verified and credited server-side by
+ * app/api/paystack/settle (and independently by the signed webhook); PAYSTACK_SECRET_KEY never
+ * leaves the server.
  */
 
 export const PAYSTACK_PUBLIC_KEY = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY ?? "";
@@ -107,16 +108,4 @@ export function initializePaystackPayment(
     });
     handler.openIframe();
   });
-}
-
-/** Verifies a Paystack transaction server-side via our own API route. */
-export async function verifyPaystackPayment(reference: string): Promise<boolean> {
-  try {
-    const res = await fetch(`/api/paystack/verify?reference=${encodeURIComponent(reference)}`);
-    if (!res.ok) return false;
-    const data = (await res.json()) as { success?: boolean };
-    return data.success === true;
-  } catch {
-    return false;
-  }
 }

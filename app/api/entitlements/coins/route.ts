@@ -1,6 +1,4 @@
-import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore } from "firebase-admin/firestore";
 import {
   ADS_FREE_HOUR_PRICE,
   PLATINUM_COIN_PRICES,
@@ -9,6 +7,9 @@ import {
   WHITE_VERIFICATION_PRICE_COINS,
 } from "@/lib/catalog";
 import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
+import { adminDb } from "@/lib/server/firebaseAdmin";
+import { ngnToKobo } from "@/lib/server/ledgerMath";
+import { platinumWindow, recordPlatinumRevenueInTx } from "@/lib/server/platinumPool";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export const dynamic = "force-dynamic";
  * Requires FIREBASE_SERVICE_ACCOUNT in the server environment.
  */
 export async function POST(request: Request) {
-  const { idToken, item, tier } = await request.json();
+  const { idToken, item, tier } = (await request.json().catch(() => ({}))) as { idToken?: string; item?: string; tier?: string };
 
   if (!idToken || (item !== "platinum" && item !== "verification" && item !== "ads_free_hour")) {
     return Response.json({ success: false, message: "Invalid purchase request." }, { status: 400 });
@@ -36,16 +37,10 @@ export async function POST(request: Request) {
     return Response.json({ success: false, message: "Unknown Platinum plan." }, { status: 400 });
   }
 
-  const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (!serviceAccountJson) {
-    return Response.json({ success: false, message: "FIREBASE_SERVICE_ACCOUNT is not configured." }, { status: 500 });
-  }
-  if (!getApps().length) {
-    initializeApp({ credential: cert(JSON.parse(serviceAccountJson)) });
-  }
-
   let uid: string;
+  let db: ReturnType<typeof adminDb>;
   try {
+    db = adminDb();
     uid = (await getAuth().verifyIdToken(idToken)).uid;
   } catch {
     return Response.json({ success: false, message: "Your session has expired — please sign in again." }, { status: 401 });
@@ -56,7 +51,6 @@ export async function POST(request: Request) {
       : item === "verification" ? WHITE_VERIFICATION_PRICE_COINS
       : ADS_FREE_HOUR_PRICE;
 
-  const db = getFirestore();
   const userRef = db.collection("users").doc(uid);
   const walletControlRef = db.collection("coinWalletControls").doc(uid);
 
@@ -77,17 +71,20 @@ export async function POST(request: Request) {
       let description: string;
       let category: string;
 
+      const transactionRef = userRef.collection("transactions").doc();
       if (item === "platinum") {
         const plan = PLATINUM_PLANS.find((p) => p.tier === tier)!;
-        const current = user.platinumUntil ? new Date(user.platinumUntil).getTime() : NaN;
-        const base = Number.isFinite(current) && current > now.getTime() ? new Date(current) : now;
-        const until = new Date(base);
-        until.setMonth(until.getMonth() + plan.months);
+        const window = platinumWindow(user, plan.months, now);
         patch.isPlatinum = true;
         patch.platinumTier = tier;
-        patch.platinumUntil = until.toISOString();
+        patch.platinumUntil = window.end.toISOString();
         description = `Platinum (${plan.label}) — paid with coins`;
         category = "platinum";
+        // Only the verified naira behind the coins funds the creator pool.
+        const costBasisKobo = ngnToKobo(walletAfter.costBasisSpentNGN);
+        if (costBasisKobo > 0) {
+          recordPlatinumRevenueInTx(tx, db, { uid, source: "coins", sourceRef: transactionRef.id, window, amountKobo: costBasisKobo, tier: plan.tier });
+        }
       } else if (item === "verification") {
         // Creator/Publisher badges are free and admin-granted (Part A), so a coin purchase can
         // only ever buy the white badge — `verifiedType: null` is what makes it white.
@@ -115,7 +112,7 @@ export async function POST(request: Request) {
 
       tx.update(userRef, patch);
       tx.set(walletControlRef, coinWalletControlPatch(walletAfter), { merge: true });
-      tx.set(userRef.collection("transactions").doc(), {
+      tx.set(transactionRef, {
         userId: uid,
         type: "spend",
         amount: -price,

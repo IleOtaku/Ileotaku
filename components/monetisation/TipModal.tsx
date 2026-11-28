@@ -38,7 +38,8 @@ export default function TipModal({ open, onClose, creatorId, creatorName, mangaI
   const [sending, setSending] = useState(false);
 
   const balance = getCoinBalances(profile).purchased;
-  const effectiveAmount = customAmount ? Number(customAmount) || 0 : amount;
+  // Whole coins only — the server rejects fractional tips.
+  const effectiveAmount = customAmount ? Math.floor(Number(customAmount)) || 0 : amount;
   const insufficientBalance = effectiveAmount > balance;
 
   async function handleSend() {

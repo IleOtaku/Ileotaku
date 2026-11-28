@@ -194,7 +194,7 @@ export default function AdminOverviewTab({
         </div>
 
         <div className="rounded-2xl border border-bg4 bg-bg2 p-5">
-          <h3 className="mb-3 font-syne text-sm font-semibold text-text">Top Creators This Month</h3>
+          <h3 className="mb-3 font-syne text-sm font-semibold text-text">Top Earning Creators</h3>
           {topCreators.length === 0 ? (
             <p className="font-noto text-xs text-muted">No payout records for this month yet.</p>
           ) : (

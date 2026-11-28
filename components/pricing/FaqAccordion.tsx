@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
+import { CREATOR_SPLITS } from "@/lib/earningsConfig";
 
 const FAQS = [
   {
@@ -20,7 +21,7 @@ const FAQS = [
   },
   {
     q: "How do creators get paid?",
-    a: "A share of every coin, ad impression and Platinum subscription is pooled monthly and paid out directly to the creators readers actually read.",
+    a: `Creators keep ${Math.round(CREATOR_SPLITS.coinUnlocks * 100)}% of what readers pay to unlock their chapters and ${Math.round(CREATOR_SPLITS.tips * 100)}% of tips. With Platinum, ${Math.round(CREATOR_SPLITS.platinum * 100)}% of your own subscription goes to the creators you actually read that month — your money follows your reading. Earnings land in the creator's balance instantly and are paid to their bank monthly.`,
   },
   {
     q: "Can I switch between Monthly and Annual billing?",

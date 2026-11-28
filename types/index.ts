@@ -1717,7 +1717,119 @@ export interface PayoutDetails {
   updatedAt: string;
 }
 
+/* ---------------------------- Creator ledger + payout runs ---------------------------- */
+/* All money is integer kobo (₦1 = 100). See lib/server/creatorLedger.ts and lib/server/payoutRuns.ts. */
+
+export type LedgerEntryType =
+  | "chapter_unlock" | "tip" | "platinum_pool" | "adjustment" | "clawback"
+  | "payout" | "payout_returned" | "payout_direct";
+
+export interface CreatorBalanceDoc {
+  uid: string;
+  availableKobo: number;
+  reservedKobo: number;
+  lifetimeEarnedKobo: number;
+  lifetimePaidOutKobo: number;
+  updatedAt?: string;
+}
+
+export interface CreatorLedgerEntry {
+  id: string;
+  uid: string;
+  type: LedgerEntryType;
+  amountKobo: number;
+  period: string;
+  description: string;
+  refs?: Record<string, string | number | boolean | null>;
+  createdAt: string;
+}
+
 export type PayoutRunStatus =
+  | "preparing"
+  | "pending_approval"
+  | "rejected"
+  | "cancelled"
+  | "sending"
+  | "processing"
+  | "completed"
+  | "completed_with_failures";
+
+export type PayoutLineStatus = "reserved" | "released" | "processing" | "paid" | "failed" | "reversed";
+
+export interface PayoutLine {
+  uid: string;
+  displayName: string;
+  handle?: string;
+  photoURL?: string;
+  amountKobo: number;
+  bankName?: string;
+  accountLast4?: string;
+  accountName?: string;
+  status: PayoutLineStatus;
+  transferReference: string;
+  transferCode?: string;
+  failureReason?: string;
+  returnCount?: number;
+  sentAt?: string;
+  paidAt?: string;
+  updatedAt?: string;
+}
+
+export interface PayoutHold {
+  uid: string;
+  displayName: string;
+  availableKobo: number;
+  reason: string;
+}
+
+export interface PayoutRun {
+  id: string;
+  status: PayoutRunStatus;
+  preparedBy: string;
+  preparedByName?: string;
+  preparedAt: string;
+  notes?: string;
+  lines: PayoutLine[];
+  totalKobo: number;
+  creatorCount: number;
+  estimatedFeesKobo: number;
+  minimumPayoutKobo: number;
+  /** Owed money that could not be included, and why (no bank account, account hold). */
+  held: PayoutHold[];
+  belowMinimumCount: number;
+  belowMinimumKobo: number;
+  warnings?: string[];
+  approvedBy?: string;
+  approvedByName?: string;
+  approvedAt?: string;
+  decidedBy?: string;
+  decisionNote?: string;
+  decidedAt?: string;
+  lastError?: string;
+  reviewRequired?: string;
+  updatedAt: string;
+}
+
+export interface LedgerAdjustment {
+  id: string;
+  uid: string;
+  displayName?: string;
+  amountKobo: number;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  proposedBy: string;
+  proposedByName?: string;
+  proposedAt: string;
+  decidedBy?: string;
+  decidedByName?: string;
+  decidedAt?: string;
+  decisionNote?: string;
+}
+
+/* ---------------------------- Legacy payout runs (read-only history) ---------------------------- */
+/* The pre-ledger `payouts/{YYYY-MM}` documents. Nothing writes these any more. */
+
+export type LegacyPayoutRunStatus =
   | "draft"
   | "pending_approval"
   | "changes_requested"
@@ -1726,11 +1838,11 @@ export type PayoutRunStatus =
   | "completed"
   | "failed";
 
-export type CreatorPayoutLineStatus = "pending" | "processing" | "paid" | "failed" | "skipped";
+export type LegacyPayoutLineStatus = "pending" | "processing" | "paid" | "failed" | "skipped";
 
 /** One creator's row inside a PayoutRun: the full earnings breakdown, the accountant's manual
  * adjustment, the resulting final amount, and (once a transfer starts) its Paystack outcome. */
-export interface CreatorPayoutLine {
+export interface LegacyCreatorPayoutLine {
   uid: string;
   displayName: string;
   handle?: string;
@@ -1751,14 +1863,14 @@ export interface CreatorPayoutLine {
   /** Last 4 digits only — the full account number is never copied into a payout run. */
   accountLast4?: string;
   accountName?: string;
-  status: CreatorPayoutLineStatus;
+  status: LegacyPayoutLineStatus;
   paystackReference?: string;
   transferCode?: string;
   failureReason?: string;
   paidAt?: string;
 }
 
-export interface PayoutRun {
+export interface LegacyPayoutRun {
   id: string;
   /** "YYYY-MM" */
   period: string;
@@ -1766,12 +1878,12 @@ export interface PayoutRun {
   periodEnd: string;
   createdBy: string;
   createdByName?: string;
-  status: PayoutRunStatus;
+  status: LegacyPayoutRunStatus;
   /** Only creators who will actually be paid (bank details on file and amount > 0). */
   totalCreators: number;
   totalAmountNGN: number;
   platformFeeNGN: number;
-  creators: CreatorPayoutLine[];
+  creators: LegacyCreatorPayoutLine[];
   accountantNotes?: string;
   /** Super Admin's note when sending a run back with "Request Changes". */
   reviewNotes?: string;

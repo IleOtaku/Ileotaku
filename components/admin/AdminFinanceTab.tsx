@@ -2,18 +2,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { Download, Loader2, Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import {
   getFinanceSummary,
-  getPendingPayouts,
   getRecentTransactions,
-  markPayoutPaid,
   transactionsToCsv,
   type FinanceSummary,
   type TransactionLogEntry,
 } from "@/lib/admin";
 import { Skeleton } from "@/components/ui";
-import type { EarningsRecord } from "@/types";
 import { getTransactionCoinBreakdown } from "@/lib/coinAccounting";
 
 function BreakdownBar({ label, amount, max, colorClass }: { label: string; amount: number; max: number; colorClass: string }) {
@@ -47,15 +44,13 @@ function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
-/** Full finance console: revenue summary, coin/Platinum/ad breakdown, pending creator payouts,
+/** Full finance console: revenue summary, coin/Platinum/ad breakdown,
  * a 50-row transaction log, and a CSV export of that log. Shared by the Super Admin, Sub-Admin
  * and Accountant dashboards — Accountant renders this as its entire console. */
 export default function AdminFinanceTab() {
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
-  const [payouts, setPayouts] = useState<EarningsRecord[]>([]);
   const [transactions, setTransactions] = useState<TransactionLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [payingId, setPayingId] = useState<string | null>(null);
   const [txSearchInput, setTxSearchInput] = useState("");
   const [txSearch, setTxSearch] = useState("");
 
@@ -73,28 +68,14 @@ export default function AdminFinanceTab() {
   }, [transactions, txSearch]);
 
   useEffect(() => {
-    Promise.all([getFinanceSummary(), getPendingPayouts(), getRecentTransactions(50)])
-      .then(([s, p, t]) => {
+    Promise.all([getFinanceSummary(), getRecentTransactions(50)])
+      .then(([s, t]) => {
         setSummary(s);
-        setPayouts(p);
         setTransactions(t);
       })
       .catch(() => toast.error("Some finance data couldn't load."))
       .finally(() => setLoading(false));
   }, []);
-
-  async function handleMarkPaid(earningId: string) {
-    setPayingId(earningId);
-    try {
-      await markPayoutPaid(earningId);
-      setPayouts((prev) => prev.filter((p) => p.id !== earningId));
-      toast.success("Marked as paid.");
-    } catch {
-      toast.error("Couldn't update this payout.");
-    } finally {
-      setPayingId(null);
-    }
-  }
 
   function handleExportCsv() {
     const csv = transactionsToCsv(transactions);
@@ -155,34 +136,10 @@ export default function AdminFinanceTab() {
         </p>
       </section>
 
-      <section className="rounded-2xl border border-bg4 bg-bg2 p-5">
-        <h3 className="mb-4 font-syne text-sm font-semibold text-text">Pending Creator Payouts</h3>
-        {payouts.length === 0 ? (
-          <p className="font-noto text-sm text-muted">No pending payouts.</p>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {payouts.map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-3 rounded-xl bg-bg3 px-4 py-3">
-                <div className="min-w-0">
-                  <p className="truncate font-syne text-sm font-semibold text-text">{p.creatorName}</p>
-                  <p className="font-noto text-xs text-muted">{p.period}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  <span className="font-cinzel text-sm text-gold">₦{p.amount.toLocaleString()}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleMarkPaid(p.id)}
-                    disabled={payingId === p.id}
-                    className="btn-ghost text-xs disabled:opacity-50"
-                  >
-                    {payingId === p.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Mark as Paid"}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      <p className="rounded-2xl border border-bg4 bg-bg2 p-5 font-noto text-sm text-muted">
+        Creator payouts are prepared by finance from creator balances and approved from the Overview tab&apos;s
+        payout card — amounts always come from the server ledger, never from this screen.
+      </p>
 
       <section className="rounded-2xl border border-bg4 bg-bg2 p-5">
         <div className="mb-4 flex items-center justify-between gap-3">

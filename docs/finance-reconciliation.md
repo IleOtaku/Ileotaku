@@ -67,6 +67,8 @@ A match is a candidate for historical accounting review, not an instruction to i
 
 ## Historical creator earnings
 
+Creator earnings are now posted to the creator ledger as they happen (see [creator-ledger.md](creator-ledger.md)). To bring verified pre-ledger unlocks onto the ledger, use the dry-run-by-default `scripts/migrate-creator-ledger.cjs` after this reconciliation has been reviewed. The rules below still apply to anything it does not cover.
+
 A verified coin purchase proves that money entered the platform. It does **not**, by itself, prove which creator should receive money later. Historical coin spends must be traced to the correct purchase lots and transaction-level chapter unlocks/tips. Where the old ledger has no trustworthy provenance, leave the amount unresolved; do not apply the current ₦6 legacy fallback as though it were audited cash basis.
 
 The report must be reviewed by an accountant against the Paystack dashboard and bank settlement statements before any historical earnings adjustment. Any approved adjustment should be a separately documented, append-only accounting entry, not a rewrite of historical source transactions.

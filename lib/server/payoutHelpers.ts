@@ -1,14 +1,6 @@
-/** Server-only helpers shared by the payout transfer route and the Paystack webhook. */
-import { createHash } from "crypto";
+/** Server-only helpers shared by the payout engine and the Paystack webhook. */
 import type { Firestore } from "firebase-admin/firestore";
-import { NotificationType, type CreatorPayoutLine, type PayoutRunStatus } from "@/types";
-
-/** Deterministic per (payout, creator): re-sending the same payout can never create a second
- * transfer, because Paystack rejects a reference it has already seen. Paystack requires 16-50
- * lowercase alphanumeric/underscore/dash characters. */
-export function transferReference(payoutId: string, uid: string): string {
-  return "pyt_" + createHash("sha1").update(`${payoutId}:${uid}`).digest("hex").slice(0, 32);
-}
+import { NotificationType, type LegacyCreatorPayoutLine, type LegacyPayoutRunStatus } from "@/types";
 
 export async function notifyUser(db: Firestore, uid: string, title: string, body: string, actionURL: string): Promise<void> {
   try {
@@ -27,9 +19,8 @@ export async function notifyUser(db: Firestore, uid: string, title: string, body
   }
 }
 
-/** Overall run status derived from its lines. `failedCount` is reported separately so a run where
- * most creators were paid but one bounced reads as "completed" with a warning, not "failed". */
-export function deriveRunStatus(lines: CreatorPayoutLine[]): { status: PayoutRunStatus; failedCount: number } {
+/** Status of a pre-ledger `payouts/{YYYY-MM}` run, for webhook events on transfers it sent. */
+export function deriveLegacyRunStatus(lines: LegacyCreatorPayoutLine[]): { status: LegacyPayoutRunStatus; failedCount: number } {
   const relevant = lines.filter((l) => l.status !== "skipped");
   const failedCount = relevant.filter((l) => l.status === "failed").length;
   if (relevant.some((l) => l.status === "processing" || l.status === "pending")) return { status: "processing", failedCount };
