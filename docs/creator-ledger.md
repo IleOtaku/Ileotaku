@@ -90,8 +90,8 @@ Add `--apply` to post. Entry IDs are deterministic, so running it again never do
 
 ## Release checklist (before setting `CREATOR_PAYOUTS_ENABLED=true`)
 
-- [ ] Deploy `firestore.rules` and `firestore.indexes.json` (`firebase deploy --only firestore`). Wait for the new indexes to finish building.
-- [ ] Run the migration dry run, have the accountant review it against the Paystack reconciliation (`docs/finance-reconciliation.md`), then `--apply`.
+- [ ] Deploy indexes and rules: GitHub → Actions → *Firebase release operations* → `deploy-firestore-indexes`, then `deploy-firestore-rules` (both need the `CONFIRM-ILEOTAKU-PRODUCTION` confirmation). Wait for the indexes to show *Enabled* in the Firebase console. Until then, the finance overview and the creator Payout tab can error.
+- [ ] Run `creator-ledger-dry-run` from the same workflow. Have the accountant review it against the Paystack reconciliation (`docs/finance-reconciliation.md`), then run `creator-ledger-apply`. (To also record old paid payouts, run the script locally with `--include-legacy-payouts`.)
 - [ ] Confirm the Paystack webhook URL is `https://<domain>/api/paystack/webhook`, with transfer events enabled.
 - [ ] Get a qualified reviewer to sign off on the economics above (gross vs. net of Paystack fees, VAT treatment) and the updated Creator Agreement.
 - [ ] Test in staging with Paystack test keys: prepare → reject; prepare → send; force a failed transfer and watch it return to the balance; run *Check status*.

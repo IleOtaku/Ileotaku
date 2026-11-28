@@ -21,6 +21,9 @@ on:
           - audit-classics
           - import-classics
           - deploy-firestore-rules
+          - deploy-firestore-indexes
+          - creator-ledger-dry-run
+          - creator-ledger-apply
           - library-status
           - inspect-book-chapters
           - seed-admin
@@ -72,7 +75,7 @@ jobs:
             echo "::error::Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT"
             exit 1
           fi
-          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "import-official-anime" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
+          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "import-official-anime" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "deploy-firestore-indexes" || "$OPERATION" == "creator-ledger-apply" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
             if [[ "$CONFIRMATION" != "CONFIRM-ILEOTAKU-PRODUCTION" ]]; then
               echo "::error::Write operations require explicit production confirmation."
               exit 1
@@ -94,6 +97,7 @@ jobs:
           node --check scripts/rotate-admin-password.js
           node --check scripts/audit-classics.js
           node --check scripts/backfill-chapter-pricing.js
+          node --check scripts/migrate-creator-ledger.cjs
       - name: Run selected operation
         shell: bash
         run: |
@@ -132,6 +136,13 @@ jobs:
               node scripts/audit-classics.js ;;
             deploy-firestore-rules)
               npx --yes firebase-tools@14.23.0 deploy --only firestore:rules --project ileotaku-17a2d --non-interactive ;;
+            deploy-firestore-indexes)
+              # Adds new indexes; never deletes existing ones without --force.
+              npx --yes firebase-tools@14.23.0 deploy --only firestore:indexes --project ileotaku-17a2d --non-interactive ;;
+            creator-ledger-dry-run)
+              node scripts/migrate-creator-ledger.cjs --project-id ileotaku-17a2d --confirm-project ileotaku-17a2d ;;
+            creator-ledger-apply)
+              node scripts/migrate-creator-ledger.cjs --project-id ileotaku-17a2d --confirm-project ileotaku-17a2d --apply ;;
             *)
               echo "::error::Unknown operation"; exit 1 ;;
           esac
