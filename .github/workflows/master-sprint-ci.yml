@@ -64,6 +64,7 @@ jobs:
           node scripts/test-paystack-webhook-behavior.cjs
           node scripts/test-creator-ledger.cjs
           node scripts/test-creator-ledger-backfill.cjs
+          node scripts/test-rating-rollup.cjs
           node --test scripts/*.test.cjs
           node scripts/test-reader-username-dm-polish.cjs
           node scripts/test-dm-private-media-responsive.cjs

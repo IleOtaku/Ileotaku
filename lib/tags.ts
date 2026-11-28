@@ -9,7 +9,6 @@
  */
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -18,6 +17,7 @@ import {
   orderBy,
   query,
   setDoc,
+  writeBatch,
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { logError } from "./errorLogger";
@@ -55,8 +55,12 @@ export async function bumpTagPostCounts(tags: string[]): Promise<void> {
 export async function followTag(uid: string, tag: string): Promise<void> {
   const t = tag.toLowerCase();
   try {
-    await setDoc(followDoc(uid, t), { tag: t, followedAt: new Date().toISOString() });
-    await setDoc(tagDoc(t), { tag: t, followCount: increment(1) }, { merge: true });
+    // One atomic batch: firestore.rules only lets followCount move with the caller's own
+    // followedTags doc being created in the same write.
+    const batch = writeBatch(db);
+    batch.set(followDoc(uid, t), { tag: t, followedAt: new Date().toISOString() });
+    batch.set(tagDoc(t), { tag: t, followCount: increment(1) }, { merge: true });
+    await batch.commit();
   } catch (error) {
     await logError(error, { operation: "tags.followTag", uid, tag: t });
     throw error;
@@ -66,8 +70,10 @@ export async function followTag(uid: string, tag: string): Promise<void> {
 export async function unfollowTag(uid: string, tag: string): Promise<void> {
   const t = tag.toLowerCase();
   try {
-    await deleteDoc(followDoc(uid, t));
-    await setDoc(tagDoc(t), { tag: t, followCount: increment(-1) }, { merge: true });
+    const batch = writeBatch(db);
+    batch.delete(followDoc(uid, t));
+    batch.set(tagDoc(t), { tag: t, followCount: increment(-1) }, { merge: true });
+    await batch.commit();
   } catch (error) {
     await logError(error, { operation: "tags.unfollowTag", uid, tag: t });
     throw error;

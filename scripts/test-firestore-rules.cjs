@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require("@firebase/rules-unit-testing");
-const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = require("firebase/firestore");
+const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, orderBy, writeBatch, increment, arrayUnion, arrayRemove, serverTimestamp } = require("firebase/firestore");
 
 (async () => {
   const env = await initializeTestEnvironment({
@@ -331,6 +331,75 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, query, orderBy } = 
     await assertFails(setDoc(doc(reader,"platinumRevenue","forged"), { uid:"reader", period:"2026-11", amountKobo: 1e9 }));
     await assertFails(getDoc(doc(creator,"platinumReadReceipts","r1")));
     await assertSucceeds(getDoc(doc(accountant,"platinumReadReceipts","r1")));
+
+    // ---- Reading history is private to its owner (admins may read for aggregate stats). ----
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"users","reader","history","h1"), { mangaId:"mature", title:"Private", coverURL:"", chapterLabel:"1", readAt:"2026-11-01T00:00:00Z" });
+    });
+    await assertSucceeds(getDoc(doc(reader,"users","reader","history","h1")));
+    await assertFails(getDoc(doc(creator,"users","reader","history","h1")));
+    await assertFails(getDocs(collection(creator,"users","reader","history")));
+    await assertSucceeds(getDoc(doc(admin,"users","reader","history","h1")));
+    await assertSucceeds(setDoc(doc(reader,"users","reader","history","h2"), { mangaId:"work", title:"Demo", coverURL:"", chapterLabel:"Ch 1", readAt:"2026-11-02T00:00:00Z" }));
+    await assertFails(setDoc(doc(reader,"users","reader","history","h3"), { mangaId:"work", readAt:"2026-11-02T00:00:00Z", isPlatinumAtRead:true }));
+    await assertFails(setDoc(doc(creator,"users","reader","history","h4"), { mangaId:"work", readAt:"2026-11-02T00:00:00Z" }));
+    await assertSucceeds(updateDoc(doc(reader,"users","reader","history","h2"), { readingTimeMinutes: 12 }));
+    await assertFails(updateDoc(doc(reader,"users","reader","history","h2"), { mangaId: "someone-elses-work" }));
+
+    // ---- Public counters, ratings and Listen Along can only change the way the app changes them. ----
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db,"series","work"), { averageRating: 4, ratingCount: 1 });
+      await setDoc(doc(db,"series","work","ratings","creator"), { userId:"creator", rating: 4, review:"", helpfulBy: [], helpfulCount: 0 });
+      await setDoc(doc(db,"publishedSeries","work"), { authorId:"creator", isClassic:false, source:"creator", chapterCount:6, totalReads: 10, averageRating: 4, ratingCount: 1 });
+      await setDoc(doc(db,"mangaStats","imported"), { totalReads: 99, engagementTier: "low" });
+      await setDoc(doc(db,"analytics","work","chapters","paid"), { unlockCount: 3 });
+      await setDoc(doc(db,"tags","naija"), { tag:"naija", postCount: 4, followCount: 2 });
+      await setDoc(doc(db,"users","creator","nowPlaying","default"), { trackName:"Song", previewUrl:"https://p.scdn.co/real.mp3" });
+      await setDoc(doc(db,"listenSessions","creator"), { hostUid:"creator", listeners: [], trackName:"Song", previewUrl:"https://p.scdn.co/real.mp3" });
+    });
+    // Ratings: own rating only, 0.5–5 in half steps; rollup fields are server-only.
+    await assertSucceeds(setDoc(doc(reader,"series","work","ratings","reader"), { userId:"reader", rating: 4.5, review:"Great" }));
+    await assertFails(setDoc(doc(reader,"series","work","ratings","reader2"), { userId:"reader2", rating: 5 }));
+    await assertFails(setDoc(doc(reader,"series","work","ratings","reader"), { userId:"reader", rating: 1000000 }));
+    await assertFails(setDoc(doc(reader,"series","work","ratings","reader"), { userId:"reader", rating: 4.3 }));
+    await assertFails(setDoc(doc(reader,"series","work"), { averageRating: 5, ratingCount: 10000 }, { merge: true }));
+    await assertFails(updateDoc(doc(reader,"publishedSeries","work"), { averageRating: 5, ratingCount: 10000 }));
+    // Helpful votes: only your own uid, and the count must match the list.
+    await assertSucceeds(updateDoc(doc(reader,"series","work","ratings","creator"), { helpfulBy: ["reader"], helpfulCount: 1 }));
+    await assertFails(updateDoc(doc(reader,"series","work","ratings","creator"), { helpfulBy: ["reader"], helpfulCount: 500 }));
+    await assertFails(updateDoc(doc(reader,"series","work","ratings","creator"), { helpfulBy: ["reader","x","y"], helpfulCount: 3 }));
+    await assertSucceeds(updateDoc(doc(reader,"series","work","ratings","creator"), { helpfulBy: [], helpfulCount: 0 }));
+    // Read counters: exactly +1, even logged out; never an arbitrary total.
+    await assertSucceeds(updateDoc(doc(anon,"publishedSeries","work"), { totalReads: increment(1) }));
+    await assertFails(updateDoc(doc(anon,"publishedSeries","work"), { totalReads: 999999 }));
+    await assertSucceeds(updateDoc(doc(reader,"mangaStats","imported"), { totalReads: increment(1), engagementTier: "medium", updatedAt: "x" }));
+    await assertFails(updateDoc(doc(reader,"mangaStats","imported"), { totalReads: increment(1), engagementTier: "viral" }));
+    await assertFails(updateDoc(doc(reader,"mangaStats","imported"), { totalReads: 50000, engagementTier: "viral" }));
+    await assertSucceeds(setDoc(doc(reader,"mangaStats","new-title"), { totalReads: 1, engagementTier: "low", updatedAt: "x" }));
+    await assertSucceeds(setDoc(doc(reader,"analytics","work","chapters","paid"), { unlockCount: increment(1) }, { merge: true }));
+    await assertFails(setDoc(doc(reader,"analytics","work","chapters","paid"), { unlockCount: 0 }, { merge: true }));
+    // Tags: posts +1; follows move only with your own followedTags doc in the same batch.
+    await assertSucceeds(setDoc(doc(reader,"tags","naija"), { tag:"naija", postCount: increment(1), createdAt:"x" }, { merge: true }));
+    await assertFails(setDoc(doc(reader,"tags","naija"), { tag:"naija", postCount: 100000 }, { merge: true }));
+    await assertFails(setDoc(doc(reader,"tags","naija"), { tag:"naija", followCount: increment(1) }, { merge: true }));
+    const follow = writeBatch(reader);
+    follow.set(doc(reader,"users","reader","followedTags","naija"), { tag:"naija", followedAt:"x" });
+    follow.set(doc(reader,"tags","naija"), { tag:"naija", followCount: increment(1) }, { merge: true });
+    await assertSucceeds(follow.commit());
+    const unfollow = writeBatch(reader);
+    unfollow.delete(doc(reader,"users","reader","followedTags","naija"));
+    unfollow.set(doc(reader,"tags","naija"), { tag:"naija", followCount: increment(-1) }, { merge: true });
+    await assertSucceeds(unfollow.commit());
+    // Listen Along: join/leave yourself only; track must be the host's real now-playing.
+    await assertSucceeds(setDoc(doc(reader,"listenSessions","creator"), { hostUid:"creator", listeners: arrayUnion("reader"), previewUrl:"https://p.scdn.co/real.mp3", trackName:"Song", startedAt: serverTimestamp() }, { merge: true }));
+    await assertFails(setDoc(doc(reader,"listenSessions","creator"), { hostUid:"creator", previewUrl:"https://evil.example/x.mp3", trackName:"Song" }, { merge: true }));
+    await assertFails(updateDoc(doc(reader,"listenSessions","creator"), { listeners: arrayUnion("someone-else") }));
+    await assertSucceeds(updateDoc(doc(reader,"listenSessions","creator"), { listeners: arrayRemove("reader") }));
+    await assertFails(deleteDoc(doc(reader,"listenSessions","creator")));
+    // Birthday marker: one date field only.
+    await assertSucceeds(setDoc(doc(reader,"birthdayNotified","creator"), { lastNotifiedDate: "2026-11-28" }));
+    await assertFails(setDoc(doc(reader,"birthdayNotified","creator"), { lastNotifiedDate: "2026-11-28", isAdmin: true }));
 
     process.stdout.write("Firestore security tests passed.\n");
   } finally {
