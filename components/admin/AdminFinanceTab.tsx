@@ -171,7 +171,7 @@ export default function AdminFinanceTab() {
             <table className="w-full min-w-[1040px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-bg4">
-                  {["Date", "Type", "Purchased", "Phantom", "Unclassified", "Amount (NGN)", "User", "ID", "Reference"].map((h) => (
+                  {["Date", "Type", "Coins", "Unclassified", "Amount (NGN)", "User", "ID", "Reference"].map((h) => (
                     <th key={h} className="p-2.5 font-syne text-[11px] font-semibold uppercase tracking-wide text-muted">
                       {h}
                     </th>
@@ -186,7 +186,6 @@ export default function AdminFinanceTab() {
                     </td>
                     <td className="p-2.5 font-noto text-xs text-text">{t.category ?? t.type}</td>
                     <td className="p-2.5 font-noto text-xs text-gold2">{getTransactionCoinBreakdown(t).purchased || "—"}</td>
-                    <td className="p-2.5 font-noto text-xs text-muted">{getTransactionCoinBreakdown(t).phantom || "—"}</td>
                     <td className="p-2.5 font-noto text-xs text-muted2">{getTransactionCoinBreakdown(t).unclassified || "—"}</td>
                     <td className="p-2.5 font-noto text-xs text-text">
                       {t.amountNGN ? `₦${t.amountNGN.toLocaleString()}` : "—"}
@@ -204,7 +203,7 @@ export default function AdminFinanceTab() {
             </table>
           </div>
         )}
-        <p className="mt-3 font-noto text-[11px] text-muted">Purchased = verified Paystack-backed coins. Phantom = promotional and cosmetic currency. Unclassified historical entries are not treated as cash-backed.</p>
+        <p className="mt-3 font-noto text-[11px] text-muted">Coins = Paystack-backed coins (every coin is bought with real money). Unclassified historical entries are not treated as cash-backed.</p>
       </section>
     </div>
   );

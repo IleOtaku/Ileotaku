@@ -483,10 +483,9 @@ export default function CreatorDashboardClient() {
                         only ever amplify a score that already exists.
                       </li>
                       <li>
-                        <span className="font-semibold text-text">Coins you spend on the Feed go toward the platform</span>,
-                        the same as chapter unlocks or roulette spins — they are separate from the
-                        revenue share your published works earn from reads, tips, and Platinum
-                        subscriptions.
+                        <span className="font-semibold text-text">Coins you spend on Feed boosts go to the platform</span>
+                        — they are separate from what your published works earn from chapter unlocks,
+                        tips, sticker sales and Platinum readers.
                       </li>
                     </ul>
                   </div>

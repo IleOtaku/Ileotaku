@@ -1,7 +1,9 @@
 import { HttpError } from "./firebaseAdmin";
 
 /**
- * Server-only coin provenance helpers. Public profiles store the spendable Purchased/Phantom split.
+ * Server-only coin wallet helpers. Real-money economy: every coin is a Purchased Coin bought through
+ * Paystack — there is no way to mint free ("bonus"/Phantom) coins. The `bonusCoins` field remains
+ * on profiles only as a legacy zero, retired by scripts/retire-phantom-coins.cjs.
  * Priced-lot quantity and NGN cost basis live only in private coinWalletControls documents.
  * Legacy paid coins without a verified basis remain spendable but are consumed first.
  */
@@ -65,13 +67,7 @@ export function spendPurchasedCoinWallet(profile: Record<string, unknown>, amoun
   if (profile.coinRefundHold === true || profile.coinRefundReviewRequired === true) throw new HttpError(423, "Purchased Coins are temporarily locked while a Paystack refund is being reconciled.");
   return spendFromBucket(profile, amount, "paid");
 }
-export function spendPhantomCoinWallet(profile: Record<string, unknown>, amount: number): CoinSpend { return spendFromBucket(profile, amount, "bonus"); }
 
-export function creditBonusCoins(profile: Record<string, unknown>, amount: number): CoinWallet {
-  const wallet = readCoinWallet(profile);
-  if (!Number.isFinite(amount) || amount < 0) throw new Error("INVALID_COIN_CREDIT");
-  return { total: roundCoin(wallet.total + amount), paid: wallet.paid, bonus: roundCoin(wallet.bonus + amount), pricedPaid: wallet.pricedPaid, costBasisNGN: wallet.costBasisNGN };
-}
 
 export function creditMixedCoins(profile: Record<string, unknown>, totalAmount: number, paidAmount: number, pricedPaidAmount = 0, costBasisNGN = 0): CoinWallet {
   const wallet = readCoinWallet(profile);

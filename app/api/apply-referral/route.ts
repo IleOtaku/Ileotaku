@@ -1,12 +1,13 @@
 import { getAuth } from "firebase-admin/auth";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { coinWalletPatch, creditBonusCoins } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
-const REFERRER_BONUS = 30;
-const NEW_USER_BONUS = 10;
 const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
 
+/**
+ * POST { referralCode } — records which account invited this new account (once, within 7 days of
+ * signup). Real-money economy: referrals are attribution only and never mint coins.
+ */
 export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request);
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
     const authUser = await getAuth().getUser(caller.uid);
     const joinedAt = Date.parse(authUser.metadata.creationTime);
     if (!Number.isFinite(joinedAt) || Date.now() - joinedAt > SEVEN_DAYS)
-      throw new HttpError(403, "Referral rewards are only available during the first 7 days after signup.");
+      throw new HttpError(403, "A referral can only be added during the first 7 days after signup.");
 
     const codeRecord = await db.collection("referralCodes").doc(code).get();
     let referrerUid = codeRecord.exists ? codeRecord.data()?.uid : null;
@@ -59,33 +60,15 @@ export async function POST(request: Request) {
         tx.update(newUserRef, { referredBy: referrerUid });
         return { credited: false, alreadyApplied: true };
       }
-      const balance = Number(referrer.coins ?? 0);
-      const newcomerBalance = Number(newcomer.coins ?? 0);
-      if (!Number.isFinite(balance) || !Number.isFinite(newcomerBalance) ||
-          balance < 0 || newcomerBalance < 0) throw new HttpError(409, "Invalid coin balance.");
       const now = new Date().toISOString();
-      const earned = Number(stats.totalCoins ?? 0);
       const oldCount = Number(referrer.referralCount ?? 0);
-      const oldCoins = Number(referrer.referralCoins ?? 0);
       tx.create(claimRef, { newUid: caller.uid, referrerUid, code, createdAt: now });
       tx.update(referrerRef, {
-        ...coinWalletPatch(creditBonusCoins(referrer, REFERRER_BONUS)),
-        referralStats: { referred: [...referred, caller.uid], totalCoins: earned + REFERRER_BONUS },
+        referralStats: { referred: [...referred, caller.uid], totalCoins: Number(stats.totalCoins ?? 0) },
         referralCount: Math.max(referred.length, Number.isFinite(oldCount) ? oldCount : 0) + 1,
-        referralCoins: Math.max(earned, Number.isFinite(oldCoins) ? oldCoins : 0) + REFERRER_BONUS,
       });
-      tx.update(newUserRef, { ...coinWalletPatch(creditBonusCoins(newcomer, NEW_USER_BONUS)), referredBy: referrerUid });
-      tx.create(referrerRef.collection("transactions").doc(), {
-        userId: referrerUid, type: "reward", amount: REFERRER_BONUS,
-        balanceAfter: balance + REFERRER_BONUS, description: "New referred reader",
-        category: "referral", relatedUserId: caller.uid, serverVerified: true, createdAt: now,
-      });
-      tx.create(newUserRef.collection("transactions").doc(), {
-        userId: caller.uid, type: "reward", amount: NEW_USER_BONUS,
-        balanceAfter: newcomerBalance + NEW_USER_BONUS, description: "Referral welcome bonus",
-        category: "referral", relatedUserId: referrerUid, serverVerified: true, createdAt: now,
-      });
-      return { credited: true, alreadyApplied: false };
+      tx.update(newUserRef, { referredBy: referrerUid });
+      return { credited: false, recorded: true, alreadyApplied: false };
     });
     return Response.json({ success: true, ...outcome });
   });

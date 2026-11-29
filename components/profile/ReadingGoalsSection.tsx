@@ -53,7 +53,6 @@ export default function ReadingGoalsSection() {
             <div className="mt-2">
               <ProgressBar current={c.current} target={c.target} />
             </div>
-            <p className="mt-1.5 font-noto text-[11px] text-muted">Milestones: 5, 10, 20, 50 chapters — reward {c.reward} 🪙 on completion.</p>
           </div>
         ))
       )}

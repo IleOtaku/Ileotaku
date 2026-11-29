@@ -16,7 +16,12 @@ vm.runInNewContext(compiled, {
     throw new Error("Unexpected wallet dependency: " + id);
   },
 });
-const { readCoinWallet, mergeCoinWalletProfile, spendPurchasedCoinWallet, spendPhantomCoinWallet, creditBonusCoins, creditMixedCoins, coinWalletPatch, coinWalletControlPatch, coinSpendLedgerFields } = moduleObject.exports;
+const walletExports = moduleObject.exports;
+const { readCoinWallet, mergeCoinWalletProfile, spendPurchasedCoinWallet, creditMixedCoins, coinWalletPatch, coinWalletControlPatch, coinSpendLedgerFields } = walletExports;
+
+// Real-money economy: the wallet can no longer mint or spend free ("bonus"/Phantom) coins at all.
+assert.equal(walletExports.creditBonusCoins, undefined, "no helper may mint free coins");
+assert.equal(walletExports.spendPhantomCoinWallet, undefined, "no Phantom spend path remains");
 
 const forgedProfile = mergeCoinWalletProfile({ coins: 100, paidCoins: 100, bonusCoins: 0, pricedPaidCoins: 100, paidCoinCostBasisNGN: 600 }, {});
 assert.equal(readCoinWallet(forgedProfile).pricedPaid, 0, "public profile fields cannot forge cost basis");
@@ -33,16 +38,6 @@ assert.deepEqual({ ...purchased }, { total: 180, paid: 50, bonus: 130, pricedPai
 assert.deepEqual({ ...coinWalletPatch(purchased) }, { coins: 180, paidCoins: 50, bonusCoins: 130 });
 assert.deepEqual({ ...coinWalletControlPatch(purchased) }, { pricedPaidCoins: 0, paidCoinCostBasisNGN: 0 });
 
-const spentPhantom = spendPhantomCoinWallet({ coins: 180, paidCoins: 50, bonusCoins: 130 }, 40);
-assert.deepEqual(
-  { total: spentPhantom.total, paid: spentPhantom.paid, bonus: spentPhantom.bonus,
-    pricedPaid: spentPhantom.pricedPaid, costBasisNGN: spentPhantom.costBasisNGN,
-    paidSpent: spentPhantom.paidSpent, bonusSpent: spentPhantom.bonusSpent,
-    pricedPaidSpent: spentPhantom.pricedPaidSpent, costBasisSpentNGN: spentPhantom.costBasisSpentNGN },
-  { total: 140, paid: 50, bonus: 90, pricedPaid: 0, costBasisNGN: 0,
-    paidSpent: 0, bonusSpent: 40, pricedPaidSpent: 0, costBasisSpentNGN: 0 }
-);
-
 const spentPurchased = spendPurchasedCoinWallet({ coins: 180, paidCoins: 50, bonusCoins: 130 }, 40);
 assert.deepEqual(
   { total: spentPurchased.total, paid: spentPurchased.paid, bonus: spentPurchased.bonus,
@@ -58,17 +53,8 @@ assert.throws(
   () => spendPurchasedCoinWallet({ coins: 180, paidCoins: 50, bonusCoins: 130 }, 51),
   /INSUFFICIENT_PAID_BALANCE/
 );
-assert.throws(
-  () => spendPhantomCoinWallet({ coins: 180, paidCoins: 50, bonusCoins: 130 }, 131),
-  /INSUFFICIENT_PHANTOM_BALANCE/
-);
-
-// Spending Phantom Coins never changes the existing purchased balance.
-assert.equal(spentPhantom.paid, 50);
+// Spending Purchased Coins never touches a legacy bonus bucket (it is retired, not spendable).
 assert.equal(spentPurchased.bonus, 130);
-
-const referral = creditBonusCoins({ coins: 25, paidCoins: 20, bonusCoins: 5 }, 30);
-assert.deepEqual({ ...referral }, { total: 55, paid: 20, bonus: 35, pricedPaid: 0, costBasisNGN: 0 });
 
 const tipped = creditMixedCoins({ coins: 10, paidCoins: 10, bonusCoins: 0 }, 8.5, 4.25);
 assert.deepEqual({ ...tipped }, { total: 18.5, paid: 14.25, bonus: 4.25, pricedPaid: 0, costBasisNGN: 0 });
@@ -101,10 +87,6 @@ assert.deepEqual({ ...inconsistent }, { total: 100, paid: 0, bonus: 100, pricedP
 assert.throws(
   () => spendPurchasedCoinWallet({ coins: 10, paidCoins: 0, bonusCoins: 10 }, 1),
   /INSUFFICIENT_PAID_BALANCE/
-);
-assert.throws(
-  () => spendPhantomCoinWallet({ coins: 10, paidCoins: 0, bonusCoins: 10 }, 11),
-  /INSUFFICIENT_PHANTOM_BALANCE/
 );
 const accountingSource = fs.readFileSync("lib/coinAccounting.ts", "utf8");
 const accountingCompiled = ts.transpileModule(accountingSource, {
@@ -236,6 +218,20 @@ assert.match(tipRouteSource, /tipAccountingVersion: 3/);
 assert.doesNotMatch(tipRouteSource, /creditMixedCoins/, "tips must not credit the creator Purchased Coins as well as cash");
 assert.match(tipRouteSource, /paidCoinsCredited: 0/);
 assert.ok(!fs.existsSync("lib/earnings.ts"), "the scan-based earnings calculator is replaced by the ledger");
+
+// No route mints coins: only verified Paystack settlement credits a wallet, and every pack's coins
+// are Purchased (no promotional "bonus" coins).
+const catalogSource = fs.readFileSync("lib/catalog.ts", "utf8");
+for (const m of catalogSource.matchAll(/bonus:\s*(\d+)/g)) assert.equal(m[1], "0", "coin packs carry no free bonus coins");
+for (const removed of ["app/api/ads", "app/api/coins/reading-reward", "lib/server/adRewards.ts", "components/monetisation/CoinRoulette.tsx"]) {
+  assert.ok(!fs.existsSync(removed), removed + " (free-coin source) must stay removed");
+}
+const mintSites = require("node:child_process").execSync("grep -rln 'creditMixedCoins(' app lib --include=*.ts || true").toString().trim().split("\n").filter(Boolean)
+  .filter((f) => f !== "lib/server/coinWallet.ts");
+assert.deepEqual(mintSites, ["lib/server/settlePaystackCharge.ts"], "only verified Paystack settlement may credit coins");
+const storeRoute = fs.readFileSync("app/api/coins/store/route.ts", "utf8");
+assert.doesNotMatch(storeRoute, /spendPhantom|creditBonus/, "cosmetics are paid with Purchased Coins");
+assert.match(storeRoute, /type: "sticker_sale"/, "sticker creators earn real money through the ledger");
 assert.match(settlementSource, /entitlement\.paidCoins, entitlement\.expectedNGN/);
 assert.match(settlementSource, /coinWalletControlPatch\(credited\)/);
 assert.match(rulesSource, /match \/coinWalletControls\/\{uid\}/);

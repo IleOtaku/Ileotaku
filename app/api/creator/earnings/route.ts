@@ -32,12 +32,13 @@ export async function GET(request: Request) {
       db.collection("users").doc(caller.uid).collection("payoutDetails").doc("bank").get(),
     ]);
 
-    const summary = { chapterUnlockKobo: 0, tipKobo: 0, platinumKobo: 0, adjustmentKobo: 0, totalKobo: 0 };
+    const summary = { chapterUnlockKobo: 0, tipKobo: 0, stickerKobo: 0, platinumKobo: 0, adjustmentKobo: 0, totalKobo: 0 };
     periodEntries.forEach((d) => {
       const e = d.data();
       const a = Number.isSafeInteger(e.amountKobo) ? (e.amountKobo as number) : 0;
       if (e.type === "chapter_unlock") summary.chapterUnlockKobo += a;
       else if (e.type === "tip") summary.tipKobo += a;
+      else if (e.type === "sticker_sale") summary.stickerKobo += a;
       else if (e.type === "platinum_pool") summary.platinumKobo += a;
       else if (e.type === "adjustment" || e.type === "clawback") summary.adjustmentKobo += a;
       else return;

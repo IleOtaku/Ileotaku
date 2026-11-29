@@ -68,7 +68,7 @@ vm.runInNewContext(walletJs, {
     throw new Error("Unexpected wallet dependency: " + id);
   },
 });
-const { spendPurchasedCoinWallet, spendPhantomCoinWallet } = walletModule.exports;
+const { spendPurchasedCoinWallet } = walletModule.exports;
 
 async function main() {
   const event = {
@@ -108,7 +108,6 @@ async function main() {
   assert.equal(records.get("users/buyer").coinRefundHold, undefined, "private refund state must not leak onto public user profiles");
   assert.throws(() => spendPurchasedCoinWallet(profile, 1), error =>
     error instanceof MockHttpError && error.status === 423 && /temporarily locked/.test(error.message));
-  assert.equal(spendPhantomCoinWallet(profile, 1).bonus, 9, "Phantom spending remains available");
 
   const duplicateTerminal = await handlePaystackRefundEvent({ ...second, status: "processed" });
   assert.equal(duplicateTerminal.recorded, false);

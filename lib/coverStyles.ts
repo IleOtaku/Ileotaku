@@ -21,7 +21,7 @@ export interface CoverStyleOption {
   label: string;
   /** Tailwind gradient classes applied to the banner element. */
   className: string;
-  /** Phantom Coin price. Omitted means included for every account. */
+  /** Coin price. Omitted means included for every account. */
   price?: number;
 }
 

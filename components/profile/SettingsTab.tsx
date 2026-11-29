@@ -1150,7 +1150,7 @@ export default function SettingsTab() {
         </h3>
         <div className="flex flex-col gap-4 rounded-2xl border border-bg4 bg-bg2 p-5">
           <p className="font-noto text-xs text-muted">
-            Share your link — friends who sign up earn you bonus coins.
+            Share your invite link — friends who sign up with it are counted as your referrals.
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input

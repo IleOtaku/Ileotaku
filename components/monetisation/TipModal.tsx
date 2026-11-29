@@ -127,7 +127,7 @@ export default function TipModal({ open, onClose, creatorId, creatorName, mangaI
 
             {insufficientBalance && (
               <p className="rounded-lg border border-clay/30 bg-clay/10 p-3 font-noto text-xs text-clay2">
-                Not enough Purchased Coins for this tip. Phantom Coins cannot be tipped.{" "}
+                Not enough coins for this tip.{" "}
                 <Link href="/pricing#coins" className="underline">
                   Get more coins
                 </Link>

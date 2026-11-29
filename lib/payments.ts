@@ -252,7 +252,7 @@ export async function tipCreator(
 
   const sender = await getUserProfile(user.uid);
   if (getCoinBalances(sender).purchased < coins) {
-    return { success: false, message: "Not enough Purchased Coins for this tip. Phantom Coins cannot be tipped." };
+    return { success: false, message: "Not enough coins for this tip." };
   }
 
   try {
@@ -273,27 +273,9 @@ export async function tipCreator(
   }
 }
 
-/* ---------------------------- Daily roulette ---------------------------- */
+/* ---------------------------- Daily streak ---------------------------- */
 
-/** The 8 wheel segments, clockwise from the top (index 0), in lockstep with CoinRoulette's own
- * SEGMENT_COLORS — shared here (rather than only in the component) so the backend award and the
- * wheel's visual landing spot can never drift apart: spinRoulette() below picks a segment INDEX,
- * not a free-floating amount, and the component animates to that exact index. */
-export { ROULETTE_SEGMENT_VALUES } from "./catalog";
-
-export interface RouletteResult {
-  status: "spun" | "already_spun";
-  coins?: number;
-  balance?: number;
-  /** Which of ROULETTE_SEGMENT_VALUES was won — the wheel animates to land exactly here. */
-  segmentIndex?: number;
-}
-
-/** Once-per-day spin: a uniform-random segment (mostly-small-value segments outnumber the rare
- * 4-coin one 7:1 simply because there are more of them, matching this feature's original
- * "mostly 0.5-2, rarely up to 4" weighting without needing a separate probability table that
- * could fall out of sync with the segments actually drawn on the wheel). */
-async function claimDailyReward<T>(user: User, action: "roulette" | "streak"): Promise<T> {
+async function claimDailyReward<T>(user: User, action: "streak"): Promise<T> {
   const token = await user.getIdToken();
   const response = await fetch("/api/coins/daily", {
     method: "POST",
@@ -301,20 +283,14 @@ async function claimDailyReward<T>(user: User, action: "roulette" | "streak"): P
     body: JSON.stringify({ action }),
   });
   const result = await response.json() as T & { message?: string };
-  if (!response.ok) throw new Error(result.message || "Couldn't claim this reward.");
+  if (!response.ok) throw new Error(result.message || "Couldn't update your streak.");
   return result;
-}
-
-/** Winning segment and coin credit now come from a single server transaction. */
-export async function spinRoulette(user: User): Promise<RouletteResult> {
-  return claimDailyReward<RouletteResult>(user, "roulette");
 }
 
 /* ---------------------------- Reading streak ---------------------------- */
 
 export interface StreakResult {
   streakCount: number;
-  bonusAwarded: number;
   alreadyClaimedToday: boolean;
 }
 

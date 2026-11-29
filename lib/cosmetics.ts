@@ -8,7 +8,7 @@ export interface CosmeticPurchaseResult {
   message?: string;
 }
 
-/** Purchases a server-priced profile cover cosmetic using Phantom Coins only. */
+/** Purchases a server-priced profile cover cosmetic with coins. */
 export async function purchaseCoverStyle(styleId: CoverStyleId): Promise<CosmeticPurchaseResult> {
   const user = auth.currentUser;
   if (!user) return { success: false, message: "Please sign in." };

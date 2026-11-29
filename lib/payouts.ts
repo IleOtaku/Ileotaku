@@ -54,6 +54,7 @@ export const LINE_STATUS_STYLE: Record<PayoutLineStatus, { label: string; classN
 export const ENTRY_LABEL: Record<CreatorLedgerEntry["type"], string> = {
   chapter_unlock: "Chapter unlock",
   tip: "Tip",
+  sticker_sale: "Sticker pack sale",
   platinum_pool: "Platinum reads",
   adjustment: "Adjustment",
   clawback: "Correction",
@@ -132,7 +133,7 @@ export function decideAdjustment(user: User, id: string, approve: boolean, note?
 export interface MyEarnings {
   period: string;
   balance: CreatorBalanceDoc;
-  summary: { chapterUnlockKobo: number; tipKobo: number; platinumKobo: number; adjustmentKobo: number; totalKobo: number };
+  summary: { chapterUnlockKobo: number; tipKobo: number; stickerKobo: number; platinumKobo: number; adjustmentKobo: number; totalKobo: number };
   platinumReads: number;
   recentEntries: CreatorLedgerEntry[];
   minimumPayoutKobo: number;

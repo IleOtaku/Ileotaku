@@ -198,8 +198,9 @@ async function unlockAndTipTests() {
   // Legacy Purchased Coins without a verified cost basis can never create cash.
   h.fake.put("users/legacy", pricedReader({ displayName: "Legacy" }));
   const legacyTip = await (await h.tip.POST(post("x", { idToken: "legacy", toCreatorId: "creator", coins: 10 }))).json();
-  assert.equal(legacyTip.creatorEarningKobo, 0);
-  assert.equal(h.fake.get("users/creator").bonusCoins, 8, "unpriced coins reach the creator as Phantom Coins only");
+  assert.equal(legacyTip.creatorEarningKobo, 0, "coins without a verified price create no cash");
+  assert.equal(h.fake.get("users/creator").bonusCoins, 0, "nobody is ever credited free coins");
+  assert.equal(h.fake.get("users/creator").coins, 0);
   assert.equal(h.fake.get("creatorBalances/creator").availableKobo, 3062 + 7437);
 
   assertInvariant(h.fake, "unlock/tip");

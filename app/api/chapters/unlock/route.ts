@@ -89,7 +89,7 @@ export async function POST(request: Request) {
         return { success: true, free: true, balance, purchasedBalance: purchasedBalance };
       }
       if (!Number.isFinite(purchasedBalance) || purchasedBalance < price) {
-        throw new HttpError(402, "Not enough Purchased Coins to unlock this chapter. Phantom Coins cannot be used here.");
+        throw new HttpError(402, "Not enough coins to unlock this chapter.");
       }
       const walletAfter = spendPurchasedCoinWallet(walletProfile, price);
       const remaining = walletAfter.total;

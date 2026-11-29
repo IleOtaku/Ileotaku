@@ -18,6 +18,8 @@ export default function CoinPackages() {
   const tPricing = useTranslations("pricing");
   const [purchasingId, setPurchasingId] = useState<string | null>(null);
   const [selectedPack, setSelectedPack] = useState<CoinPack | null>(null);
+  // Per-coin price of the smallest pack, so bigger packs show their real volume discount.
+  const BASE_COIN_NGN = COIN_PACKS[0].priceNGN / COIN_PACKS[0].coins;
 
   async function handleBuy(pack: CoinPack) {
     if (!user) {
@@ -28,7 +30,7 @@ export default function CoinPackages() {
     try {
       const result = await purchaseCoins(user, pack);
       if (result.success) {
-        toast.success("Purchased Coins and any Phantom bonus added! 🪙");
+        toast.success(`${pack.coins} coins added to your wallet! 🪙`);
         const fresh = await getUserProfile(user.uid);
         useAuth.getState().setProfile(fresh);
       } else {
@@ -47,24 +49,18 @@ export default function CoinPackages() {
         <div className="mb-3 text-center">
           <h2 className="font-cinzel text-2xl text-text sm:text-3xl">{tPricing("buyCoins")}</h2>
           <p className="mt-2 font-noto text-sm text-muted">
-            Use Purchased Coins to unlock premium chapters, buy Platinum and tip creators.
-            Phantom Coins are promotional rewards reserved for cosmetic items like sticker packs.
+            Unlock paid chapters, tip creators, and buy stickers and profile styles. Creators keep
+            70% of every chapter unlock and 85% of every tip.
           </p>
           <p className="mt-1.5 font-noto text-xs text-muted">
             Charged in Nigerian Naira via Paystack — USD shown is an approximate equivalent for
             reference. Your bank or card network converts to your local currency automatically.
           </p>
           {user && (
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 font-noto text-xs text-muted">
-              <span className="flex items-center gap-1.5">
-                <Coins className="h-3.5 w-3.5 text-gold2" />
-                Purchased: <strong className="text-gold2">{getCoinBalances(profile).purchased.toLocaleString()}</strong>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Coins className="h-3.5 w-3.5 text-muted" />
-                Phantom: <strong className="text-text">{getCoinBalances(profile).phantom.toLocaleString()}</strong>
-              </span>
-            </div>
+            <p className="mt-3 flex items-center justify-center gap-1.5 font-noto text-xs text-muted">
+              <Coins className="h-3.5 w-3.5 text-gold2" />
+              Your balance: <strong className="text-gold2">{getCoinBalances(profile).purchased.toLocaleString()} coins</strong>
+            </p>
           )}
         </div>
 
@@ -83,9 +79,9 @@ export default function CoinPackages() {
               )}
               <Coins className="h-8 w-8 text-gold" />
               <p className="font-cinzel text-xl text-text">{pack.coins}</p>
-              <p className="font-noto text-xs text-muted">Purchased Coins</p>
-              {pack.bonus > 0 && (
-                <p className="font-noto text-xs text-green2">+{pack.bonus} Phantom Coins bonus</p>
+              <p className="font-noto text-xs text-muted">coins</p>
+              {pack.priceNGN / pack.coins < BASE_COIN_NGN - 0.005 && (
+                <p className="font-noto text-xs text-green2">Save {Math.round((1 - pack.priceNGN / pack.coins / BASE_COIN_NGN) * 100)}% per coin</p>
               )}
               <p className="font-syne text-lg font-bold text-gold2">
                 {formatDualPrice(pack.priceNGN, pack.priceUSD)}
@@ -112,8 +108,8 @@ export default function CoinPackages() {
           ))}
         </div>
         {selectedPack && (
-          <PaymentReviewSheet open title={`${selectedPack.coins + selectedPack.bonus} ÍléOtaku Coins`}
-            description="Purchased Coins are credited after Paystack verification. Any package bonus is credited separately as Phantom Coins."
+          <PaymentReviewSheet open title={`${selectedPack.coins} ÍléOtaku Coins`}
+            description="Your coins are added to your wallet as soon as Paystack confirms the payment — usually within seconds."
             amountNGN={selectedPack.priceNGN} loading={purchasingId !== null}
             onClose={() => setSelectedPack(null)}
             onConfirm={async () => { await handleBuy(selectedPack); setSelectedPack(null); }} />

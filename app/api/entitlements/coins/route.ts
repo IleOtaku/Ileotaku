@@ -132,7 +132,7 @@ export async function POST(request: Request) {
     const friendly = locked
       ? message
       : message === "INSUFFICIENT_PAID_COINS"
-        ? "Not enough Purchased Coins. Phantom Coins cannot be used for this purchase."
+        ? "Not enough coins for this purchase."
         : message === "ALREADY_ADS_FREE"
           ? "Your Platinum membership already removes ads."
         : message === "NO_PROFILE"

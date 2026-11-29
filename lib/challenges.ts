@@ -20,7 +20,6 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { logError } from "./errorLogger";
-import { auth } from "./firebase";
 import type { ReadingChallenge } from "@/types";
 
 const CHALLENGES = "challenges";
@@ -80,9 +79,9 @@ export async function ensureMonthlyChallenge(uid: string, isPlatinum: boolean): 
   }
 }
 
-/** Bumps every not-yet-completed monthly challenge's progress by one chapter, awarding milestone
- * coins (5/10/20/50 chapters) and the completion bonus the moment `target` is reached. Called
- * alongside the existing chaptersRead bump in both readers. */
+/** Bumps the current monthly challenge's progress by one chapter and marks it completed when
+ * `target` is reached. Challenges are a reading goal only — they never mint coins (every coin is
+ * bought with naira). Called alongside the existing chaptersRead bump in both readers. */
 export async function recordChapterForChallenge(uid: string): Promise<void> {
   try {
     const id = `monthly_${new Date().toISOString().slice(0, 7)}`;
@@ -99,18 +98,7 @@ export async function recordChapterForChallenge(uid: string): Promise<void> {
       if (!snap.exists()) return;
     }
     const challenge = snap.data() as ReadingChallenge;
-    if (challenge.completed) {
-      const current = auth.currentUser;
-      if (current?.uid === uid) {
-        const token = await current.getIdToken();
-        await fetch("/api/coins/reading-reward", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ action: "monthly_challenge" }),
-        }).catch(() => {});
-      }
-      return;
-    }
+    if (challenge.completed) return;
 
     const next = challenge.current + 1;
     const justCompleted = next >= challenge.target;
@@ -124,18 +112,6 @@ export async function recordChapterForChallenge(uid: string): Promise<void> {
       { merge: true }
     );
 
-    // Monetary rewards are settled idempotently on the server. Even if a network
-    // error interrupts this request, a later reading event retries outstanding
-    // milestones rather than silently losing the user's earned coins.
-    const current = auth.currentUser;
-    if (current?.uid === uid) {
-      const token = await current.getIdToken();
-      await fetch("/api/coins/reading-reward", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ action: "monthly_challenge" }),
-      }).catch(() => {});
-    }
   } catch (error) {
     await logError(error, { operation: "challenges.recordChapterForChallenge", uid });
   }

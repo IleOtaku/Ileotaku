@@ -258,7 +258,7 @@ export default function SignupForm() {
           <Link href="/privacy" className="text-gold hover:underline">
             Privacy Policy
           </Link>
-          . Some features — higher-resolution Feed posts, post boosts, and daily roulette — use
+          . Some features — paid chapters, tips, post boosts and higher-resolution Feed posts — use
           coins, ÍléOtaku&apos;s virtual currency; coins are non-refundable and hold no cash value.
         </p>
 

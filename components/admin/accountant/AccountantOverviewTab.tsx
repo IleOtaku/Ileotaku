@@ -12,9 +12,11 @@ interface FinanceOverview {
   periods: { thisMonth: string; lastMonth: string };
   cash: { thisMonth: Cash; lastMonth: Cash };
   refunds: { thisMonthKobo: number; lastMonthKobo: number };
-  accruedThisMonth: { chapterUnlockKobo: number; tipKobo: number; platinumKobo: number; adjustmentKobo: number; paidOutKobo: number; returnedKobo: number; creatorEarnedKobo: number };
+  accruedThisMonth: { chapterUnlockKobo: number; tipKobo: number; stickerKobo: number; platinumKobo: number; adjustmentKobo: number; paidOutKobo: number; returnedKobo: number; creatorEarnedKobo: number };
+  recognisedThisMonth: { coinSpendKobo: number; platinumKobo: number; otherKobo: number; totalKobo: number };
   platformMarginThisMonthKobo: number;
   owed: { availableKobo: number; reservedKobo: number; creatorsOwed: number; creatorsPayable: number; belowMinimumKobo: number };
+  coinLiability: { kobo: number; coins: number; wallets: number };
   openRuns: { id: string; status: string; totalKobo: number; creatorCount: number }[];
   platinum: { lastMonthClose: null | { status: string; allocatedKobo?: number; unallocatedKobo?: number }; thisMonthRecognisedKobo: number };
   payoutsEnabled: boolean;
@@ -81,7 +83,7 @@ export default function AccountantOverviewTab() {
         </p>
       )}
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="relative">
           {up ? <TrendingUp className="absolute right-4 top-4 h-5 w-5 text-green2" /> : <TrendingDown className="absolute right-4 top-4 h-5 w-5 text-clay2" />}
           <Stat label={`Cash in — ${periodLabel(periods.thisMonth)}`} value={formatKobo(cash.thisMonth.totalKobo)}
@@ -89,12 +91,16 @@ export default function AccountantOverviewTab() {
         </div>
         <Stat label="Refunds processed" value={formatKobo(refunds.thisMonthKobo)} sub={`${formatKobo(refunds.lastMonthKobo)} last month`} />
         <Stat label="Creator earnings accrued" value={formatKobo(a.creatorEarnedKobo)} sub="this month, posted as it happened" />
-        <Stat label="Platform margin (est.)" value={formatKobo(data.platformMarginThisMonthKobo)}
-          sub="cash − refunds − creator earnings, before Paystack fees and tax" subClass={data.platformMarginThisMonthKobo < 0 ? "text-clay2" : undefined} />
+        <Stat label="Revenue earned this month" value={formatKobo(data.recognisedThisMonth.totalKobo)}
+          sub={`coins spent ${formatKobo(data.recognisedThisMonth.coinSpendKobo)} · Platinum ${formatKobo(data.recognisedThisMonth.platinumKobo)} · other ${formatKobo(data.recognisedThisMonth.otherKobo)}`} />
+        <Stat label="Platform margin" value={formatKobo(data.platformMarginThisMonthKobo)}
+          sub="earned − refunds − creator earnings, before Paystack fees and tax" subClass={data.platformMarginThisMonthKobo < 0 ? "text-clay2" : undefined} />
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Stat label="Owed to creators now" value={formatKobo(owed.availableKobo)} sub={`${owed.creatorsOwed} creators · ${formatKobo(owed.reservedKobo)} reserved in a run`} />
+        <Stat label="Unspent coins (owed to buyers)" value={formatKobo(data.coinLiability.kobo)}
+          sub={`${Math.round(data.coinLiability.coins).toLocaleString()} coins in ${data.coinLiability.wallets} wallets — not income until spent`} />
         <Stat label="Payable at next run" value={String(owed.creatorsPayable)} sub={`at or above ${formatKobo(data.minimumPayoutKobo)}`} subClass="text-green2" />
         <Stat label="Rolling over" value={formatKobo(owed.belowMinimumKobo)} sub="below the minimum — still owed" />
         <Stat label="Open payout runs" value={String(data.openRuns.length)}
@@ -109,6 +115,7 @@ export default function AccountantOverviewTab() {
           <Bar label="Other purchases" kobo={cash.thisMonth.otherKobo} max={max} color="bg-muted2" note="cash, e.g. verification" />
           <Bar label="Creator share — chapter unlocks" kobo={a.chapterUnlockKobo} max={max} color="bg-green2" />
           <Bar label="Creator share — tips" kobo={a.tipKobo} max={max} color="bg-green2" />
+          <Bar label="Creator share — sticker sales" kobo={a.stickerKobo} max={max} color="bg-green2" />
           <Bar label="Creator share — Platinum" kobo={a.platinumKobo} max={max} color="bg-plat" note="posted when a month closes" />
         </div>
         <p className="mt-4 font-noto text-[11px] text-muted">

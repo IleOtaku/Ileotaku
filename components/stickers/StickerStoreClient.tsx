@@ -67,7 +67,7 @@ function PackCard({ pack, owned, onAdded }: { pack: StickerPack; owned: boolean;
           "Add"
         ) : (
           <>
-            <Coins className="h-4 w-4" /> {pack.price} Phantom
+            <Coins className="h-4 w-4" /> {pack.price}
           </>
         )}
       </button>
@@ -114,7 +114,7 @@ export default function StickerStoreClient() {
           <h1 className="font-cinzel text-3xl text-text">{ui("Sticker Store")} 🎭</h1>
           {user && (
             <p className="mt-1 font-noto text-xs text-muted">
-              Phantom Coins available: <strong className="text-text">{getCoinBalances(profile).phantom.toLocaleString()}</strong>
+              Your coins: <strong className="text-text">{getCoinBalances(profile).purchased.toLocaleString()}</strong>
             </p>
           )}
         </div>

@@ -6,7 +6,6 @@
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "./firebase";
 import { logError } from "./errorLogger";
-import { auth } from "./firebase";
 import type { SeriesProgress } from "@/types";
 
 function progressDoc(uid: string, workId: string) {
@@ -35,8 +34,8 @@ export async function getCompletedSeriesIds(uid: string, workIds: string[]): Pro
 
 /**
  * Call after every chapter a reader opens for `workId`. Bumps this series' own chaptersRead
- * counter and, the FIRST time it reaches `chapterCount`, marks it completed and awards a one-time
- * 10-coin bonus. Returns the up-to-date progress plus whether THIS call is what just completed it
+ * counter and, the FIRST time it reaches `chapterCount`, marks it completed (no coins are awarded —
+ * every coin is bought with real money). Returns the up-to-date progress plus whether THIS call is what just completed it
  * (so the caller only shows the celebratory modal once, not on every subsequent chapter re-read).
  */
 export async function recordSeriesChapterProgress(
@@ -57,20 +56,6 @@ export async function recordSeriesChapterProgress(
       ...(alreadyCompleted ? { completedAt: existing!.completedAt } : justCompleted ? { completedAt: new Date().toISOString() } : {}),
     };
     await setDoc(progressDoc(uid, workId), progress, { merge: true });
-
-    // Repeat the idempotent server settlement on future reads, so a transient
-    // network failure on the completion day does not permanently lose the bonus.
-    if (progress.completed) {
-      const current = auth.currentUser;
-      if (current?.uid === uid) {
-        const token = await current.getIdToken();
-        await fetch("/api/coins/reading-reward", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ action: "series_completion", workId }),
-        }).catch(() => {});
-      }
-    }
 
     return { progress, justCompleted };
   } catch (error) {

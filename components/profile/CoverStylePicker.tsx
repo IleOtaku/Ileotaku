@@ -27,7 +27,7 @@ export interface CoverStylePickerProps {
   onClose: () => void;
 }
 
-/** Profile cover picker. Premium gradients are permanently unlocked with Phantom Coins. */
+/** Profile cover picker. Premium gradients are permanently unlocked with coins. */
 export default function CoverStylePicker({ open, onClose }: CoverStylePickerProps) {
   const { user, profile } = useAuth();
   const [saving, setSaving] = useState<CoverStyleId | null>(null);
@@ -82,8 +82,8 @@ export default function CoverStylePicker({ open, onClose }: CoverStylePickerProp
     setSaving(id);
     try {
       if (needsPurchase) {
-        if (getCoinBalances(profile).phantom < (style?.price ?? 0)) {
-          toast.error("Not enough Phantom Coins for this cover.");
+        if (getCoinBalances(profile).purchased < (style?.price ?? 0)) {
+          toast.error("Not enough coins for this cover.");
           return;
         }
         const result = await purchaseCoverStyle(id);
@@ -144,7 +144,7 @@ export default function CoverStylePicker({ open, onClose }: CoverStylePickerProp
         onCancel={() => setCropFile(null)}
         onConfirm={handlePhotoConfirmed}
       />
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="font-syne text-xs font-semibold uppercase tracking-wide text-muted">Profile cover styles</p><p className="font-noto text-[10px] text-muted">Premium covers stay unlocked after purchase · {getCoinBalances(profile).phantom.toLocaleString()} Phantom available</p></div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="font-syne text-xs font-semibold uppercase tracking-wide text-muted">Profile cover styles</p><p className="font-noto text-[10px] text-muted">Premium covers stay unlocked after purchase · {getCoinBalances(profile).purchased.toLocaleString()} coins available</p></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {COVER_STYLES.map((style) => (
           <button
@@ -163,7 +163,7 @@ export default function CoverStylePicker({ open, onClose }: CoverStylePickerProp
             )}
             {style.price !== undefined && !profile?.ownedCoverStyles?.includes(style.id) && (
               <span className="absolute right-1.5 top-1.5 rounded-full bg-black/70 px-1.5 py-0.5 font-noto text-[9px] font-semibold text-gold2">
-                {style.price} Phantom
+                {style.price} 🪙
               </span>
             )}
             {saving === style.id && (

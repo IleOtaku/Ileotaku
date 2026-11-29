@@ -1,5 +1,5 @@
-/** One-time referral signup and personal code. Both coins are credited by
- * server-side Firebase Admin transactions. Browser writes can never mint coins.
+/** One-time referral attribution and personal invite code. Referrals are recorded by a
+ * server-side Firebase Admin transaction and never mint coins (real-money economy).
  */
 import { auth } from "./firebase";
 import { logError } from "./errorLogger";

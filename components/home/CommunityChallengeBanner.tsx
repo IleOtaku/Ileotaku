@@ -32,7 +32,7 @@ export default function CommunityChallengeBanner() {
       </div>
       <p className="mt-1 font-noto text-sm text-muted">{challenge.description}</p>
       <p className="mt-2 font-noto text-xs font-semibold text-clay2">
-        Read {challenge.targetChapters} chapters to win {challenge.reward} coins — ends{" "}
+        Read {challenge.targetChapters} chapters to complete it — ends{" "}
         {new Date(challenge.endsAt).toLocaleDateString()}
       </p>
 
