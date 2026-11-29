@@ -1,6 +1,6 @@
 import { getApps, initializeApp, type FirebaseApp } from "firebase/app";
-import { GoogleAuthProvider, getAuth, type Auth } from "firebase/auth";
-import { getFirestore, type Firestore } from "firebase/firestore";
+import { GoogleAuthProvider, connectAuthEmulator, getAuth, type Auth } from "firebase/auth";
+import { connectFirestoreEmulator, getFirestore, type Firestore } from "firebase/firestore";
 import { getStorage, type FirebaseStorage } from "firebase/storage";
 
 const firebaseConfig = {
@@ -18,6 +18,15 @@ const app: FirebaseApp = getApps().length
 
 export const auth: Auth = getAuth(app);
 export const db: Firestore = getFirestore(app);
+
+// Local development only: `NEXT_PUBLIC_FIREBASE_EMULATORS=true` points the app at the Firebase
+// Auth + Firestore emulators (see docs/local-development.md). Never set in production.
+const emulatorFlag = globalThis as { __ileotakuEmulatorsConnected?: boolean };
+if (process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "true" && !emulatorFlag.__ileotakuEmulatorsConnected) {
+  emulatorFlag.__ileotakuEmulatorsConnected = true;
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  connectFirestoreEmulator(db, "127.0.0.1", 8080);
+}
 // Firebase Storage kept for reference but all uploads now use Cloudinary (see lib/cloudinary.ts)
 // — this project's Firebase plan has never actually had a Storage bucket provisioned (it
 // requires the paid Blaze plan, with no billing account attached), so every call through this
