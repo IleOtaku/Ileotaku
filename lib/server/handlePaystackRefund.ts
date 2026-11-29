@@ -20,7 +20,7 @@ const TERMINAL_REFUND_STATES = new Set(["failed", "processed"]);
  * A completed refund is deliberately NOT auto-debited from a fungible wallet:
  * coins may already have been spent and may have generated creator liabilities.
  * Instead, Purchased Coin spending is frozen and the account is flagged for
- * an evidence-based admin reconciliation. Phantom Coin spending is unaffected.
+ * an evidence-based admin reconciliation.
  */
 export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Promise<{
   recorded: boolean;

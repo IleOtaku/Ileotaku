@@ -11,7 +11,7 @@ function todayKey(date: Date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** 7-day streak strip + claim CTA + milestone-bonus countdown, backed by claimStreak. */
+/** 7-day streak strip + claim CTA + next-milestone countdown, backed by claimStreak. */
 export default function StreakCard() {
   const { user, profile } = useAuth();
   const [claiming, setClaiming] = useState(false);
@@ -22,16 +22,13 @@ export default function StreakCard() {
   const streakCount = streakDays.length;
 
   const nextMilestone = streakCount < 7 ? 7 : streakCount < 30 ? 30 : null;
-  const nextBonus = nextMilestone === 7 ? 10 : 50;
 
   async function handleClaim() {
     if (!user || claiming) return;
     setClaiming(true);
     try {
       const result = await claimStreak(user);
-      if (result.bonusAwarded > 0) {
-        toast.success(`${result.streakCount}-day streak! +${result.bonusAwarded} coins 🔥`);
-      } else if (!result.alreadyClaimedToday) {
+      if (!result.alreadyClaimedToday) {
         toast.success(`Streak extended to ${result.streakCount} days!`);
       }
       const fresh = await getUserProfile(user.uid);
@@ -89,8 +86,7 @@ export default function StreakCard() {
 
       {nextMilestone !== null && (
         <p className="text-center font-noto text-[11px] text-muted">
-          {nextMilestone} days = {nextBonus} coins bonus — {nextMilestone - streakCount} day
-          {nextMilestone - streakCount === 1 ? "" : "s"} to go!
+          {nextMilestone - streakCount} day{nextMilestone - streakCount === 1 ? "" : "s"} to your {nextMilestone}-day streak 🔥
         </p>
       )}
     </div>

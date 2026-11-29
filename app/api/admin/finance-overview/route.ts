@@ -15,8 +15,9 @@ function monthCash(items: VerifiedRevenueEntry[], period: string) {
 }
 
 /** GET → the accountant's single source for the Overview tab: verified cash in (this/last month),
- * processed refunds, creator earnings accrued this month by source, what is owed right now, the
- * open payout run, and Platinum pool status. Every figure is server-computed in integer kobo. */
+ * processed refunds, creator earnings accrued this month by source, what is owed right now (to
+ * creators, and to buyers as unspent coins), the open payout run, and Platinum pool status. Every
+ * figure is server-computed in integer kobo. */
 export async function GET(request: Request) {
   return handle(async () => {
     await authenticate(request, "accountant");
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
     const [thisMonth, lastMonth] = recentPeriods(2);
     const since = periodBounds(lastMonth).start.toISOString();
 
-    const [txSnap, refundSnap, balanceSnap, entrySnap, openRunSnap, lastClose, platinumThisMonth] = await Promise.all([
+    const [txSnap, refundSnap, balanceSnap, entrySnap, openRunSnap, lastClose, platinumThisMonth, walletControlSnap] = await Promise.all([
       db.collectionGroup("transactions").where("createdAt", ">=", since).get(),
       db.collection("paystackRefunds").where("status", "==", "processed").get(),
       db.collection(CREATOR_BALANCES).get(),
@@ -32,6 +33,7 @@ export async function GET(request: Request) {
       db.collection(PAYOUT_RUNS).where("status", "in", ["preparing", "pending_approval", "sending", "processing"]).limit(5).get(),
       db.collection(PLATINUM_POOL_CLOSES).doc(lastMonth).get(),
       db.collection(PLATINUM_REVENUE).where("period", "==", thisMonth).get(),
+      db.collection("coinWalletControls").get(),
     ]);
     const items = txSnap.docs.map((d) => d.data() as VerifiedRevenueEntry);
 
@@ -40,12 +42,13 @@ export async function GET(request: Request) {
       .filter((r) => typeof r.updatedAt === "string" && r.updatedAt.startsWith(period) && Number.isSafeInteger(r.amountKobo))
       .reduce((s, r) => s + (r.amountKobo as number), 0);
 
-    const accrued = { chapterUnlockKobo: 0, tipKobo: 0, platinumKobo: 0, adjustmentKobo: 0, paidOutKobo: 0, returnedKobo: 0 };
+    const accrued = { chapterUnlockKobo: 0, tipKobo: 0, stickerKobo: 0, platinumKobo: 0, adjustmentKobo: 0, paidOutKobo: 0, returnedKobo: 0 };
     entrySnap.forEach((d) => {
       const e = d.data();
       const a = Number.isSafeInteger(e.amountKobo) ? (e.amountKobo as number) : 0;
       if (e.type === "chapter_unlock") accrued.chapterUnlockKobo += a;
       else if (e.type === "tip") accrued.tipKobo += a;
+      else if (e.type === "sticker_sale") accrued.stickerKobo += a;
       else if (e.type === "platinum_pool") accrued.platinumKobo += a;
       else if (e.type === "adjustment" || e.type === "clawback") accrued.adjustmentKobo += a;
       else if (e.type === "payout" || e.type === "payout_direct") accrued.paidOutKobo += -a;
@@ -62,20 +65,49 @@ export async function GET(request: Request) {
       else if (b.availableKobo > 0) owed.belowMinimumKobo += b.availableKobo;
     });
 
+    // Coins bought but not yet spent are a LIABILITY, not income: the platform owes those buyers
+    // chapters/items. Valued at their verified naira cost basis (private wallet controls).
+    const coinLiability = { kobo: 0, coins: 0, wallets: 0 };
+    walletControlSnap.forEach((d) => {
+      const c = d.data();
+      const basis = typeof c.paidCoinCostBasisNGN === "number" && Number.isFinite(c.paidCoinCostBasisNGN) ? c.paidCoinCostBasisNGN : 0;
+      const coins = typeof c.pricedPaidCoins === "number" && Number.isFinite(c.pricedPaidCoins) ? c.pricedPaidCoins : 0;
+      if (basis > 0 || coins > 0) {
+        coinLiability.kobo += Math.round(basis * 100);
+        coinLiability.coins += coins;
+        coinLiability.wallets++;
+      }
+    });
+
     const cashThis = monthCash(items, thisMonth);
-    const creatorEarnedKobo = accrued.chapterUnlockKobo + accrued.tipKobo + accrued.platinumKobo + accrued.adjustmentKobo;
+
+    // Revenue RECOGNISED this month (accrual basis): coins count when spent, at their verified
+    // naira cost basis; Platinum by the month it covers (coin-funded Platinum is counted there, not
+    // as a coin spend, so it is never double-counted); cash-only items when paid.
+    let coinSpendKobo = 0;
+    for (const t of txSnap.docs) {
+      const d = t.data();
+      if (d.serverVerified !== true || d.type !== "spend" || d.coinAccountingVersion !== 2 || d.category === "platinum") continue;
+      if (typeof d.createdAt !== "string" || !d.createdAt.startsWith(thisMonth)) continue;
+      if (typeof d.cashEligibleValueNGN === "number" && Number.isFinite(d.cashEligibleValueNGN)) coinSpendKobo += Math.round(d.cashEligibleValueNGN * 100);
+    }
+    const platinumRecognisedKobo = platinumThisMonth.docs.reduce((sum, d) => sum + (Number.isSafeInteger(d.data().amountKobo) ? d.data().amountKobo as number : 0), 0);
+    const recognisedKobo = coinSpendKobo + platinumRecognisedKobo + cashThis.otherKobo;
+    const creatorEarnedKobo = accrued.chapterUnlockKobo + accrued.tipKobo + accrued.stickerKobo + accrued.platinumKobo + accrued.adjustmentKobo;
     return NextResponse.json({
       success: true,
       periods: { thisMonth, lastMonth },
       cash: { thisMonth: cashThis, lastMonth: monthCash(items, lastMonth) },
       refunds: { thisMonthKobo: refundsKobo(thisMonth), lastMonthKobo: refundsKobo(lastMonth) },
       accruedThisMonth: { ...accrued, creatorEarnedKobo },
-      platformMarginThisMonthKobo: cashThis.totalKobo - refundsKobo(thisMonth) - creatorEarnedKobo,
+      recognisedThisMonth: { coinSpendKobo, platinumKobo: platinumRecognisedKobo, otherKobo: cashThis.otherKobo, totalKobo: recognisedKobo },
+      platformMarginThisMonthKobo: recognisedKobo - refundsKobo(thisMonth) - creatorEarnedKobo,
       owed,
+      coinLiability,
       openRuns: openRunSnap.docs.map((d) => ({ id: d.id, status: d.data().status, totalKobo: d.data().totalKobo, creatorCount: d.data().creatorCount })),
       platinum: {
         lastMonthClose: lastClose.exists ? lastClose.data() : null,
-        thisMonthRecognisedKobo: platinumThisMonth.docs.reduce((s, d) => s + (Number.isSafeInteger(d.data().amountKobo) ? d.data().amountKobo as number : 0), 0),
+        thisMonthRecognisedKobo: platinumRecognisedKobo,
       },
       payoutsEnabled: payoutsEnabled(),
       minimumPayoutKobo: MIN_PAYOUT_KOBO,

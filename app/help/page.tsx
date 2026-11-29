@@ -14,7 +14,7 @@ const FAQS = [
 
   {
     q: "How do I unlock a chapter with coins?",
-    a: "Open the chapter — if it's beyond a title's free chapters, you'll see a price overlay. Tap Unlock to spend Purchased Coins, or watch a short ad on chapters that offer that option instead. Phantom Coins are for cosmetic items and cannot unlock chapters. Platinum members never see a lock on imported titles.",
+    a: "The first five chapters of every series are free. If a later chapter is priced by its creator, you'll see a price overlay — tap Unlock to spend coins (buy them on the Pricing page; they're added as soon as Paystack confirms). Unlocks are permanent, and the creator keeps 70% of what you paid. Platinum members read every chapter without unlocking.",
   },
   {
     q: "What does Platinum include?",
@@ -30,7 +30,7 @@ const FAQS = [
   },
   {
     q: "How do I buy coins?",
-    a: "Go to Pricing and choose a coin package under Buy Coins. Coins are used to unlock chapters, tip creators, boost feed posts, and spin the daily coin roulette.",
+    a: "Go to Pricing and choose a coin package under Buy Coins. Coins are used to unlock chapters, tip creators, boost feed posts, and buy stickers and profile styles. Bigger packs cost less per coin.",
   },
   {
     q: "I forgot my password / can't log in — what do I do?",
@@ -50,7 +50,7 @@ const FAQS = [
   },
   {
     q: "How do referrals work?",
-    a: "Share your referral link from your profile — when someone signs up using it, you both receive a coin bonus once their account is created.",
+    a: "Share your invite link from your profile — when someone signs up with it, they're recorded as your referral and the count shows on your profile.",
   },
 ];
 

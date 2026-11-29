@@ -24,19 +24,14 @@ export interface CoinPack {
 }
 
 /** NGN is the real charge currency; USD is an approximate equivalent for display only (~₦1,500/$1). */
+/** Every coin is a Purchased Coin with a real naira cost basis. Bigger packs are a volume discount
+ * (more coins per naira), never "bonus" coins — so every coin spent on a creator's chapter pays
+ * that creator from real money. `bonus` is kept at 0 for the settlement/reconciliation shape. */
 export const COIN_PACKS: CoinPack[] = [
   { id: "pack-50", coins: 50, bonus: 0, priceNGN: 300, priceUSD: 0.2, label: "50 coins" },
   { id: "pack-130", coins: 130, bonus: 0, priceNGN: 700, priceUSD: 0.47, label: "130 coins" },
-  {
-    id: "pack-300",
-    coins: 300,
-    bonus: 30,
-    priceNGN: 1500,
-    priceUSD: 1,
-    label: "300 + 30 coins",
-    bestValue: true,
-  },
-  { id: "pack-800", coins: 800, bonus: 80, priceNGN: 3500, priceUSD: 2.33, label: "800 + 80 coins" },
+  { id: "pack-300", coins: 330, bonus: 0, priceNGN: 1500, priceUSD: 1, label: "330 coins", bestValue: true },
+  { id: "pack-800", coins: 880, bonus: 0, priceNGN: 3500, priceUSD: 2.33, label: "880 coins" },
 ];
 
 export interface PlatinumPlan {
@@ -66,7 +61,7 @@ export const PLATINUM_PLANS: PlatinumPlan[] = [
 /** The two tiers /pricing actually sells. */
 export const PLATINUM_SELLABLE_TIERS: PlatinumTier[] = ["monthly", "annual"];
 
-/** Cheapest naira cost of one Purchased Coin across COIN_PACKS (₦3,500 ÷ 800 = ₦4.375). Anything
+/** Cheapest naira cost of one Purchased Coin across COIN_PACKS (₦3,500 ÷ 880 ≈ ₦3.98). Anything
  * sold for both naira and coins is priced so coins are never cheaper than cash at this best rate —
  * otherwise every rational buyer converts cash to coins first, and creator pools (funded by the
  * coins' verified cost basis) shrink with it. */
@@ -77,9 +72,9 @@ export function coinParityPrice(priceNGN: number): number {
   return Math.ceil(priceNGN / BEST_COIN_COST_NGN / 10) * 10;
 }
 
-/** Coin price of each Platinum tier purchasable with coins: cash parity (₦2,000 → 460 coins;
- * ₦20,000 → 4,580 coins). The annual plan's discount is already in its naira price. Previously
- * 200 / 1,800 coins — 56–61% cheaper than paying cash. */
+/** Coin price of each Platinum tier purchasable with coins: cash parity at the best pack rate
+ * (₦2,000 → 510 coins; ₦20,000 → 5,030 coins). The annual plan's discount is already in its naira
+ * price. Previously 200 / 1,800 coins — 56–61% cheaper than paying cash. */
 export const PLATINUM_COIN_PRICES: Record<"monthly" | "annual", number> = {
   monthly: coinParityPrice(2000),
   annual: coinParityPrice(20000),
@@ -99,5 +94,3 @@ export const WHITE_VERIFICATION_DAYS = 30;
 /** Five coins per hour of ad-free reading; verified server-side. */
 export const ADS_FREE_HOUR_PRICE = 5;
 
-/** Shared eight-segment prize wheel, with authoritative server-side random selection. */
-export const ROULETTE_SEGMENT_VALUES = [0.5, 1, 0.5, 2, 0.5, 4, 1, 2] as const;

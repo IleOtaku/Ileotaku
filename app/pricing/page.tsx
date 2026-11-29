@@ -12,10 +12,8 @@ export const metadata: Metadata = {
 
 /**
  * Master sprint Part A: this page now offers exactly three things — the Free tier, Platinum
- * (₦2,000/month, ₦20,000/year, or coins) and coin packs. The hourly-Platinum card is gone with
- * the feature, and "Watch ads for coins" moved to where it's actually useful: every
- * "not enough coins" state and the coin wallet (see components/ads/WatchAdsCard's callers).
- * Everything still here — the comparison table, Platinum spotlight, FAQ — describes those same
+ * (₦2,000/month, ₦20,000/year, or coins) and coin packs. Every coin is bought with real money —
+ * there are no free, ad-reward or bonus coins. Everything still here — the comparison table, Platinum spotlight, FAQ — describes those same
  * tiers rather than selling anything extra.
  */
 export default function PricingPage() {

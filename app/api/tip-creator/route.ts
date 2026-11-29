@@ -2,7 +2,7 @@ import { getAuth } from "firebase-admin/auth";
 import { NotificationType } from "@/types";
 import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
 import { adminDb } from "@/lib/server/firebaseAdmin";
-import { coinWalletPatch, coinWalletControlPatch, creditBonusCoins, spendPurchasedCoinWallet, coinSpendLedgerFields, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
+import { coinWalletPatch, coinWalletControlPatch, spendPurchasedCoinWallet, coinSpendLedgerFields, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
 import { ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
 
@@ -16,9 +16,9 @@ const MAX_TIP_COINS = 10_000;
  *
  * Economics (tipAccountingVersion 3): the creator earns CREATOR_SHARE_BPS.tip (85%) of the verified
  * NGN cost basis of the coins sent, posted straight to their withdrawable creator ledger in the same
- * transaction as the tipper's spend. The creator does NOT also receive spendable Purchased Coins —
- * that would pay the same naira twice. Coins with no verified cost basis (legacy, pre-provenance
- * balances) cannot create cash, so their share reaches the creator as Phantom Coins instead.
+ * transaction as the tipper's spend. The creator does NOT also receive spendable coins — that
+ * would pay the same naira twice. Coins with no verified cost basis (legacy, pre-provenance
+ * balances) cannot create cash.
  */
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as {
@@ -72,9 +72,6 @@ export async function POST(request: Request) {
         tipCoins,
       );
       const creatorEarningKobo = shareOfKobo(ngnToKobo(senderWallet.costBasisSpentNGN), CREATOR_SHARE_BPS.tip);
-      const unpricedCoins = Math.max(0, senderWallet.paidSpent - senderWallet.pricedPaidSpent);
-      const phantomCredit = Math.floor(unpricedCoins * CREATOR_SHARE_BPS.tip / 10000);
-      const creatorWallet = phantomCredit > 0 ? creditBonusCoins(creator, phantomCredit) : null;
 
       const now = new Date().toISOString();
       const senderTxRef = senderRef.collection("transactions").doc();
@@ -82,7 +79,6 @@ export async function POST(request: Request) {
 
       tx.update(senderRef, coinWalletPatch(senderWallet));
       tx.set(walletControlRef, coinWalletControlPatch(senderWallet), { merge: true });
-      if (creatorWallet) tx.update(creatorRef, coinWalletPatch(creatorWallet));
       if (postRef && postSnap?.exists) {
         tx.update(postRef, { tipCount: (Number(postSnap.data()?.tipCount) || 0) + tipCoins });
       }
@@ -106,8 +102,8 @@ export async function POST(request: Request) {
       tx.set(creatorRef.collection("transactions").doc(), {
         userId: toCreatorId,
         type: "reward",
-        amount: phantomCredit,
-        balanceAfter: creatorWallet ? creatorWallet.total : (Number(creator.coins) || 0),
+        amount: 0,
+        balanceAfter: Number(creator.coins) || 0,
         description: creatorEarningKobo > 0
           ? `Tip from ${sender.displayName ?? "a reader"} — added to your creator earnings`
           : `Tip from ${sender.displayName ?? "a reader"}`,
@@ -115,7 +111,7 @@ export async function POST(request: Request) {
         tipAccountingVersion: 3,
         coinAccountingVersion: 2,
         paidCoinsCredited: 0,
-        bonusCoinsCredited: phantomCredit,
+        bonusCoinsCredited: 0,
         creatorEarningKobo,
         serverVerified: true,
         ...(mangaId ? { relatedMangaId: mangaId } : {}),
@@ -158,7 +154,7 @@ export async function POST(request: Request) {
     const friendly = locked
       ? message
       : message === "INSUFFICIENT_PAID_BALANCE"
-        ? "Not enough Purchased Coins for this tip. Phantom Coins cannot be tipped."
+        ? "Not enough coins for this tip."
         : message === "CREATOR_NOT_FOUND" || message === "CREATOR_NOT_ELIGIBLE"
           ? "This account isn't set up to receive tips."
           : message === "SENDER_BLOCKED"

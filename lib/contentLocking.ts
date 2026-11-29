@@ -20,10 +20,6 @@ import type { UserProfile } from "@/types";
 
 const MANGA_STATS = "mangaStats";
 
-/** How many chapters (1-indexed) every imported title gives away for free, regardless of
- * engagement tier — chapterIndex is 0-based, so index 0..FREE_CHAPTER_COUNT-1 covers chapters
- * 1..FREE_CHAPTER_COUNT. */
-const FREE_CHAPTER_COUNT = 7;
 
 export type EngagementTier = "low" | "medium" | "high" | "viral";
 
@@ -110,14 +106,12 @@ export async function getEngagementTier(mangaId: string): Promise<EngagementTier
   return stats.engagementTier;
 }
 
-export type LockReason = "free" | "platinum" | "creator" | "low_engagement" | "ad" | "coins";
+export type LockReason = "free" | "platinum" | "creator" | "coins";
 
 export interface LockConfig {
   locked: boolean;
   reason: LockReason;
-  /** Only set when `reason === "ad"`. */
-  adRequired?: boolean;
-  /** Set when `reason === "coins"`, and on `reason === "ad"` as the price of skipping the ad. */
+  /** Set when `reason === "coins"`: the creator's price for this chapter. */
   coinPrice?: number;
 }
 
@@ -156,19 +150,9 @@ export async function getLockConfig(
     const price = effectiveCreatorChapterPrice(chapterIndex + 1, creatorChapterCoinPrice ?? 0, author);
     return price > 0 ? { locked: true, reason: "coins", coinPrice: price } : { locked: false, reason: "creator" };
   }
-  if (chapterIndex < FREE_CHAPTER_COUNT) return { locked: false, reason: "free" };
-
-  const tier = await getEngagementTier(mangaId);
-  switch (tier) {
-    case "low":
-      return { locked: false, reason: "low_engagement" };
-    case "medium":
-      return { locked: true, reason: "ad", adRequired: true, coinPrice: CHAPTER_COIN_PRICES.medium };
-    case "high":
-      return { locked: true, reason: "coins", coinPrice: CHAPTER_COIN_PRICES.high };
-    case "viral":
-      return { locked: true, reason: "coins", coinPrice: CHAPTER_COIN_PRICES.viral };
-  }
+  // Every catalogue title is creator-published now; anything else (classics, open-licence
+  // works) is free. Nothing is ever unlocked with fake ad views — only Purchased Coins or Platinum.
+  return { locked: false, reason: "free" };
 }
 
 export interface UnlockResult {

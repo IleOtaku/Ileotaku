@@ -11,8 +11,7 @@ import { getTransactionCoinBreakdown } from "@/lib/coinAccounting";
 const TYPE_FILTERS: { label: string; match: (t: TransactionLogEntry) => boolean }[] = [
   { label: "All types", match: () => true },
   { label: "Coin purchases", match: (t) => t.category === "coins" },
-  { label: "Purchased Coin activity", match: (t) => getTransactionCoinBreakdown(t).purchased > 0 },
-  { label: "Phantom Coin activity", match: (t) => getTransactionCoinBreakdown(t).phantom > 0 },
+  { label: "Coin activity", match: (t) => getTransactionCoinBreakdown(t).purchased > 0 },
   { label: "Unclassified coin activity", match: (t) => getTransactionCoinBreakdown(t).unclassified > 0 },
   { label: "Platinum", match: (t) => t.category === "platinum" },
   { label: "Tips", match: (t) => t.category === "tip" },
@@ -133,7 +132,7 @@ export default function AccountantTransactionsTab() {
           <table className="w-full min-w-[1040px] border-collapse text-left">
             <thead>
               <tr className="border-b border-bg4 bg-bg3">
-                {["Date", "Type", "Purchased", "Phantom", "Unclassified", "Amount (NGN)", "User", "Transaction ID", "Reference"].map((h) => (
+                {["Date", "Type", "Coins", "Unclassified", "Amount (NGN)", "User", "Transaction ID", "Reference"].map((h) => (
                   <th key={h} className="p-2.5 font-syne text-[11px] font-semibold uppercase tracking-wide text-muted">
                     {h}
                   </th>
@@ -146,7 +145,6 @@ export default function AccountantTransactionsTab() {
                   <td className="whitespace-nowrap p-2.5 font-noto text-xs text-muted">{new Date(t.createdAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</td>
                   <td className="p-2.5 font-noto text-xs text-text">{t.category ?? t.type}</td>
                   <td className="p-2.5 font-noto text-xs text-gold2">{getTransactionCoinBreakdown(t).purchased || "—"}</td>
-                  <td className="p-2.5 font-noto text-xs text-muted">{getTransactionCoinBreakdown(t).phantom || "—"}</td>
                   <td className="p-2.5 font-noto text-xs text-muted2">{getTransactionCoinBreakdown(t).unclassified || "—"}</td>
                   <td className="p-2.5 font-noto text-xs text-text">{t.amountNGN ? formatNGN(t.amountNGN) : "—"}</td>
                   <td className="max-w-[200px] p-2.5">
@@ -169,7 +167,7 @@ export default function AccountantTransactionsTab() {
           </table>
         </div>
       )}
-      <p className="font-noto text-[11px] text-muted">Purchased = verified Paystack-backed coins. Phantom = rewards, bonuses and cosmetic currency. Unclassified = historical activity without reliable provenance; it is excluded from cash-backed totals. Showing the latest 500 transactions across all users.</p>
+      <p className="font-noto text-[11px] text-muted">Coins = Paystack-backed coins (every coin is bought with real money). Unclassified = historical activity without reliable provenance; it is excluded from cash-backed totals. Showing the latest 500 transactions across all users.</p>
     </div>
   );
 }

@@ -11,7 +11,7 @@ export interface EarningsBreakdownItem {
 }
 
 // Your share of the verified naira behind each stream (lib/earningsConfig.ts — the same numbers
-// the server ledger posts). Phantom rewards and cosmetic purchases never create cash earnings.
+// the server ledger posts). Every coin is bought with real money.
 const DEFAULT_BREAKDOWN: EarningsBreakdownItem[] = [
   { label: "Paid Chapter Unlocks", percent: Math.round(CREATOR_SPLITS.coinUnlocks * 100), color: "bg-gold" },
   { label: "Tips", percent: Math.round(CREATOR_SPLITS.tips * 100), color: "bg-clay2" },

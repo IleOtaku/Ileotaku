@@ -3,9 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { Check, Coins, Copy, Crown, Dices, Flame, Users } from "lucide-react";
-import CoinRoulette from "@/components/monetisation/CoinRoulette";
-import { Modal } from "@/components/ui";
+import { Check, Coins, Copy, Crown, Flame, Users } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getCoinBalances } from "@/lib/coinBalances";
 import { ensureReferralCode, referralLink } from "@/lib/referrals";
@@ -15,22 +13,16 @@ export interface ProfileSidebarProps {
   profile: UserProfile | null;
 }
 
-function todayKey(date: Date = new Date()): string {
-  return date.toISOString().slice(0, 10);
-}
 
-/** Coin balance + daily-spin launcher, membership status, and a 7-day reading streak widget. */
+/** Coin balance, membership status, reading streak and referral link. */
 export default function ProfileSidebar({ profile }: ProfileSidebarProps) {
   const { user } = useAuth();
-  const [rouletteOpen, setRouletteOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [referralCode, setReferralCode] = useState(profile?.referralCode);
   const isPlatinum = profile?.isPlatinum === true;
   const streakDays = profile?.streakDays ?? [];
   const streak = streakDays.length;
-  const spunToday = profile?.lastRouletteSpin === todayKey();
   const referred = profile?.referralCount ?? profile?.referralStats?.referred.length ?? 0;
-  const earned = profile?.referralCoins ?? profile?.referralStats?.totalCoins ?? 0;
 
   // Missing Features sprint, Part 15 — backfills a code for any account that signed up before
   // the referral system existed (every NEW signup already gets one via SignupForm).
@@ -59,28 +51,10 @@ export default function ProfileSidebar({ profile }: ProfileSidebarProps) {
         <span className="flex items-center gap-2 font-syne text-sm font-semibold text-text">
           <Coins className="h-4 w-4 text-gold" /> Coin Wallet
         </span>
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-bg3 p-3">
-            <p className="font-noto text-[11px] text-muted">Purchased Coins</p>
-            <p className="mt-1 font-cinzel text-xl text-gold2">{getCoinBalances(profile).purchased.toLocaleString()}</p>
-          </div>
-          <div className="rounded-xl bg-bg3 p-3">
-            <p className="font-noto text-[11px] text-muted">Phantom Coins</p>
-            <p className="mt-1 font-cinzel text-xl text-text">{getCoinBalances(profile).phantom.toLocaleString()}</p>
-          </div>
-        </div>
-        <div className="mt-3 flex gap-2">
-          <Link href="/pricing#coins" className="btn-gold flex-1 justify-center text-sm">
-            Top Up
-          </Link>
-          <button
-            type="button"
-            onClick={() => setRouletteOpen(true)}
-            className="btn-ghost flex-1 justify-center text-sm"
-          >
-            <Dices className="h-4 w-4" /> {spunToday ? "View Spin" : "Spin"}
-          </button>
-        </div>
+        <p className="mt-3 font-cinzel text-2xl text-gold2">{getCoinBalances(profile).purchased.toLocaleString()} <span className="font-noto text-xs text-muted">coins</span></p>
+        <Link href="/pricing#coins" className="btn-gold mt-3 w-full justify-center text-sm">
+          Top Up
+        </Link>
       </div>
 
       <div
@@ -134,7 +108,7 @@ export default function ProfileSidebar({ profile }: ProfileSidebarProps) {
           <Users className="h-4 w-4 text-gold" /> Refer Friends
         </span>
         <p className="mt-1 font-noto text-xs text-muted">
-          👥 Referred {referred} friend{referred === 1 ? "" : "s"} — earned {earned} coin{earned === 1 ? "" : "s"}
+          👥 You&apos;ve invited {referred} friend{referred === 1 ? "" : "s"} to ÍléOtaku
         </p>
         <button
           type="button"
@@ -146,18 +120,6 @@ export default function ProfileSidebar({ profile }: ProfileSidebarProps) {
         </button>
       </div>
 
-      {/* Sprint 9e (13b): an empty placeholder for now — wired to AdSense in Sprint 11. Renders
-          for free accounts only; Platinum profiles get no ad slot in the DOM at all, matching
-          "Platinum users should experience the platform as if ads were never a concept." */}
-      {!isPlatinum && (
-        <div className="flex min-h-[250px] items-center justify-center rounded-2xl border border-dashed border-bg4 bg-bg2/50 font-noto text-xs text-muted">
-          Advertisement
-        </div>
-      )}
-
-      <Modal open={rouletteOpen} onClose={() => setRouletteOpen(false)} title="Daily Spin">
-        <CoinRoulette />
-      </Modal>
     </div>
   );
 }

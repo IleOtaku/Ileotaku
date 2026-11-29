@@ -41,8 +41,8 @@ export default function CreatorAgreementPage() {
           <p>What you keep from every way your work earns on ÍléOtaku:</p>
           <p>
             Shares apply to the real naira behind each action. Coin unlocks and tips earn your share of
-            what the reader actually paid for those coins; promotional (Phantom) coins carry no cash value
-            and never create earnings.
+            what the reader actually paid for those coins. Every coin on ÍléOtaku is bought with real
+            money — there are no free or promotional coins.
           </p>
           <p>
             Platinum is shared <strong>per subscriber</strong>: {pct(CREATOR_SPLITS.platinum)} of each

@@ -14,7 +14,6 @@ import Marquee from "@/components/landing/Marquee";
 import PricingPreview from "@/components/landing/PricingPreview";
 import Reveal from "@/components/landing/Reveal";
 import { SectionEyebrow, Skeleton } from "@/components/ui";
-import CoinRoulette from "@/components/monetisation/CoinRoulette";
 import FriendActivity from "@/components/social/FriendActivity";
 import StoriesBar from "@/components/stories/StoriesBar";
 import StoryCreateModal from "@/components/stories/StoryCreateModal";
@@ -198,11 +197,7 @@ export default function HomeClient({ trendingSlot, africanOriginals }: HomeClien
       <div className="mt-8"><NativeAdCard location="home" /></div>
 
       <Reveal>
-        <section className="mt-8 grid gap-6 sm:grid-cols-3">
-          <div>
-            <SectionEyebrow>{ui("Daily Spin")}</SectionEyebrow>
-            <CoinRoulette />
-          </div>
+        <section className="mt-8 grid gap-6 sm:grid-cols-2">
           <div>
             <SectionEyebrow>{ui("Keep Your Streak")}</SectionEyebrow>
             <StreakCard />

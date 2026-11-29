@@ -16,11 +16,13 @@ export const COIN_TO_NGN = 6;
  * share applies to the verified NGN value behind the activity:
  *  - chapterUnlock: the cost basis of the Purchased Coins the reader spent.
  *  - tip: the cost basis of the Purchased Coins the tipper sent.
+ *  - stickerSale: the cost basis of the Purchased Coins a buyer spent on the creator's sticker pack.
  *  - platinum: each subscriber's recognised monthly fee, split across the creators THEY read
  *    (user-centric — a reader's money only ever goes to what that reader actually read). */
 export const CREATOR_SHARE_BPS = {
   chapterUnlock: 7000,
   tip: 8500,
+  stickerSale: 7000,
   platinum: 6000,
 } as const;
 
@@ -28,6 +30,7 @@ export const CREATOR_SHARE_BPS = {
 export const CREATOR_SPLITS = {
   coinUnlocks: CREATOR_SHARE_BPS.chapterUnlock / 10000,
   tips: CREATOR_SHARE_BPS.tip / 10000,
+  stickerSales: CREATOR_SHARE_BPS.stickerSale / 10000,
   platinum: CREATOR_SHARE_BPS.platinum / 10000,
   /** Feed ads and boosts stay with the platform during the launch period. */
   adRevenue: 0,

@@ -24,6 +24,8 @@ on:
           - deploy-firestore-indexes
           - creator-ledger-dry-run
           - creator-ledger-apply
+          - retire-phantom-coins-dry-run
+          - retire-phantom-coins-apply
           - library-status
           - inspect-book-chapters
           - seed-admin
@@ -75,7 +77,7 @@ jobs:
             echo "::error::Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT"
             exit 1
           fi
-          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "import-official-anime" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "deploy-firestore-indexes" || "$OPERATION" == "creator-ledger-apply" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
+          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "import-official-anime" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "deploy-firestore-indexes" || "$OPERATION" == "creator-ledger-apply" || "$OPERATION" == "retire-phantom-coins-apply" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
             if [[ "$CONFIRMATION" != "CONFIRM-ILEOTAKU-PRODUCTION" ]]; then
               echo "::error::Write operations require explicit production confirmation."
               exit 1
@@ -98,6 +100,7 @@ jobs:
           node --check scripts/audit-classics.js
           node --check scripts/backfill-chapter-pricing.js
           node --check scripts/migrate-creator-ledger.cjs
+          node --check scripts/retire-phantom-coins.cjs
       - name: Run selected operation
         shell: bash
         run: |
@@ -143,6 +146,10 @@ jobs:
               node scripts/migrate-creator-ledger.cjs --project-id ileotaku-17a2d --confirm-project ileotaku-17a2d ;;
             creator-ledger-apply)
               node scripts/migrate-creator-ledger.cjs --project-id ileotaku-17a2d --confirm-project ileotaku-17a2d --apply ;;
+            retire-phantom-coins-dry-run)
+              node scripts/retire-phantom-coins.cjs --project-id ileotaku-17a2d --confirm-project ileotaku-17a2d ;;
+            retire-phantom-coins-apply)
+              node scripts/retire-phantom-coins.cjs --project-id ileotaku-17a2d --confirm-project ileotaku-17a2d --apply ;;
             *)
               echo "::error::Unknown operation"; exit 1 ;;
           esac

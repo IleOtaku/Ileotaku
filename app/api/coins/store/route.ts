@@ -1,11 +1,17 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { coinWalletPatch, creditBonusCoins, readCoinWallet, spendPhantomCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
+import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
+import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
+import { ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
+import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
 import { COVER_STYLES } from "@/lib/coverStyles";
 
 export const dynamic = "force-dynamic";
 
-/** Coin purchases require server-checked prices, balance and atomic ownership grants. */
+/** Coin purchases require server-checked prices, balance and atomic ownership grants.
+ * Real-money economy: every item is paid with Purchased Coins. A creator's sticker pack earns them
+ * CREATOR_SHARE_BPS.stickerSale of the verified naira behind the coins, posted to their creator
+ * ledger in the same transaction; official packs, cover styles and visitor reveals are platform revenue. */
 export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request, "user");
@@ -48,7 +54,6 @@ export async function POST(request: Request) {
 
       let cost: number, description: string, category: string;
       let creatorRef = null;
-      let creatorCredit = 0;
       if (body.item === "sticker_pack") {
         if (!packSnap?.exists || !packRef || !purchasedRef) throw new HttpError(404, "Pack not found.");
         const pack = packSnap.data()!;
@@ -58,7 +63,6 @@ export async function POST(request: Request) {
         if (!Number.isSafeInteger(cost) || cost <= 0 || cost > 100000) throw new HttpError(400, "Invalid pack price.");
         if (pack.creatorUid && !pack.isOfficial && pack.creatorUid !== caller.uid) {
           creatorRef = db.collection("users").doc(pack.creatorUid);
-          creatorCredit = Math.round(cost * 0.7 * 10) / 10;
         }
         description = "Sticker pack: " + (typeof pack.name === "string" ? pack.name : packRef.id);
         category = "sticker_pack";
@@ -81,18 +85,9 @@ export async function POST(request: Request) {
         category = "profile_cover_style";
       }
       const creatorSnap = creatorRef ? await tx.get(creatorRef) : null;
-      const coinBalances = readCoinWallet(user);
-      const usesPhantom = body.item !== "visitor_reveal";
-      const available = usesPhantom ? coinBalances.bonus : coinBalances.paid;
-      if (available < cost) {
-        const currency = usesPhantom ? "Phantom Coins" : "Purchased Coins";
-        throw new HttpError(402, `Not enough ${currency} for this purchase.`);
-      }
-      // Sticker packs and profile cover styles are cosmetic: Phantom Coins only.
-      // Visitor reveals are a functional perk and require Purchased Coins.
-      const walletAfter = usesPhantom
-        ? spendPhantomCoinWallet(user, cost)
-        : spendPurchasedCoinWallet(walletProfile, cost);
+      const available = readCoinWallet(walletProfile).paid;
+      if (available < cost) throw new HttpError(402, "Not enough coins for this purchase.");
+      const walletAfter = spendPurchasedCoinWallet(walletProfile, cost);
       const nextBalance = walletAfter.total;
       const nowIso = new Date(now).toISOString();
       tx.update(userRef, {
@@ -103,7 +98,7 @@ export async function POST(request: Request) {
           coverPhotoURL: null,
         } : {}),
       });
-      if (!usesPhantom) tx.set(walletControlRef, coinWalletControlPatch(walletAfter), { merge: true });
+      tx.set(walletControlRef, coinWalletControlPatch(walletAfter), { merge: true });
       if (body.item === "sticker_pack" && purchasedRef && packRef) {
         tx.create(purchasedRef, { addedAt: nowIso, purchasedWithCoins: cost });
         tx.update(packRef, { downloads: FieldValue.increment(1) });
@@ -113,21 +108,26 @@ export async function POST(request: Request) {
           expiresAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
         });
       }
-      tx.create(userRef.collection("transactions").doc(), {
+      const transactionRef = userRef.collection("transactions").doc();
+      const sellerUid = creatorRef && creatorSnap?.exists && earnsMoney(creatorSnap.data()) ? creatorRef.id : "";
+      const creatorEarningKobo = sellerUid ? shareOfKobo(ngnToKobo(walletAfter.costBasisSpentNGN), CREATOR_SHARE_BPS.stickerSale) : 0;
+      tx.create(transactionRef, {
         userId: caller.uid, type: "spend", amount: -cost, balanceAfter: nextBalance,
         description, category, ...coinSpendLedgerFields(walletAfter),
+        ...(sellerUid ? { creatorUid: sellerUid, creatorEarningKobo } : {}),
+        ...(creatorEarningKobo > 0 ? { creatorLedgerEntryId: `sticker_${transactionRef.id}` } : {}),
         serverVerified: true, createdAt: nowIso,
       });
-      if (creatorRef && creatorSnap?.exists && creatorCredit > 0) {
-        // Cosmetic sales never create creator cash earnings. Seller proceeds are Phantom Coins.
-        const sellerWallet = creditBonusCoins(creatorSnap.data()!, creatorCredit);
-        const credited = sellerWallet.total;
-        tx.update(creatorRef, coinWalletPatch(sellerWallet));
-        tx.create(creatorRef.collection("transactions").doc(), {
-          userId: creatorRef.id, type: "reward", amount: creatorCredit,
-          balanceAfter: credited, description: "Sticker pack sale",
-          category: "sticker_sale",
-          serverVerified: true, createdAt: nowIso,
+      if (creatorEarningKobo > 0) {
+        postEntryInTransaction(tx, db, {
+          uid: sellerUid,
+          entryId: `sticker_${transactionRef.id}`,
+          type: "sticker_sale",
+          amountKobo: creatorEarningKobo,
+          period: periodKeyOf(new Date(nowIso)),
+          description,
+          refs: { packId: packRef?.id ?? null, coinsSpent: cost },
+          createdAt: nowIso,
         });
       }
       return { success: true, balance: nextBalance };

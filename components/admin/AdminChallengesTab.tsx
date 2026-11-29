@@ -14,7 +14,8 @@ export default function AdminChallengesTab() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [targetChapters, setTargetChapters] = useState(100);
-  const [reward, setReward] = useState(500);
+  // Challenges never pay coins (real-money economy); kept at 0 for the stored document's shape.
+  const reward = 0;
   const [days, setDays] = useState(14);
   const [creating, setCreating] = useState(false);
 
@@ -77,10 +78,6 @@ export default function AdminChallengesTab() {
           <label className="flex flex-col gap-1 font-noto text-xs text-muted">
             Target chapters
             <input type="number" min={1} value={targetChapters} onChange={(e) => setTargetChapters(Number(e.target.value))} className="input-base" />
-          </label>
-          <label className="flex flex-col gap-1 font-noto text-xs text-muted">
-            Reward (coins)
-            <input type="number" min={1} value={reward} onChange={(e) => setReward(Number(e.target.value))} className="input-base" />
           </label>
           <label className="flex flex-col gap-1 font-noto text-xs text-muted">
             Duration (days)

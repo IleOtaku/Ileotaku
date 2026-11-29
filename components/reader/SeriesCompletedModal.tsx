@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Bell, BellRing, PartyPopper, UserPlus } from "lucide-react";
+import { Bell, BellRing, UserPlus } from "lucide-react";
 import { Modal } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { subscribeToSeries } from "@/lib/notifications";
@@ -20,9 +20,8 @@ export interface SeriesCompletedModalProps {
 }
 
 /** Missing Features sprint, Part 12 — "🎉 You're all caught up!" celebratory modal, shown once the
- * reader's own per-series progress (lib/seriesProgress.ts) just crossed chapterCount. The 10-coin
- * bonus itself is awarded by recordSeriesChapterProgress before this ever opens; this is purely
- * the reader-facing celebration + the two obvious next actions (get notified, follow the creator). */
+ * reader's own per-series progress (lib/seriesProgress.ts) just crossed chapterCount. Purely a
+ * celebration + the two obvious next actions (get notified, follow the creator) — no coins. */
 export default function SeriesCompletedModal({
   open,
   onClose,
@@ -74,9 +73,6 @@ export default function SeriesCompletedModal({
         <h2 className="font-cinzel text-xl text-gold">You&apos;re all caught up!</h2>
         <p className="font-noto text-sm text-muted">
           You&apos;ve read all {chapterCount} available chapter{chapterCount === 1 ? "" : "s"} of <span className="text-text">{seriesTitle}</span>.
-        </p>
-        <p className="flex items-center gap-1.5 font-noto text-sm font-semibold text-gold">
-          <PartyPopper className="h-4 w-4" /> +10 coins for finishing!
         </p>
 
         <div className="mt-3 flex w-full flex-col gap-2">

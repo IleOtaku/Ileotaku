@@ -72,9 +72,6 @@ export default function Navbar() {
 
   const isPlatinum = profile?.isPlatinum === true;
   const coinBalances = getCoinBalances(profile);
-  const hidePhantomWalletBalance =
-    profile?.role === "creator" || profile?.isCreator === true ||
-    profile?.isPublisher === true || profile?.isAdmin === true;
   const isAdmin = profile?.isAdmin === true;
   const canModerate = profile?.isCreator === true || isAdmin;
   // profile.photoURL (Firestore, via this same Zustand store) rather than user.photoURL
@@ -137,14 +134,10 @@ export default function Navbar() {
             <Link
               href="/profile"
               aria-label="Open coin wallet"
-              className="flex flex-col gap-0.5 rounded-xl border border-muted2 bg-bg3 px-3 py-1.5 font-syne text-[11px] leading-tight transition-colors hover:border-gold"
+              className="flex items-center gap-1.5 rounded-xl border border-muted2 bg-bg3 px-3 py-1.5 font-syne text-xs text-gold2 transition-colors hover:border-gold"
             >
-              <span className="flex items-center gap-1.5 text-gold2">
-                <Coins className="h-3.5 w-3.5" /> Purchased: {coinBalances.purchased.toLocaleString()}
-              </span>
-              {!hidePhantomWalletBalance && (
-                <span className="pl-5 text-muted">Phantom: {coinBalances.phantom.toLocaleString()}</span>
-              )}
+              <Coins className="h-3.5 w-3.5" /> {coinBalances.purchased.toLocaleString()}
+              <span className="sr-only"> coins</span>
             </Link>
           )}
           <NotificationBell />

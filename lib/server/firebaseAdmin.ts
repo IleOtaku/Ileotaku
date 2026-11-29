@@ -24,8 +24,13 @@ export class HttpError extends Error {
 export function adminDb() {
   if (!getApps().length) {
     const json = process.env.FIREBASE_SERVICE_ACCOUNT;
-    if (!json) throw new HttpError(500, "FIREBASE_SERVICE_ACCOUNT is not configured.");
-    initializeApp({ credential: cert(JSON.parse(json)) });
+    if (!json && process.env.FIRESTORE_EMULATOR_HOST && process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "true") {
+      // Local emulators (docs/local-development.md): the Admin SDK talks to them without credentials.
+      initializeApp({ projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? "demo-ileotaku" });
+    } else {
+      if (!json) throw new HttpError(500, "FIREBASE_SERVICE_ACCOUNT is not configured.");
+      initializeApp({ credential: cert(JSON.parse(json)) });
+    }
   }
   return getFirestore();
 }
