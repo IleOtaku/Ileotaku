@@ -32,6 +32,7 @@ import {
   Wallet,
   XCircle,
   type LucideIcon,
+  Repeat2,
 } from "lucide-react";
 import { Modal } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
@@ -48,6 +49,7 @@ const TYPE_ICON: Record<NotificationType, LucideIcon> = {
   [NotificationType.COMMENT_REPLY]: MessageCircle,
   [NotificationType.COMMENT_LIKE]: Heart,
   [NotificationType.POST_LIKE]: Heart,
+  [NotificationType.POST_REPOST]: Repeat2,
   [NotificationType.COINS_RECEIVED]: CoinsIcon,
   [NotificationType.PLATINUM_EXPIRING]: Hourglass,
   [NotificationType.PLATINUM_EXPIRED]: HeartCrack,

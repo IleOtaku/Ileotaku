@@ -3,14 +3,14 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { AnimatePresence, motion } from "framer-motion";
-import { BookImage, Check, Copy, Download, Link2, Loader2, Send, Users, X } from "lucide-react";
+import { BookImage, Check, Copy, Download, Link2, Loader2, Repeat2, Send, Users, X } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { useAuth } from "@/hooks/useAuth";
 import { usePostDownload } from "@/hooks/usePostDownload";
 import { getConversations, sendDM, startConversation } from "@/lib/dms";
 import { searchUsers } from "@/lib/firestore";
 import { createStory } from "@/lib/stories";
-import { trackShare } from "@/lib/creatorFeed";
+import { hasReposted, setRepost, trackShare } from "@/lib/creatorFeed";
 import { getWatermarkedVideoUrl } from "@/lib/videoDownload";
 import type { Conversation, CreatorPost, UserProfile } from "@/types";
 
@@ -25,6 +25,33 @@ export interface FeedShareSheetProps {
  * share counts towards the post's For You ranking (lib/server/feedRanker.ts). */
 export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetProps) {
   const { user, profile } = useAuth();
+  // TikTok's Repost: puts this post in your followers' Following feed with "you reposted".
+  const [reposted, setReposted] = useState<boolean | null>(null);
+  const [reposting, setReposting] = useState(false);
+  const canRepost = !!user && user.uid !== post.uid;
+  useEffect(() => {
+    if (!open || !user || !canRepost) return;
+    let active = true;
+    void hasReposted(user.uid, post.id).then((r) => active && setReposted(r));
+    return () => { active = false; };
+  }, [open, user, canRepost, post.id]);
+
+  async function handleRepost() {
+    if (!user) { toast.error("Sign in to repost."); return; }
+    const next = !reposted;
+    setReposting(true);
+    setReposted(next);
+    try {
+      await setRepost(post.id, next);
+      toast.success(next ? "Reposted to your followers" : "Repost removed");
+      if (next) onClose();
+    } catch (error) {
+      setReposted(!next);
+      toast.error(error instanceof Error ? error.message : "Couldn't update your repost.");
+    } finally {
+      setReposting(false);
+    }
+  }
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<UserProfile[]>([]);
   const [searching, setSearching] = useState(false);
@@ -205,6 +232,18 @@ export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetPr
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              {canRepost && (
+                <button
+                  type="button"
+                  onClick={() => void handleRepost()}
+                  disabled={reposting || reposted === null}
+                  aria-pressed={!!reposted}
+                  className={`mb-4 flex w-full items-center justify-center gap-2 rounded-xl py-3 font-syne text-sm font-semibold transition-colors disabled:opacity-60 ${reposted ? "bg-white/10 text-gold" : "bg-gold text-black hover:bg-gold2"}`}
+                >
+                  {reposting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Repeat2 className="h-4 w-4" />}
+                  {reposted ? "Reposted · tap to remove" : "Repost"}
+                </button>
+              )}
               {groups.length > 0 && (
                 <div className="mb-3 flex gap-1 rounded-full bg-white/5 p-1">
                   <button

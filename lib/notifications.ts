@@ -40,6 +40,7 @@ const PUSH_PREFERENCE_KEY: Partial<Record<NotificationType, keyof NotificationCa
   [NotificationType.ANNOUNCEMENT]: "announcements",
   [NotificationType.PROFILE_VISIT]: "profileVisit",
   [NotificationType.POST_LIKE]: "postLike",
+  [NotificationType.POST_REPOST]: "postLike",
 };
 
 /** Whether `type`'s push should actually go out for a profile carrying `prefs` — absent
