@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Loader2 } from "lucide-react";
 import { friendlyError, signInSocial } from "@/lib/auth";
+import { nextPathFromLocation } from "@/lib/authRedirect";
 
 function GoogleIcon() {
   return (
@@ -40,7 +41,7 @@ export default function SocialButtons() {
     try {
       await signInSocial();
       toast.success("Welcome to ÍléOtaku!");
-      router.push("/reader");
+      router.push(nextPathFromLocation());
     } catch (err) {
       toast.error(friendlyError(err));
     } finally {

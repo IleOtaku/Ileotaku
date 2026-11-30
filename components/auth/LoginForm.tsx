@@ -8,6 +8,7 @@ import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { friendlyError, resetPassword, signInEmail } from "@/lib/auth";
 import SocialButtons from "./SocialButtons";
+import { nextPathFromLocation } from "@/lib/authRedirect";
 
 /** Login form: account/sign-in mode tabs, social buttons, email/password with an inline forgot-password flow. */
 export default function LoginForm() {
@@ -36,7 +37,7 @@ export default function LoginForm() {
     try {
       await signInEmail(email.trim(), password);
       toast.success("Welcome back!");
-      router.push("/reader");
+      router.push(nextPathFromLocation());
     } catch (err) {
       toast.error(friendlyError(err));
     } finally {
@@ -111,6 +112,7 @@ export default function LoginForm() {
       <div className="mb-8 grid grid-cols-2 rounded-full border border-muted2 bg-bg3 p-1">
         <Link
           href="/auth/signup"
+          onClick={(e) => { e.preventDefault(); router.push(`/auth/signup${window.location.search}`); }}
           className={`rounded-full py-2 text-center font-syne text-sm font-semibold transition-colors ${
             pathname === "/auth/signup" ? "bg-clay text-ivory" : "text-muted hover:text-text"
           }`}
@@ -119,6 +121,7 @@ export default function LoginForm() {
         </Link>
         <Link
           href="/auth/login"
+          onClick={(e) => { e.preventDefault(); router.push(`/auth/login${window.location.search}`); }}
           className={`rounded-full py-2 text-center font-syne text-sm font-semibold transition-colors ${
             pathname === "/auth/login" ? "bg-clay text-ivory" : "text-muted hover:text-text"
           }`}

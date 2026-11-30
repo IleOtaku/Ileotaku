@@ -36,7 +36,7 @@ assert.equal(readerAccountPatch({ ...creator, verificationExpiresAt: "2026-10-20
 assert.equal(readerAccountPatch({ ...creator, verificationExpiresAt: "2026-10-15T12:00:00Z" }, now).isVerified, false);
 
 const { shouldOfferTour } = load("lib/onboarding.ts");
-assert.equal(shouldOfferTour(undefined, 0, now), true);
+assert.equal(shouldOfferTour(undefined, 0, now), false, "guests are never auto-interrupted");
 assert.equal(shouldOfferTour(undefined, 1, now), false);
 assert.equal(shouldOfferTour("2026-10-01T12:00:00Z", 0, now), true);
 assert.equal(shouldOfferTour("2026-08-01T12:00:00Z", 0, now), false);

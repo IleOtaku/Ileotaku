@@ -7,7 +7,9 @@ export function shouldOfferTour(
   now = Date.now(),
 ) {
   if (completedVersion >= ONBOARDING_VERSION) return false;
-  if (createdAt == null) return true; // first-time guest
+  // Guests are never interrupted: a modal over a page someone opened from a shared link is the
+  // fastest way to lose them. They can still start the tour from Help.
+  if (createdAt == null) return false;
   const age = now - Date.parse(createdAt);
   return Number.isFinite(age) && age >= 0 && age <= 30 * 86400000;
 }

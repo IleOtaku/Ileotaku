@@ -45,6 +45,7 @@ import {
 import { clearReadingActivity, updateReadingActivity } from "@/lib/readingActivity";
 import type { PublishedChapter, PublishedSeries, ReadingPreferences } from "@/types";
 import { recordPlatinumRead } from "@/lib/platinumReads";
+import { loginHref } from "@/lib/authRedirect";
 
 export interface ProseReaderClientProps {
   workId: string;
@@ -228,7 +229,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
       if (c.length > 0 && !initializedFromUrl.current) {
         initializedFromUrl.current = true;
         const wanted = c.findIndex(chapter => chapter.chapterNumber === initialChapterNumber);
-        setChapterIndex(wanted >= 0 ? wanted : Math.max(0, c.length - 1));
+        setChapterIndex(wanted >= 0 ? wanted : 0);
       }
       setLoading(false);
       setChapterIndexError(null);
@@ -313,6 +314,8 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
     })();
     return () => { active = false; };
   }, [workId, currentChapter?.id, gate.status, user]);
+
+  const coinPrice = gate.config?.coinPrice ?? 0;
 
   async function handleUnlock() {
     if (!profile?.uid || !currentChapter || !gate.config) return;
@@ -661,29 +664,41 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
                 </p>
               </div>
             ) : gate.status === "locked" ? (
-              <div className="relative overflow-hidden rounded-2xl border py-16" style={{ borderColor: palette.border }}>
-                <div className="pointer-events-none select-none px-6 text-justify blur-sm">
-                  {paragraphs.slice(0, 2).map((p, i) => renderParagraph(p, i))}
-                </div>
-                <div
-                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center"
-                  style={{ backgroundColor: `${palette.card}e6` }}
-                >
-                  <Lock className="h-6 w-6 text-clay2" />
-                  <p className="font-cinzel text-lg">{chapterLabel}</p>
-                  <p className="font-noto text-sm" style={{ color: palette.muted }}>
-                    Unlock for {gate.config?.coinPrice ?? 0} Purchased Coins
-                  </p>
-                  <p className="flex items-center gap-1.5 font-noto text-xs" style={{ color: palette.muted }}>
-                    <Coins className="h-3.5 w-3.5 text-gold" /> Purchased Coins: {balance}
-                  </p>
-                  <button type="button" onClick={handleUnlock} disabled={unlocking} className="btn-primary">
-                    {unlocking ? <Loader2 className="h-4 w-4 animate-spin" /> : tReader("unlock", { price: gate.config?.coinPrice ?? 0 })}
-                  </button>
-                  <Link href="/pricing" className="font-noto text-xs font-semibold text-plat2 hover:underline">
-                    {tReader("goPlatinum")} 💎
+              <div
+                className="mx-auto flex max-w-sm flex-col items-center gap-4 rounded-2xl border p-6 text-center"
+                style={{ borderColor: palette.border, backgroundColor: palette.card }}
+              >
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gold/15 text-gold">
+                  <Lock className="h-5 w-5" />
+                </span>
+                <p className="font-noto text-sm" style={{ color: palette.muted }}>
+                  Unlock this chapter for {coinPrice} coins. Every coin is bought with real money, and most of it goes to {series.authorName || "the creator"}.
+                </p>
+                {!profile?.uid ? (
+                  <Link href={loginHref(`/story/${workId}/read/${currentChapter.chapterNumber}`)} className="btn-primary w-full justify-center">
+                    Sign in to unlock
                   </Link>
-                </div>
+                ) : balance < coinPrice ? (
+                  <div className="flex w-full flex-col items-center gap-2 rounded-xl border border-clay/40 bg-clay/10 p-3">
+                    <p className="flex items-center gap-1.5 font-noto text-xs" style={{ color: palette.muted }}>
+                      <Coins className="h-3.5 w-3.5 text-gold" /> You have {balance} coins
+                    </p>
+                    <p className="font-noto text-xs font-semibold text-clay2">You need {coinPrice - balance} more coins for this chapter.</p>
+                    <Link href="/pricing#coins" className="btn-gold w-full justify-center text-sm">Get coins</Link>
+                  </div>
+                ) : (
+                  <>
+                    <p className="flex items-center gap-1.5 font-noto text-xs" style={{ color: palette.muted }}>
+                      <Coins className="h-3.5 w-3.5 text-gold" /> You have {balance} coins
+                    </p>
+                    <button type="button" onClick={handleUnlock} disabled={unlocking} className="btn-primary w-full">
+                      {unlocking ? <Loader2 className="h-4 w-4 animate-spin" /> : tReader("unlock", { price: coinPrice })}
+                    </button>
+                  </>
+                )}
+                <Link href="/pricing" className="font-noto text-xs font-semibold underline-offset-2 hover:underline" style={{ color: palette.text }}>
+                  {tReader("goPlatinum")} 💎
+                </Link>
               </div>
             ) : bodyLoading ? (
               <div className="flex items-center justify-center gap-2 py-20"><Loader2 className="h-5 w-5 animate-spin" /> {tReader("loading")}</div>

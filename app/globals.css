@@ -117,6 +117,22 @@ body {
     }
   }
 
+  /* Initial-load splash: holds briefly, then fades and gets out of the way without any JS. */
+  .preloader-splash {
+    animation: preloader-out 0.3s ease-out 0.5s forwards;
+  }
+  @keyframes preloader-out {
+    to {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .preloader-splash {
+      display: none;
+    }
+  }
+
   /* Breathing scale pulse for the initial-load Preloader's eye icon. */
   .animate-preloader-breathe {
     animation: preloader-breathe 1.5s ease-in-out infinite;
@@ -133,7 +149,7 @@ body {
 
   /* Preloader wordmark's fade-in, separate from the breathe animation on the icon above it. */
   .animate-preloader-fade-in {
-    animation: preloader-fade-in 1s ease-out forwards;
+    animation: preloader-fade-in 0.4s ease-out forwards;
   }
   @keyframes preloader-fade-in {
     from {

@@ -23,6 +23,8 @@ export interface ReaderPagesProps {
   /** Sprint 10 — fires on every scroll-progress recalculation so ReaderClient can show the
    * between-chapters ad card once the reader nears the end (progress >= 95%). */
   onProgressChange?: (pct: number) => void;
+  /** Opens the phone browse sheet; on wider screens the title list is already beside the reader. */
+  onBrowse?: () => void;
 }
 
 /** Palette for every non-default theme, keyed the same as ReadingPreferences["theme"]. "dark"
@@ -47,6 +49,7 @@ export default function ReaderPages({
   hdEnabled = false,
   theme = "dark",
   onProgressChange,
+  onBrowse,
 }: ReaderPagesProps) {
   const imageStyle = hdEnabled ? { filter: "contrast(1.1) saturate(1.05)" } : undefined;
   const palette = READER_THEME_STYLES[theme];
@@ -115,9 +118,17 @@ export default function ReaderPages({
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted">
         <span className="text-6xl">📖</span>
         <h2 className="font-cinzel text-xl text-text">Your Story Awaits</h2>
-        <p className="max-w-xs font-noto text-sm">
+        <p className="hidden max-w-xs font-noto text-sm md:block">
           Search or pick a title from the list to start reading.
         </p>
+        <p className="max-w-xs font-noto text-sm md:hidden">
+          Pick a manga, comic or story to start reading.
+        </p>
+        {onBrowse && (
+          <button type="button" onClick={onBrowse} className="btn-primary mt-2 md:hidden">
+            Browse titles
+          </button>
+        )}
       </div>
     );
   }
