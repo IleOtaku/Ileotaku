@@ -1,25 +1,50 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import TikTokFeedItem from "./TikTokFeedItem";
 import FeedSoundToggle from "./FeedSoundToggle";
 import { useAuth } from "@/hooks/useAuth";
-import { getPost, subscribeToSavedPostIds } from "@/lib/creatorFeed";
+import { getForYouFeed, getPost, subscribeToSavedPostIds } from "@/lib/creatorFeed";
 import type { CreatorPost } from "@/types";
 
 export interface SinglePostClientProps {
   postId: string;
 }
 
-/** Client half of the shared-post page — fetches the one post and renders it as a single
- * full-viewport TikTokFeedItem slide, with a back-to-feed link and its own sound toggle since
- * this route isn't nested inside FeedClient's chrome. */
+/** Client half of the shared-post page: the shared post first, then For You continues underneath,
+ * like opening a TikTok link — someone who arrives from a shared link can keep swiping instead of
+ * hitting a dead end. Back-to-feed link and its own sound toggle, since this route isn't nested
+ * inside FeedClient's chrome. */
 export default function SinglePostClient({ postId }: SinglePostClientProps) {
   const { user } = useAuth();
   const [post, setPost] = useState<CreatorPost | null | undefined>(undefined);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const [more, setMore] = useState<CreatorPost[]>([]);
+  const [exhausted, setExhausted] = useState(false);
+  const loadingMoreRef = useRef(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMoreRef.current || exhausted) return;
+    loadingMoreRef.current = true;
+    try {
+      const page = await getForYouFeed(8, null, { viewerUid: user?.uid, excludeIds: [postId, ...more.map((p) => p.id)] });
+      setMore((prev) => [...prev, ...page.posts.filter((p) => p.id !== postId && !prev.some((q) => q.id === p.id))]);
+      if (page.exhausted || page.posts.length === 0) setExhausted(true);
+    } finally {
+      loadingMoreRef.current = false;
+    }
+  }, [exhausted, more, postId, user?.uid]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver((entries) => { if (entries[0]?.isIntersecting) void loadMore(); }, { rootMargin: "200% 0px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loadMore, post]);
 
   useEffect(() => {
     getPost(postId).then(setPost);
@@ -66,7 +91,13 @@ export default function SinglePostClient({ postId }: SinglePostClientProps) {
       <div className="absolute right-3 top-3 z-30">
         <FeedSoundToggle />
       </div>
-      <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={() => setPost(null)} />
+      <div data-feed-scroll className="h-full w-full snap-y snap-mandatory overflow-y-scroll [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={() => setPost(null)} />
+        {more.map((p) => (
+          <TikTokFeedItem key={p.id} post={p} isSaved={savedIds.has(p.id)} onDeleted={(id) => setMore((prev) => prev.filter((x) => x.id !== id))} />
+        ))}
+        {!exhausted && <div ref={sentinelRef} className="h-px w-full" aria-hidden />}
+      </div>
     </div>
   );
 }

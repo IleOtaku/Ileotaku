@@ -9,7 +9,9 @@ import { getPostsByHashtag } from "@/lib/creatorFeed";
 import { followTag, getTagStats, isFollowingTag, unfollowTag, type TagStats } from "@/lib/tags";
 import { cn } from "@/lib/utils";
 import type { CreatorPost } from "@/types";
-import FeedPostCard from "./FeedPostCard";
+import CreatorPostsViewer from "@/components/creator/CreatorPostsViewer";
+import PostGridCard from "@/components/creator/PostGridCard";
+import { formatCount } from "@/lib/formatCount";
 
 export interface HashtagFeedClientProps {
   tag: string;
@@ -24,6 +26,7 @@ export default function HashtagFeedClient({ tag }: HashtagFeedClientProps) {
   const [posts, setPosts] = useState<CreatorPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<TagStats>({ tag, postCount: 0, followCount: 0 });
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [following, setFollowing] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
 
@@ -84,7 +87,7 @@ export default function HashtagFeedClient({ tag }: HashtagFeedClientProps) {
             {tag}
           </h1>
           <p className="mt-1 font-noto text-xs text-muted">
-            {stats.postCount.toLocaleString()} post{stats.postCount === 1 ? "" : "s"}
+            {formatCount(Math.max(stats.postCount, posts.length))} post{Math.max(stats.postCount, posts.length) === 1 ? "" : "s"}
             {stats.followCount > 0 && ` · ${stats.followCount.toLocaleString()} follower${stats.followCount === 1 ? "" : "s"}`}
           </p>
         </div>
@@ -109,11 +112,14 @@ export default function HashtagFeedClient({ tag }: HashtagFeedClientProps) {
       ) : posts.length === 0 ? (
         <p className="py-16 text-center font-noto text-sm text-muted">No posts tagged #{tag} yet.</p>
       ) : (
-        <div className="flex flex-col gap-4">
-          {posts.map((post) => (
-            <FeedPostCard key={post.id} post={post} onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))} />
+        <div className="grid grid-cols-3 gap-0.5">
+          {posts.map((post, i) => (
+            <PostGridCard key={post.id} post={post} onClick={() => setViewerIndex(i)} />
           ))}
         </div>
+      )}
+      {viewerIndex !== null && (
+        <CreatorPostsViewer posts={posts} startIndex={viewerIndex} title={`#${tag}`} onClose={() => setViewerIndex(null)} />
       )}
     </div>
   );

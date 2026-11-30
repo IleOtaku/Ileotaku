@@ -8,7 +8,8 @@ import { ArrowLeft, Bookmark, Link2, Loader2, Music2, Pause, Play } from "lucide
 import { Avatar } from "@/components/ui/Avatar";
 import { useAuth } from "@/hooks/useAuth";
 import { loginHref } from "@/lib/authRedirect";
-import { getPostVideoPoster } from "@/lib/feedMedia";
+import CreatorPostsViewer from "@/components/creator/CreatorPostsViewer";
+import PostGridCard from "@/components/creator/PostGridCard";
 import { formatCount } from "@/lib/formatCount";
 import { getFavoriteSoundIds, getPostsUsingSound, getSound, setSoundFavorite } from "@/lib/sounds";
 import { getUserProfile } from "@/lib/firestore";
@@ -25,6 +26,7 @@ export default function SoundPageClient({ soundId }: { soundId: string }) {
   const [favorite, setFavorite] = useState(false);
   const [favoritePending, setFavoritePending] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
@@ -129,27 +131,20 @@ export default function SoundPageClient({ soundId }: { soundId: string }) {
       <div className="mt-6 grid grid-cols-3 gap-0.5 px-0.5">
         {posts === null
           ? Array.from({ length: 6 }, (_, i) => <div key={i} className="aspect-[3/4] animate-pulse bg-bg3" />)
-          : posts.map((p) => {
-              const thumb = p.videoUrl ? getPostVideoPoster(p) : p.attachments?.[0];
-              return (
-                <Link key={p.id} href={`/feed/${p.id}`} className="relative block aspect-[3/4] overflow-hidden bg-bg3">
-                  {thumb ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={thumb} alt="" className="h-full w-full object-cover" loading="lazy" />
-                  ) : (
-                    <span className="flex h-full items-center justify-center p-2 text-center font-noto text-[11px] text-muted line-clamp-4">{p.content}</span>
-                  )}
-                  {p.id === sound.postId && (
-                    <span className="absolute left-1 top-1 rounded bg-clay px-1.5 py-0.5 font-syne text-[10px] font-semibold text-white">Original</span>
-                  )}
-                  <span className="absolute bottom-1 left-1 flex items-center gap-0.5 font-noto text-[11px] font-semibold text-white drop-shadow">
-                    <Play className="h-3 w-3 fill-white" /> {formatCount(p.viewCount)}
-                  </span>
-                </Link>
-              );
-            })}
+          : posts.map((p, i) => (
+              <div key={p.id} className="relative">
+                <PostGridCard post={p} onClick={() => setViewerIndex(i)} />
+                {p.id === sound.postId && (
+                  <span className="pointer-events-none absolute left-1 top-1 rounded bg-clay px-1.5 py-0.5 font-syne text-[10px] font-semibold text-white">Original</span>
+                )}
+              </div>
+            ))}
       </div>
       {posts?.length === 0 && <p className="px-4 py-10 text-center font-noto text-sm text-muted">No posts use this sound yet. Be the first.</p>}
+
+      {viewerIndex !== null && posts && (
+        <CreatorPostsViewer posts={posts} startIndex={viewerIndex} title={sound.title} onClose={() => setViewerIndex(null)} />
+      )}
 
       <div className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-bg via-bg/95 to-transparent px-4 pb-5 pt-6">
         <button type="button" onClick={useSound} className="btn-primary mx-auto flex w-full max-w-md items-center justify-center gap-2">

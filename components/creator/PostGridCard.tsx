@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, Pin, Play } from "lucide-react";
+import { Eye, Images, Pin, Play } from "lucide-react";
+import { formatCount } from "@/lib/formatCount";
 import { getPostVideoPoster } from "@/lib/feedMedia";
 import { Skeleton } from "@/components/ui";
 import type { CreatorPost } from "@/types";
@@ -38,7 +39,8 @@ export default function PostGridCard({ post, onClick, pinned }: PostGridCardProp
     <button
       type="button"
       onClick={onClick}
-      className="group relative aspect-square w-full overflow-hidden bg-bg3"
+      aria-label={post.content ? `Open post: ${post.content.slice(0, 60)}` : "Open post"}
+      className="group relative aspect-[3/4] w-full overflow-hidden bg-bg3"
     >
       {showFallback ? (
         <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-clay/40 to-bg3 p-3">
@@ -67,17 +69,15 @@ export default function PostGridCard({ post, onClick, pinned }: PostGridCardProp
         </span>
       )}
 
-      {isVideo && !showFallback && (
-        <span className="absolute inset-0 flex items-center justify-center">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white">
-            <Play className="h-4 w-4 fill-current" />
-          </span>
+      {(post.attachments?.length ?? 0) > 1 && !isVideo && (
+        <span className="absolute right-1.5 top-1.5 text-white drop-shadow" aria-label="Photo set">
+          <Images className="h-4 w-4" />
         </span>
       )}
 
       <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5">
-        <Eye className="h-3 w-3 text-white" />
-        <span className="font-syne text-[11px] font-semibold text-white">{post.viewCount ?? 0}</span>
+        {isVideo ? <Play className="h-3 w-3 fill-white text-white" /> : <Eye className="h-3 w-3 text-white" />}
+        <span className="font-noto text-[12px] font-semibold tabular-nums text-white">{formatCount(post.viewCount)}</span>
       </div>
     </button>
   );
