@@ -31,7 +31,7 @@ const TIER_PARAMS: Record<Tier, { prior: number; explore: number }> = {
 };
 
 /** How much each action says "this viewer actually cared", per unique viewer. */
-const WEIGHTS = { like: 1, comment: 2, save: 2.5, share: 3, profileVisit: 1.5, completion: 1, replay: 0.5, watch: 1.2 };
+const WEIGHTS = { like: 1, comment: 2, save: 2.5, share: 3, repost: 3.5, profileVisit: 1.5, completion: 1, replay: 0.5, watch: 1.2 };
 /** Pseudo-viewers behind the prior: how much evidence it takes to move away from it. */
 const PRIOR_VIEWERS = 12;
 /** Size of the test-audience bonus for a post nobody has seen, before the per-viewer draw. Tuned so an
@@ -80,6 +80,7 @@ export function engagementRate(p: Partial<CreatorPost> & { uniqueViewers?: numbe
     WEIGHTS.comment * cap(p.commentCount) +
     WEIGHTS.save * cap(p.bookmarkCount) +
     WEIGHTS.share * cap(p.shareCount) +
+    WEIGHTS.repost * cap(p.repostCount) +
     WEIGHTS.profileVisit * cap(p.profileVisitsFromPost) +
     WEIGHTS.completion * cap(p.completedViews) +
     WEIGHTS.replay * Math.min(num(p.replayCount), n * 2);

@@ -472,6 +472,13 @@ service cloud.firestore {
         allow read, write: if isOwner(uid);
       }
 
+      // Posts this user reposted (their profile's Reposts tab and followers' Following feed). Public,
+      // and written only by the server (app/api/feed/repost) so a repost always has its count.
+      match /reposts/{postId} {
+        allow read: if true;
+        allow write: if false;
+      }
+
       // Sounds this user saved to Favourites (sound page and the composer's sound picker).
       match /favoriteSounds/{soundId} {
         allow read, delete: if isOwner(uid);
@@ -1292,7 +1299,7 @@ service cloud.firestore {
       // shares and profile visits. Paid boosts are set and cleared only by the server or an admin.
       function serverOwnedFeedFields() {
         return ["viewCount", "uniqueViewers", "views", "watchTime", "completedViews", "replayCount",
-          "profileVisits", "profileVisitsFromPost", "shareCount", "forYouScore",
+          "profileVisits", "profileVisitsFromPost", "shareCount", "repostCount", "forYouScore",
           "isFounder", "isAdmin", "isVerified", "verifiedType", "isPublisher",
           "boostLevel", "boostExpiresAt", "uid", "createdAt"];
       }
@@ -1311,7 +1318,8 @@ service cloud.firestore {
           && p.get('viewCount', 0) == 0 && p.get('uniqueViewers', 0) == 0 && p.get('views', 0) == 0
           && p.get('watchTime', 0) == 0 && p.get('completedViews', 0) == 0 && p.get('replayCount', 0) == 0
           && p.get('profileVisits', 0) == 0 && p.get('profileVisitsFromPost', 0) == 0
-          && p.get('shareCount', 0) == 0 && p.get('bookmarkCount', 0) == 0 && p.get('forYouScore', 0) == 0;
+          && p.get('shareCount', 0) == 0 && p.get('repostCount', 0) == 0
+          && p.get('bookmarkCount', 0) == 0 && p.get('forYouScore', 0) == 0;
       }
       function feedChanged() {
         return request.resource.data.diff(resource.data).affectedKeys();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AtSign, Calendar, Eye, Globe, MapPin, Sparkles, Users2 } from "lucide-react";
 import CreatorPostsViewer from "@/components/creator/CreatorPostsViewer";
 import PostGridCard from "@/components/creator/PostGridCard";
@@ -8,9 +8,10 @@ import PublishedWorkCard from "@/components/creator/PublishedWorkCard";
 import FollowListModal from "@/components/social/FollowListModal";
 import { EmptyState, Tabs } from "@/components/ui";
 import { formatBirthday } from "@/lib/birthday";
+import { getRepostsByUser } from "@/lib/creatorFeed";
 import type { CreatorPost, PublishedSeries, UserProfile } from "@/types";
 
-type ProfileTab = "posts" | "works" | "about";
+type ProfileTab = "posts" | "reposts" | "works" | "about";
 
 export interface CreatorProfileTabsProps {
   creator: UserProfile;
@@ -34,6 +35,15 @@ export default function CreatorProfileTabs({
   // Beta feedback: "The post section on user's profile should just be small cards... Tapping one
   // would open the post with a back arrow button top left."
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  // TikTok's Reposts tab: loaded the first time it's opened.
+  const [reposts, setReposts] = useState<CreatorPost[] | null>(null);
+  const [repostViewerIndex, setRepostViewerIndex] = useState<number | null>(null);
+  useEffect(() => {
+    if (tab !== "reposts" || reposts !== null) return;
+    let active = true;
+    void getRepostsByUser(creator.uid).then((list) => active && setReposts(list));
+    return () => { active = false; };
+  }, [tab, reposts, creator.uid]);
   // Beta feedback: "We should be able to see people's followers and their following when we
   // search others profiles" — this tab previously only showed a follower COUNT, with no way to
   // open the list (ProfileClient's own-profile view already had this via the same FollowListModal).
@@ -55,6 +65,7 @@ export default function CreatorProfileTabs({
       <Tabs
         tabs={[
           { label: "Posts", value: "posts" },
+          { label: "Reposts", value: "reposts" },
           { label: "Works", value: "works" },
           { label: "About", value: "about" },
         ]}
@@ -83,6 +94,21 @@ export default function CreatorProfileTabs({
                   <PostGridCard key={post.id} post={post} pinned={pinnedIds.includes(post.id)} onClick={() => setViewerIndex(i)} />
                 ))}
               </div>
+            </div>
+          ))}
+
+        {tab === "reposts" &&
+          (reposts === null ? (
+            <div className="mx-auto grid max-w-2xl grid-cols-3 gap-0.5">
+              {Array.from({ length: 6 }, (_, i) => <div key={i} className="aspect-[3/4] animate-pulse bg-bg3" />)}
+            </div>
+          ) : reposts.length === 0 ? (
+            <EmptyState title="No reposts yet" description={`Posts ${creator.displayName} reposts will show up here.`} />
+          ) : (
+            <div className="mx-auto grid max-w-2xl min-w-0 grid-cols-3 gap-0.5">
+              {reposts.map((post, i) => (
+                <PostGridCard key={post.id} post={post} onClick={() => setRepostViewerIndex(i)} />
+              ))}
             </div>
           ))}
 
@@ -182,6 +208,9 @@ export default function CreatorProfileTabs({
 
       {viewerIndex !== null && (
         <CreatorPostsViewer posts={orderedPosts} startIndex={viewerIndex} onClose={() => setViewerIndex(null)} />
+      )}
+      {repostViewerIndex !== null && reposts && (
+        <CreatorPostsViewer posts={reposts} startIndex={repostViewerIndex} title={`${creator.displayName}'s reposts`} onClose={() => setRepostViewerIndex(null)} />
       )}
 
       <FollowListModal

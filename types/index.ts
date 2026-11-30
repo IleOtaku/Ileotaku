@@ -849,6 +849,7 @@ export enum NotificationType {
    * COMMENT_LIKE (liking a comment, not a post); maps to NotificationCategoryPreferences'
    * `postLike` key, which existed as a Settings toggle before this had a real trigger to gate. */
   POST_LIKE = "POST_LIKE",
+  POST_REPOST = "POST_REPOST",
   COINS_RECEIVED = "COINS_RECEIVED",
   PLATINUM_EXPIRING = "PLATINUM_EXPIRING",
   PLATINUM_EXPIRED = "PLATINUM_EXPIRED",
@@ -1417,6 +1418,8 @@ export interface CreatorPost {
   profileVisitsFromPost?: number;
   /** Times this post was shared (any share sheet option), via trackShare(). */
   shareCount?: number;
+  /** Server-maintained (app/api/feed/repost): how many people reposted this into their followers' feeds. */
+  repostCount?: number;
   /** Times this post was bookmarked (Saved Posts) and still saved — incremented by savePost(),
    * decremented by unsavePost(). Sprint "Polish-2" Part 8. */
   bookmarkCount?: number;

@@ -1071,3 +1071,81 @@ export async function getSavedPosts(uid: string): Promise<SavedPostEntry[]> {
     return [];
   }
 }
+
+/* ---------------------------- Reposts (TikTok-style) ---------------------------- */
+
+/** Someone who reposted a post into their followers' Following feed. */
+export interface RepostedBy {
+  uid: string;
+  displayName: string;
+  handle?: string | null;
+  createdAt: string;
+}
+
+/** Reposts (or un-reposts) a post through the server, which counts each person once. */
+export async function setRepost(postId: string, repost: boolean): Promise<void> {
+  const current = auth.currentUser;
+  if (!current) throw new Error("Sign in to repost.");
+  const token = await current.getIdToken();
+  const response = await fetch("/api/feed/repost", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ postId, repost }),
+  });
+  if (!response.ok) {
+    const data = (await response.json().catch(() => ({}))) as { message?: string };
+    throw new Error(data.message ?? "Couldn't update your repost.");
+  }
+}
+
+/** Ids of the posts `uid` has reposted, newest first (their profile's Reposts tab and share-sheet state). */
+export async function getRepostedIds(uid: string, take = 300): Promise<string[]> {
+  try {
+    const snap = await getDocs(query(collection(db, "users", uid, "reposts"), orderBy("createdAt", "desc"), limit(take)));
+    return snap.docs.map((d) => d.id);
+  } catch {
+    return [];
+  }
+}
+
+/** The posts `uid` has reposted, newest repost first. Deleted or hidden posts drop out. */
+export async function getRepostsByUser(uid: string, take = 60): Promise<CreatorPost[]> {
+  const ids = await getRepostedIds(uid, take);
+  const posts = await Promise.all(ids.map((id) => getPost(id).catch(() => null)));
+  return posts.filter((p): p is CreatorPost => !!p && !p.isDraft);
+}
+
+/** Recent reposts by the people the viewer follows, as posts tagged with who reposted them, for the
+ * Following feed. Reads a handful of recent reposts per followed account (most recently followed first). */
+export async function getFollowingReposts(followingIds: string[], viewerUid?: string): Promise<Array<CreatorPost & { repostedBy: RepostedBy }>> {
+  const people = followingIds.slice(-25);
+  try {
+    const lists = await Promise.all(people.map((uid) =>
+      getDocs(query(collection(db, "users", uid, "reposts"), orderBy("createdAt", "desc"), limit(5)))
+        .then((snap) => snap.docs.map((d) => ({ postId: d.id, ...(d.data() as RepostedBy) })))
+        .catch(() => [] as Array<RepostedBy & { postId: string }>),
+    ));
+    // Newest repost per post wins; never show the viewer's own posts back to them as reposts.
+    const byPost = new Map<string, RepostedBy & { postId: string }>();
+    for (const r of lists.flat().sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))) {
+      if (!byPost.has(r.postId)) byPost.set(r.postId, r);
+    }
+    const entries = [...byPost.values()].slice(0, 30);
+    const posts = await Promise.all(entries.map((r) => getPost(r.postId).catch(() => null)));
+    return posts.flatMap((p, i) => (p && !p.isDraft && p.uid !== viewerUid
+      ? [{ ...p, repostedBy: { uid: entries[i].uid, displayName: entries[i].displayName, handle: entries[i].handle ?? null, createdAt: entries[i].createdAt } }]
+      : []));
+  } catch (error) {
+    await logError(error, { operation: "creatorFeed.getFollowingReposts" });
+    return [];
+  }
+}
+
+/** Whether `uid` has reposted `postId`. */
+export async function hasReposted(uid: string, postId: string): Promise<boolean> {
+  try {
+    return (await getDoc(doc(db, "users", uid, "reposts", postId))).exists();
+  } catch {
+    return false;
+  }
+}

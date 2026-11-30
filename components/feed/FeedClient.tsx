@@ -17,6 +17,7 @@ import { getBlockedUsers } from "@/lib/blocking";
 import { getFeedInterests, recordFeedSignal } from "@/lib/feedPreferences";
 import {
   getFollowingFeed,
+  getFollowingReposts,
   getForYouFeed,
   subscribeToFeed,
   subscribeToSavedPostIds,
@@ -179,13 +180,23 @@ export default function FeedClient() {
       setCursor(null);
       setHasMore(true);
       try {
-        const page: FeedPage =
-          activeTab === "following"
-            ? await getFollowingFeed(followingIds, PAGE_SIZE)
-            : await getForYouFeed(PAGE_SIZE, null, { viewerUid: user?.uid, blockedUids: [...blockedUids] });
+        let page: FeedPage;
+        if (activeTab === "following") {
+          // Posts by people you follow, plus what they recently reposted, newest first.
+          const [own, reposts] = await Promise.all([
+            getFollowingFeed(followingIds, PAGE_SIZE),
+            getFollowingReposts(followingIds, user?.uid),
+          ]);
+          const seen = new Set(own.posts.map((p) => p.id));
+          const at = (p: CreatorPost & { repostedBy?: { createdAt: string } }) => p.repostedBy?.createdAt ?? p.createdAt;
+          const merged = [...own.posts, ...reposts.filter((r) => !seen.has(r.id))].sort((a, b) => (at(a) < at(b) ? 1 : -1));
+          page = { ...own, posts: merged };
+        } else {
+          page = await getForYouFeed(PAGE_SIZE, null, { viewerUid: user?.uid, blockedUids: [...blockedUids] });
+        }
         setPosts(page.posts);
         setCursor(page.lastDoc);
-        setHasMore(page.exhausted !== undefined ? !page.exhausted : page.posts.length === PAGE_SIZE);
+        setHasMore(page.exhausted !== undefined ? !page.exhausted : page.posts.length >= PAGE_SIZE);
       } finally {
         setLoading(false);
       }

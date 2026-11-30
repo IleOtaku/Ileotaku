@@ -22,6 +22,7 @@ import {
   PinOff,
   Play,
   Plus,
+  Repeat2,
   Share2,
   Sparkles,
   Sticker,
@@ -540,6 +541,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const profileHref = getUserProfileUrl({ uid: post.uid, isCreator: true, handle: post.handle });
   const photos = isImage ? (post.attachments ?? []).slice(0, 35) : [];
   const photoCount = photos.length;
+  // Following feed: shown when this slide is here because someone you follow reposted it.
+  const repostedBy = (post as CreatorPost & { repostedBy?: { displayName: string; handle?: string | null } }).repostedBy;
   const soundHref = post.soundId ? `/sound/${encodeURIComponent(post.soundId)}` : null;
   const soundLabel = post.soundTitle || (isVideo ? `original sound - ${post.handle ? `@${post.handle}` : post.displayName}` : "");
   const gradient = brandGradientFor(post.uid + post.id);
@@ -730,6 +733,11 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
+        {repostedBy && (
+          <p className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 font-noto text-[11px] font-semibold text-white backdrop-blur">
+            <Repeat2 className="h-3 w-3" /> {repostedBy.displayName} reposted
+          </p>
+        )}
         <Link href={profileHref} onClick={handleVisitProfile} className="flex min-w-0 items-center gap-1 font-syne text-[15px] font-bold text-white drop-shadow">
           <span className="truncate">{post.handle ? `@${post.handle}` : post.displayName}</span>
           <VerificationBadge user={post} size={14} />

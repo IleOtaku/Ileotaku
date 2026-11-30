@@ -244,6 +244,17 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(updateDoc(cmt("gif"), { media:{ kind:"gif", url:"https://media.tenor.com/other.gif" } }));
     await assertSucceeds(updateDoc(cmt("gif"), { text:"edited" }));
 
+    // Reposts: public to read, written only by the server; clients can't move a post's repost count.
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"users","creator","reposts","honest"), { uid:"creator", postId:"honest", createdAt:"2026-11-30T00:00:00Z" });
+    });
+    await assertSucceeds(getDoc(doc(anon,"users","creator","reposts","honest")));
+    await assertFails(setDoc(doc(creator,"users","creator","reposts","fake"), { uid:"creator", postId:"fake" }));
+    await assertFails(deleteDoc(doc(creator,"users","creator","reposts","honest")));
+    await assertFails(updateDoc(doc(creator,"creatorFeed","honest"), { repostCount: increment(1) }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","fake-reposts"), { ...base, uid:"reader", repostCount: 500 }));
+    await assertFails(setDoc(doc(creator,"creatorFeed","honest","reposts","creator"), { uid:"creator" }));
+
     // Per-viewer engagement records are server-only.
     await assertFails(setDoc(doc(reader,"creatorFeed","honest","engagement","reader"), { viewed: true }));
     await assertFails(getDoc(doc(reader,"creatorFeed","honest","engagement","reader")));

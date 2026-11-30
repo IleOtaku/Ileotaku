@@ -98,7 +98,7 @@ async function series(id, data, chapters) {
   // 100 Purchased Coins bought at ₦4.375 each (the 800-coin pack rate) → ₦437.50 verified cost basis.
   await db.doc("coinWalletControls/reader").set({ pricedPaidCoins: 100, paidCoinCostBasisNGN: 437.5 });
   await user("platinum", "platinum@test.dev", "Kemi Platinum", {
-    handle: "kemiplat", isPlatinum: true, platinumTier: "monthly", platinumUntil: new Date(now.getTime() + 20 * 86400000).toISOString(),
+    handle: "kemiplat", following: ["reader"], isPlatinum: true, platinumTier: "monthly", platinumUntil: new Date(now.getTime() + 20 * 86400000).toISOString(),
   });
   await user("newbie", "newbie@test.dev", "Brand New Reader", { handle: "newbie", hasSeenWelcomeTour: false, onboardingComplete: false, onboardingVersion: 0 });
   await user("creator", "creator@test.dev", "Adaeze Okafor", {
