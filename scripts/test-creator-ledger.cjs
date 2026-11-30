@@ -167,6 +167,7 @@ async function unlockAndTipTests() {
   // 10 coins × ₦4.375 = ₦43.75 → 4375 kobo × 70% = 3062 kobo (floor).
   assert.equal(balance.availableKobo, 3062);
   assert.equal(balance.lifetimeEarnedKobo, 3062);
+  assert.deepEqual(balance.workEarnedKobo, { work1: 3062 }, "each work card shows what that work earned");
   const [entryPath] = h.fake.paths("creatorBalances/creator/ledgerEntries/");
   const entry = h.fake.get(entryPath);
   assert.equal(entry.type, "chapter_unlock");
@@ -188,6 +189,8 @@ async function unlockAndTipTests() {
   assert.equal(h.fake.get("creatorBalances/creator").availableKobo, 3062 + 7437);
   assert.equal(h.fake.get("users/creator").paidCoins, 0, "tips are cash for the creator, never ALSO spendable Purchased Coins");
   assert.equal(h.fake.get("users/reader").paidCoins, 70);
+  assert.deepEqual(h.fake.get("creatorBalances/creator").workEarnedKobo, { work1: 3062 }, "a profile tip belongs to no work");
+  assert.equal(JSON.stringify(h.ledger.readWorkEarnings(h.fake.get("creatorBalances/creator"))), JSON.stringify({ work1: 3062 }));
 
   // Fractional, self and non-creator tips are refused without moving coins.
   assert.equal((await h.tip.POST(post("x", { idToken: "reader", toCreatorId: "creator", coins: 2.5 }))).status, 400);

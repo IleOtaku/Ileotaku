@@ -38,7 +38,7 @@ import { getPendingTransfersFor, respondToOwnershipTransfer } from "@/lib/publis
 import { verificationRequest } from "@/lib/verification";
 import type { CreatorWork, OwnershipTransferRequest } from "@/types";
 import { callApi } from "@/lib/payouts";
-import { formatNGN } from "@/lib/earningsConfig";
+import { MIN_PAYOUT_KOBO, formatKobo, formatNGN } from "@/lib/earningsConfig";
 
 const FEATURE_CHIPS = [
   {
@@ -115,6 +115,7 @@ export default function CreatorDashboardClient() {
   const [transferringWork, setTransferringWork] = useState<CreatorWork | null>(null);
   const [pendingTransfers, setPendingTransfers] = useState<OwnershipTransferRequest[]>([]);
   const [cashEarningsNGN, setCashEarningsNGN] = useState(0);
+  const [workEarnedKobo, setWorkEarnedKobo] = useState<Record<string, number>>({});
 
   // Beta feedback: suspended accounts "cannot upload works or chapters" — every entry point into
   // an upload flow below checks this first instead of ever opening the modal.
@@ -136,9 +137,11 @@ export default function CreatorDashboardClient() {
       setCashEarningsNGN(0);
       return;
     }
-    callApi<{ balance: { lifetimeEarnedKobo: number } }>(user, "/api/creator/earnings")
+    callApi<{ balance: { lifetimeEarnedKobo: number }; workEarnedKobo?: Record<string, number> }>(user, "/api/creator/earnings")
       .then((result) => {
-        if (!cancelled) setCashEarningsNGN((Number(result.balance.lifetimeEarnedKobo) || 0) / 100);
+        if (cancelled) return;
+        setCashEarningsNGN((Number(result.balance.lifetimeEarnedKobo) || 0) / 100);
+        setWorkEarnedKobo(result.workEarnedKobo ?? {});
       })
       .catch(() => {
         if (!cancelled) setCashEarningsNGN(0);
@@ -418,6 +421,7 @@ export default function CreatorDashboardClient() {
                       <WorkCard
                         key={work.id}
                         work={work}
+                        earnedKobo={workEarnedKobo[work.id] ?? 0}
                         onAddChapter={() => openIfNotSuspended(() => router.push("/creator/studio/" + encodeURIComponent(work.id)))}
                         onEditSeries={() => setEditingWork(work)}
                         onDeleteWork={() => setDeletingWork(work)}
@@ -444,11 +448,12 @@ export default function CreatorDashboardClient() {
                   <p className="font-syne text-xs uppercase tracking-[0.2em] text-muted">
                     Total earned
                   </p>
-                  <p className="mt-1 font-cinzel text-3xl text-gold">${totalEarned.toFixed(2)}</p>
+                  <p className="mt-1 font-cinzel text-3xl text-gold">{formatNGN(totalEarned)}</p>
                   <EarningsChart />
                   <p className="mt-6 font-noto text-xs text-muted">
-                    Payouts are calculated monthly and sent within 15 days of month-end via your
-                    preferred payout method.
+                    Earnings are added as readers unlock chapters, tip you or buy your sticker packs, and
+                    from Platinum readers each month. They are paid to your verified bank account once your
+                    balance reaches {formatKobo(MIN_PAYOUT_KOBO)}. See the Payout tab for your balance.
                   </p>
                 </div>
               )}

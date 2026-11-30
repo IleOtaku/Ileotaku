@@ -5,6 +5,7 @@ import { getOptimizedImageUrl } from "@/lib/cloudinary";
 import { getSeriesSubscriberCount } from "@/lib/notifications";
 import { formatTime } from "@/lib/utils";
 import type { CreatorWork } from "@/types";
+import { formatKobo } from "@/lib/earningsConfig";
 
 /** Missing Features sprint, Part 11/12 — subscriber count for this work's "🔔 Notify me"
  * subscriptions, shown alongside its update schedule in the creator dashboard. */
@@ -22,10 +23,10 @@ function SubscriberCount({ workId }: { workId: string }) {
 }
 
 const STATUS_STYLES: Record<CreatorWork["status"], string> = {
-  pending: "bg-gold/15 text-gold2",
-  approved: "bg-plat/15 text-plat2",
-  published: "bg-green/15 text-green2",
-  rejected: "bg-clay/15 text-clay2",
+  pending: "text-gold2",
+  approved: "text-plat2",
+  published: "text-green2",
+  rejected: "text-clay2",
 };
 
 const STATUS_LABELS: Record<CreatorWork["status"], string> = {
@@ -37,6 +38,8 @@ const STATUS_LABELS: Record<CreatorWork["status"], string> = {
 
 export interface WorkCardProps {
   work: CreatorWork;
+  /** What this work has earned from chapter unlocks and tips, from the creator ledger (kobo). */
+  earnedKobo?: number;
   /** Only meaningful once `work.status === "published"` — opens the Add Chapter modal. */
   onAddChapter?: () => void;
   /** Part 12 management actions — every work (regardless of status) can be edited/deleted; view
@@ -55,6 +58,7 @@ export interface WorkCardProps {
  * both absent on a work still pending/rejected/approved since neither applies yet. */
 export default function WorkCard({
   work,
+  earnedKobo = 0,
   onAddChapter,
   onEditSeries,
   onDeleteWork,
@@ -82,7 +86,7 @@ export default function WorkCard({
           </div>
         )}
         <span
-          className={`absolute left-3 top-3 rounded-full px-2.5 py-1 font-syne text-xs font-semibold ${STATUS_STYLES[work.status]}`}
+          className={`absolute left-3 top-3 rounded-full bg-bg/80 px-2.5 py-1 font-syne backdrop-blur text-xs font-semibold ${STATUS_STYLES[work.status]}`}
         >
           {STATUS_LABELS[work.status]}
         </span>
@@ -191,8 +195,8 @@ export default function WorkCard({
         )}
 
         <div className="flex items-center justify-between font-syne text-sm font-semibold">
-          <span className="text-muted">Earnings</span>
-          <span className="text-gold2">${work.earnings.toFixed(2)}</span>
+          <span className="text-muted">Earned (unlocks &amp; tips)</span>
+          <span className="text-gold2">{formatKobo(earnedKobo)}</span>
         </div>
 
         {["published", "pending", "rejected"].includes(work.status) && (

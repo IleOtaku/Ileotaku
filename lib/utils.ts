@@ -45,6 +45,21 @@ export function formatPostTimestamp(date: string | number | Date): string {
   }
 }
 
+/** Short timestamp for a conversation list, where space is tight: "now", "5m", "14:05",
+ * "Yesterday", "Mon", then "3 Nov" (and the year once it isn't this year). */
+export function formatInboxTimestamp(date: string | number | Date, now: Date = new Date()): string {
+  const d = new Date(date);
+  const ms = now.getTime() - d.getTime();
+  if (!Number.isFinite(ms)) return "";
+  if (ms < 60_000) return "now";
+  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m`;
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (d.getTime() >= startOfToday) return format(d, "HH:mm");
+  if (d.getTime() >= startOfToday - 86_400_000) return "Yesterday";
+  if (d.getTime() >= startOfToday - 6 * 86_400_000) return format(d, "EEE");
+  return format(d, d.getFullYear() === now.getFullYear() ? "d MMM" : "d MMM yyyy");
+}
+
 /**
  * Formats a Naira amount with a "~$" USD equivalent alongside it, e.g. `formatDualPrice(1500, 0.99)`
  * -> "₦1,500 (~$0.99)". NGN is ÍléOtaku's real Paystack settlement currency; the USD figure is

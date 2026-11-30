@@ -151,6 +151,9 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   const [bodyLoading, setBodyLoading] = useState(false);
   const [bodyError, setBodyError] = useState(false);
   const [completedSeries, setCompletedSeries] = useState<{ title: string; chapterCount: number; authorId?: string } | null>(null);
+  // Finishing the last chapter is recorded when it opens, but the "all caught up" card waits until
+  // the reader has actually reached the end of it.
+  const [pendingCompletion, setPendingCompletion] = useState<{ chapterId: string; title: string; chapterCount: number; authorId?: string } | null>(null);
 
   const [gate, setGate] = useState<{ status: "checking" | "open" | "locked"; config?: LockConfig }>({
     status: "checking",
@@ -367,6 +370,19 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
     recordChapterCompletion(workId, currentChapter.id, user.uid);
   }, [user, progress, workId, currentChapter]);
 
+  useEffect(() => {
+    if (!pendingCompletion || pendingCompletion.chapterId !== currentChapter?.id) return;
+    const el = contentRef.current;
+    const fitsOnScreen = !!el && el.getBoundingClientRect().height <= window.innerHeight;
+    if (progress < 90 && !fitsOnScreen) return;
+    const timer = window.setTimeout(() => {
+      const { chapterId: _chapterId, ...done } = pendingCompletion;
+      setCompletedSeries(done);
+      setPendingCompletion(null);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [pendingCompletion, progress, currentChapter?.id]);
+
   // ---- Record a read + history + bookmark once the chapter is actually open ----
   useEffect(() => {
     if (!series || !currentChapter || gate.status !== "open") return;
@@ -418,7 +434,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
         if (chapters.length > 0) {
           const { justCompleted } = await recordSeriesChapterProgress(uid, workId, chapterIndex + 1, chapters.length);
           if (justCompleted) {
-            setCompletedSeries({ title: series.title, chapterCount: chapters.length, authorId: series.authorId });
+            setPendingCompletion({ chapterId: currentChapter.id, title: series.title, chapterCount: chapters.length, authorId: series.authorId });
           }
         }
       } catch {

@@ -31,6 +31,10 @@ function applyFields(prev, data, merge) {
         for (const item of value.items) if (!arr.some((x) => JSON.stringify(x) === JSON.stringify(item))) arr.push(clone(item));
         out[key] = arr;
       } else if (kind === "serverTimestamp") out[key] = new Date().toISOString();
+    } else if (merge && value && typeof value === "object" && !Array.isArray(value)) {
+      // Like Firestore, set(..., { merge: true }) merges nested maps field by field.
+      const prevChild = out[key] && typeof out[key] === "object" && !Array.isArray(out[key]) ? out[key] : {};
+      out[key] = applyFields(prevChild, value, true);
     } else {
       out[key] = clone(value);
     }
