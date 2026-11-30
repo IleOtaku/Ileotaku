@@ -1280,12 +1280,63 @@ service cloud.firestore {
     // a public feed/profile (same reasoning `publishedSeries` below already uses), so read is now
     // public — only creating, editing, or deleting a post stays restricted to its own author.
     match /creatorFeed/{postId} {
+      // Feed ranking reads these fields (lib/server/feedRanker.ts), so clients can't forge them:
+      // reach badges come from the author's real account, counters start at zero, and only the
+      // server (Admin SDK, app/api/feed/engage) moves views, watch time, completions, replays,
+      // shares and profile visits. Paid boosts are set and cleared only by the server or an admin.
+      function serverOwnedFeedFields() {
+        return ["viewCount", "uniqueViewers", "views", "watchTime", "completedViews", "replayCount",
+          "profileVisits", "profileVisitsFromPost", "shareCount", "forYouScore",
+          "isFounder", "isAdmin", "isVerified", "verifiedType", "isPublisher",
+          "boostLevel", "boostExpiresAt", "uid", "createdAt"];
+      }
+      function feedBadgesMatchAuthor() {
+        let author = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+        let p = request.resource.data;
+        return p.get('isFounder', false) == author.get('isFounder', false)
+          && p.get('isAdmin', false) == author.get('isAdmin', false)
+          && p.get('isVerified', false) == author.get('isVerified', false)
+          && p.get('verifiedType', null) == author.get('verifiedType', null)
+          && p.get('isPublisher', false) == author.get('isPublisher', false);
+      }
+      function feedCountersStartAtZero() {
+        let p = request.resource.data;
+        return p.get('likes', []).size() == 0 && p.get('commentCount', 0) == 0
+          && p.get('viewCount', 0) == 0 && p.get('uniqueViewers', 0) == 0 && p.get('views', 0) == 0
+          && p.get('watchTime', 0) == 0 && p.get('completedViews', 0) == 0 && p.get('replayCount', 0) == 0
+          && p.get('profileVisits', 0) == 0 && p.get('profileVisitsFromPost', 0) == 0
+          && p.get('shareCount', 0) == 0 && p.get('bookmarkCount', 0) == 0 && p.get('forYouScore', 0) == 0;
+      }
+      function feedChanged() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+      // The caller adds or removes exactly their own like.
+      function ownLikeToggle() {
+        let before = resource.data.get('likes', []);
+        let after = request.resource.data.get('likes', []);
+        return feedChanged().hasOnly(["likes"]) && after is list && (
+          (after.size() == before.size() + 1
+            && after.toSet().difference(before.toSet()) == [request.auth.uid].toSet()
+            && before.toSet().difference(after.toSet()).size() == 0)
+          || (after.size() == before.size() - 1
+            && before.toSet().difference(after.toSet()) == [request.auth.uid].toSet()
+            && after.toSet().difference(before.toSet()).size() == 0));
+      }
+      // A comment or bookmark count moves by exactly one, never below zero.
+      function counterStep(field) {
+        let before = resource.data.get(field, 0);
+        let after = request.resource.data.get(field, 0);
+        return feedChanged().hasOnly([field]) && (after == before + 1 || (before > 0 && after == before - 1));
+      }
+
       allow read: if true;
       allow create: if isSignedIn()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.forYouEligible == computedForYouEligible()
         && request.resource.data.get('boostLevel', 0) == 0
         && request.resource.data.get('boostExpiresAt', null) == null
+        && feedBadgesMatchAuthor()
+        && feedCountersStartAtZero()
         // Premium quality is enforced against the real user document, not a creator-supplied badge.
         && (
           !(request.resource.data.get('imageResolution', '') in ['2k', '4k'])
@@ -1295,68 +1346,33 @@ service cloud.firestore {
         )
         && (request.resource.data.get('type', '') != 'poll'
             || cleanInitialPollOptions(request.resource.data.get('options', [])));
-      // Beyond the post's own author (full edit rights) and an admin (moderation), narrow
-      // any-signed-in-user carve-outs mirror what the client actually writes without its own
-      // uid: liking someone else's post (`likes` — also touching `forYouScore` in the same call,
-      // per likePost()'s recompute-and-write-together shape below, which is why that field joins
-      // this carve-out too; a version of this rule with `forYouScore` left out of ONLY this
-      // branch is what made every non-author like fail with "Missing or insufficient
-      // permissions" — confirmed live from a beta bug report ("Can't like videos") plus 44
-      // matching error-log entries); incrementViewCount()/trackWatchTime()/trackVideoCompleted()/
-      // trackVideoReplay()/trackProfileVisit()/trackShare() bumping a post's engagement counters
-      // plus the forYouScore each recomputes in the same call; and addFeedComment()/
-      // deleteFeedComment() bumping `commentCount` (also alongside forYouScore).
-      allow update: if isSignedIn()
-        // Also check edits: an author cannot publish at 480p and later self-upgrade
-        // its resolution metadata to 4K without having Platinum.
+      allow update: if isSignedIn() && (isAdmin() || (
+        !feedChanged().hasAny(serverOwnedFeedFields())
+        // An author cannot publish at 480p and later self-upgrade to 4K without Platinum.
         && (
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['videoResolution', 'imageResolution'])
+          !feedChanged().hasAny(['videoResolution', 'imageResolution'])
           || (!(request.resource.data.get('videoResolution', '') in ['2k', '4k'])
               && !(request.resource.data.get('imageResolution', '') in ['2k', '4k']))
           || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
               && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isPlatinum', false) == true)
         )
-        // Author edits can never forge a paid boost; the only client-side boost
-        // change permitted is clearing an existing boost on expiry.
-        && (isAdmin()
-          || !request.resource.data.diff(resource.data).affectedKeys().hasAny(["boostLevel", "boostExpiresAt"])
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["boostLevel", "boostExpiresAt", "forYouScore"])
-            && request.resource.data.boostLevel == 0 && request.resource.data.boostExpiresAt == null))
-        // A malformed non-poll draft with fabricated options cannot be converted
-        // into a poll later to bypass the clean-create rule.
+        // A malformed non-poll draft with fabricated options cannot be converted into a poll later.
         && (request.resource.data.get('type', '') != 'poll'
             || resource.data.get('type', '') == 'poll'
             || cleanInitialPollOptions(request.resource.data.get('options', [])))
-        && ((resource.data.uid == request.auth.uid
-             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["options"]))
-          || isAdmin()
-          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["likes", "forYouScore"])
-          // Sprint "Polish-2" Part 8: profileVisitsFromPost (trackProfileVisit's renamed field —
-          // profileVisits kept too, since bumpEngagementCounter's Math.max(0, ...) floor on
-          // savePost/unsavePost's bookmarkCount delta is the only other change to this list) and
-          // bookmarkCount (savePost()/unsavePost()) join the same "any signed-in user, engagement
-          // counters + forYouScore only" carve-out the rest of this list already covers.
-          || request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(["viewCount", "watchTime", "forYouScore", "completedViews", "replayCount",
-                "profileVisits", "profileVisitsFromPost", "shareCount", "commentCount", "bookmarkCount"])
-          // Beta feedback / error log: expireBoosts() sweeps EVERY expired boost across the whole
-          // feed from whichever client's feed page happens to load next — almost never the
-          // boosted post's own author, and never an admin — so it had no matching branch here at
-          // all and failed outright ("Missing or insufficient permissions", 6+ occurrences).
-          // Scoped narrowly to only the reset it ever performs (never lets a caller set an
-          // arbitrary boostLevel/boostExpiresAt, only clear them alongside the score recompute).
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["boostLevel", "boostExpiresAt", "forYouScore"])
-            && request.resource.data.boostLevel == 0
-            && request.resource.data.boostExpiresAt == null)
-          // Poll votes use the authenticated server Admin SDK only; even post authors
-          // cannot rewrite voter lists or totals directly.
-          // Missing Features sprint, Part 13 — featureFanArt() sets isFeaturedFanArt, but only
-          // the TAGGED SERIES' own author may do it (not just any signed-in user, unlike the
-          // engagement carve-outs above) — a get() on the series this fan art is tagged to.
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["isFeaturedFanArt"])
+        && (
+          // The author edits their own post, but not its likes, counts, poll votes or featured flag.
+          (resource.data.uid == request.auth.uid
+            && !feedChanged().hasAny(["options", "likes", "commentCount", "bookmarkCount", "isFeaturedFanArt"]))
+          || ownLikeToggle()
+          || counterStep("commentCount")
+          || counterStep("bookmarkCount")
+          // Only the tagged series' own author may feature fan art.
+          || (feedChanged().hasOnly(["isFeaturedFanArt"])
             && resource.data.taggedSeriesId != null
             && exists(/databases/$(database)/documents/publishedSeries/$(resource.data.taggedSeriesId))
-            && get(/databases/$(database)/documents/publishedSeries/$(resource.data.taggedSeriesId)).data.authorId == request.auth.uid));
+            && get(/databases/$(database)/documents/publishedSeries/$(resource.data.taggedSeriesId)).data.authorId == request.auth.uid)
+        )));
       allow delete: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
 
       // ---------------------------- feed post comments ----------------------------
@@ -1375,7 +1391,9 @@ service cloud.firestore {
         allow update: if isSignedIn()
           && (resource.data.uid == request.auth.uid
             || isAdmin()
-            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["likes"])
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["likes"])
+                && request.resource.data.likes.toSet().difference(resource.data.get('likes', []).toSet()).union(
+                     resource.data.get('likes', []).toSet().difference(request.resource.data.likes.toSet())) == [request.auth.uid].toSet())
             || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["isDeleted", "deletedAt", "text"])
                 && get(/databases/$(database)/documents/creatorFeed/$(postId)).data.uid == request.auth.uid));
         allow delete: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());

@@ -16,7 +16,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { getBlockedUsers } from "@/lib/blocking";
 import { getFeedInterests, recordFeedSignal } from "@/lib/feedPreferences";
 import {
-  expireBoosts,
   getFollowingFeed,
   getForYouFeed,
   subscribeToFeed,
@@ -27,7 +26,6 @@ import { getFollowedTags } from "@/lib/tags";
 import { getPublishedSeries } from "@/lib/publishedSeries";
 import type { CreatorPost } from "@/types";
 import type { DocumentData, QueryDocumentSnapshot } from "firebase/firestore";
-import { viewerSees } from "@/lib/feedAlgorithm";
 
 type FeedTab = "forYou" | "following";
 type FeedFilter = "all" | "hasSound" | "hasVideo" | "africanBeats" | "noSound";
@@ -154,10 +152,6 @@ export default function FeedClient() {
     return subscribeToSavedPostIds(user.uid, setSavedIds);
   }, [user]);
 
-  useEffect(() => {
-    if (user) expireBoosts();
-  }, [user]);
-
   const visiblePosts = useMemo(() => {
     const unblocked = posts.filter((p) => !blockedUids.has(p.uid) && !dismissedPostIds.has(p.id));
     switch (feedFilter) {
@@ -185,7 +179,7 @@ export default function FeedClient() {
         const page: FeedPage =
           activeTab === "following"
             ? await getFollowingFeed(followingIds, PAGE_SIZE)
-            : await getForYouFeed(PAGE_SIZE, null, { followingIds, viewerUid: user?.uid, followedTags });
+            : await getForYouFeed(PAGE_SIZE, null, { viewerUid: user?.uid, blockedUids: [...blockedUids] });
         setPosts(page.posts);
         setCursor(page.lastDoc);
         setHasMore(page.exhausted !== undefined ? !page.exhausted : page.posts.length === PAGE_SIZE);
@@ -213,9 +207,9 @@ export default function FeedClient() {
           const fresh = latest.filter((p) => {
             if (knownIds.has(p.id) || pendingIds.has(p.id)) return false;
             if (blockedUids.has(p.uid)) return false;
+            // Only offer what For You would certainly show: the viewer's own posts and people they follow.
             if (tab === "following") return followingIds.includes(p.uid);
-            // Same rules as getForYouFeed, so the pill never offers a post this feed would hide.
-            return p.forYouEligible !== false && viewerSees(p, user?.uid, followingIds.includes(p.uid));
+            return p.forYouEligible !== false && (p.uid === user?.uid || followingIds.includes(p.uid));
           });
           if (fresh.length === 0) return prevPending;
           return [...fresh, ...prevPending];
@@ -237,13 +231,13 @@ export default function FeedClient() {
   }
 
   async function loadMore() {
-    if (loadingMore || !hasMore || !cursor) return;
+    if (loadingMore || !hasMore || (tab === "following" && !cursor)) return;
     setLoadingMore(true);
     try {
       const page =
         tab === "following"
           ? await getFollowingFeed(followingIds, PAGE_SIZE, cursor)
-          : await getForYouFeed(PAGE_SIZE, cursor, { followingIds, viewerUid: user?.uid, followedTags });
+          : await getForYouFeed(PAGE_SIZE, null, { viewerUid: user?.uid, blockedUids: [...blockedUids], excludeIds: posts.map((p) => p.id) });
       setPosts((prev) => {
         const knownIds = new Set(prev.map((p) => p.id));
         return [...prev, ...page.posts.filter((p) => !knownIds.has(p.id))];

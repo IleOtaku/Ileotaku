@@ -48,8 +48,8 @@ assert.match(search,/encodeURIComponent\(post\.id\)/);
 assert.match(search,/feed-search-input/);
 assert.match(preferences,/localStorage\.setItem/);
 assert.match(preferences,/hiddenPostIds/);
-assert.match(read("lib/forYouScore.ts"),/interestTags/);
-assert.match(read("lib/feedAlgorithm.ts"),/0\.045/);
+// Ranking moved to the server; its behaviour is tested in scripts/test-feed-ranker.cjs.
+assert.match(read("lib/server/feedRanker.ts"),/interestTags/);
 assert.match(picker,/sourceTooSmall/);
 assert.match(picker,/premium && !isPlatinum/);
 assert.match(rules,/request\.resource\.data\.get\('videoResolution', ''\) in \['2k', '4k'\]/);

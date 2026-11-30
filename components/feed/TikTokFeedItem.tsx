@@ -563,35 +563,35 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
 
         {/* ---------------------------- Right action stack ---------------------------- */}
         <div className="flex shrink-0 flex-col items-center gap-2.5 sm:gap-3" onClick={(e) => e.stopPropagation()}>
-          <button type="button" onClick={handleLike} disabled={!user} className="flex flex-col items-center gap-1">
+          <button type="button" onClick={handleLike} disabled={!user} aria-label={liked ? "Unlike" : "Like"} aria-pressed={liked} className="flex flex-col items-center gap-1">
             <span className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-black/75 sm:h-11 sm:w-11 ${liked ? "text-clay" : "text-white"}`}>
               <Heart className={`h-6 w-6 ${liked ? "fill-clay" : ""}`} />
             </span>
             <span className="font-syne text-[11px] font-semibold text-white drop-shadow">{likes.length}</span>
           </button>
 
-          <button type="button" onClick={() => setCommentsOpen(true)} className="flex flex-col items-center gap-1">
+          <button type="button" onClick={() => setCommentsOpen(true)} aria-label="Comments" className="flex flex-col items-center gap-1">
             <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-black/75 sm:h-11 sm:w-11">
               <MessageCircle className="h-6 w-6" />
             </span>
             <span className="font-syne text-[11px] font-semibold text-white drop-shadow">{post.commentCount}</span>
           </button>
 
-          <button type="button" onClick={() => setShareOpen(true)} className="flex flex-col items-center gap-1">
+          <button type="button" onClick={() => setShareOpen(true)} aria-label="Share" className="flex flex-col items-center gap-1">
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur">
               <Share2 className="h-6 w-6" />
             </span>
             <span className="font-syne text-[11px] font-semibold text-white drop-shadow">{post.shareCount ?? 0}</span>
           </button>
 
-          <button type="button" onClick={handleToggleSave} disabled={savingBookmark} className="flex flex-col items-center gap-1">
+          <button type="button" onClick={handleToggleSave} disabled={savingBookmark} aria-label={saved ? "Remove from saved" : "Save"} className="flex flex-col items-center gap-1">
             <span className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-black/75 sm:h-11 sm:w-11 ${saved ? "text-gold" : "text-white"}`}>
               <Bookmark className={`h-6 w-6 ${saved ? "fill-gold" : ""}`} />
             </span>
           </button>
 
           {!isOwnPost && (
-            <button type="button" onClick={() => setTipOpen(true)} disabled={!user} className="flex flex-col items-center gap-1">
+            <button type="button" onClick={() => setTipOpen(true)} disabled={!user} aria-label="Tip the creator" className="flex flex-col items-center gap-1">
               <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur">
                 <Coins className="h-6 w-6" />
               </span>
