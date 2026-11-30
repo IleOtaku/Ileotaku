@@ -103,6 +103,8 @@ export default function ReaderClient() {
   // ReaderPages; drives the between-chapters ad/auto-advance card once it hits 95%.
   const [pageProgress, setPageProgress] = useState(0);
   const [completedSeries, setCompletedSeries] = useState<{ workId: string; title: string; chapterCount: number; authorId?: string } | null>(null);
+  // Shown once the reader reaches the end of the last chapter, not the moment it opens.
+  const [pendingCompletion, setPendingCompletion] = useState<{ chapterId: string; workId: string; title: string; chapterCount: number; authorId?: string } | null>(null);
 
   const [mode, setMode] = useState<ReadingMode>("scroll");
   const [hdEnabled, setHdEnabled] = useState(false);
@@ -328,7 +330,7 @@ export default function ReaderClient() {
           const workId = detail.id ?? selectedId ?? "";
           const { justCompleted } = await recordSeriesChapterProgress(uid, workId, chapterIndex + 1, chapters.length);
           if (justCompleted) {
-            setCompletedSeries({ workId, title: detail.title, chapterCount: chapters.length, authorId: detail.authorId });
+            setPendingCompletion({ chapterId: currentChapter.id, workId, title: detail.title, chapterCount: chapters.length, authorId: detail.authorId });
           }
         }
       } catch {
@@ -336,6 +338,16 @@ export default function ReaderClient() {
       }
     })();
   }, [user, detail, currentChapter, pagesLoading, pages.length, chapterIndex, chapters.length, selectedId, isCreatorSource]);
+
+  useEffect(() => {
+    if (!pendingCompletion || pendingCompletion.chapterId !== currentChapter?.id || pageProgress < 90) return;
+    const timer = window.setTimeout(() => {
+      const { chapterId: _chapterId, ...done } = pendingCompletion;
+      setCompletedSeries(done);
+      setPendingCompletion(null);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [pendingCompletion, pageProgress, currentChapter?.id]);
 
   // ---- Pages: load whenever the active chapter changes ----
   useEffect(() => {

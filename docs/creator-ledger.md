@@ -41,7 +41,7 @@ The numbers live in `lib/earningsConfig.ts` (`CREATOR_SHARE_BPS`). The Creator A
 
 | Collection | Written by | Purpose |
 |---|---|---|
-| `creatorBalances/{uid}` | server | `availableKobo`, `reservedKobo`, `lifetimeEarnedKobo`, `lifetimePaidOutKobo` |
+| `creatorBalances/{uid}` | server | `availableKobo`, `reservedKobo`, `lifetimeEarnedKobo`, `lifetimePaidOutKobo`, and `workEarnedKobo.{workId}` (unlocks and tips per work, shown on each work card; counted from entries posted after it was added, and Platinum shares are not split by work) |
 | `creatorBalances/{uid}/ledgerEntries/{id}` | server, append-only | Every earning, payout, return and adjustment |
 | `payoutRuns/{runId}` | server | Frozen run: lines, holds, totals, Paystack state |
 | `payoutTransfers/{reference}` | server | Reference → run lookup for webhooks |

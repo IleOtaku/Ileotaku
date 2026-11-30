@@ -89,9 +89,30 @@ function entryDocument(input: LedgerEntryInput, now: string) {
   };
 }
 
+/** Earning types that belong to one work, so each work card can show what it has earned. */
+const WORK_ATTRIBUTED_TYPES = new Set<LedgerEntryType>(["chapter_unlock", "tip", "clawback"]);
+
+function workEarnedPatch(input: LedgerEntryInput) {
+  const workId = input.refs?.workId;
+  if (!WORK_ATTRIBUTED_TYPES.has(input.type) || typeof workId !== "string" || !/^[A-Za-z0-9_-]{1,160}$/.test(workId)) return {};
+  return { workEarnedKobo: { [workId]: FieldValue.increment(input.amountKobo) } };
+}
+
+/** What each work has earned the creator from unlocks and tips (net of clawbacks), in kobo.
+ * Platinum pool shares are per creator per month and aren't split by work. */
+export function readWorkEarnings(data: Record<string, unknown> | undefined): Record<string, number> {
+  const raw = data?.workEarnedKobo;
+  const out: Record<string, number> = {};
+  if (raw && typeof raw === "object") {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) if (typeof v === "number" && Number.isSafeInteger(v)) out[k] = v;
+  }
+  return out;
+}
+
 function balancePatch(uid: string, input: LedgerEntryInput, now: string) {
   const d = balanceDeltas(input.type, input.amountKobo);
   return {
+    ...workEarnedPatch(input),
     uid,
     availableKobo: FieldValue.increment(d.availableKobo),
     reservedKobo: FieldValue.increment(d.reservedKobo),

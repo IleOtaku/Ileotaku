@@ -27,6 +27,7 @@ import { getFollowedTags } from "@/lib/tags";
 import { getPublishedSeries } from "@/lib/publishedSeries";
 import type { CreatorPost } from "@/types";
 import type { DocumentData, QueryDocumentSnapshot } from "firebase/firestore";
+import { viewerSees } from "@/lib/feedAlgorithm";
 
 type FeedTab = "forYou" | "following";
 type FeedFilter = "all" | "hasSound" | "hasVideo" | "africanBeats" | "noSound";
@@ -213,7 +214,8 @@ export default function FeedClient() {
             if (knownIds.has(p.id) || pendingIds.has(p.id)) return false;
             if (blockedUids.has(p.uid)) return false;
             if (tab === "following") return followingIds.includes(p.uid);
-            return true;
+            // Same rules as getForYouFeed, so the pill never offers a post this feed would hide.
+            return p.forYouEligible !== false && viewerSees(p, user?.uid, followingIds.includes(p.uid));
           });
           if (fresh.length === 0) return prevPending;
           return [...fresh, ...prevPending];
@@ -223,7 +225,7 @@ export default function FeedClient() {
     }, PAGE_SIZE);
     return unsub;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, authLoading, followingKey, blockedUids]);
+  }, [tab, authLoading, followingKey, blockedUids, user?.uid]);
 
   function showPendingPosts() {
     setPosts((current) => {

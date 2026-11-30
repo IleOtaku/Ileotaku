@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { MIN_PAYOUT_KOBO, isValidPeriod, periodKeyOf } from "@/lib/earningsConfig";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { CREATOR_BALANCES, LEDGER_ENTRIES, readBalance } from "@/lib/server/creatorLedger";
+import { CREATOR_BALANCES, LEDGER_ENTRIES, readBalance, readWorkEarnings } from "@/lib/server/creatorLedger";
 import { bankHoldReason, payoutsEnabled } from "@/lib/server/payoutRuns";
 import { PLATINUM_READ_RECEIPTS } from "@/lib/server/platinumPool";
 
@@ -49,6 +49,7 @@ export async function GET(request: Request) {
       success: true,
       period,
       balance: readBalance(caller.uid, balanceSnap.data()),
+      workEarnedKobo: readWorkEarnings(balanceSnap.data()),
       summary,
       platinumReads: platinumReads.data().count,
       recentEntries: recentEntries.docs.map((d) => ({ id: d.id, ...d.data() })),

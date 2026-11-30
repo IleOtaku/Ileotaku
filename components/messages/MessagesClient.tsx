@@ -112,7 +112,7 @@ import { subscribeToUserStatus, type OnlineStatus } from "@/lib/onlineStatus";
 import { subscribeToStories } from "@/lib/stories";
 import type { TenorGif } from "@/lib/tenor";
 import SpotifyMiniPlayer from "@/components/spotify/SpotifyMiniPlayer";
-import { contrastTextColor, formatExactTime, formatPostTimestamp, formatTime, initials, stringToColor, truncate } from "@/lib/utils";
+import { contrastTextColor, formatExactTime, formatInboxTimestamp, formatTime, initials, stringToColor, truncate } from "@/lib/utils";
 import type { Conversation, DMMessage, GroupCall, MessageReplyTo, UserProfile } from "@/types";
 
 const MAX_TEXTAREA_HEIGHT = 112; // ~4 lines at this input's font/line-height + padding
@@ -1737,7 +1737,7 @@ export default function MessagesClient() {
                 <button
                   type="button"
                   onClick={() => setSelectedId(c.id)}
-                  className={`flex w-full min-w-0 items-center gap-3 rounded-2xl border border-transparent py-3 pl-3 pr-10 text-left transition-[background-color,border-color,box-shadow] hover:border-gold/10 hover:bg-gold/5 ${
+                  className={`flex w-full min-w-0 items-center gap-3 rounded-2xl border border-transparent py-3 pl-3 pr-[4.75rem] text-left transition-[background-color,border-color,box-shadow] hover:border-gold/10 hover:bg-gold/5 ${
                     selectedId === c.id ? "border-gold/25 bg-gradient-to-r from-clay/20 via-gold/10 to-bg2/30 shadow-[inset_3px_0_0_#c4622d,0_5px_20px_rgba(0,0,0,.14)]" : ""
                   }`}
                 >
@@ -1782,7 +1782,7 @@ export default function MessagesClient() {
                         {!isGroup && <BirthdayBadge birthday={otherParticipantProfiles.get(other)?.birthday} size={12} />}
                       </span>
                       <span className="shrink-0 font-noto text-[10px] text-muted">
-                        {formatPostTimestamp(c.lastMessageAt)}
+                        {formatInboxTimestamp(c.lastMessageAt)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
@@ -2245,7 +2245,7 @@ export default function MessagesClient() {
                 )}
                 <div
                   ref={messagesContainerRef}
-                  className="relative h-full min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-2 py-4 sm:px-4"
+                  className="relative h-full min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4 sm:px-4"
                 >
                 {/* Beta feedback: a birthday feature — "If you open a DM with someone on their
                     birthday: show a subtle banner at top of chat." Uses the nickname-aware
