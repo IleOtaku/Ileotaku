@@ -514,6 +514,7 @@ export default function ReaderClient() {
               chapterKey={currentChapter?.id ?? "none"}
               hdEnabled={hdEnabled}
               onProgressChange={setPageProgress}
+              onBrowse={() => setBrowseSheetOpen(true)}
             />
           )}
 

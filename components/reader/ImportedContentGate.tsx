@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Coins, Loader2, Lock, Sparkles } from "lucide-react";
 import {
@@ -13,6 +14,7 @@ import {
 import { proxyImg } from "@/lib/manga-api";
 import { getCoinBalances } from "@/lib/coinBalances";
 import type { UserProfile } from "@/types";
+import { loginHref } from "@/lib/authRedirect";
 
 export interface ImportedContentGateProps {
   mangaId: string;
@@ -154,6 +156,7 @@ function CoinGate({
   onUnlock: () => Promise<{ success: boolean; message?: string }>;
   children: ReactNode;
 }) {
+  const pathname = usePathname();
   const [unlocking, setUnlocking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
@@ -210,7 +213,7 @@ function CoinGate({
               )}
 
               {!signedIn ? (
-                <Link href="/auth/login" className="btn-primary w-full justify-center">Sign in to unlock</Link>
+                <Link href={loginHref(pathname)} className="btn-primary w-full justify-center">Sign in to unlock</Link>
               ) : short ? (
                 <div className="flex w-full flex-col items-center gap-2 rounded-xl border border-clay/40 bg-clay/10 p-3">
                   <p className="font-noto text-xs font-semibold text-clay2">

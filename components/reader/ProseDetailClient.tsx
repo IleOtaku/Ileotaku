@@ -29,6 +29,7 @@ import {
   subscribeToSeriesChapters,
 } from "@/lib/publishedSeries";
 import type { PublishedChapter, PublishedSeries } from "@/types";
+import ExpandableText from "@/components/ui/ExpandableText";
 
 export interface ProseDetailClientProps {
   workId: string;
@@ -221,11 +222,11 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
 
   return (
     <div>
-      <div className="relative h-72 w-full overflow-hidden sm:h-96">
+      <div className="relative h-40 w-full overflow-hidden sm:h-96">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={getOptimizedImageUrl(series.coverImage, 1200)} alt="" aria-hidden="true" className="h-full w-full scale-105 object-cover object-center opacity-70 blur-[2px]" />
         <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/75 to-bg/10" />
-        <div className="absolute inset-x-0 top-8 mx-auto max-w-6xl px-5 sm:top-14 sm:px-6">
+        <div className="absolute inset-x-0 top-14 mx-auto hidden max-w-6xl px-6 sm:block">
           <p className="mb-2 font-syne text-[11px] uppercase tracking-[0.25em] text-gold">ÍléOtaku · {series.isClassic ? "The Classics" : "Original Stories"}</p>
           <h2 className="max-w-3xl break-words font-cinzel text-2xl font-bold leading-tight text-ivory drop-shadow-[0_3px_8px_rgba(0,0,0,0.95)] sm:text-4xl" data-testid="story-backdrop-title">{series.title}</h2>
           {series.authorName && <p className="mt-2 font-noto text-sm text-ivory/85 drop-shadow-[0_2px_5px_black]">by {series.authorName}</p>}
@@ -233,20 +234,20 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
       </div>
 
       <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
-        <div className="-mt-24 flex flex-col gap-6 sm:-mt-32 sm:flex-row">
-          <div className="relative z-10 mx-auto w-40 shrink-0 overflow-hidden rounded-xl border-4 border-bg bg-bg2 shadow-2xl sm:mx-0 sm:w-52">
+        <div className="-mt-28 flex flex-col gap-5 sm:-mt-32 sm:flex-row sm:gap-6">
+          <div className="relative z-10 mx-auto w-36 shrink-0 overflow-hidden rounded-xl border-4 border-bg bg-bg2 shadow-2xl sm:mx-0 sm:w-52">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={getOptimizedImageUrl(series.coverImage, 600)} alt={series.title} className="aspect-[2/3] h-auto w-full object-contain" />
           </div>
 
-          <div className="flex-1 pt-2 sm:pt-8">
+          <div className="relative z-10 flex-1 pt-2 sm:pt-8">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-cinzel text-2xl text-gold sm:text-3xl">{series.title}</h1>
+              <h1 className="font-cinzel text-2xl text-gold sm:sr-only">{series.title}</h1>
               <span className="badge-plat inline-flex items-center gap-1 whitespace-nowrap">
                 <Sparkles className="h-3.5 w-3.5" /> {series.isClassic ? "📚 Classic" : "African Original 🌍"}
               </span>
             </div>
-            {series.authorName && <p className="mt-1 font-noto text-sm text-muted">by {series.authorName}</p>}
+            {series.authorName && <p className="mt-1 font-noto text-sm text-muted sm:hidden">by {series.authorName}</p>}
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-bg3 px-2.5 py-1 font-noto text-xs text-muted">Prose</span>
@@ -266,6 +267,13 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
               </div>
             )}
 
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Link href={`/story/${workId}/read/${chapters[0]?.chapterNumber ?? 1}`} className="btn-primary">
+                Start Reading
+              </Link>
+              <AddToLibraryButton mangaId={workId} />
+              <ReportButton targetType="series" targetId={workId} compact />
+            </div>
             {series.isClassic && <p className="mt-3 font-noto text-xs font-semibold text-gold">Public domain text · Free forever</p>}
             <HeaderRatingRow seriesId={workId} />
 
@@ -280,14 +288,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
             )}
 
             {series.description && (
-              <details className="group mt-4 max-w-2xl">
-                <p className="font-noto text-sm leading-relaxed text-muted line-clamp-4 group-open:hidden">{series.description}</p>
-                <p className="hidden font-noto text-sm leading-relaxed text-muted group-open:block">{series.description}</p>
-                <summary className="mt-2 inline-block cursor-pointer font-noto text-xs font-semibold text-gold [&::-webkit-details-marker]:hidden">
-                  <span className="group-open:hidden">Read more</span>
-                  <span className="hidden group-open:inline">Show less</span>
-                </summary>
-              </details>
+              <ExpandableText text={series.description} />
             )}
 
             <LiveStatsStrip workId={workId} initialReads={series.totalReads} initialChapterCount={series.chapterCount} />
@@ -297,13 +298,6 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
               </p>
             )}
 
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <Link href={`/story/${workId}/read/${chapters[0]?.chapterNumber ?? 1}`} className="btn-primary">
-                Start Reading
-              </Link>
-              <AddToLibraryButton mangaId={workId} />
-              <ReportButton targetType="series" targetId={workId} compact />
-            </div>
           </div>
         </div>
 

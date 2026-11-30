@@ -56,7 +56,7 @@ async function user(uid, email, displayName, extra = {}) {
     favorites: [], following: [], followers: [], isCreator: false, isAdmin: false, isPlatinum: false,
     referralStats: { referred: [], totalCoins: 0 }, birthYear: 1995, isAdult: true,
     createdAt: iso(60), updatedAt: iso(), lastActiveAt: iso(),
-    hasSeenWelcomeTour: true, onboardingComplete: true,
+    hasSeenWelcomeTour: true, onboardingComplete: true, onboardingVersion: 1,
     ...extra,
   });
 }
@@ -83,13 +83,13 @@ async function series(id, data, chapters) {
 (async () => {
   const { covers, pages } = await makeImages();
 
-  await user("reader", "reader@test.dev", "Tolu Reader", { handle: "tolureader", coins: 120, paidCoins: 100, bonusCoins: 20 });
+  await user("reader", "reader@test.dev", "Tolu Reader", { handle: "tolureader", coins: 100, paidCoins: 100, bonusCoins: 0 });
   // 100 Purchased Coins bought at ₦4.375 each (the 800-coin pack rate) → ₦437.50 verified cost basis.
   await db.doc("coinWalletControls/reader").set({ pricedPaidCoins: 100, paidCoinCostBasisNGN: 437.5 });
   await user("platinum", "platinum@test.dev", "Kemi Platinum", {
     handle: "kemiplat", isPlatinum: true, platinumTier: "monthly", platinumUntil: new Date(now.getTime() + 20 * 86400000).toISOString(),
   });
-  await user("newbie", "newbie@test.dev", "Brand New Reader", { handle: "newbie", hasSeenWelcomeTour: false, onboardingComplete: false });
+  await user("newbie", "newbie@test.dev", "Brand New Reader", { handle: "newbie", hasSeenWelcomeTour: false, onboardingComplete: false, onboardingVersion: 0 });
   await user("creator", "creator@test.dev", "Adaeze Okafor", {
     handle: "adaeze", isCreator: true, role: "creator", isVerified: true, verifiedType: "creator", followers: ["reader", "platinum"],
     bio: "Lagos-born storyteller. Afrofuturist noir.",

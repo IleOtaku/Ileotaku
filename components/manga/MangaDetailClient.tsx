@@ -26,6 +26,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { subscribeToCommentsCount, subscribeToRatings } from "@/lib/firestore";
 import { getMangaDetail, getMangaList, proxyImg, type MangaDetailResponse } from "@/lib/manga-api";
 import { subscribeToSeriesChapters } from "@/lib/publishedSeries";
+import ExpandableText from "@/components/ui/ExpandableText";
 
 /** Small live star-and-average row shown right under the title — the same average RatingWidget
  * computes further down the page, subscribed independently here since this row renders well
@@ -250,7 +251,7 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
 
       <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
         <div className="-mt-24 flex flex-col gap-6 sm:-mt-32 sm:flex-row">
-          <div className="mx-auto -mt-8 w-40 shrink-0 overflow-hidden rounded-xl border-4 border-bg shadow-2xl sm:mx-0 sm:mt-0 sm:w-52">
+          <div className="relative z-10 mx-auto -mt-8 w-40 shrink-0 overflow-hidden rounded-xl border-4 border-bg shadow-2xl sm:mx-0 sm:mt-0 sm:w-52">
             {/* Above-the-fold poster — deliberately not lazy. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -260,7 +261,7 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
             />
           </div>
 
-          <div className="flex-1 pt-2 sm:pt-8">
+          <div className="relative z-10 flex-1 pt-2 sm:pt-8">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-cinzel text-2xl text-text sm:text-3xl">{detail.title}</h1>
               {isCreatorWork && !isOpenLicensed && (
@@ -322,18 +323,7 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
             )}
 
             {detail.description && (
-              <details className="group mt-4 max-w-2xl">
-                <p className="font-noto text-sm leading-relaxed text-muted line-clamp-4 group-open:hidden">
-                  {detail.description}
-                </p>
-                <p className="hidden font-noto text-sm leading-relaxed text-muted group-open:block">
-                  {detail.description}
-                </p>
-                <summary className="mt-2 inline-block cursor-pointer font-noto text-xs font-semibold text-gold [&::-webkit-details-marker]:hidden">
-                  <span className="group-open:hidden">{ui("Read more")}</span>
-                  <span className="hidden group-open:inline">{ui("Show less")}</span>
-                </summary>
-              </details>
+              <ExpandableText text={detail.description} moreLabel={ui("Read more")} lessLabel={ui("Show less")} />
             )}
 
             <LiveStatsStrip workId={id} />

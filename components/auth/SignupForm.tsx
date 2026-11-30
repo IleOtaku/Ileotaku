@@ -12,6 +12,7 @@ import { HandleTakenError, isValidHandleFormat } from "@/lib/handles";
 import { getUserProfile } from "@/lib/firestore";
 import { redeemPendingReferral, ensureReferralCode } from "@/lib/referrals";
 import SocialButtons from "./SocialButtons";
+import { nextPathFromLocation } from "@/lib/authRedirect";
 
 const CURRENT_YEAR = new Date().getFullYear();
 const BIRTH_YEARS = Array.from({ length: 100 }, (_, i) => CURRENT_YEAR - 13 - i);
@@ -76,11 +77,11 @@ export default function SignupForm() {
       // once. Failed settlements retain the referral for retry after sign-in.
       await ensureReferralCode(cred.user.uid).catch(() => {});
       await redeemPendingReferral(cred.user.uid).catch((error) => {
-        toast.error(error instanceof Error ? error.message : "Referral reward is pending. You can retry after sign-in.");
+        toast.error(error instanceof Error ? error.message : "We couldn't record who invited you. It will retry next time you sign in.");
       });
 
       setSuccess(true);
-      setTimeout(() => router.push("/reader"), 1800);
+      setTimeout(() => router.push(nextPathFromLocation()), 1800);
     } catch (err) {
       toast.error(err instanceof HandleTakenError ? "That username is already taken. Please try another." : friendlyError(err));
     } finally {
@@ -113,6 +114,7 @@ export default function SignupForm() {
       <div className="mb-8 grid grid-cols-2 rounded-full border border-muted2 bg-bg3 p-1">
         <Link
           href="/auth/signup"
+          onClick={(e) => { e.preventDefault(); router.push(`/auth/signup${window.location.search}`); }}
           className={`rounded-full py-2 text-center font-syne text-sm font-semibold transition-colors ${
             pathname === "/auth/signup" ? "bg-clay text-ivory" : "text-muted hover:text-text"
           }`}
@@ -121,6 +123,7 @@ export default function SignupForm() {
         </Link>
         <Link
           href="/auth/login"
+          onClick={(e) => { e.preventDefault(); router.push(`/auth/login${window.location.search}`); }}
           className={`rounded-full py-2 text-center font-syne text-sm font-semibold transition-colors ${
             pathname === "/auth/login" ? "bg-clay text-ivory" : "text-muted hover:text-text"
           }`}
