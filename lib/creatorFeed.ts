@@ -1121,11 +1121,14 @@ export async function getRepostsByUser(uid: string, take = 60): Promise<CreatorP
 
 /** Recent reposts by the people the viewer follows, as posts tagged with who reposted them, for the
  * Following feed. Reads a handful of recent reposts per followed account (most recently followed first). */
-export async function getFollowingReposts(followingIds: string[], viewerUid?: string): Promise<Array<CreatorPost & { repostedBy: RepostedBy }>> {
+export async function getFollowingReposts(followingIds: string[], viewerUid?: string, before?: string): Promise<Array<CreatorPost & { repostedBy: RepostedBy }>> {
   const people = followingIds.slice(-25);
   try {
+    // `before`: only reposts older than this (the next page down the Following feed).
     const lists = await Promise.all(people.map((uid) =>
-      getDocs(query(collection(db, "users", uid, "reposts"), orderBy("createdAt", "desc"), limit(5)))
+      getDocs(before
+        ? query(collection(db, "users", uid, "reposts"), where("createdAt", "<", before), orderBy("createdAt", "desc"), limit(5))
+        : query(collection(db, "users", uid, "reposts"), orderBy("createdAt", "desc"), limit(5)))
         .then((snap) => snap.docs.map((d) => ({ postId: d.id, ...(d.data() as RepostedBy) })))
         .catch(() => [] as Array<RepostedBy & { postId: string }>),
     ));

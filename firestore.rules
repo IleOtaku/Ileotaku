@@ -1358,7 +1358,11 @@ service cloud.firestore {
                 && request.resource.data.remixOf.type in ['duet', 'stitch']
                 && request.resource.data.remixOf.postId is string
                 && exists(/databases/$(database)/documents/creatorFeed/$(request.resource.data.remixOf.postId))
-                && get(/databases/$(database)/documents/creatorFeed/$(request.resource.data.remixOf.postId)).data.uid == request.resource.data.remixOf.uid))
+                && get(/databases/$(database)/documents/creatorFeed/$(request.resource.data.remixOf.postId)).data.uid == request.resource.data.remixOf.uid
+                // …whose author allows Duet/Stitch (unset follows "Prevent downloads"); your own videos always.
+                && (request.resource.data.remixOf.uid == request.auth.uid
+                    || get(/databases/$(database)/documents/users/$(request.resource.data.remixOf.uid)).data.get('creatorSettings', {}).get('allowRemix',
+                         !get(/databases/$(database)/documents/users/$(request.resource.data.remixOf.uid)).data.get('disableDownloads', false)) == true)))
         // Premium quality is enforced against the real user document, not a creator-supplied badge.
         && (
           !(request.resource.data.get('imageResolution', '') in ['2k', '4k'])

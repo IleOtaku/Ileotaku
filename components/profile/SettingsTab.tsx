@@ -59,6 +59,7 @@ import type {
   UserProfile,
 } from "@/types";
 import { PLATINUM_READER_THEMES } from "@/types";
+import { remixAllowed } from "@/lib/remixPolicy";
 
 // Missing Features sprint, Part 18 — same range SignupForm's year-of-birth dropdown offers.
 const SETTINGS_CURRENT_YEAR = new Date().getFullYear();
@@ -280,6 +281,17 @@ export default function SettingsTab() {
     if (!user || !profile?.isCreator) return;
     try {
       await updateUserPrefs(user.uid, { creatorSettings: { ...profile.creatorSettings, videoWatermark: value } });
+      await refreshProfile();
+    } catch {
+      toast.error("Couldn't save your setting.");
+    }
+  }
+
+  /** "Allow Duet and Stitch" (see creatorSettings.allowRemix). */
+  async function handleAllowRemix(value: boolean) {
+    if (!user || !profile?.isCreator) return;
+    try {
+      await updateUserPrefs(user.uid, { creatorSettings: { ...profile.creatorSettings, allowRemix: value } });
       await refreshProfile();
     } catch {
       toast.error("Couldn't save your setting.");
@@ -943,6 +955,16 @@ export default function SettingsTab() {
               stamped in the corner of their copy. Your uploaded video is never changed, and downloads
               from private messages are never watermarked. Turn this off to let people save the
               clean original.
+            </p>
+
+            <Toggle
+              checked={remixAllowed(profile)}
+              onChange={handleAllowRemix}
+              label="Allow Duet and Stitch"
+            />
+            <p className="font-noto text-[11px] text-muted">
+              Lets others record a Duet beside your videos or Stitch a few seconds of them into their own, with a link
+              back to yours. You can always remix your own videos.
             </p>
           </div>
         </section>
