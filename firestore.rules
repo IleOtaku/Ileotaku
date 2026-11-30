@@ -1351,6 +1351,14 @@ service cloud.firestore {
         && request.resource.data.get('boostExpiresAt', null) == null
         && feedBadgesMatchAuthor()
         && feedCountersStartAtZero()
+        // A Duet/Stitch must point at a real post.
+        && (!('remixOf' in request.resource.data)
+            || (request.resource.data.remixOf is map
+                && request.resource.data.remixOf.keys().hasOnly(['type', 'postId', 'uid', 'handle'])
+                && request.resource.data.remixOf.type in ['duet', 'stitch']
+                && request.resource.data.remixOf.postId is string
+                && exists(/databases/$(database)/documents/creatorFeed/$(request.resource.data.remixOf.postId))
+                && get(/databases/$(database)/documents/creatorFeed/$(request.resource.data.remixOf.postId)).data.uid == request.resource.data.remixOf.uid))
         // Premium quality is enforced against the real user document, not a creator-supplied badge.
         && (
           !(request.resource.data.get('imageResolution', '') in ['2k', '4k'])
@@ -1377,7 +1385,7 @@ service cloud.firestore {
         && (
           // The author edits their own post, but not its likes, counts, poll votes or featured flag.
           (resource.data.uid == request.auth.uid
-            && !feedChanged().hasAny(["options", "likes", "commentCount", "bookmarkCount", "isFeaturedFanArt"]))
+            && !feedChanged().hasAny(["options", "likes", "commentCount", "bookmarkCount", "isFeaturedFanArt", "remixOf"]))
           || ownLikeToggle()
           || counterStep("commentCount")
           || counterStep("bookmarkCount")

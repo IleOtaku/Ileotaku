@@ -22,6 +22,8 @@ export interface VideoUploaderProps {
   onChange: (video: UploadedVideo | null) => void;
   onBusyChange?: (busy: boolean) => void;
   onEditingAppChange?: (app: EditingApp) => void;
+  /** A clip made elsewhere (Duet/Stitch studio) to upload straight away. */
+  initialFile?: { file: File; duration?: number };
 }
 
 export default function VideoUploader({
@@ -29,6 +31,7 @@ export default function VideoUploader({
   onChange,
   onBusyChange,
   onEditingAppChange,
+  initialFile,
 }: VideoUploaderProps) {
   const { user } = useAuth();
   const [studioOpen, setStudioOpen] = useState(false);
@@ -82,6 +85,17 @@ export default function VideoUploader({
       if (mounted.current) setUploading(false);
     }
   }
+
+  const initialHandled = useRef(false);
+  useEffect(() => {
+    if (!initialFile || initialHandled.current || value) return;
+    initialHandled.current = true;
+    void upload(initialFile.file, initialFile.duration).catch((error: unknown) => {
+      toast.error(error instanceof Error ? error.message : "Couldn't upload your video.");
+    });
+    // Upload the studio clip once, on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFile]);
 
   return (
     <div className="rounded-2xl border border-gold/20 bg-gradient-to-br from-gold/[0.07] to-transparent p-3 sm:p-4">

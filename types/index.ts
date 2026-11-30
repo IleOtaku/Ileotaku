@@ -1444,6 +1444,8 @@ export interface CreatorPost {
   /** Set by the tagged series' creator via "Feature this fan art" — shows a ⭐ badge and sorts to
    * the top of that series' Fan Art tab. */
   isFeaturedFanArt?: boolean;
+  /** Duet or Stitch: the post this one remixes (TikTok-style), shown as "Duet with @handle". */
+  remixOf?: RemixOf;
 }
 
 /* ---------------------------- Feed post comments ---------------------------- */
@@ -1452,6 +1454,13 @@ export interface CreatorPost {
  * top-level-plus-one-reply-level shape as SeriesComment (see components/social/CommentSection.tsx
  * for the pattern this mirrors), rendered by the TikTok-style comment sheet. */
 /** A voice note, GIF or sticker attached to a feed comment (TikTok-style). Text is optional when present. */
+export interface RemixOf {
+  type: "duet" | "stitch";
+  postId: string;
+  uid: string;
+  handle?: string | null;
+}
+
 export interface FeedCommentMedia {
   kind: "voice" | "gif" | "sticker";
   url: string;

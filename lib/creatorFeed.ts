@@ -254,6 +254,8 @@ export interface CreatePostInput {
   /** Missing Features sprint, Part 13 — `type: "fanart"` only: the series this art is tagged to. */
   taggedSeriesId?: string;
   taggedSeriesTitle?: string;
+  /** Duet/Stitch: the post this remixes. */
+  remixOf?: import("@/types").RemixOf;
 }
 
 /** Beta feedback: "add profile tags (mentions) and hashtags to feed" — mentions already render
@@ -296,6 +298,7 @@ export async function createPost(input: CreatePostInput): Promise<string> {
     expiresAt,
     taggedSeriesId,
     taggedSeriesTitle,
+    remixOf,
   } = input;
 
   const mediaType: CreatorPost["mediaType"] = videoUrl
@@ -363,6 +366,7 @@ export async function createPost(input: CreatePostInput): Promise<string> {
         : {}),
       ...(expiresAt ? { expiresAt } : {}),
       ...(taggedSeriesId ? { taggedSeriesId, taggedSeriesTitle: taggedSeriesTitle ?? "" } : {}),
+      ...(remixOf ? { remixOf: { type: remixOf.type, postId: remixOf.postId, uid: remixOf.uid, handle: remixOf.handle ?? null } } : {}),
       isDraft: false,
       boostLevel: 0,
       boostExpiresAt: null,

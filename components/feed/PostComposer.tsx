@@ -100,6 +100,10 @@ export interface PostComposerProps {
   initialMediaKind?: "video";
   /** "Use this sound" from a sound page: open with this sound already selected. */
   initialSoundId?: string;
+  /** Duet/Stitch: the recorded clip, the post it remixes, and an opening caption. */
+  initialVideoFile?: { file: File; duration?: number };
+  initialRemix?: import("@/types").RemixOf;
+  initialContent?: string;
   initialFanArtSeries?: { id: string; title: string };
 }
 
@@ -113,7 +117,7 @@ export interface PostComposerProps {
  * Everything below the presentation layer — posting, drafts, resolution charges, badges — is
  * unchanged from before this redesign.
  */
-export default function PostComposer({ onPosted, open, onOpenChange, initialFanArtSeries, initialMediaKind, initialSoundId }: PostComposerProps) {
+export default function PostComposer({ onPosted, open, onOpenChange, initialFanArtSeries, initialMediaKind, initialSoundId, initialVideoFile, initialRemix, initialContent }: PostComposerProps) {
   const { user, profile } = useAuth();
   const controlled = open !== undefined;
   const [internalExpanded, setInternalExpanded] = useState(false);
@@ -162,7 +166,13 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     return () => window.removeEventListener("beforeunload", warn);
   }, [videoBusy]);
 
-  useEffect(() => { if (open && initialMediaKind) setMediaKind(initialMediaKind); }, [open, initialMediaKind]);
+  useEffect(() => { if (open && (initialMediaKind || initialVideoFile)) setMediaKind("video"); }, [open, initialMediaKind, initialVideoFile]);
+  const initialContentApplied = useRef(false);
+  useEffect(() => {
+    if (!open || !initialContent || initialContentApplied.current) return;
+    initialContentApplied.current = true;
+    setContent((c) => c || initialContent);
+  }, [open, initialContent]);
   useEffect(() => {
     if (!open || !initialSoundId) return;
     let active = true;
@@ -425,6 +435,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
             : undefined,
         taggedSeriesId: type === "fanart" ? taggedSeries?.id : undefined,
         taggedSeriesTitle: type === "fanart" ? taggedSeries?.title : undefined,
+        remixOf: mediaKind === "video" ? initialRemix : undefined,
       };
       // Have Cloudinary build the AI-enhanced / resized versions now so the post is ready when it's first seen.
       if (mediaKind === "photo") attachments.forEach((u) => warmImageTier(u, imageResolution));
@@ -835,7 +846,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
 
                 {mediaKind === "video" && (
                   <div className="mt-3 flex flex-col gap-2">
-                    <VideoUploader value={video} onBusyChange={setVideoBusy} onEditingAppChange={setEditingApp} onChange={next => {
+                    <VideoUploader value={video} initialFile={initialVideoFile} onBusyChange={setVideoBusy} onEditingAppChange={setEditingApp} onChange={next => {
                       setVideo(next);
                       if (next?.sourceShortEdge) setVideoResolution(next.sourceShortEdge >= 1000 ? "1080p" : next.sourceShortEdge >= 660 ? "720p" : "480p");
                     }} />

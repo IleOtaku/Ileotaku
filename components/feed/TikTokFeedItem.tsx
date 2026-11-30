@@ -24,6 +24,8 @@ import {
   Plus,
   Repeat2,
   Share2,
+  Columns2,
+  Scissors,
   Sparkles,
   Sticker,
   Trash2,
@@ -31,9 +33,14 @@ import {
 import { gifStickerFromVideoUrl, stickerFromImageUrl, stillStickerFromVideoUrl } from "@/lib/postStickers";
 import { saveSticker } from "@/lib/stickers";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
+import { createPortal } from "react-dom";
+import type { RemixMode } from "./RemixStudio";
 import { formatCount } from "@/lib/formatCount";
 import { followUser } from "@/lib/social";
 import BoostModal from "./BoostModal";
+const RemixStudio = dynamic(() => import("./RemixStudio"), { ssr: false });
+const PostComposer = dynamic(() => import("./PostComposer"), { ssr: false });
 import FeedCommentSheet from "./FeedCommentSheet";
 import FeedShareSheet from "./FeedShareSheet";
 import PollCard from "./PollCard";
@@ -453,6 +460,9 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   }
 
   const [makingSticker, setMakingSticker] = useState(false);
+  // Duet / Stitch: record in the studio, then post the clip from the composer.
+  const [remixMode, setRemixMode] = useState<RemixMode | null>(null);
+  const [remixClip, setRemixClip] = useState<{ mode: RemixMode; file: File; duration: number } | null>(null);
 
   /** TikTok's "Make a sticker": the photo on screen, or a 3-second GIF of the video moment on screen,
    * saved to the viewer's stickers for comments and messages. */
@@ -733,6 +743,12 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
+        {post.remixOf && (
+          <Link href={`/feed/${post.remixOf.postId}`} className="mb-1.5 mr-1.5 inline-flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 font-noto text-[11px] font-semibold text-white backdrop-blur">
+            {post.remixOf.type === "duet" ? <Columns2 className="h-3 w-3" /> : <Scissors className="h-3 w-3" />}
+            {post.remixOf.type === "duet" ? "Duet" : "Stitch"} with {post.remixOf.handle ? `@${post.remixOf.handle}` : "the original"}
+          </Link>
+        )}
         {repostedBy && (
           <p className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 font-noto text-[11px] font-semibold text-white backdrop-blur">
             <Repeat2 className="h-3 w-3" /> {repostedBy.displayName} reposted
@@ -881,6 +897,16 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
                 <Download className="h-5 w-5" /> {isVideo ? "Save video" : "Save photo"}
               </button>
             )}
+            {isVideo && (isOwnPost || !post.disableDownloads) && (
+              <>
+                <button type="button" className={sheetRow} onClick={() => { if (!user) { toast.error("Sign in to duet."); return; } setOptionsOpen(false); setRemixMode("duet"); }}>
+                  <Columns2 className="h-5 w-5" /> Duet
+                </button>
+                <button type="button" className={sheetRow} onClick={() => { if (!user) { toast.error("Sign in to stitch."); return; } setOptionsOpen(false); setRemixMode("stitch"); }}>
+                  <Scissors className="h-5 w-5" /> Stitch
+                </button>
+              </>
+            )}
             {canDownload && (isVideo || isImage) && (
               <>
                 <button type="button" className={sheetRow} disabled={makingSticker} onClick={() => void handleMakeSticker(false)}>
@@ -945,6 +971,26 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         onTipped={(coins) => setTipCount((c) => c + coins)}
       />
       <BoostModal open={boostOpen} onClose={() => setBoostOpen(false)} postId={post.id} onBoosted={() => {}} />
+      {remixMode && createPortal(
+        <RemixStudio
+          post={post}
+          mode={remixMode}
+          onClose={() => setRemixMode(null)}
+          onDone={(file, duration) => { setRemixClip({ mode: remixMode, file, duration }); setRemixMode(null); }}
+        />,
+        document.body,
+      )}
+      {remixClip && createPortal(
+        <PostComposer
+          open
+          onOpenChange={(o) => { if (!o) setRemixClip(null); }}
+          onPosted={() => { setRemixClip(null); toast.success(remixClip.mode === "duet" ? "Duet posted" : "Stitch posted"); }}
+          initialVideoFile={{ file: remixClip.file, duration: remixClip.duration }}
+          initialRemix={{ type: remixClip.mode, postId: post.id, uid: post.uid, handle: post.handle ?? null }}
+          initialContent={`${remixClip.mode === "duet" ? "Duet" : "Stitch"} with @${post.handle ?? post.displayName} `}
+        />,
+        document.body,
+      )}
     </div>
   );
 }

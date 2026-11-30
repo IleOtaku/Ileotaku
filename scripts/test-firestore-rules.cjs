@@ -255,6 +255,13 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(setDoc(doc(reader,"creatorFeed","fake-reposts"), { ...base, uid:"reader", repostCount: 500 }));
     await assertFails(setDoc(doc(creator,"creatorFeed","honest","reposts","creator"), { uid:"creator" }));
 
+    // Duet/Stitch links must point at a real post by the named creator, and can't be changed later.
+    await assertSucceeds(setDoc(doc(reader,"creatorFeed","duet-ok"), { ...base, uid:"reader", remixOf:{ type:"duet", postId:"real-badges", uid:"creator", handle:"c" } }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","duet-ghost"), { ...base, uid:"reader", remixOf:{ type:"duet", postId:"no-such-post", uid:"creator" } }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","duet-wrong-owner"), { ...base, uid:"reader", remixOf:{ type:"stitch", postId:"real-badges", uid:"admin" } }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","duet-bad-type"), { ...base, uid:"reader", remixOf:{ type:"steal", postId:"real-badges", uid:"creator" } }));
+    await assertFails(updateDoc(doc(reader,"creatorFeed","duet-ok"), { remixOf:{ type:"stitch", postId:"honest", uid:"reader" } }));
+
     // Per-viewer engagement records are server-only.
     await assertFails(setDoc(doc(reader,"creatorFeed","honest","engagement","reader"), { viewed: true }));
     await assertFails(getDoc(doc(reader,"creatorFeed","honest","engagement","reader")));
