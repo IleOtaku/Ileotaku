@@ -27,7 +27,7 @@ import {
   Sticker,
   Trash2,
 } from "lucide-react";
-import { gifStickerFromVideoUrl, stickerFromImageUrl } from "@/lib/postStickers";
+import { gifStickerFromVideoUrl, stickerFromImageUrl, stillStickerFromVideoUrl } from "@/lib/postStickers";
 import { saveSticker } from "@/lib/stickers";
 import { useRouter } from "next/navigation";
 import { formatCount } from "@/lib/formatCount";
@@ -455,16 +455,19 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
 
   /** TikTok's "Make a sticker": the photo on screen, or a 3-second GIF of the video moment on screen,
    * saved to the viewer's stickers for comments and messages. */
-  async function handleMakeSticker() {
+  async function handleMakeSticker(animated = false) {
     if (!user) { toast.error("Sign in to save stickers."); return; }
+    const at = videoRef.current?.currentTime ?? 0;
     const url = isVideo
-      ? gifStickerFromVideoUrl(post.videoUrl ?? "", videoRef.current?.currentTime ?? 0, videoRef.current?.duration || post.videoDuration)
+      ? animated
+        ? gifStickerFromVideoUrl(post.videoUrl ?? "", at, videoRef.current?.duration || post.videoDuration)
+        : stillStickerFromVideoUrl(post.videoUrl ?? "", at)
       : stickerFromImageUrl((post.attachments ?? [])[photoIndex] ?? (post.attachments ?? [])[0] ?? "");
     if (!url) { toast.error("Stickers can't be made from this post."); return; }
     setOptionsOpen(false);
     setMakingSticker(true);
     const toastId = `sticker-${post.id}`;
-    toast.loading(isVideo ? "Making your GIF sticker…" : "Making your sticker…", { id: toastId });
+    toast.loading(animated ? "Making your GIF sticker…" : "Making your sticker…", { id: toastId });
     try {
       // Cloudinary renders the sticker on first request; make sure it really exists before saving it.
       const response = await fetch(url, { signal: AbortSignal.timeout(45000) });
@@ -871,9 +874,16 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
               </button>
             )}
             {canDownload && (isVideo || isImage) && (
-              <button type="button" className={sheetRow} disabled={makingSticker} onClick={() => void handleMakeSticker()}>
-                <Sticker className="h-5 w-5" /> {isVideo ? "Make a GIF sticker" : "Make a sticker"}
-              </button>
+              <>
+                <button type="button" className={sheetRow} disabled={makingSticker} onClick={() => void handleMakeSticker(false)}>
+                  <Sticker className="h-5 w-5" /> Make a sticker
+                </button>
+                {isVideo && (
+                  <button type="button" className={sheetRow} disabled={makingSticker} onClick={() => void handleMakeSticker(true)}>
+                    <Sticker className="h-5 w-5" /> Make a GIF sticker
+                  </button>
+                )}
+              </>
             )}
             <button type="button" className={sheetRow} onClick={() => { void handleToggleSave(); setOptionsOpen(false); }}>
               <Bookmark className="h-5 w-5" /> {saved ? "Remove from favourites" : "Add to favourites"}

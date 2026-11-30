@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { Modal } from "@/components/ui";
-import { searchGifs, type TenorGif } from "@/lib/tenor";
+import { GifServiceError, searchGifs, type TenorGif } from "@/lib/tenor";
 
 export interface GifPickerProps {
   open: boolean;
@@ -19,16 +19,25 @@ export default function GifPicker({ open, onClose, onSelect, zIndex }: GifPicker
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<TenorGif[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setLoading(true);
+    let active = true;
     const handle = setTimeout(() => {
-      searchGifs(query, 20)
-        .then(setResults)
-        .finally(() => setLoading(false));
+      setLoading(true);
+      searchGifs(query)
+        .then((gifs) => { if (active) { setResults(gifs); setError(null); } })
+        .catch((e: unknown) => {
+          if (!active) return;
+          setResults([]);
+          setError(e instanceof GifServiceError && e.reason !== "upstream"
+            ? "GIFs aren't available yet. The app's GIF service needs to be set up."
+            : "GIFs are unavailable right now. Please try again in a moment.");
+        })
+        .finally(() => active && setLoading(false));
     }, 300);
-    return () => clearTimeout(handle);
+    return () => { active = false; clearTimeout(handle); };
   }, [query, open]);
 
   return (
@@ -49,6 +58,8 @@ export default function GifPicker({ open, onClose, onSelect, zIndex }: GifPicker
           <div className="flex justify-center py-10">
             <Loader2 className="h-6 w-6 animate-spin text-muted" />
           </div>
+        ) : error ? (
+          <p role="alert" className="py-10 text-center font-noto text-sm text-muted">{error}</p>
         ) : results.length === 0 ? (
           <p className="py-10 text-center font-noto text-sm text-muted">
             No GIFs found — try another search.
@@ -72,6 +83,7 @@ export default function GifPicker({ open, onClose, onSelect, zIndex }: GifPicker
           </div>
         )}
       </div>
+        <p className="text-right font-noto text-[10px] text-muted">Powered by Tenor</p>
     </Modal>
   );
 }

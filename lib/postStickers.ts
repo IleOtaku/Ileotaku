@@ -36,3 +36,14 @@ export function gifStickerFromVideoUrl(url: string, atSeconds: number, durationS
   if (!/\.gif$/i.test(u.pathname)) u.pathname += ".gif";
   return u.toString();
 }
+
+/** A 512px rounded square still sticker of the video frame at `atSeconds`, or null when it isn't on Cloudinary. */
+export function stillStickerFromVideoUrl(url: string, atSeconds: number): string | null {
+  const u = cloudinary(url);
+  if (!u || !u.pathname.includes("/video/upload/")) return null;
+  const at = Math.max(0, Math.round((Number.isFinite(atSeconds) ? atSeconds : 0) * 10) / 10);
+  u.pathname = u.pathname.replace("/video/upload/", `/video/upload/so_${at}/c_fill,g_auto,w_512,h_512,r_48/f_png,q_auto/`);
+  u.pathname = u.pathname.replace(/\.[a-z0-9]+$/i, ".png");
+  if (!/\.png$/i.test(u.pathname)) u.pathname += ".png";
+  return u.toString();
+}

@@ -13,4 +13,7 @@ assert.equal(S.gifStickerFromVideoUrl(vid, 4.26, 20), "https://res.cloudinary.co
 assert.match(S.gifStickerFromVideoUrl(vid, 19, 20), /so_17,eo_20\//, "clamped so the clip doesn't run past the end");
 assert.match(S.gifStickerFromVideoUrl(vid, NaN, 20), /so_0,eo_3\//);
 assert.equal(S.gifStickerFromVideoUrl(img, 1, 5), null, "images aren't videos");
-console.log("Post stickers: Cloudinary-only rounded photo crops and 3-second looping GIFs from videos.");
+assert.equal(S.stillStickerFromVideoUrl(vid, 4.26), "https://res.cloudinary.com/demo/video/upload/so_4.3/c_fill,g_auto,w_512,h_512,r_48/f_png,q_auto/v1700/feed/clip.png");
+assert.match(S.stillStickerFromVideoUrl(vid, -3), /so_0\//);
+assert.equal(S.stillStickerFromVideoUrl(img, 1), null);
+console.log("Post stickers: Cloudinary-only rounded photo crops, still frames and 3-second looping GIFs from videos.");
