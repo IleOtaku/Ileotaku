@@ -4,7 +4,7 @@
  * getPostsByHashtag and components/ui/MentionText.tsx); this adds the piece that was missing: a
  * `tags/{tag}` collection tracking postCount/followCount, and per-user tag follows at
  * `users/{uid}/followedTags/{tag}` so a followed tag's posts can get a ranking boost
- * (ForYouUserContext.followedTags in lib/creatorFeed.ts) and the trending list can power the
+ * (read by the For You ranker, lib/server/feedPool.ts) and the trending list can power the
  * composer's "#" autocomplete.
  */
 import {
@@ -89,7 +89,7 @@ export async function isFollowingTag(uid: string, tag: string): Promise<boolean>
   }
 }
 
-/** Every tag `uid` follows, lowercased — feeds ForYouUserContext.followedTags. */
+/** Every tag `uid` follows, lowercased — the server ranker reads the same subcollection. */
 export async function getFollowedTags(uid: string): Promise<string[]> {
   try {
     const snap = await getDocs(collection(db, "users", uid, "followedTags"));

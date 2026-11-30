@@ -1,6 +1,5 @@
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { BOOST_TIERS } from "@/lib/boostConfig";
-import { calculateForYouScore } from "@/lib/forYouScore";
 import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 
 export const dynamic = "force-dynamic";
@@ -33,17 +32,11 @@ export async function POST(request: Request) {
         throw new HttpError(402, "Not enough Purchased Coins to boost this post.");
       const now = new Date();
       const until = new Date(now.getTime() + tier.hours * 3_600_000).toISOString();
-      const forYouScore = calculateForYouScore({
-        ...post, uid: caller.uid, likes: Array.isArray(post.likes) ? post.likes : [],
-        commentCount: post.commentCount ?? 0, viewCount: post.viewCount ?? post.views ?? 0,
-        watchTime: post.watchTime ?? 0, createdAt: post.createdAt ?? now.toISOString(),
-        boostLevel: body.level, boostExpiresAt: until,
-      } as Parameters<typeof calculateForYouScore>[0]);
       const walletAfter = spendPurchasedCoinWallet(walletProfile, tier.cost);
       const remaining = walletAfter.total;
       tx.update(userRef, coinWalletPatch(walletAfter));
       tx.set(walletControlRef, coinWalletControlPatch(walletAfter), { merge: true });
-      tx.update(postRef, { boostLevel: body.level, boostExpiresAt: until, forYouScore });
+      tx.update(postRef, { boostLevel: body.level, boostExpiresAt: until });
       tx.create(userRef.collection("transactions").doc(), {
         userId: caller.uid, type: "spend", amount: -tier.cost,
         balanceAfter: remaining, description: tier.label + " on a feed post",

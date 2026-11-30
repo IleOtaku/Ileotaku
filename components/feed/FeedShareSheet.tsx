@@ -22,7 +22,7 @@ export interface FeedShareSheetProps {
 
 /** TikTok-style share sheet: DMs (search + send), Share to Story, Copy Link, and the native Web
  * Share API on browsers that support it. Every option that completes calls trackShare() so the
- * post's forYouScore reflects it (see calculateForYouScore's +60 share weight). */
+ * share counts towards the post's For You ranking (lib/server/feedRanker.ts). */
 export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetProps) {
   const { user, profile } = useAuth();
   const [query, setQuery] = useState("");

@@ -54,3 +54,23 @@ export function isFeedHidden(uid: string | undefined, post: Pick<CreatorPost,"id
   const pref = getFeedInterests(uid);
   return pref.hiddenPostIds.includes(post.id) || pref.hiddenCreators.includes(post.uid);
 }
+
+const seenKey = (uid?: string) => `ileotaku-feed-seen-v1:${uid ?? "guest"}`;
+
+/** Posts this device has already shown, newest last, so For You can avoid repeating them. Stays on the device. */
+export function getSeenPostIds(uid?: string): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const list = JSON.parse(localStorage.getItem(seenKey(uid)) ?? "[]");
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string").slice(-500) : [];
+  } catch { return []; }
+}
+
+export function markPostSeen(uid: string | undefined, postId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const list = getSeenPostIds(uid).filter((id) => id !== postId);
+    list.push(postId);
+    localStorage.setItem(seenKey(uid), JSON.stringify(list.slice(-500)));
+  } catch { /* Private browsing */ }
+}

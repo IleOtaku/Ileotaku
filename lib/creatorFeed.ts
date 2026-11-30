@@ -16,7 +16,6 @@ import {
   startAfter,
   updateDoc,
   where,
-  writeBatch,
   type DocumentData,
   type QueryDocumentSnapshot,
   type Unsubscribe,
@@ -30,9 +29,7 @@ import { audioUrlFromVideo, incrementSoundUsage, saveSoundFromVideo } from "./so
 import { bumpTagPostCounts } from "./tags";
 import { NotificationType, type CreatorPost, type CreatorPostType, type EditingApp, type FeedComment, type Sound, type UserProfile } from "@/types";
 
-import { interleaveFeedAuthors, isConsistentPoster, reachTierOf, viewerSees } from "./feedAlgorithm";
-import { calculateForYouScore, type ScoreInput } from "./forYouScore";
-import { getFeedInterests } from "./feedPreferences";
+import { getFeedInterests, getSeenPostIds, markPostSeen } from "./feedPreferences";
 
 const FEED = "creatorFeed";
 
@@ -46,7 +43,7 @@ const FEED = "creatorFeed";
  * onto the post. */
 export function getForYouEligibility(profile: Pick<UserProfile, "isCreator" | "isPublisher" | "isBanned">): boolean {
   // Beta feedback: "everyone can post on feed, just know what to do with the algorithm." Every non-banned
-  // poster's content is now IN the For You pool; lib/feedAlgorithm.ts decides how far each post travels
+  // poster's content is now IN the For You pool; lib/server/feedRanker.ts decides how far each post travels
   // (an unverified post mostly stays with its followers), so eligibility no longer needs a creator role.
   return profile.isBanned !== true;
 }
@@ -152,8 +149,6 @@ export const VIDEO_RESOLUTION_TIERS: NonNullable<CreatorPost["videoResolution"]>
 
 /* ---------------------------- For You scoring ---------------------------- */
 
-export { calculateForYouScore } from "./forYouScore";
-export type { ForYouUserContext } from "./forYouScore";
 
 /* ---------------------------- Video upload ---------------------------- */
 
@@ -311,26 +306,6 @@ export async function createPost(input: CreatePostInput): Promise<string> {
         ? "image"
         : "none";
 
-  // Posting consistency at publish time — see lib/feedAlgorithm.ts. Best-effort: if the lookup fails the
-  // post is simply treated as consistent for a tier that needs it, never blocked.
-  let reachConsistent = true;
-  try {
-    const tier = reachTierOf({
-      isFounder: badges.isFounder,
-      isAdmin: badges.isAdmin,
-      isVerified: badges.isVerified,
-      verifiedType: badges.verifiedType,
-      isPublisher: badges.isPublisher,
-    });
-    const recent = await getDocs(query(collection(db, FEED), where("uid", "==", uid), orderBy("createdAt", "desc"), limit(15)));
-    reachConsistent = isConsistentPoster(
-      tier,
-      recent.docs.filter((d) => d.data().isDraft !== true).map((d) => d.data().createdAt as string)
-    );
-  } catch {
-    reachConsistent = true;
-  }
-
   const createdAt = new Date().toISOString();
   const isVerified = badges.isVerified ?? false;
   const isPlatinum = badges.isPlatinum ?? false;
@@ -338,34 +313,6 @@ export async function createPost(input: CreatePostInput): Promise<string> {
   const isFounder = badges.isFounder ?? false;
   const verifiedType = badges.verifiedType ?? null;
   const isAdmin = badges.isAdmin ?? false;
-  // Beta feedback (verify feed algorithm): a brand new post used to be written with a hardcoded
-  // forYouScore of 0 — indistinguishable, under `orderBy("forYouScore", "desc")`, from a truly
-  // stale post with zero engagement, and missing the recencyBonus calculateForYouScore would
-  // otherwise give anything under 6 hours old. Computing the real initial score here means a new
-  // post's recency/verification/quality terms count from the moment it's published, not only
-  // once its first like/view/comment triggers a recompute.
-  const forYouScore = calculateForYouScore({
-    uid,
-    likes: [],
-    commentCount: 0,
-    viewCount: 0,
-    watchTime: 0,
-    createdAt,
-    boostLevel: 0,
-    boostExpiresAt: undefined,
-    replayCount: 0,
-    profileVisitsFromPost: 0,
-    shareCount: 0,
-    bookmarkCount: 0,
-    isVerified,
-    isFoundingCreator,
-    isPlatinum,
-    mediaType,
-    isFounder,
-    isAdmin,
-    verifiedType,
-  });
-
   try {
     const ref = await addDoc(collection(db, FEED), {
       uid,
@@ -417,10 +364,10 @@ export async function createPost(input: CreatePostInput): Promise<string> {
       ...(expiresAt ? { expiresAt } : {}),
       ...(taggedSeriesId ? { taggedSeriesId, taggedSeriesTitle: taggedSeriesTitle ?? "" } : {}),
       isDraft: false,
-      reachConsistent,
       boostLevel: 0,
       boostExpiresAt: null,
-      forYouScore,
+      // Ranking happens on the server at read time (lib/server/feedRanker.ts); kept at 0 for older readers.
+      forYouScore: 0,
       viewCount: 0,
       watchTime: 0,
       forYouEligible,
@@ -478,105 +425,49 @@ export async function getPosts(
   }
 }
 
-/** Real per-viewer context getForYouFeed needs to apply calculateForYouScore's relationshipScore
- * — `followingIds` is the viewer's own `profile.following` array (already loaded by every screen
- * that calls this), `viewerUid` powers the hasInteractedBefore proxy (see ForYouUserContext's
- * doc comment). Both optional so a signed-out viewer still gets a (relationship-less) feed. */
+/** Who is asking for For You. Ranking happens on the server; this only says what to leave out. */
 export interface ForYouFeedContext {
-  followingIds?: string[];
   viewerUid?: string;
-  /** Lowercased tags this viewer follows — see ForYouUserContext.followedTags. */
+  /** Posts already on screen, so the next page continues instead of repeating. */
+  excludeIds?: string[];
+  /** Accounts the viewer has blocked. */
+  blockedUids?: string[];
+  /** Kept for older callers; the server reads follows and followed tags itself. */
+  followingIds?: string[];
   followedTags?: string[];
 }
 
-/** Paginated, algorithmically-ranked "For You" feed — only posts whose author is
- * `forYouEligible`, drawn from the precomputed `forYouScore` order (kept fresh by createPost,
- * likePost, incrementViewCount, trackWatchTime, and boostPost/expireBoosts, rather than
- * recomputed on every read, since Firestore can't order by a computed expression). Requires a
- * composite index on (forYouEligible ASC, forYouScore DESC) — see firestore.indexes.json.
- *
- * `userContext` applies calculateForYouScore's relationshipScore (follows author / already liked
- * this post) as a second pass ONLY within the page Firestore already returned — pagination itself
- * still walks the shared, viewer-independent forYouScore order (a `lastDoc` cursor has to refer to
- * a document from that same underlying query, so this can't re-rank a wider candidate pool without
- * breaking `startAfter`). Two viewers loading the same page can therefore see it in a different
- * order when their relationship signals differ, without needing a per-viewer-and-post score
- * precomputed for every possible viewer ahead of time.
- */
+/** One page of the viewer's For You feed, ranked by the server (app/api/feed/for-you). Works signed
+ * out. The device's own interest scores and recently seen posts go with the request so the ranking
+ * can personalise without storing a browsing profile anywhere. `_lastDoc` is ignored: pages continue
+ * by excluding what is already on screen. */
 export async function getForYouFeed(
   pageSize = 10,
-  lastDoc: QueryDocumentSnapshot<DocumentData> | null = null,
+  _lastDoc: QueryDocumentSnapshot<DocumentData> | null = null,
   userContext?: ForYouFeedContext
 ): Promise<FeedPage> {
   try {
-    const base = query(
-      collection(db, FEED),
-      where("forYouEligible", "==", true),
-      orderBy("forYouScore", "desc")
-    );
-    const followingIds = userContext?.followingIds ?? [];
-    const viewerUid = userContext?.viewerUid;
-    const followedTags = userContext?.followedTags ?? [];
+    const viewerUid = userContext?.viewerUid ?? auth.currentUser?.uid;
     const interests = getFeedInterests(viewerUid);
-
-    // The candidate pool is every eligible post, best score first; the reach algorithm (lib/feedAlgorithm.ts)
-    // then decides per viewer which of them this viewer is actually allowed to see. That can drop most of a
-    // page (an unverified post reaches almost nobody outside its followers), so keep pulling pages — up to 4
-    // — until there are enough posts to fill one, and hand back the cursor of the LAST page actually read so
-    // the next call continues from there.
-    let cursor = lastDoc;
-    let lastSnapDoc: QueryDocumentSnapshot<DocumentData> | null = lastDoc;
-    const posts: CreatorPost[] = [];
-    let exhausted = false;
-    let leftover = false;
-    for (let round = 0; round < 4 && posts.length < pageSize && !exhausted; round++) {
-      const q = cursor ? query(base, startAfter(cursor), limit(pageSize * 2)) : query(base, limit(pageSize * 2));
-      const snap = await getDocs(q);
-      if (snap.docs.length < pageSize * 2) exhausted = true;
-      if (snap.docs.length === 0) break;
-      cursor = snap.docs[snap.docs.length - 1];
-      // Consume docs one by one so the cursor stops right after the LAST post this page actually used; whatever
-      // is left over in the fetched batch is simply fetched again next time.
-      for (const d of snap.docs) {
-        lastSnapDoc = d;
-        const p = toPost(d);
-        if (viewerSees(p, viewerUid, followingIds.includes(p.uid))) posts.push(p);
-        if (posts.length === pageSize) {
-          leftover = d !== snap.docs[snap.docs.length - 1];
-          break;
-        }
-      }
-    }
-
-    const rescored = viewerUid
-      ? [...posts].sort(
-          (a, b) =>
-            calculateForYouScore(b, {
-              followsAuthor: followingIds.includes(b.uid),
-              hasInteractedBefore: b.likes.includes(viewerUid),
-              followedTags,
-              interestTags: interests.tags,
-              interestCreators: interests.creators,
-            }) -
-            calculateForYouScore(a, {
-              followsAuthor: followingIds.includes(a.uid),
-              hasInteractedBefore: a.likes.includes(viewerUid),
-              followedTags,
-              interestTags: interests.tags,
-              interestCreators: interests.creators,
-            })
-        )
-      : posts;
-
-    return {
-      posts: interleaveFeedAuthors(rescored),
-      lastDoc: lastSnapDoc,
-      // Exhausted only when the last batch ran dry AND nothing fetched is left unread.
-      exhausted: exhausted && !leftover,
-    };
+    const token = await auth.currentUser?.getIdToken().catch(() => undefined);
+    const response = await fetch("/api/feed/for-you", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({
+        pageSize,
+        exclude: (userContext?.excludeIds ?? []).slice(-400),
+        seen: getSeenPostIds(viewerUid),
+        hiddenPosts: interests.hiddenPostIds,
+        hiddenCreators: [...interests.hiddenCreators, ...(userContext?.blockedUids ?? [])].slice(-300),
+        interests: { tags: interests.tags, creators: interests.creators },
+      }),
+    });
+    if (!response.ok) throw new Error(`For You feed responded ${response.status}`);
+    const data = (await response.json()) as { posts?: CreatorPost[]; exhausted?: boolean };
+    return { posts: data.posts ?? [], lastDoc: null, exhausted: data.exhausted ?? true };
   } catch (error) {
     await logError(error, { operation: "creatorFeed.getForYouFeed" });
-    return { posts: [], lastDoc: null };
+    return { posts: [], lastDoc: null, exhausted: true };
   }
 }
 
@@ -612,23 +503,13 @@ export async function getFollowingFeed(
 
 /** Toggles `uid` in a post's `likes` array. Caller passes whether it's currently liked (the UI
  * already has this from the post it's rendering) rather than this function re-reading the doc.
- * Also recomputes and writes `forYouScore` in the same update, so a like's ranking effect is
- * visible immediately rather than waiting on some later recompute pass. */
+ * Ranking reads likes at request time, so nothing else needs updating. */
 export async function likePost(uid: string, postId: string, currentlyLiked: boolean): Promise<void> {
   try {
     const ref = doc(db, FEED, postId);
     const snap = await getDoc(ref);
     const current = snap.exists() ? toPost(snap as QueryDocumentSnapshot<DocumentData>) : null;
-    const nextLikes = currentlyLiked
-      ? (current?.likes ?? []).filter((id) => id !== uid)
-      : [...(current?.likes ?? []), uid];
-    const forYouScore = current
-      ? calculateForYouScore({ ...current, likes: nextLikes })
-      : undefined;
-    await updateDoc(ref, {
-      likes: currentlyLiked ? arrayRemove(uid) : arrayUnion(uid),
-      ...(forYouScore !== undefined ? { forYouScore } : {}),
-    });
+    await updateDoc(ref, { likes: currentlyLiked ? arrayRemove(uid) : arrayUnion(uid) });
 
     // Beta feedback: "Creators of a post should receive notifications as soon as a user likes...
     // their posts." Only on a fresh like (not an unlike), never for liking your own post, and
@@ -763,11 +644,7 @@ export function subscribeToFeed(
  * for de-duping, e.g. once per browser session) to power the creator dashboard's per-post
  * analytics. Never throws into the UI; a missed view count isn't worth surfacing an error for. */
 export async function incrementPostViews(postId: string): Promise<void> {
-  try {
-    await updateDoc(doc(db, FEED, postId), { views: increment(1) });
-  } catch {
-    // Non-fatal — view counts are a nice-to-have, not core functionality.
-  }
+  await sendEngagement(postId, "view");
 }
 
 /** Fetches a single post by id — powers app/feed/[postId]'s shared-link view. Returns null both
@@ -806,6 +683,12 @@ export async function getPostsByCreator(uid: string): Promise<CreatorPost[]> {
  * client-side rather than adding an orderBy the whole point of avoiding an index deploy skips —
  * capped generously rather than true-paginated, same trade-off getAllPostsForAdmin below makes,
  * since a single hashtag rarely has enough posts to matter. */
+/** Public "top in this hashtag" order: engagement per hour of age, computed when read. */
+function hashtagHotness(p: CreatorPost): number {
+  const ageHours = Math.max(0, (Date.now() - new Date(p.createdAt).getTime()) / 3_600_000) || 0;
+  return (p.likes.length + 2 * p.commentCount + 3 * (p.shareCount ?? 0) + 1) / Math.pow(ageHours + 2, 1.2);
+}
+
 export async function getPostsByHashtag(tag: string, cap = 60): Promise<CreatorPost[]> {
   try {
     const q = query(collection(db, FEED), where("hashtags", "array-contains", tag.toLowerCase()), limit(cap));
@@ -813,7 +696,7 @@ export async function getPostsByHashtag(tag: string, cap = 60): Promise<CreatorP
     return snap.docs
       .map(toPost)
       .filter((p) => !p.isDraft)
-      .sort((a, b) => b.forYouScore - a.forYouScore);
+      .sort((a, b) => hashtagHotness(b) - hashtagHotness(a));
   } catch (error) {
     await logError(error, { operation: "creatorFeed.getPostsByHashtag", tag });
     return [];
@@ -851,17 +734,10 @@ export async function getAllPostsForAdmin(cap = 300): Promise<CreatorPost[]> {
 }
 
 /** Admin override to immediately end a post's boost (e.g. in response to a report), independent
- * of expireBoosts()'s time-based sweep. */
+ * of its expiry time (the ranker stops applying a boost once it expires). */
 export async function adminClearBoost(postId: string): Promise<void> {
   try {
-    const snap = await getDoc(doc(db, FEED, postId));
-    if (!snap.exists()) return;
-    const post = toPost(snap as QueryDocumentSnapshot<DocumentData>);
-    await updateDoc(doc(db, FEED, postId), {
-      boostLevel: 0,
-      boostExpiresAt: null,
-      forYouScore: calculateForYouScore({ ...post, boostLevel: 0 }),
-    });
+    await updateDoc(doc(db, FEED, postId), { boostLevel: 0, boostExpiresAt: null });
   } catch (error) {
     await logError(error, { operation: "creatorFeed.adminClearBoost", postId });
     throw error;
@@ -881,104 +757,60 @@ export async function adminSetForYouEligible(postId: string, eligible: boolean):
 
 /* ---------------------------- View / watch-time tracking ---------------------------- */
 
-/** Distinct-viewer counter for video (and, going forward, any) posts — a superset of the older
- * `incrementPostViews`, which only bumped the legacy `views` field. Recomputes `forYouScore` in
- * the same write so a post's ranking reflects fresh views immediately.
- *
- * Beta feedback bug: "If a user views a post 5 times it should count as one view" — the caller
- * used to be trusted to dedupe this itself, and both actual callers only ever did it with a
- * `useRef` flag that resets on every remount, page reload, or fresh feed fetch, so the same
- * signed-in viewer re-inflated the count constantly. Durable per-viewer dedup now lives here
- * instead: a `viewedBy/{uid}` marker doc under the post (written once, checked before every
- * increment) means a given uid can only ever count once for a given post, no matter how many
- * times their client re-mounts or reloads. `uid` is optional — a signed-out viewer still bumps
- * the raw counter with no durable dedup, same as before this fix, since there's no stable
- * identity to key a marker on. */
+type EngagementKind = "view" | "watch" | "complete" | "replay" | "share" | "profileVisit";
+
+/** Reports one engagement to the server, which counts each viewer once per action and caps watch time
+ * (app/api/feed/engage). Signed-out viewers aren't counted. Never throws into the UI. */
+async function sendEngagement(postId: string, kind: EngagementKind, seconds?: number): Promise<void> {
+  try {
+    const current = auth.currentUser;
+    if (!current) return;
+    const token = await current.getIdToken();
+    await fetch("/api/feed/engage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ postId, kind, ...(seconds ? { seconds } : {}) }),
+      keepalive: true,
+    });
+  } catch {
+    // Non-fatal — a missed signal isn't worth surfacing.
+  }
+}
+
+/** A post came on screen: remember it on this device (so For You doesn't repeat it) and count the view. */
 export async function incrementViewCount(postId: string, uid?: string): Promise<void> {
-  try {
-    if (uid) {
-      const viewerRef = doc(db, FEED, postId, "viewedBy", uid);
-      const viewerSnap = await getDoc(viewerRef);
-      if (viewerSnap.exists()) return;
-      await setDoc(viewerRef, { viewedAt: new Date().toISOString() });
-    }
-    const ref = doc(db, FEED, postId);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
-    const post = toPost(snap as QueryDocumentSnapshot<DocumentData>);
-    const viewCount = post.viewCount + 1;
-    await updateDoc(ref, { viewCount, forYouScore: calculateForYouScore({ ...post, viewCount }) });
-  } catch {
-    // Non-fatal — view counts are a discovery signal, not core functionality.
-  }
+  markPostSeen(uid, postId);
+  await sendEngagement(postId, "view");
 }
 
-/** Adds `seconds` to a video post's cumulative watch time (FeedPostCard calls this roughly once
- * every 5s of continued playback) and recomputes `forYouScore`. Never throws into the UI. */
+/** Adds watched seconds to a video (FeedPostCard reports roughly every 5s of playback). */
 export async function trackWatchTime(postId: string, seconds: number): Promise<void> {
-  if (seconds <= 0) return;
-  try {
-    const ref = doc(db, FEED, postId);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
-    const post = toPost(snap as QueryDocumentSnapshot<DocumentData>);
-    const watchTime = post.watchTime + seconds;
-    await updateDoc(ref, { watchTime, forYouScore: calculateForYouScore({ ...post, watchTime }) });
-  } catch {
-    // Non-fatal.
+  let remaining = Math.min(seconds, 600);
+  while (remaining > 0) {
+    const chunk = Math.min(60, remaining);
+    await sendEngagement(postId, "watch", chunk);
+    remaining -= chunk;
   }
 }
 
-/** Generic "bump one counter field by `delta` and recompute forYouScore" helper — every
- * TikTok-style ranking signal below (completed view, replay, profile visit, share, bookmark)
- * follows the exact same read-then-write shape as incrementViewCount()/trackWatchTime() above,
- * so this factors it out rather than repeating the same six lines five times. `delta` defaults to
- * +1; unsavePost() below passes -1 to undo a bookmark. */
-async function bumpEngagementCounter(
-  postId: string,
-  // "completedViews" is a tracked signal that predates Part 8's scoring rewrite but isn't one of
-  // its formula's terms anymore (see calculateForYouScore's doc comment) — bumpEngagementCounter
-  // still accepts it since trackVideoCompleted() below still records it for other analytics.
-  field: keyof ScoreInput | "completedViews",
-  delta = 1
-): Promise<void> {
-  try {
-    const ref = doc(db, FEED, postId);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
-    const post = toPost(snap as QueryDocumentSnapshot<DocumentData>);
-    const nextValue = Math.max(0, ((post[field] as number | undefined) ?? 0) + delta);
-    const patch = { [field]: nextValue };
-    await updateDoc(ref, { ...patch, forYouScore: calculateForYouScore({ ...post, ...patch }) });
-  } catch {
-    // Non-fatal — a missed ranking signal isn't worth surfacing an error for.
-  }
-}
-
-/** Called once per viewing session the first time a video crosses 80% played — the single
- * strongest "this person actually watched it" signal, worth +50 to forYouScore (see
- * calculateForYouScore). De-duping per session is the caller's responsibility (TikTokFeedItem
- * uses a ref flag, same pattern incrementViewCount's callers already use). */
+/** The video crossed 80% played. */
 export async function trackVideoCompleted(postId: string): Promise<void> {
-  await bumpEngagementCounter(postId, "completedViews");
+  await sendEngagement(postId, "complete");
 }
 
-/** Called each time a video loops back to the start while still in view — +30 to forYouScore. */
+/** The video looped back to the start while still in view. */
 export async function trackVideoReplay(postId: string): Promise<void> {
-  await bumpEngagementCounter(postId, "replayCount");
+  await sendEngagement(postId, "replay");
 }
 
-/** Called when a viewer taps through to the author's profile from this specific post — +20 to
- * forYouScore. */
+/** The viewer tapped through to the author's profile from this post. */
 export async function trackProfileVisit(postId: string): Promise<void> {
-  await bumpEngagementCounter(postId, "profileVisitsFromPost");
+  await sendEngagement(postId, "profileVisit");
 }
 
-/** Called once a share sheet option actually completes (not just opening the sheet) — +60 to
- * forYouScore, the single heaviest signal short of a completed view, since sharing is the
- * clearest "I want other people to see this" signal a viewer can give. */
+/** A share actually completed (not just the sheet opening). */
 export async function trackShare(postId: string): Promise<void> {
-  await bumpEngagementCounter(postId, "shareCount");
+  await sendEngagement(postId, "share");
 }
 
 /* ---------------------------- Boosting ---------------------------- */
@@ -989,9 +821,8 @@ export interface BoostResult {
 }
 
 /** Spends coins to boost a post for a limited window — deducts the tier's cost from the author's
- * balance, logs a "boost" transaction, and stamps `boostLevel`/`boostExpiresAt` plus a freshly
- * multiplied `forYouScore` onto the post so the effect is visible immediately rather than after
- * some later recompute pass. Only the post's own author may boost it (mirrors the delete-post
+ * balance, logs a "boost" transaction, and stamps `boostLevel`/`boostExpiresAt`; the ranker applies the
+ * tier's multiplier from the next request. Only the post's own author may boost it (mirrors the delete-post
  * ownership check, enforced again server-side by firestore.rules). */
 export async function boostPost(uid: string, postId: string, level: 1 | 2 | 3): Promise<BoostResult> {
   try {
@@ -1008,37 +839,6 @@ export async function boostPost(uid: string, postId: string, level: 1 | 2 | 3): 
   } catch (error) {
     await logError(error, { operation: "creatorFeed.boostPost", uid, postId, level });
     return { success: false, message: "Couldn't boost this post. Please try again." };
-  }
-}
-
-/** Sweeps every post whose boost has expired and resets it to unboosted, recomputing its
- * (now-unmultiplied) `forYouScore` in the same batch. Cheap enough to call on every feed-page
- * mount: the query only ever matches posts genuinely mid-expiry, which is a small, self-limiting
- * set (each one is fixed the first time anyone calls this after it expires). Client-side rather
- * than a scheduled Cloud Function, since this project has no Cloud Functions deployment. */
-export async function expireBoosts(): Promise<void> {
-  try {
-    // A single inequality filter is enough: unboosted posts have `boostExpiresAt` set to `null`
-    // (either from createPost or from a prior sweep), and Firestore range/inequality filters
-    // never match `null`, so this only ever matches posts that were genuinely boosted and whose
-    // window has passed — no second `boostLevel > 0` filter (and its composite-index cost) needed.
-    const q = query(collection(db, FEED), where("boostExpiresAt", "<=", new Date().toISOString()));
-    const snap = await getDocs(q);
-    if (snap.empty) return;
-    const batch = writeBatch(db);
-    snap.docs.forEach((d) => {
-      const post = toPost(d as QueryDocumentSnapshot<DocumentData>);
-      batch.update(d.ref, {
-        boostLevel: 0,
-        boostExpiresAt: null,
-        forYouScore: calculateForYouScore({ ...post, boostLevel: 0 }),
-      });
-    });
-    await batch.commit();
-  } catch (error) {
-    // Non-fatal — a missed expiry sweep just means a boost's multiplier lingers a little longer
-    // than intended until the next page load runs this again.
-    await logError(error, { operation: "creatorFeed.expireBoosts" });
   }
 }
 
@@ -1143,9 +943,7 @@ export function subscribeToFeedComments(
   );
 }
 
-/** Posts a comment (or reply, via `parentId`) and bumps the post's `commentCount` (+ recomputes
- * forYouScore — a comment is a strong TikTok-style engagement signal, see
- * calculateForYouScore) in the same call. */
+/** Posts a comment (or reply, via `parentId`) and bumps the post's `commentCount`. */
 export async function addFeedComment(
   postId: string,
   comment: Omit<FeedComment, "id" | "createdAt" | "likes">
@@ -1156,13 +954,7 @@ export async function addFeedComment(
       likes: [],
       createdAt: new Date().toISOString(),
     });
-    const ref = doc(db, FEED, postId);
-    const snap = await getDoc(ref);
-    if (snap.exists()) {
-      const post = toPost(snap as QueryDocumentSnapshot<DocumentData>);
-      const commentCount = post.commentCount + 1;
-      await updateDoc(ref, { commentCount, forYouScore: calculateForYouScore({ ...post, commentCount }) });
-    }
+    await updateDoc(doc(db, FEED, postId), { commentCount: increment(1) });
     await updateLastActive(comment.uid);
   } catch (error) {
     await logError(error, { operation: "creatorFeed.addFeedComment", postId });
@@ -1197,11 +989,7 @@ export async function deleteFeedComment(postId: string, commentId: string): Prom
     });
     const ref = doc(db, FEED, postId);
     const snap = await getDoc(ref);
-    if (snap.exists()) {
-      const post = toPost(snap as QueryDocumentSnapshot<DocumentData>);
-      const commentCount = Math.max(0, post.commentCount - 1);
-      await updateDoc(ref, { commentCount, forYouScore: calculateForYouScore({ ...post, commentCount }) });
-    }
+    if (snap.exists() && (snap.data().commentCount ?? 0) > 0) await updateDoc(ref, { commentCount: increment(-1) });
   } catch (error) {
     await logError(error, { operation: "creatorFeed.deleteFeedComment", postId, commentId });
     throw error;
@@ -1229,7 +1017,7 @@ export async function savePost(uid: string, post: CreatorPost): Promise<void> {
       videoCoverUrl: post.videoCoverUrl ?? null,
       savedAt: new Date().toISOString(),
     });
-    await bumpEngagementCounter(post.id, "bookmarkCount", 1);
+    await updateDoc(doc(db, FEED, post.id), { bookmarkCount: increment(1) }).catch(() => {});
   } catch (error) {
     await logError(error, { operation: "creatorFeed.savePost", uid, postId: post.id });
     throw error;
@@ -1239,7 +1027,8 @@ export async function savePost(uid: string, post: CreatorPost): Promise<void> {
 export async function unsavePost(uid: string, postId: string): Promise<void> {
   try {
     await deleteDoc(doc(savedPostsCol(uid), postId));
-    await bumpEngagementCounter(postId, "bookmarkCount", -1);
+    const snap = await getDoc(doc(db, FEED, postId)).catch(() => null);
+    if (snap?.exists() && (snap.data().bookmarkCount ?? 0) > 0) await updateDoc(snap.ref, { bookmarkCount: increment(-1) }).catch(() => {});
   } catch (error) {
     await logError(error, { operation: "creatorFeed.unsavePost", uid, postId });
     throw error;

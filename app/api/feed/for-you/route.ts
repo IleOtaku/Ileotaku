@@ -1,0 +1,52 @@
+import { NextResponse } from "next/server";
+import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { loadPool, loadViewer } from "@/lib/server/feedPool";
+import { rankForYou } from "@/lib/server/feedRanker";
+
+export const dynamic = "force-dynamic";
+
+const ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+function ids(value: unknown, max: number): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((v): v is string => typeof v === "string" && ID.test(v)).slice(-max);
+}
+
+function scores(value: unknown, max: number, keyOk: (k: string) => boolean, normalise: (k: string) => string): Record<string, number> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>).slice(0, max)) {
+    if (keyOk(k) && typeof v === "number" && Number.isFinite(v)) out[normalise(k)] = Math.max(-30, Math.min(30, v));
+  }
+  return out;
+}
+
+/**
+ * POST → the next page of this viewer's For You feed, ranked on the server (lib/server/feedRanker.ts).
+ * Works signed out. Body (all optional): exclude (ids already on screen), seen, hiddenPosts,
+ * hiddenCreators, interests { tags, creators } from the device, pageSize (1–20).
+ */
+export async function POST(request: Request) {
+  return handle(async () => {
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const uid = request.headers.get("authorization") ? (await authenticate(request, "user")).uid : undefined;
+    const pageSize = Number.isInteger(body.pageSize) ? Math.min(20, Math.max(1, body.pageSize as number)) : 10;
+    const interests = (body.interests && typeof body.interests === "object" ? body.interests : {}) as Record<string, unknown>;
+    const db = adminDb();
+    const [pool, viewer] = await Promise.all([
+      loadPool(db),
+      loadViewer(db, uid, {
+        seen: ids(body.seen, 500),
+        hiddenPosts: ids(body.hiddenPosts, 500),
+        hiddenCreators: ids(body.hiddenCreators, 300),
+        interestTags: scores(interests.tags, 120, (k) => k.length > 0 && k.length <= 64, (k) => k.toLowerCase()),
+        interestCreators: scores(interests.creators, 80, (k) => ID.test(k), (k) => k),
+      }),
+    ]).catch((error) => {
+      if (error instanceof HttpError) throw error;
+      throw new HttpError(503, "The feed is busy. Please try again.");
+    });
+    const { posts, exhausted } = rankForYou(pool, viewer, { now: Date.now(), pageSize, exclude: new Set(ids(body.exclude, 400)) });
+    return NextResponse.json({ success: true, posts, exhausted }, { headers: { "Cache-Control": "private, no-store" } });
+  });
+}

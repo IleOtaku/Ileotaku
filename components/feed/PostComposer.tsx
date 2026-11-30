@@ -230,7 +230,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   const matchingTags =
     tagQuery !== null ? trendingTags.filter((t) => t.tag.startsWith(tagQuery)).slice(0, 8) : [];
 
-  // Beta feedback: "everyone can post on feed" — reach is decided by lib/feedAlgorithm.ts, not by a role gate.
+  // Beta feedback: "everyone can post on feed" — reach is decided by the server ranker (lib/server/feedRanker.ts), not by a role gate.
   const canPost = profile?.isBanned !== true;
   if (!user || !profile || !canPost) return null;
 

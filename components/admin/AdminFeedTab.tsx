@@ -172,7 +172,7 @@ export default function AdminFeedTab() {
               <th className="px-3 py-2">Content</th>
               <th className="px-3 py-2">Media</th>
               <th className="px-3 py-2">Views</th>
-              <th className="px-3 py-2">Score</th>
+              <th className="px-3 py-2" title="Likes, comments, shares and saves per viewer">Engaged</th>
               <th className="px-3 py-2">Posted</th>
               <th className="px-3 py-2">Actions</th>
             </tr>
@@ -207,7 +207,13 @@ export default function AdminFeedTab() {
                     )}
                   </td>
                   <td className="px-3 py-2 text-muted">{post.viewCount}</td>
-                  <td className="px-3 py-2 text-muted">{post.forYouScore.toFixed(2)}</td>
+                  <td className="px-3 py-2 text-muted">
+                    {(() => {
+                      const viewers = Math.max(post.viewCount ?? 0, post.likes.length, 1);
+                      const actions = post.likes.length + post.commentCount + (post.shareCount ?? 0) + (post.bookmarkCount ?? 0);
+                      return `${Math.round((actions / viewers) * 100)}%`;
+                    })()}
+                  </td>
                   <td className="px-3 py-2 text-muted">{formatTime(post.createdAt)}</td>
                   <td className="px-3 py-2">
                     <div className="flex items-center gap-2">

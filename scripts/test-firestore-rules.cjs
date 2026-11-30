@@ -174,6 +174,51 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(updateDoc(doc(reader,"creatorFeed","reader-standard"), { videoResolution:"4k" }));
     await assertSucceeds(updateDoc(doc(platinum,"creatorFeed","platinum-4k"), { videoResolution:"2k" }));
 
+    // Feed ranking inputs can't be forged (lib/server/feedRanker.ts reads them).
+    const base = { forYouEligible:true, boostLevel:0, boostExpiresAt:null, likes:[], commentCount:0, viewCount:0, watchTime:0, forYouScore:0 };
+    await assertFails(setDoc(doc(reader,"creatorFeed","fake-founder"), { ...base, uid:"reader", isFounder:true }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","fake-verified"), { ...base, uid:"reader", isVerified:true, verifiedType:"creator" }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","fake-views"), { ...base, uid:"reader", viewCount:5000 }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","fake-score"), { ...base, uid:"reader", forYouScore:9999 }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","fake-likes"), { ...base, uid:"reader", likes:["a","b","c"] }));
+    await assertSucceeds(setDoc(doc(creator,"creatorFeed","real-badges"), { ...base, uid:"creator", isVerified:true, verifiedType:"creator", isAdmin:false, isFounder:false }));
+    await assertSucceeds(setDoc(doc(reader,"creatorFeed","honest"), { ...base, uid:"reader", isVerified:false, isFounder:false }));
+
+    // Nobody — author included — can write counters, the score, badges or boosts.
+    for (const ctx of [reader, creator]) {
+      await assertFails(updateDoc(doc(ctx,"creatorFeed","honest"), { viewCount: 9999 }));
+      await assertFails(updateDoc(doc(ctx,"creatorFeed","honest"), { shareCount: 50 }));
+      await assertFails(updateDoc(doc(ctx,"creatorFeed","honest"), { watchTime: 100000 }));
+      await assertFails(updateDoc(doc(ctx,"creatorFeed","honest"), { forYouScore: 9999 }));
+      await assertFails(updateDoc(doc(ctx,"creatorFeed","honest"), { isFounder: true }));
+      await assertFails(updateDoc(doc(ctx,"creatorFeed","honest"), { boostLevel: 3, boostExpiresAt: "2099-01-01T00:00:00.000Z" }));
+    }
+    await assertFails(updateDoc(doc(creator,"creatorFeed","real-badges"), { boostLevel: 0, boostExpiresAt: null, uid: "creator", createdAt: "x" }));
+
+    // Likes: only your own, one at a time.
+    await assertSucceeds(updateDoc(doc(creator,"creatorFeed","honest"), { likes: arrayUnion("creator") }));
+    await assertFails(updateDoc(doc(reader,"creatorFeed","honest"), { likes: arrayRemove("creator") }));
+    await assertFails(updateDoc(doc(reader,"creatorFeed","honest"), { likes: ["creator","reader","bot1","bot2"] }));
+    await assertSucceeds(updateDoc(doc(reader,"creatorFeed","honest"), { likes: arrayUnion("reader") }));
+    await assertSucceeds(updateDoc(doc(reader,"creatorFeed","honest"), { likes: arrayRemove("reader") }));
+
+    // Comment and bookmark counts move by one, never below zero; the author can't touch them directly.
+    await assertSucceeds(updateDoc(doc(creator,"creatorFeed","honest"), { commentCount: increment(1) }));
+    await assertFails(updateDoc(doc(creator,"creatorFeed","honest"), { commentCount: increment(5) }));
+    await assertSucceeds(updateDoc(doc(creator,"creatorFeed","honest"), { commentCount: increment(-1) }));
+    await assertFails(updateDoc(doc(creator,"creatorFeed","honest"), { commentCount: increment(-1) }));
+    await assertSucceeds(updateDoc(doc(creator,"creatorFeed","honest"), { bookmarkCount: increment(1) }));
+    await assertFails(updateDoc(doc(reader,"creatorFeed","honest"), { bookmarkCount: 40 }));
+
+    // The author can still edit their own post, and an admin can moderate it.
+    await assertSucceeds(updateDoc(doc(reader,"creatorFeed","honest"), { content: "Edited" }));
+    await assertFails(updateDoc(doc(creator,"creatorFeed","honest"), { content: "Not yours" }));
+    await assertSucceeds(updateDoc(doc(admin,"creatorFeed","honest"), { boostLevel: 0, boostExpiresAt: null }));
+
+    // Per-viewer engagement records are server-only.
+    await assertFails(setDoc(doc(reader,"creatorFeed","honest","engagement","reader"), { viewed: true }));
+    await assertFails(getDoc(doc(reader,"creatorFeed","honest","engagement","reader")));
+
     await assertFails(updateDoc(doc(reader,"users","reader"), { coins: 99999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { paidCoins: 99999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { bonusCoins: 99999 }));
