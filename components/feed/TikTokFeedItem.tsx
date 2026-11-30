@@ -7,23 +7,35 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import {
   Bookmark,
+  Check,
+  ChevronsDown,
   Coins,
+  Download,
+  EyeOff,
   Heart,
+  Link2,
   MessageCircle,
   MoreHorizontal,
-  Pause,
+  Music2,
+  PictureInPicture2,
   Pin,
   PinOff,
   Play,
+  Plus,
   Share2,
   Sparkles,
+  Sticker,
   Trash2,
 } from "lucide-react";
+import { gifStickerFromVideoUrl, stickerFromImageUrl } from "@/lib/postStickers";
+import { saveSticker } from "@/lib/stickers";
+import { useRouter } from "next/navigation";
+import { formatCount } from "@/lib/formatCount";
+import { followUser } from "@/lib/social";
 import BoostModal from "./BoostModal";
 import FeedCommentSheet from "./FeedCommentSheet";
 import FeedShareSheet from "./FeedShareSheet";
 import PollCard from "./PollCard";
-import FollowButton from "@/components/social/FollowButton";
 import ReportButton from "@/components/social/ReportButton";
 import TipModal from "@/components/monetisation/TipModal";
 import { Avatar } from "@/components/ui/Avatar";
@@ -100,7 +112,6 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const [saved, setSaved] = useState(isSaved);
   const [savingBookmark, setSavingBookmark] = useState(false);
   const [captionExpanded, setCaptionExpanded] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [boostOpen, setBoostOpen] = useState(false);
@@ -108,6 +119,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const [tipCount, setTipCount] = useState(post.tipCount ?? 0);
   const [likeBurst, setLikeBurst] = useState<{ x: number; y: number; key: number } | null>(null);
   const [inView, setInView] = useState(false);
+  /** Within about one screen of the viewport: buffer the video so the next swipe starts instantly. */
+  const [nearView, setNearView] = useState(false);
   const [deleting, setDeleting] = useState(false);
   // Beta feedback: TikTok-style video controls — tap anywhere to pause/play, a draggable seek
   // bar that appears on tap and fades after 2s idle.
@@ -120,7 +133,17 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const [videoTierFailed, setVideoTierFailed] = useState(false);
   const [imageTierFailed, setImageTierFailed] = useState(false);
   const [autoScroll, setAutoScroll] = useState(false);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  // TikTok gestures: press and hold opens the options sheet (or plays at 2× near the left/right
+  // edge of a video), "Clear display" hides everything but the media, swipe left opens the profile.
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [holdBoost, setHoldBoost] = useState(false);
+  const [clearMode, setClearMode] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const [followPending, setFollowPending] = useState(false);
+  const router = useRouter();
+  const pressRef = useRef<{ x: number; y: number; fired: boolean; timer: ReturnType<typeof setTimeout> | null } | null>(null);
+  const suppressClickRef = useRef(false);
+  const photoStripRef = useRef<HTMLDivElement>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -176,6 +199,14 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [post.id, isVideo, isOwnPost]);
 
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !isVideo) return;
+    const observer = new IntersectionObserver(([entry]) => setNearView(entry.isIntersecting), { rootMargin: "120% 0px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isVideo]);
+
   // Drives the actual <video> element and its watch-time/completion/replay tracking.
   useEffect(() => {
     const videoEl = videoRef.current;
@@ -206,7 +237,13 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
     const shouldPlay = inView && feedActive && !manuallyPaused && (!isVideo || isPlayingVideo);
     if (shouldPlay) {
       if (audio.paused) {
-        audio.currentTime = soundtrackStartsAt + (isVideo ? (videoRef.current?.currentTime ?? 0) % Math.max(0.1, (soundtrackStopsAt ?? audio.duration ?? 60) - soundtrackStartsAt) : 0);
+        // audio.duration is NaN until the file's metadata loads; setting a non-finite time throws.
+        const length = (soundtrackStopsAt ?? (Number.isFinite(audio.duration) ? audio.duration : 60)) - soundtrackStartsAt;
+        const offset = isVideo ? (videoRef.current?.currentTime ?? 0) % Math.max(0.1, length) : 0;
+        const target = soundtrackStartsAt + offset;
+        if (Number.isFinite(target)) {
+          try { audio.currentTime = target; } catch { /* not seekable yet; starts from the top */ }
+        }
         void audio.play().catch(() => {});
       }
     } else audio.pause();
@@ -238,9 +275,10 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
 
   useEffect(() => {
     const videoEl = videoRef.current;
-    if (videoEl) { videoEl.volume = volume; videoEl.playbackRate = speed; }
-    if (soundtrackRef.current) { soundtrackRef.current.volume = volume; soundtrackRef.current.playbackRate = speed; }
-  }, [volume, speed]);
+    const rate = holdBoost ? 2 : speed;
+    if (videoEl) { videoEl.volume = volume; videoEl.playbackRate = rate; }
+    if (soundtrackRef.current) { soundtrackRef.current.volume = volume; soundtrackRef.current.playbackRate = rate; }
+  }, [volume, speed, holdBoost]);
 
   function handleTimeUpdate() {
     const v = videoRef.current;
@@ -305,13 +343,21 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   }
 
   function handleTogglePlayPause() {
-    if (!isVideo && !externalSound) return;
+    if (!isVideo && !externalSound && (post.attachments?.length ?? 0) <= 1) return;
     setManuallyPaused((p) => !p);
     flashPauseIcon();
     if (isVideo) revealSeekBar();
   }
 
   function handleContainerClick(e: React.MouseEvent<HTMLDivElement>) {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    if (clearMode) {
+      setClearMode(false);
+      return;
+    }
     const now = Date.now();
     if (now - lastTapRef.current < 300) {
       lastTapRef.current = 0;
@@ -333,6 +379,102 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         handleTogglePlayPause();
         singleTapTimerRef.current = null;
       }, 300);
+    }
+  }
+
+  function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / rect.width;
+    const nearEdge = isVideo && (relX < 0.25 || relX > 0.75);
+    const press = { x: e.clientX, y: e.clientY, fired: false, timer: null as ReturnType<typeof setTimeout> | null };
+    press.timer = setTimeout(() => {
+      press.fired = true;
+      press.timer = null;
+      if (nearEdge) setHoldBoost(true);
+      else {
+        setOptionsOpen(true);
+        navigator.vibrate?.(12);
+      }
+    }, 450);
+    pressRef.current = press;
+  }
+
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const press = pressRef.current;
+    if (press?.timer && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 12) {
+      clearTimeout(press.timer);
+      press.timer = null;
+    }
+  }
+
+  function handlePointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    const press = pressRef.current;
+    pressRef.current = null;
+    if (!press) return;
+    if (press.timer) clearTimeout(press.timer);
+    setHoldBoost(false);
+    if (press.fired) {
+      suppressClickRef.current = true;
+      return;
+    }
+    // Swipe left opens the creator's profile (photo carousels use horizontal swipes for photos).
+    const dx = e.clientX - press.x;
+    const dy = e.clientY - press.y;
+    if (dx < -70 && Math.abs(dy) < 45 && photoCount <= 1) {
+      suppressClickRef.current = true;
+      trackProfileVisit(post.id);
+      router.push(profileHref);
+    }
+  }
+
+  function handlePointerCancel() {
+    if (pressRef.current?.timer) clearTimeout(pressRef.current.timer);
+    pressRef.current = null;
+    setHoldBoost(false);
+  }
+
+  async function handleFollowFromRail() {
+    if (!user) {
+      toast.error("Sign in to follow creators.");
+      return;
+    }
+    setFollowPending(true);
+    try {
+      await followUser(user.uid, post.uid);
+      const fresh = await getUserProfile(user.uid);
+      useAuth.getState().setProfile(fresh);
+    } catch {
+      toast.error("Couldn't follow right now.");
+    } finally {
+      setFollowPending(false);
+    }
+  }
+
+  const [makingSticker, setMakingSticker] = useState(false);
+
+  /** TikTok's "Make a sticker": the photo on screen, or a 3-second GIF of the video moment on screen,
+   * saved to the viewer's stickers for comments and messages. */
+  async function handleMakeSticker() {
+    if (!user) { toast.error("Sign in to save stickers."); return; }
+    const url = isVideo
+      ? gifStickerFromVideoUrl(post.videoUrl ?? "", videoRef.current?.currentTime ?? 0, videoRef.current?.duration || post.videoDuration)
+      : stickerFromImageUrl((post.attachments ?? [])[photoIndex] ?? (post.attachments ?? [])[0] ?? "");
+    if (!url) { toast.error("Stickers can't be made from this post."); return; }
+    setOptionsOpen(false);
+    setMakingSticker(true);
+    const toastId = `sticker-${post.id}`;
+    toast.loading(isVideo ? "Making your GIF sticker…" : "Making your sticker…", { id: toastId });
+    try {
+      // Cloudinary renders the sticker on first request; make sure it really exists before saving it.
+      const response = await fetch(url, { signal: AbortSignal.timeout(45000) });
+      if (!response.ok || !(response.headers.get("content-type") ?? "").startsWith("image/")) throw new Error("render failed");
+      await saveSticker(user.uid, url);
+      toast.success("Saved to your stickers. Use it in comments and messages.", { id: toastId });
+    } catch {
+      toast.error("Couldn't make that sticker. Try another moment.", { id: toastId });
+    } finally {
+      setMakingSticker(false);
     }
   }
 
@@ -376,7 +518,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
 
   async function handleTogglePin() {
     if (!user) return;
-    setMenuOpen(false);
+    setOptionsOpen(false);
     try {
       if (isPinned) {
         await unpinPost(user.uid, post.id);
@@ -393,16 +535,43 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   }
 
   const profileHref = getUserProfileUrl({ uid: post.uid, isCreator: true, handle: post.handle });
+  const photos = isImage ? (post.attachments ?? []).slice(0, 35) : [];
+  const photoCount = photos.length;
+  const soundHref = post.soundId ? `/sound/${encodeURIComponent(post.soundId)}` : null;
+  const soundLabel = post.soundTitle || (isVideo ? `original sound - ${post.handle ? `@${post.handle}` : post.displayName}` : "");
   const gradient = brandGradientFor(post.uid + post.id);
+
+  // Photo posts play as a slideshow, like TikTok's photo mode: advance every few seconds while on screen.
+  useEffect(() => {
+    if (photoCount <= 1 || !inView || !feedActive || manuallyPaused || optionsOpen) return;
+    const timer = setInterval(() => {
+      const strip = photoStripRef.current;
+      if (!strip || strip.clientWidth === 0) return;
+      const next = (Math.round(strip.scrollLeft / strip.clientWidth) + 1) % photoCount;
+      strip.scrollTo({ left: next * strip.clientWidth, behavior: "smooth" });
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [photoCount, inView, feedActive, manuallyPaused, optionsOpen]);
+
+  const playing = inView && feedActive && !manuallyPaused && (isVideo ? isPlayingVideo : true);
+  const chrome = clearMode ? "pointer-events-none opacity-0" : "opacity-100";
+  const railButton = "flex flex-col items-center gap-0.5 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)]";
+  const railCount = "font-noto text-[13px] font-bold tabular-nums text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]";
+  const sheetRow = "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left font-noto text-sm text-white hover:bg-white/10 disabled:opacity-50";
 
   return (
     <div
       ref={containerRef}
       data-feed-slide
       data-ileotaku-feed-video={isVideo ? "true" : undefined}
-      className="relative isolate h-full min-h-0 w-full shrink-0 snap-start snap-always overflow-hidden bg-[#060606] md:rounded-[27px]"
+      className="relative isolate h-full min-h-0 w-full shrink-0 snap-start snap-always select-none overflow-hidden bg-[#060606] [-webkit-touch-callout:none] [touch-action:pan-y] md:rounded-[27px]"
       onClick={handleContainerClick}
-      onContextMenu={e => { if (!isVideo) return; e.preventDefault(); e.stopPropagation(); setMenuOpen(false); const rect = e.currentTarget.getBoundingClientRect(); setContextMenu({ x: Math.max(8, Math.min(e.clientX - rect.left, rect.width - 238)), y: Math.max(8, Math.min(e.clientY - rect.top, rect.height - 310)) }); }}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      onPointerLeave={handlePointerCancel}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setOptionsOpen(true); }}
     >
       {/* ---------------------------- Media layer ---------------------------- */}
       {externalSound && <audio ref={soundtrackRef} src={post.soundUrl} preload="metadata" loop muted={effectiveMuted} onTimeUpdate={loopSoundSegment} onError={() => { if (!soundErrorShownRef.current && inView) { soundErrorShownRef.current = true; toast.error("This soundtrack is unavailable."); } }} aria-hidden="true" /> }
@@ -417,6 +586,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
           muted={effectiveMuted || externalSound}
           loop={!autoScroll}
           playsInline
+          preload={nearView || inView ? "auto" : "metadata"}
           onTimeUpdate={handleTimeUpdate}
           onSeeked={syncSoundToVideo}
           onLoadedMetadata={updateSeekLabel}
@@ -425,79 +595,63 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
       ) : null}
 
       {isVideo && (
-        <>
-          {/* Tap-to-pause/play glyph — flashes briefly, same pattern as StoryViewer's own pause
-              indicator, rather than staying on screen for the whole paused duration. */}
-          <div
-            className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center transition-opacity duration-200"
-            style={{ opacity: showPauseIcon ? 1 : 0 }}
-          >
-            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm">
-              {manuallyPaused ? <Play className="ml-1 h-7 w-7 fill-white" /> : <Pause className="h-7 w-7 fill-white" />}
-            </span>
-          </div>
+        <div
+          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center transition-opacity duration-200"
+          style={{ opacity: showPauseIcon || (manuallyPaused && inView) ? 1 : 0 }}
+        >
+          <Play className="ml-1 h-20 w-20 fill-white/80 text-white/80 drop-shadow-2xl" />
+        </div>
+      )}
 
-          {/* A dedicated bottom dock, always INSIDE the viewport-height slide. */}
-          <div
-            className="absolute inset-x-3 bottom-3 z-40 rounded-2xl border border-white/20 bg-black/80 px-3 pb-2 pt-2 shadow-[0_10px_35px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:inset-x-4 sm:bottom-4"
-            data-testid="feed-video-controls"
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between font-mono text-[11px] font-medium tabular-nums text-white/90">
-              <span>{seekTimeLabel.split(" / ")[0] ?? "0:00"}</span>
-              <span className="flex items-center gap-2">
-                <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-syne text-[10px] tracking-wide text-white/80">{speed}×</span>
-                <span>{seekTimeLabel.split(" / ")[1] ?? "0:00"}</span>
-              </span>
-            </div>
-            <div className="relative mt-1 flex h-6 items-center">
-              <div className="pointer-events-none absolute inset-x-0 h-1 rounded-full bg-white/35" />
-              <div
-                className="pointer-events-none absolute left-0 h-1 rounded-full bg-white shadow-[0_0_9px_rgba(255,255,255,0.7)]"
-                style={{ width: `${seekProgress}%` }}
-              />
-              <input
-                type="range"
-                aria-label="Seek feed video"
-                data-testid="feed-video-seek"
-                className="absolute inset-0 h-6 w-full cursor-pointer touch-pan-x opacity-0"
-                min={0} max={100} step={0.1}
-                value={Math.max(0, Math.min(100, seekProgress))}
-                onPointerDown={(e) => { e.stopPropagation(); setScrubbing(true); }}
-                onPointerUp={(e) => { e.stopPropagation(); setScrubbing(false); }}
-                onPointerCancel={() => setScrubbing(false)}
-                onBlur={() => setScrubbing(false)}
-                onClick={(e) => e.stopPropagation()}
-                onChange={(e) => {
-                  const video = videoRef.current;
-                  if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
-                  const progress = Number(e.target.value);
-                  video.currentTime = video.duration * progress / 100;
-                  setSeekProgress(progress);
-                  setSeekTimeLabel(`${formatClock(video.currentTime)} / ${formatClock(video.duration)}`);
-                  syncSoundToVideo();
-                }}
-              />
-            </div>
-          </div>
-        </>
+      {holdBoost && (
+        <div className="pointer-events-none absolute left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1.5 font-syne text-xs font-semibold text-white backdrop-blur">
+          2× speed ▸▸
+        </div>
       )}
 
       {isImage ? (
-        <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={imageTierFailed ? post.attachments![0] : tierImageUrl(post.attachments![0], post.imageResolution)}
-            onError={() => setImageTierFailed(true)}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-          <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
-        </>
+        photoCount > 1 ? (
+          <>
+            <div
+              ref={photoStripRef}
+              className="absolute inset-0 flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none] [touch-action:pan-x_pan-y] [&::-webkit-scrollbar]:hidden"
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                if (el.clientWidth > 0) setPhotoIndex(Math.round(el.scrollLeft / el.clientWidth));
+              }}
+            >
+              {photos.map((src, i) => (
+                <div key={`${src}-${i}`} className="relative h-full w-full shrink-0 snap-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={tierImageUrl(src, post.imageResolution)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={tierImageUrl(src, post.imageResolution)} alt={`Photo ${i + 1} of ${photoCount}`} loading={i < 2 ? "eager" : "lazy"} draggable={false} className="absolute inset-0 h-full w-full object-contain" />
+                </div>
+              ))}
+            </div>
+            <div className={`pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center gap-1.5 transition-opacity ${chrome}`}>
+              {photos.map((_, i) => (
+                <span key={i} className={`h-1.5 rounded-full transition-all ${i === photoIndex ? "w-4 bg-white" : "w-1.5 bg-white/50"}`} />
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={imageTierFailed ? photos[0] : tierImageUrl(photos[0], post.imageResolution)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={imageTierFailed ? photos[0] : tierImageUrl(photos[0], post.imageResolution)}
+              onError={() => setImageTierFailed(true)}
+              alt=""
+              draggable={false}
+              className="absolute inset-0 h-full w-full object-contain"
+            />
+          </>
+        )
       ) : !isVideo && isPoll ? (
         <div className="absolute inset-0 flex items-center justify-center p-6" style={{ background: `linear-gradient(160deg, ${stringToColor(post.uid)}, #0c0a08)` }}>
-          <div className="w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
             <PollCard post={{ ...post, options: pollOptions }} onVoted={setPollOptions} />
           </div>
         </div>
@@ -512,200 +666,253 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         </div>
       ) : null}
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
+      <div className={`pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/75 via-black/25 to-transparent transition-opacity ${chrome}`} />
 
       {/* ---------------------------- Double-tap heart burst ---------------------------- */}
       {likeBurst && (
         <Heart
           key={likeBurst.key}
-          className="like-burst pointer-events-none absolute h-24 w-24 fill-clay text-clay drop-shadow-2xl"
+          className="like-burst pointer-events-none absolute z-40 h-24 w-24 fill-clay text-clay drop-shadow-2xl"
           style={{ left: likeBurst.x - 48, top: likeBurst.y - 48 }}
         />
       )}
 
-      {/* ---------------------------- Bottom-left info ---------------------------- */}
-      <div className={`absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-2 px-4 pt-4 sm:gap-3 sm:px-5 ${isVideo ? "pb-[6.5rem] sm:pb-[6.75rem]" : "pb-5 sm:pb-6"}`}>
-        <div className="min-w-0 flex-1 text-ivory" onClick={(e) => e.stopPropagation()}>
-          <div className="flex items-center gap-2">
-            <Link href={profileHref} onClick={handleVisitProfile} className="shrink-0">
-              <Avatar uid={post.uid} photoURL={post.photoURL} displayName={post.displayName} size={36} className="border-2 border-white/80" />
-            </Link>
-            <Link href={profileHref} onClick={handleVisitProfile} className="flex min-w-0 items-center gap-1 font-syne text-sm font-semibold text-ivory">
-              <span className="truncate">{post.displayName}</span>
-              <VerificationBadge user={post} size={14} />
-              <PlatinumBadge isPlatinum={post.isPlatinum} className="h-3.5 w-3.5" />
-              <BirthdayBadge birthday={post.authorBirthday} size={14} />
-            </Link>
-            <span className="shrink-0 font-noto text-xs text-ivory/60">· {formatPostTimestamp(post.createdAt)}</span>
-            {!isOwnPost && !isFollowing && (
-              <div className="shrink-0">
-                <FollowButton targetUid={post.uid} hideCount />
-              </div>
+      {/* ---------------------------- Progress bar (thin; thickens while you drag) ---------------------------- */}
+      {isVideo && (
+        <div
+          className="group absolute inset-x-0 bottom-0 z-40 h-5"
+          data-testid="feed-video-controls"
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {scrubbing && (
+            <div className="pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 font-mono text-2xl font-semibold tabular-nums text-white drop-shadow-lg">
+              {seekTimeLabel.replace(" / ", " / ")}
+            </div>
+          )}
+          <div className={`pointer-events-none absolute inset-x-0 bottom-0 bg-white/25 transition-all ${scrubbing ? "h-1.5" : "h-[3px] group-hover:h-1.5"}`} />
+          <div
+            className={`pointer-events-none absolute bottom-0 left-0 bg-white transition-[height] ${scrubbing ? "h-1.5" : "h-[3px] group-hover:h-1.5"}`}
+            style={{ width: `${seekProgress}%` }}
+          />
+          <input
+            type="range"
+            aria-label="Seek feed video"
+            aria-valuetext={seekTimeLabel}
+            data-testid="feed-video-seek"
+            className="absolute inset-0 h-5 w-full cursor-pointer touch-pan-x opacity-0"
+            min={0} max={100} step={0.1}
+            value={Math.max(0, Math.min(100, seekProgress))}
+            onPointerDown={(e) => { e.stopPropagation(); setScrubbing(true); }}
+            onPointerUp={(e) => { e.stopPropagation(); setScrubbing(false); }}
+            onPointerCancel={() => setScrubbing(false)}
+            onBlur={() => setScrubbing(false)}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => {
+              const video = videoRef.current;
+              if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+              const progress = Number(e.target.value);
+              video.currentTime = video.duration * progress / 100;
+              setSeekProgress(progress);
+              setSeekTimeLabel(`${formatClock(video.currentTime)} / ${formatClock(video.duration)}`);
+              syncSoundToVideo();
+            }}
+          />
+        </div>
+      )}
+
+      {/* ---------------------------- Bottom-left: creator, caption, sound ---------------------------- */}
+      <div
+        className={`absolute bottom-0 left-0 z-20 max-w-[calc(100%-5rem)] px-4 transition-opacity ${isVideo ? "pb-6" : photoCount > 1 ? "pb-9" : "pb-5"} ${chrome}`}
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <Link href={profileHref} onClick={handleVisitProfile} className="flex min-w-0 items-center gap-1 font-syne text-[15px] font-bold text-white drop-shadow">
+          <span className="truncate">{post.handle ? `@${post.handle}` : post.displayName}</span>
+          <VerificationBadge user={post} size={14} />
+          <PlatinumBadge isPlatinum={post.isPlatinum} className="h-3.5 w-3.5" />
+          <BirthdayBadge birthday={post.authorBirthday} size={14} />
+          <span className="ml-1 shrink-0 font-noto text-xs font-normal text-white/70">· {formatPostTimestamp(post.createdAt)}</span>
+        </Link>
+
+        {!isPoll && post.content && (isVideo || isImage) && (
+          <div className="mt-1.5 font-noto text-sm leading-snug text-white/95 drop-shadow">
+            <span className={captionExpanded ? "" : "line-clamp-2"}><MentionText text={post.content} /></span>
+            {post.content.length > 90 && (
+              <button type="button" onClick={() => setCaptionExpanded((v) => !v)} className="font-semibold text-white">
+                {captionExpanded ? "less" : "more"}
+              </button>
             )}
           </div>
+        )}
 
-          {!isPoll && (
-            <button
-              type="button"
-              onClick={() => setCaptionExpanded((v) => !v)}
-              className={`mt-2 max-w-[85vw] text-left font-noto text-sm text-ivory/95 sm:max-w-sm ${captionExpanded ? "" : "line-clamp-2"}`}
-            >
-              <MentionText text={post.content} />
-            </button>
-          )}
-
-          {post.soundTitle && (
-            <p className="mt-2 flex items-center gap-1.5 truncate font-noto text-xs text-ivory/85">
-              🎵 {post.soundTitle} {post.soundArtist ? `— ${post.soundArtist}` : ""}
+        {soundLabel && (
+          soundHref ? (
+            <Link href={soundHref} className="mt-2 flex max-w-[16rem] items-center gap-1.5 overflow-hidden font-noto text-[13px] text-white">
+              <Music2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 flex-1 overflow-hidden"><span className="feed-marquee whitespace-nowrap">{soundLabel}</span></span>
+            </Link>
+          ) : (
+            <p className="mt-2 flex max-w-[16rem] items-center gap-1.5 overflow-hidden font-noto text-[13px] text-white">
+              <Music2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 flex-1 overflow-hidden"><span className="feed-marquee whitespace-nowrap">{soundLabel}</span></span>
             </p>
+          )
+        )}
+      </div>
+
+      {/* ---------------------------- Right rail ---------------------------- */}
+      <div
+        className={`absolute bottom-0 right-0 z-20 flex flex-col items-center gap-4 px-2.5 transition-opacity ${isVideo ? "pb-7" : photoCount > 1 ? "pb-10" : "pb-6"} ${chrome}`}
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div className="relative mb-1">
+          <Link href={profileHref} onClick={handleVisitProfile} aria-label={`${post.displayName}'s profile`}>
+            <Avatar uid={post.uid} photoURL={post.photoURL} displayName={post.displayName} size={46} className="border-2 border-white" />
+          </Link>
+          {!isOwnPost && (
+            isFollowing ? (
+              <span className="absolute -bottom-2 left-1/2 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full bg-white text-clay" aria-label="Following">
+                <Check className="h-3 w-3" strokeWidth={3} />
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={handleFollowFromRail}
+                disabled={followPending}
+                aria-label={`Follow ${post.displayName}`}
+                className="absolute -bottom-2 left-1/2 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full bg-clay text-white shadow"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={3} />
+              </button>
+            )
           )}
         </div>
 
-        {/* ---------------------------- Right action stack ---------------------------- */}
-        <div className="flex shrink-0 flex-col items-center gap-2.5 sm:gap-3" onClick={(e) => e.stopPropagation()}>
-          <button type="button" onClick={handleLike} disabled={!user} aria-label={liked ? "Unlike" : "Like"} aria-pressed={liked} className="flex flex-col items-center gap-1">
-            <span className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-black/75 sm:h-11 sm:w-11 ${liked ? "text-clay" : "text-white"}`}>
-              <Heart className={`h-6 w-6 ${liked ? "fill-clay" : ""}`} />
-            </span>
-            <span className="font-syne text-[11px] font-semibold text-white drop-shadow">{likes.length}</span>
-          </button>
+        <button type="button" onClick={handleLike} disabled={!user} aria-label={liked ? "Unlike" : "Like"} aria-pressed={liked} className={railButton}>
+          <Heart className={`h-8 w-8 transition-transform active:scale-125 ${liked ? "fill-clay text-clay" : "fill-white/10"}`} />
+          <span className={railCount}>{formatCount(likes.length)}</span>
+        </button>
 
-          <button type="button" onClick={() => setCommentsOpen(true)} aria-label="Comments" className="flex flex-col items-center gap-1">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-black/75 sm:h-11 sm:w-11">
-              <MessageCircle className="h-6 w-6" />
-            </span>
-            <span className="font-syne text-[11px] font-semibold text-white drop-shadow">{post.commentCount}</span>
-          </button>
+        <button type="button" onClick={() => setCommentsOpen(true)} aria-label="Comments" className={railButton}>
+          <MessageCircle className="h-8 w-8 fill-white/10" />
+          <span className={railCount}>{formatCount(post.commentCount)}</span>
+        </button>
 
-          <button type="button" onClick={() => setShareOpen(true)} aria-label="Share" className="flex flex-col items-center gap-1">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur">
-              <Share2 className="h-6 w-6" />
-            </span>
-            <span className="font-syne text-[11px] font-semibold text-white drop-shadow">{post.shareCount ?? 0}</span>
-          </button>
+        <button type="button" onClick={handleToggleSave} disabled={savingBookmark} aria-label={saved ? "Remove from saved" : "Save"} className={railButton}>
+          <Bookmark className={`h-8 w-8 ${saved ? "fill-gold text-gold" : "fill-white/10"}`} />
+          <span className={railCount}>{formatCount((post.bookmarkCount ?? 0) + (saved && !isSaved ? 1 : 0) - (!saved && isSaved ? 1 : 0))}</span>
+        </button>
 
-          <button type="button" onClick={handleToggleSave} disabled={savingBookmark} aria-label={saved ? "Remove from saved" : "Save"} className="flex flex-col items-center gap-1">
-            <span className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-black/75 sm:h-11 sm:w-11 ${saved ? "text-gold" : "text-white"}`}>
-              <Bookmark className={`h-6 w-6 ${saved ? "fill-gold" : ""}`} />
-            </span>
-          </button>
+        <button type="button" onClick={() => setShareOpen(true)} aria-label="Share" className={railButton}>
+          <Share2 className="h-8 w-8" />
+          <span className={railCount}>{formatCount(post.shareCount)}</span>
+        </button>
 
-          {!isOwnPost && (
-            <button type="button" onClick={() => setTipOpen(true)} disabled={!user} aria-label="Tip the creator" className="flex flex-col items-center gap-1">
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur">
-                <Coins className="h-6 w-6" />
-              </span>
-              {tipCount > 0 && <span className="font-syne text-[11px] font-semibold text-white drop-shadow">{tipCount}</span>}
+        {!isOwnPost && (
+          <button type="button" onClick={() => setTipOpen(true)} disabled={!user} aria-label="Tip the creator" className={railButton}>
+            <Coins className="h-7 w-7" />
+            {tipCount > 0 && <span className={railCount}>{formatCount(tipCount)}</span>}
+          </button>
+        )}
+
+        <button type="button" onClick={() => setOptionsOpen(true)} aria-label="More options" className={railButton}>
+          <MoreHorizontal className="h-7 w-7" />
+        </button>
+
+        {soundLabel && (
+          <Link
+            href={soundHref ?? profileHref}
+            aria-label={`Sound: ${soundLabel}`}
+            className="mt-1 flex h-11 w-11 items-center justify-center rounded-full bg-[conic-gradient(from_0deg,#1a1a1a,#3a3a3a,#1a1a1a,#3a3a3a,#1a1a1a)] p-2.5 shadow-lg animate-[spin_5s_linear_infinite]"
+            style={{ animationPlayState: playing ? "running" : "paused" }}
+          >
+            <Avatar uid={post.uid} photoURL={post.photoURL} displayName={post.displayName} size={24} />
+          </Link>
+        )}
+      </div>
+
+      {/* ---------------------------- Options sheet (press and hold, right-click or "…") ---------------------------- */}
+      {optionsOpen && (
+        <>
+          <button aria-label="Close options" type="button" className="absolute inset-0 z-[55] cursor-default bg-black/40" onClick={(e) => { e.stopPropagation(); setOptionsOpen(false); }} />
+          <div
+            role="dialog"
+            aria-label="Post options"
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute inset-x-0 bottom-0 z-[56] max-h-[80%] overflow-y-auto rounded-t-3xl bg-[#1c1b1b]/97 p-3 pb-6 text-white shadow-2xl backdrop-blur-xl"
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/25" />
+            {isVideo && (
+              <div className="mb-2 px-3">
+                <p className="mb-2 font-syne text-xs text-white/60">Playback speed</p>
+                <div className="flex gap-1.5">
+                  {[0.5, 1, 1.5, 2].map((rate) => (
+                    <button type="button" key={rate} onClick={() => setSpeed(rate)} aria-pressed={speed === rate}
+                      className={`flex-1 rounded-full py-2 font-mono text-xs ${speed === rate ? "bg-white text-black" : "bg-white/10 text-white"}`}>{rate}×</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <button type="button" className={sheetRow} onClick={() => { setClearMode(true); setOptionsOpen(false); }}>
+              <EyeOff className="h-5 w-5" /> Clear display
             </button>
-          )}
-
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((o) => !o)}
-              aria-label="More options"
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur"
-            >
-              <MoreHorizontal className="h-6 w-6" />
+            {isVideo && (
+              <label className={`${sheetRow} cursor-pointer justify-between`}>
+                <span className="flex items-center gap-3"><ChevronsDown className="h-5 w-5" /> Auto scroll</span>
+                <input type="checkbox" className="h-4 w-4 accent-clay" checked={autoScroll} onChange={(e) => setAutoScroll(e.target.checked)} />
+              </label>
+            )}
+            {canDownload && (
+              <button type="button" className={sheetRow} disabled={downloadingPost} onClick={() => { void downloadPost(); setOptionsOpen(false); }}>
+                <Download className="h-5 w-5" /> {isVideo ? "Save video" : "Save photo"}
+              </button>
+            )}
+            {canDownload && (isVideo || isImage) && (
+              <button type="button" className={sheetRow} disabled={makingSticker} onClick={() => void handleMakeSticker()}>
+                <Sticker className="h-5 w-5" /> {isVideo ? "Make a GIF sticker" : "Make a sticker"}
+              </button>
+            )}
+            <button type="button" className={sheetRow} onClick={() => { void handleToggleSave(); setOptionsOpen(false); }}>
+              <Bookmark className="h-5 w-5" /> {saved ? "Remove from favourites" : "Add to favourites"}
             </button>
-            {menuOpen && (
+            <button type="button" className={sheetRow} onClick={() => { void navigator.clipboard.writeText(`${window.location.origin}/feed/${post.id}`).then(() => toast.success("Link copied")).catch(() => toast.error("Couldn't copy link.")); setOptionsOpen(false); }}>
+              <Link2 className="h-5 w-5" /> Copy link
+            </button>
+            {isVideo && (
+              <button type="button" className={sheetRow} onClick={() => {
+                const v = videoRef.current;
+                if (v && "requestPictureInPicture" in v) void v.requestPictureInPicture().catch(() => toast.error("Floating player unavailable."));
+                else toast.error("Your browser does not support floating video.");
+                setOptionsOpen(false);
+              }}>
+                <PictureInPicture2 className="h-5 w-5" /> Floating player
+              </button>
+            )}
+            {isOwnPost ? (
               <>
-                <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                <div className="absolute bottom-full right-0 z-50 mb-2 w-48 overflow-hidden rounded-xl bg-[#232323] p-1.5 shadow-2xl">
-                  {isOwnPost ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setBoostOpen(true);
-                        }}
-                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left font-noto text-sm text-clay2 hover:bg-white/10"
-                      >
-                        <Sparkles className="h-4 w-4" /> Boost this post
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleTogglePin}
-                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left font-noto text-sm text-white hover:bg-white/10"
-                      >
-                        {isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
-                        {isPinned ? "Unpin from Profile" : "Pin to Profile"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleDelete}
-                        disabled={deleting}
-                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left font-noto text-sm text-clay2 hover:bg-white/10"
-                      >
-                        <Trash2 className="h-4 w-4" /> Delete post
-                      </button>
-                    </>
-                  ) : (
-                    <div className="px-1 py-1">
-                      <button type="button" onClick={() => { onNotInterested?.(); setMenuOpen(false); }} className="mb-2 w-full rounded-lg px-3 py-2 text-left text-sm text-white hover:bg-white/10">Not interested · Show less like this</button>
-                      <ReportButton targetType="post" targetId={post.id} targetUserId={post.uid} label="Report post" />
-                    </div>
-                  )}
-                  {isVideo && (
-                    <div className="mt-2 border-t border-white/15 px-2 pt-2">
-                      <p className="mb-2 font-noto text-[10px] text-white/60">Playback speed</p>
-                      <div className="mb-2 flex gap-1">
-                        {[0.75, 1, 1.25, 1.5, 2].map(rate => (
-                          <button type="button" key={rate} onClick={() => { setSpeed(rate); setMenuOpen(false); }}
-                            aria-label={`Playback speed ${rate}x`}
-                            className={`flex-1 rounded-full py-1 font-mono text-[10px] ${speed === rate ? "bg-white text-black" : "bg-white/10 text-white"}`}>{rate}×</button>
-                        ))}
-                      </div>
-                      <label className="flex items-center justify-between gap-1 py-2 text-[11px] text-white">
-                        Auto scroll <input type="checkbox" checked={autoScroll} onChange={e => setAutoScroll(e.target.checked)} className="accent-clay" />
-                      </label>
-                      {canDownload && isVideo && (
-                        <button type="button" className="w-full py-2 text-left text-[11px] text-white hover:text-gold" onClick={() => { void downloadPost(); setMenuOpen(false); }} disabled={downloadingPost}>Download video</button>
-                      )}
-                      <button type="button" className="w-full py-2 text-left text-[11px] text-white hover:text-gold" onClick={() => {
-                        const v = videoRef.current;
-                        if (v && "requestPictureInPicture" in v) void v.requestPictureInPicture().catch(() => toast.error("Floating player unavailable."));
-                        else toast.error("Your browser does not support floating video.");
-                        setMenuOpen(false);
-                      }}>Floating player</button>
-                    </div>
-                  )}
+                <button type="button" className={`${sheetRow} text-clay2`} onClick={() => { setOptionsOpen(false); setBoostOpen(true); }}>
+                  <Sparkles className="h-5 w-5" /> Boost this post
+                </button>
+                <button type="button" className={sheetRow} onClick={handleTogglePin}>
+                  {isPinned ? <PinOff className="h-5 w-5" /> : <Pin className="h-5 w-5" />} {isPinned ? "Unpin from profile" : "Pin to profile"}
+                </button>
+                <button type="button" className={`${sheetRow} text-clay2`} onClick={handleDelete} disabled={deleting}>
+                  <Trash2 className="h-5 w-5" /> Delete post
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className={sheetRow} onClick={() => { onNotInterested?.(); setOptionsOpen(false); }}>
+                  <EyeOff className="h-5 w-5" /> Not interested
+                </button>
+                <div className="px-3 py-2">
+                  <ReportButton targetType="post" targetId={post.id} targetUserId={post.uid} label="Report post" />
                 </div>
               </>
             )}
-          </div>
-        </div>
-      </div>
-
-      {contextMenu && (
-        <>
-          <button aria-label="Dismiss video menu" type="button" className="absolute inset-0 z-[55] cursor-default" onClick={e => { e.stopPropagation(); setContextMenu(null); }} />
-          <div role="menu" aria-label="Video options" onClick={e => e.stopPropagation()}
-            className="absolute z-[56] w-[232px] max-w-[90vw] rounded-2xl border border-white/20 bg-[#242222]/95 p-3 text-white shadow-2xl backdrop-blur-xl"
-            style={{ left: contextMenu.x, top: contextMenu.y }}>
-            <p className="mb-2 font-syne text-xs text-white/75">Playback speed</p>
-            <div className="mb-3 flex gap-1">
-              {[0.75, 1, 1.25, 1.5, 2].map(rate =>
-                <button type="button" key={rate} onClick={() => setSpeed(rate)} className={`flex-1 rounded-full px-1 py-1.5 font-mono text-[10px] ${speed === rate ? "bg-white text-black" : "bg-white/10 text-white"}`}>{rate}×</button>)}
-            </div>
-            <label className="mb-2 flex cursor-pointer items-center justify-between gap-2 rounded-lg px-1 py-2 font-noto text-xs hover:bg-white/10">
-              Auto scroll to next video
-              <input type="checkbox" className="accent-clay" checked={autoScroll} onChange={e => setAutoScroll(e.target.checked)} />
-            </label>
-            <button type="button" className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs hover:bg-white/10" onClick={() => {
-              const v = videoRef.current;
-              if (v && "requestPictureInPicture" in v) void v.requestPictureInPicture().catch(() => toast.error("Floating player unavailable."));
-              else toast.error("Your browser does not support floating video.");
-              setContextMenu(null);
-            }}>Floating player</button>
-            {canDownload && isVideo && (
-              <button type="button" onClick={() => { void downloadPost(); setContextMenu(null); }} disabled={downloadingPost}
-                className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs hover:bg-white/10">Download video</button>
-            )}
-            <button type="button" onClick={() => { setShareOpen(true); setContextMenu(null); }} className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs hover:bg-white/10">Share video</button>
-            <button type="button" onClick={() => { void navigator.clipboard.writeText(window.location.origin + "/feed/" + post.id).then(() => toast.success("Link copied")).catch(() => toast.error("Couldn't copy link.")); setContextMenu(null); }} className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs hover:bg-white/10">Copy link</button>
-            <button type="button" onClick={() => { onNotInterested?.(); setContextMenu(null); }} className="w-full rounded-lg px-2 py-2 text-left font-noto text-xs text-clay2 hover:bg-white/10">Not interested</button>
           </div>
         </>
       )}

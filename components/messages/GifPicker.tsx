@@ -8,12 +8,14 @@ import { searchGifs, type TenorGif } from "@/lib/tenor";
 export interface GifPickerProps {
   open: boolean;
   onClose: () => void;
+  /** Raise above another overlay, e.g. the feed comment sheet. */
+  zIndex?: number;
   onSelect: (gif: TenorGif) => void;
 }
 
 /** DM Feature Overhaul (Part A): search input + a grid of Tenor results, tap to send immediately
  * (no caption needed). Featured/trending GIFs show before the user types anything. */
-export default function GifPicker({ open, onClose, onSelect }: GifPickerProps) {
+export default function GifPicker({ open, onClose, onSelect, zIndex }: GifPickerProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<TenorGif[]>([]);
   const [loading, setLoading] = useState(false);
@@ -30,7 +32,7 @@ export default function GifPicker({ open, onClose, onSelect }: GifPickerProps) {
   }, [query, open]);
 
   return (
-    <Modal open={open} onClose={onClose} title="Send a GIF">
+    <Modal open={open} onClose={onClose} title="Send a GIF" zIndex={zIndex}>
       <div className="flex flex-col gap-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />

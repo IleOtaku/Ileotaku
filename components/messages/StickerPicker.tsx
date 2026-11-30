@@ -11,6 +11,8 @@ import type { StickerItem, StickerPack } from "@/types";
 export interface StickerPickerProps {
   open: boolean;
   onClose: () => void;
+  /** Raise above another overlay, e.g. the feed comment sheet. */
+  zIndex?: number;
   onSelect: (stickerUrl: string) => void;
 }
 
@@ -23,7 +25,7 @@ type PickerTab = "recent" | string; // "recent", or a pack id
  * every owned sticker at once, and a "Get More Stickers" link out to the Sticker Store for anyone
  * whose owned packs don't have what they're looking for.
  */
-export default function StickerPicker({ open, onClose, onSelect }: StickerPickerProps) {
+export default function StickerPicker({ open, onClose, onSelect, zIndex }: StickerPickerProps) {
   const { user } = useAuth();
   const [tab, setTab] = useState<PickerTab>("recent");
   const [query, setQuery] = useState("");
@@ -67,7 +69,7 @@ export default function StickerPicker({ open, onClose, onSelect }: StickerPicker
       : ownedPacks.find(({ pack }) => pack.id === tab)?.stickers ?? [];
 
   return (
-    <Modal open={open} onClose={onClose} title="Send a Sticker">
+    <Modal open={open} onClose={onClose} title="Send a Sticker" zIndex={zIndex}>
       <div className="flex flex-col gap-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />

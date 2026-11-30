@@ -1448,6 +1448,18 @@ export interface CreatorPost {
 /** `creatorFeed/{postId}/comments/{commentId}` — threaded comments on a feed post, same
  * top-level-plus-one-reply-level shape as SeriesComment (see components/social/CommentSection.tsx
  * for the pattern this mirrors), rendered by the TikTok-style comment sheet. */
+/** A voice note, GIF or sticker attached to a feed comment (TikTok-style). Text is optional when present. */
+export interface FeedCommentMedia {
+  kind: "voice" | "gif" | "sticker";
+  url: string;
+  /** Voice notes: length in seconds and a coarse waveform for the player. */
+  seconds?: number;
+  waveform?: number[];
+  /** GIFs: intrinsic size, so the comment list doesn't jump while it loads. */
+  width?: number;
+  height?: number;
+}
+
 export interface FeedComment {
   id: string;
   uid: string;
@@ -1467,6 +1479,7 @@ export interface FeedComment {
   verifiedType?: "creator" | "publisher" | null;
   isAdmin?: boolean;
   text: string;
+  media?: FeedCommentMedia;
   /** Null/absent for a top-level comment; otherwise the id of the comment being replied to. */
   parentId?: string | null;
   /** UIDs who liked this comment — count is `likes.length`. */

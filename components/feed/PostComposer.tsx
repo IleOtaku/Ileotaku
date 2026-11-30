@@ -44,6 +44,7 @@ import { searchAllCreatorWorks } from "@/lib/publishedSeries";
 import { getTrendingTags, type TagStats } from "@/lib/tags";
 import { useAuth } from "@/hooks/useAuth";
 import type { CreatorPost, CreatorPostType, EditingApp, Sound } from "@/types";
+import { getSound } from "@/lib/sounds";
 
 // The full emoji set (search, categories, skin tones) — loaded only when someone opens it.
 const EmojiPicker = dynamic(() => import("@/components/ui/EmojiPicker"), { ssr: false });
@@ -97,6 +98,8 @@ export interface PostComposerProps {
   /** Missing Features sprint, Part 13 — pre-tags a series and pre-selects the Fan Art post type,
    * for the "Submit Fan Art" link on a series' Fan Art tab. */
   initialMediaKind?: "video";
+  /** "Use this sound" from a sound page: open with this sound already selected. */
+  initialSoundId?: string;
   initialFanArtSeries?: { id: string; title: string };
 }
 
@@ -110,7 +113,7 @@ export interface PostComposerProps {
  * Everything below the presentation layer — posting, drafts, resolution charges, badges — is
  * unchanged from before this redesign.
  */
-export default function PostComposer({ onPosted, open, onOpenChange, initialFanArtSeries, initialMediaKind }: PostComposerProps) {
+export default function PostComposer({ onPosted, open, onOpenChange, initialFanArtSeries, initialMediaKind, initialSoundId }: PostComposerProps) {
   const { user, profile } = useAuth();
   const controlled = open !== undefined;
   const [internalExpanded, setInternalExpanded] = useState(false);
@@ -160,6 +163,17 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   }, [videoBusy]);
 
   useEffect(() => { if (open && initialMediaKind) setMediaKind(initialMediaKind); }, [open, initialMediaKind]);
+  useEffect(() => {
+    if (!open || !initialSoundId) return;
+    let active = true;
+    void getSound(initialSoundId).then((picked) => {
+      if (!active || !picked) return;
+      setSound(picked);
+      setSoundStartSec(0);
+      setSoundEndSec(undefined);
+    });
+    return () => { active = false; };
+  }, [open, initialSoundId]);
 
   function refreshDraftCount() {
     if (user) getDrafts(user.uid).then((d) => setDraftCount(d.length)).catch(() => {});

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Music, Pause, Play } from "lucide-react";
 import { stringToColor } from "@/lib/utils";
 import type { Sound } from "@/types";
+import { formatCount } from "@/lib/formatCount";
 
 function formatDuration(seconds: number | null): string {
   if (seconds == null) return "--:--";
@@ -19,9 +20,8 @@ export interface TrendingSoundsSectionProps {
 
 /** Explore page's "Trending Sounds" grid — the top sounds by usage, all creator-uploaded (either
  * extracted from a video post or uploaded directly). Each card previews with a play button and
- * links to /feed?sound={id}, which filters the Creator Feed down to posts using that exact
- * sound — the same viral-sound-loop pattern TikTok's sound pages use, just routed through the
- * feed's own sound filter rather than a separate page. */
+ * links to its sound page (/sound/{id}): every post using that exact sound, plus "Use this
+ * sound", the same viral-sound loop TikTok's sound pages drive. */
 export default function TrendingSoundsSection({ sounds }: TrendingSoundsSectionProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [previewingId, setPreviewingId] = useState<string | null>(null);
@@ -59,7 +59,7 @@ export default function TrendingSoundsSection({ sounds }: TrendingSoundsSectionP
           >
             {previewingId === sound.id ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
           </button>
-          <Link href={`/feed?sound=${encodeURIComponent(sound.id)}`} className="min-w-0 flex-1">
+          <Link href={`/sound/${encodeURIComponent(sound.id)}`} className="min-w-0 flex-1">
             <p className="truncate font-syne text-sm font-semibold text-text hover:text-gold">
               {sound.title}
             </p>
@@ -67,7 +67,7 @@ export default function TrendingSoundsSection({ sounds }: TrendingSoundsSectionP
               @{sound.uploaderHandle} · {formatDuration(sound.duration)}
             </p>
             <p className="mt-1 font-noto text-[11px] text-clay2">
-              {sound.usageCount.toLocaleString()} {sound.usageCount === 1 ? "use" : "uses"}
+              {formatCount(sound.usageCount)} {sound.usageCount === 1 ? "post" : "posts"}
             </p>
           </Link>
         </div>

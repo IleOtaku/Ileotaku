@@ -47,6 +47,17 @@ async function makeImages() {
   return { covers, pages };
 }
 
+/** An 8-second test clip with a tone, if ffmpeg is installed (git-ignored under public/dev-seed). */
+function makeClip() {
+  const out = path.join(__dirname, "..", "public", "dev-seed", "clip.mp4");
+  if (fs.existsSync(out)) return "/dev-seed/clip.mp4";
+  const r = require("node:child_process").spawnSync("ffmpeg", [
+    "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=720x1280:rate=24:duration=8",
+    "-f", "lavfi", "-i", "sine=frequency=330:duration=8", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", out,
+  ]);
+  return r.status === 0 ? "/dev-seed/clip.mp4" : null;
+}
+
 async function user(uid, email, displayName, extra = {}) {
   await auth.deleteUser(uid).catch(() => {});
   await auth.createUser({ uid, email, password: PASSWORD, displayName, emailVerified: true });
@@ -130,6 +141,36 @@ async function series(id, data, chapters) {
       genres, totalReads: 210, chapterCount: 2, publishedAt: iso(10), pricingMode: "free",
     }, [1, 2].map((n) => ({ id: `ch${n}`, chapterNumber: n, title: `Part ${n}`, images: [], coinPrice: 0, status: "published", publishedAt: iso(10 - n), content: prose(n), wordCount: 900, estimatedReadTime: 5 })));
   }
+
+  // Feed posts: a short video (generated with ffmpeg when it's installed), a photo carousel and a text post.
+  const clip = makeClip();
+  const feedBase = {
+    displayName: "Adaeze Okafor", handle: "adaeze", uid: "creator", likes: ["reader"], commentCount: 0, viewCount: 0,
+    watchTime: 0, boostLevel: 0, boostExpiresAt: null, forYouScore: 0, forYouEligible: true, isDraft: false,
+    isVerified: true, verifiedType: "creator", isAdmin: false, isFounder: false, isPublisher: false,
+  };
+  if (clip) {
+    await db.doc("sounds/seed-sound").set({
+      title: "original sound - @adaeze", titleLower: "original sound - @adaeze", url: clip, source: "video_upload",
+      postId: "seed-video", usageCount: 1, duration: 8, isPublic: true, uploadedBy: "creator",
+      uploaderName: "Adaeze Okafor", uploaderHandle: "adaeze", createdAt: iso(0.05),
+    });
+    await db.doc("creatorFeed/seed-video").set({
+      ...feedBase, type: "update", mediaType: "video", videoUrl: clip, videoDuration: 8, attachments: [],
+      soundId: "seed-sound", soundTitle: "original sound - @adaeze", soundUrl: clip, soundSource: "video_upload",
+      content: "Behind the scenes on chapter 8 — the Third Mainland Bridge at night #afrofuturism #lagos",
+      hashtags: ["afrofuturism", "lagos"], createdAt: iso(0.05),
+    });
+  }
+  await db.doc("creatorFeed/seed-photos").set({
+    ...feedBase, type: "fan_art", mediaType: "images", attachments: Object.values(covers),
+    content: "Four covers, one universe. Which one do you read first? #covers", hashtags: ["covers"], createdAt: iso(0.1),
+  });
+  await db.doc("creatorFeed/seed-text").set({
+    ...feedBase, uid: "reader", displayName: "Tolu Reader", handle: "tolureader", isVerified: false, verifiedType: null,
+    type: "update", mediaType: "none", attachments: [], likes: [], content: "Chapter 6 of The Lagos Shadows broke me. Who else?",
+    hashtags: [], createdAt: iso(0.2),
+  });
 
   console.log(`Seeded project ${PROJECT}. Sign in with any of reader@ / platinum@ / newbie@ / creator@ / accountant@ / admin@test.dev — password "${PASSWORD}".`);
 })().catch((e) => { console.error(e); process.exit(1); });

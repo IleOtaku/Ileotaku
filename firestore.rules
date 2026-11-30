@@ -472,6 +472,12 @@ service cloud.firestore {
         allow read, write: if isOwner(uid);
       }
 
+      // Sounds this user saved to Favourites (sound page and the composer's sound picker).
+      match /favoriteSounds/{soundId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid) && request.resource.data.keys().hasOnly(["addedAt"]);
+      }
+
       // Missing Features sprint, Part 11 — per-series "🔔 Notify me" subscriptions. Private
       // reads/writes to the owner; notifySeriesSubscribers()/getSeriesSubscriberCount()
       // (lib/notifications.ts) both need a collectionGroup query across every user's
@@ -1380,8 +1386,22 @@ service cloud.firestore {
       // `parentId`, soft-delete, like-toggle carve-out) — see components/social/CommentSection.tsx
       // and lib/firestore.ts's postComment()/toggleCommentLike() for the pattern this mirrors.
       match /comments/{commentId} {
+        // Voice notes and stickers are hosted on Cloudinary, GIFs on Tenor; nothing else can be embedded.
+        function feedCommentMediaOk() {
+          let m = request.resource.data.get('media', null);
+          return m == null || (m is map
+            && m.keys().hasOnly(['kind', 'url', 'seconds', 'waveform', 'width', 'height'])
+            && m.kind in ['voice', 'gif', 'sticker']
+            && m.url is string && m.url.size() < 1000
+            && (m.url.matches('https://res[.]cloudinary[.]com/.*') || (m.kind == 'gif' && m.url.matches('https://media[0-9]*[.]tenor[.]com/.*')))
+            && (!('seconds' in m) || (m.seconds is number && m.seconds > 0 && m.seconds <= 300))
+            && (!('waveform' in m) || (m.waveform is list && m.waveform.size() <= 64)));
+        }
         allow read: if isSignedIn();
-        allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+        allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid
+          && request.resource.data.get('text', '') is string && request.resource.data.get('text', '').size() <= 500
+          && (request.resource.data.get('text', '').size() > 0 || request.resource.data.get('media', null) != null)
+          && feedCommentMediaOk();
         // Beta feedback: the post's own author can now also soft-delete (not edit) anyone's
         // comment on their post — the same "moderate your own post" ask deleteFeedComment()'s
         // FeedCommentSheet UI now exposes. Scoped to only the three soft-delete fields so this
@@ -1389,7 +1409,8 @@ service cloud.firestore {
         // (creatorFeed is publicly readable now, but this rule still needs the caller's own uid
         // compared against its authorId, which only get() can do from inside a rule).
         allow update: if isSignedIn()
-          && (resource.data.uid == request.auth.uid
+          && ((resource.data.uid == request.auth.uid
+               && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["media"]))
             || isAdmin()
             || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["likes"])
                 && request.resource.data.likes.toSet().difference(resource.data.get('likes', []).toSet()).union(
@@ -1444,13 +1465,16 @@ service cloud.firestore {
     // Explore's Trending Sounds need to work for signed-out visitors too).
     match /sounds/{soundId} {
       allow read: if true;
-      allow create: if isSignedIn() && request.resource.data.uploadedBy == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.uploadedBy == request.auth.uid
+        && request.resource.data.get("usageCount", 0) in [0, 1];
       allow update: if isSignedIn() && (
-        // Owner: rename, or (harmlessly) re-bump their own sound's usage/duration.
+        // Owner: rename, or set the duration. Usage only ever moves through the +1 branch below.
         (resource.data.uploadedBy == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["title", "titleLower", "usageCount", "duration"]))
-        // Anyone else attaching this sound to their own post — incrementSoundUsage() (lib/sounds.ts).
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["usageCount"])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["title", "titleLower", "duration"]))
+        // Anyone attaching this sound to their own post — incrementSoundUsage() (lib/sounds.ts) — by exactly
+        // one, so nobody can push a sound up the trending list.
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["usageCount"])
+          && request.resource.data.usageCount == resource.data.get("usageCount", 0) + 1)
         // Anyone else's <audio> element is the first to report a duration — setSoundDuration()
         // (lib/sounds.ts) — only while it's still unset, so this can never overwrite a known value.
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["duration"])

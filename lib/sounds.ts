@@ -9,13 +9,14 @@ import {
   limit,
   orderBy,
   query,
+  setDoc,
   updateDoc,
   where,
 } from "firebase/firestore";
 import { deleteFile, uploadAudio } from "./cloudinary";
 import { logError } from "./errorLogger";
 import { db } from "./firebase";
-import type { Sound } from "@/types";
+import type { CreatorPost, Sound } from "@/types";
 
 const SOUNDS = "sounds";
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10MB
@@ -162,7 +163,7 @@ export async function saveSoundFromVideo(
   uploaderHandle: string,
   postId: string
 ): Promise<string> {
-  const title = `Sound by @${uploaderHandle}`;
+  const title = `original sound - @${uploaderHandle}`;
   const docRef = await addDoc(collection(db, SOUNDS), {
     title,
     titleLower: title.toLowerCase(),
@@ -270,4 +271,54 @@ export async function getSoundOriginPost(sound: Pick<Sound, "postId">): Promise<
   } catch {
     return null;
   }
+}
+
+/** One sound by id, or null. */
+export async function getSound(soundId: string): Promise<Sound | null> {
+  try {
+    const snap = await getDoc(doc(db, SOUNDS, soundId));
+    return snap.exists() ? toSound(snap.id, snap.data()) : null;
+  } catch (error) {
+    await logError(error, { operation: "sounds.getSound", soundId });
+    return null;
+  }
+}
+
+/** Every published post that uses a sound, most-viewed first, for the sound page (TikTok's sound detail). */
+export async function getPostsUsingSound(soundId: string, cap = 90): Promise<CreatorPost[]> {
+  try {
+    const snap = await getDocs(query(collection(db, "creatorFeed"), where("soundId", "==", soundId), limit(cap)));
+    return snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }) as CreatorPost)
+      .filter((p) => !p.isDraft && p.forYouEligible !== false)
+      .sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0) || (a.createdAt < b.createdAt ? 1 : -1));
+  } catch (error) {
+    await logError(error, { operation: "sounds.getPostsUsingSound", soundId });
+    return [];
+  }
+}
+
+const favouritesCol = (uid: string) => collection(db, "users", uid, "favoriteSounds");
+
+/** Sound ids this user has added to Favourites. */
+export async function getFavoriteSoundIds(uid: string): Promise<string[]> {
+  try {
+    const snap = await getDocs(query(favouritesCol(uid), limit(500)));
+    return snap.docs.map((d) => d.id);
+  } catch {
+    return [];
+  }
+}
+
+/** The user's favourite sounds, newest first. */
+export async function getFavoriteSounds(uid: string): Promise<Sound[]> {
+  const ids = await getFavoriteSoundIds(uid);
+  const sounds = await Promise.all(ids.slice(0, 100).map((id) => getSound(id)));
+  return sounds.filter((s): s is Sound => !!s);
+}
+
+export async function setSoundFavorite(uid: string, soundId: string, favorite: boolean): Promise<void> {
+  const ref = doc(favouritesCol(uid), soundId);
+  if (favorite) await setDoc(ref, { addedAt: new Date().toISOString() });
+  else await deleteDoc(ref);
 }
