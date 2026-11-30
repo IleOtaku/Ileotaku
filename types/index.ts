@@ -251,6 +251,9 @@ export interface UserProfile {
      * reads as true) so a creator who never visits this setting is still protected; an explicit
      * `false` lets people download the clean original. */
     videoWatermark?: boolean;
+    /** Whether others may Duet or Stitch your videos. Unset follows "Prevent downloads" (off when
+     * downloads are blocked), so creators who blocked downloads before this setting existed stay opted out. */
+    allowRemix?: boolean;
   };
 
   createdAt: string;

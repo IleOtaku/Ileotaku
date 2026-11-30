@@ -72,6 +72,10 @@ export default function FeedClient() {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const activeSlide = useActiveSlide(scrollContainerRef, [loading, tab]);
+  // Pull to refresh: drag down from the very top of the feed.
+  const pullStartRef = useRef<number | null>(null);
+  const [pull, setPull] = useState(0);
+  const PULL_TRIGGER = 72;
   const followingIds = profile?.following ?? [];
   // Beta feedback bug: "Page reloads after each comment sent." Root cause — addFeedComment (and
   // sendDM, chapter reads, etc.) calls updateLastActive() on every action, which writes
@@ -192,7 +196,7 @@ export default function FeedClient() {
           const seen = new Set(own.posts.map((p) => p.id));
           const at = (p: CreatorPost & { repostedBy?: { createdAt: string } }) => p.repostedBy?.createdAt ?? p.createdAt;
           const merged = [...own.posts, ...reposts.filter((r) => !seen.has(r.id))].sort((a, b) => (at(a) < at(b) ? 1 : -1));
-          page = { ...own, posts: merged };
+          page = { ...own, posts: merged, exhausted: own.posts.length < PAGE_SIZE };
         } else {
           page = await getForYouFeed(PAGE_SIZE, null, { viewerUid: user?.uid, blockedUids: [...blockedUids] });
         }
@@ -252,10 +256,21 @@ export default function FeedClient() {
     if (loadingMore || !hasMore || (tab === "following" && !cursor)) return;
     setLoadingMore(true);
     try {
-      const page =
-        tab === "following"
-          ? await getFollowingFeed(followingIds, PAGE_SIZE, cursor)
-          : await getForYouFeed(PAGE_SIZE, null, { viewerUid: user?.uid, blockedUids: [...blockedUids], excludeIds: posts.map((p) => p.id) });
+      let page: FeedPage;
+      if (tab === "following") {
+        // The next page of posts, plus reposts older than the oldest one already shown.
+        const shownReposts = posts.map((p) => (p as CreatorPost & { repostedBy?: { createdAt: string } }).repostedBy?.createdAt).filter((t): t is string => !!t);
+        const oldestRepost = shownReposts.sort()[0];
+        const [own, reposts] = await Promise.all([
+          getFollowingFeed(followingIds, PAGE_SIZE, cursor),
+          oldestRepost ? getFollowingReposts(followingIds, user?.uid, oldestRepost) : Promise.resolve([]),
+        ]);
+        const at = (p: CreatorPost & { repostedBy?: { createdAt: string } }) => p.repostedBy?.createdAt ?? p.createdAt;
+        // More pages exist while followed accounts' own posts fill a page; reposts ride along.
+        page = { ...own, posts: [...own.posts, ...reposts].sort((a, b) => (at(a) < at(b) ? 1 : -1)), exhausted: own.posts.length < PAGE_SIZE };
+      } else {
+        page = await getForYouFeed(PAGE_SIZE, null, { viewerUid: user?.uid, blockedUids: [...blockedUids], excludeIds: posts.map((p) => p.id) });
+      }
       setPosts((prev) => {
         const knownIds = new Set(prev.map((p) => p.id));
         return [...prev, ...page.posts.filter((p) => !knownIds.has(p.id))];
@@ -433,9 +448,31 @@ export default function FeedClient() {
           </button>
         )}
 
+        {pull > 0 && (
+          <div className="pointer-events-none absolute inset-x-0 top-14 z-30 flex justify-center" aria-hidden>
+            <span
+              className="flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 font-noto text-xs font-semibold text-white backdrop-blur"
+              style={{ transform: `translateY(${Math.min(pull, PULL_TRIGGER + 20) * 0.6}px)`, opacity: Math.min(1, pull / PULL_TRIGGER) }}
+            >
+              <span className={`h-3.5 w-3.5 rounded-full border-2 border-white/30 border-t-white ${pull >= PULL_TRIGGER ? "animate-spin" : ""}`} style={pull < PULL_TRIGGER ? { transform: `rotate(${pull * 4}deg)` } : undefined} />
+              {pull >= PULL_TRIGGER ? "Release to refresh" : "Pull to refresh"}
+            </span>
+          </div>
+        )}
         <div
           ref={scrollContainerRef}
           data-feed-scroll
+          onTouchStart={(e) => { pullStartRef.current = (scrollContainerRef.current?.scrollTop ?? 1) <= 0 ? e.touches[0].clientY : null; }}
+          onTouchMove={(e) => {
+            if (pullStartRef.current === null) return;
+            const dy = e.touches[0].clientY - pullStartRef.current;
+            setPull(dy > 0 && (scrollContainerRef.current?.scrollTop ?? 1) <= 0 ? dy : 0);
+          }}
+          onTouchEnd={() => {
+            if (pull >= PULL_TRIGGER && !loading) { navigator.vibrate?.(10); void loadFirstPage(tab); }
+            pullStartRef.current = null;
+            setPull(0);
+          }}
           className="h-full min-h-0 w-full snap-y snap-mandatory overflow-y-auto overscroll-y-contain md:my-0 md:h-[calc(100%-2rem)] md:max-w-[500px] md:self-center md:rounded-[28px] md:border md:border-white/10 md:shadow-[0_24px_70px_rgba(0,0,0,0.65)]"
         >
           {loading ? (

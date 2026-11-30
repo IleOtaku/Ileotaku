@@ -262,6 +262,20 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(setDoc(doc(reader,"creatorFeed","duet-bad-type"), { ...base, uid:"reader", remixOf:{ type:"steal", postId:"real-badges", uid:"creator" } }));
     await assertFails(updateDoc(doc(reader,"creatorFeed","duet-ok"), { remixOf:{ type:"stitch", postId:"honest", uid:"reader" } }));
 
+    // Duet/Stitch respects the author's setting (unset follows "Prevent downloads"); your own videos always.
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db,"users","no-remix"), { creatorSettings:{ allowRemix:false } });
+      await setDoc(doc(db,"users","no-downloads"), { disableDownloads:true });
+      await setDoc(doc(db,"users","downloads-off-but-remix-on"), { disableDownloads:true, creatorSettings:{ allowRemix:true } });
+      for (const uid of ["no-remix","no-downloads","downloads-off-but-remix-on"]) await setDoc(doc(db,"creatorFeed",`vid-${uid}`), { uid, likes:[] });
+    });
+    await assertFails(setDoc(doc(reader,"creatorFeed","remix-1"), { ...base, uid:"reader", remixOf:{ type:"duet", postId:"vid-no-remix", uid:"no-remix" } }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","remix-2"), { ...base, uid:"reader", remixOf:{ type:"stitch", postId:"vid-no-downloads", uid:"no-downloads" } }));
+    await assertSucceeds(setDoc(doc(reader,"creatorFeed","remix-3"), { ...base, uid:"reader", remixOf:{ type:"duet", postId:"vid-downloads-off-but-remix-on", uid:"downloads-off-but-remix-on" } }));
+    const noRemix = env.authenticatedContext("no-remix").firestore();
+    await assertSucceeds(setDoc(doc(noRemix,"creatorFeed","remix-own"), { ...base, uid:"no-remix", remixOf:{ type:"stitch", postId:"vid-no-remix", uid:"no-remix" } }));
+
     // Only the post's author can pin a comment.
     await assertSucceeds(updateDoc(doc(reader,"creatorFeed","honest"), { pinnedCommentId: "gif" }));
     await assertFails(updateDoc(doc(creator,"creatorFeed","honest"), { pinnedCommentId: "voice" }));

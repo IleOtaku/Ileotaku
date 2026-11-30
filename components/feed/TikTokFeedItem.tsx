@@ -75,6 +75,7 @@ import { usePostDownload } from "@/hooks/usePostDownload";
 import { recordFeedSignal } from "@/lib/feedPreferences";
 import { formatPostTimestamp, getUserProfileUrl, stringToColor } from "@/lib/utils";
 import type { CreatorPost } from "@/types";
+import { remixAllowed } from "@/lib/remixPolicy";
 
 const BRAND_GRADIENTS = [
   "linear-gradient(135deg, #c4622d, #d4a843)",
@@ -118,6 +119,17 @@ export interface TikTokFeedItemProps {
  * list that loads after the slide still shows correctly.
  */
 const sessionState = new Map<string, { likes?: string[]; saved?: boolean; tipCount?: number }>();
+/** Whether each author currently allows Duet/Stitch, looked up once per author per session. */
+const remixPolicyCache = new Map<string, Promise<boolean>>();
+function authorAllowsRemix(uid: string): Promise<boolean> {
+  let p = remixPolicyCache.get(uid);
+  if (!p) {
+    p = getUserProfile(uid).then((a) => remixAllowed(a)).catch(() => false);
+    remixPolicyCache.set(uid, p);
+  }
+  return p;
+}
+
 function remember(postId: string, patch: { likes?: string[]; saved?: boolean; tipCount?: number }) {
   sessionState.set(postId, { ...sessionState.get(postId), ...patch });
 }
@@ -479,6 +491,13 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   // Duet / Stitch: record in the studio, then post the clip from the composer.
   const [remixMode, setRemixMode] = useState<RemixMode | null>(null);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [remixOk, setRemixOk] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!optionsOpen || !isVideo || isOwnPost || remixOk !== null) return;
+    let active = true;
+    void authorAllowsRemix(post.uid).then((ok) => active && setRemixOk(ok));
+    return () => { active = false; };
+  }, [optionsOpen, isVideo, isOwnPost, post.uid, remixOk]);
   const [remixClip, setRemixClip] = useState<{ mode: RemixMode; file: File; duration: number } | null>(null);
 
   /** TikTok's "Make a sticker": the photo on screen, or a 3-second GIF of the video moment on screen,
@@ -914,7 +933,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
                 <Download className="h-5 w-5" /> {isVideo ? "Save video" : "Save photo"}
               </button>
             )}
-            {isVideo && (isOwnPost || !post.disableDownloads) && (
+            {isVideo && (isOwnPost || remixOk) && (
               <>
                 <button type="button" className={sheetRow} onClick={() => { if (!user) { toast.error("Sign in to duet."); return; } setOptionsOpen(false); setRemixMode("duet"); }}>
                   <Columns2 className="h-5 w-5" /> Duet
