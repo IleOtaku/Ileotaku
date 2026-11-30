@@ -13,12 +13,12 @@ const settings = read("components/profile/SettingsTab.tsx");
 assert.match(globalMenu, /\[data-ileotaku-feed-video\]/, "The global context menu must not stack over Feed video menus.");
 assert.match(slide, /data-ileotaku-feed-video=\{isVideo \? "true" : undefined\}/);
 assert.match(card, /data-ileotaku-feed-video="true"/);
-assert.match(slide, /e\.preventDefault\(\); e\.stopPropagation\(\); setMenuOpen\(false\)/);
+assert.match(slide, /e\.preventDefault\(\); e\.stopPropagation\(\); setOptionsOpen\(true\)/, "Right-click opens the slides own options sheet, not the site menu.");
 assert.match(card, /e\.preventDefault\(\);\s+e\.stopPropagation\(\);\s+setMenuOpen\(true\);/);
 
 assert.match(slide, /usePostDownload\(post\)/, "All TikTok Feed downloads must go through the shared permission and branding hook.");
 assert.doesNotMatch(slide, /downloadMediaDirect|videoUrl!, "ileotaku-video/, "No direct/unwatermarked Feed video download should survive.");
-assert.match(slide, /canDownload && isVideo/, "Both context and mobile menu must respect author settings.");
+assert.match(slide, /\{canDownload && \(/, "The options sheet (press-and-hold, right-click and …) respects the author's download setting.");
 assert.match(slide, /downloadPost\(\)/);
 assert.match(card, /usePostDownload\(post\)/);
 assert.match(share, /usePostDownload\(post\)/);

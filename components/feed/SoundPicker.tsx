@@ -11,6 +11,7 @@ import { cn, stringToColor } from "@/lib/utils";
 import {
   deleteCreatorSound,
   getCreatorSounds,
+  getFavoriteSounds,
   getTrendingSounds,
   getVideoSounds,
   renameSound,
@@ -37,10 +38,11 @@ export interface SoundPickerProps {
   zIndex?: number;
 }
 
-type PickerTab = "all" | "videos" | "mine";
+type PickerTab = "all" | "favorites" | "videos" | "mine";
 
 const TABS: { value: PickerTab; label: string }[] = [
   { value: "all", label: "All" },
+  { value: "favorites", label: "Favourites" },
   { value: "videos", label: "From Videos" },
   { value: "mine", label: "My Sounds" },
 ];
@@ -112,6 +114,15 @@ export default function SoundPicker({ open, onClose, selected, onSelect, zIndex 
       .then(setVideoSounds)
       .finally(() => setVideoSoundsLoading(false));
   }, [open]);
+
+  const [favoriteSounds, setFavoriteSounds] = useState<Sound[] | null>(null);
+  const favoritesLoading = favoriteSounds === null;
+  useEffect(() => {
+    if (!open || !user || tab !== "favorites") return;
+    let active = true;
+    void getFavoriteSounds(user.uid).then((list) => active && setFavoriteSounds(list)).catch(() => active && setFavoriteSounds([]));
+    return () => { active = false; };
+  }, [open, user, tab]);
 
   useEffect(() => {
     if (!open || !user) return;
@@ -441,6 +452,22 @@ export default function SoundPicker({ open, onClose, selected, onSelect, zIndex 
                   <SoundCard key={s.id} sound={s} />
                 ))}
               </div>
+            )}
+          </div>
+        )}
+
+        {tab === "favorites" && (
+          <div className="flex flex-col gap-1">
+            {favoritesLoading ? (
+              <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-muted" /></div>
+            ) : !favoriteSounds || favoriteSounds.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 py-10 text-center">
+                <Music2 className="h-6 w-6 text-muted" />
+                <p className="font-syne text-sm font-semibold text-text">No favourite sounds yet</p>
+                <p className="max-w-xs font-noto text-xs text-muted">Tap a sound on any post, then &ldquo;Add to Favourites&rdquo; to keep it here.</p>
+              </div>
+            ) : (
+              favoriteSounds.map((s) => <SoundCard key={s.id} sound={s} />)
             )}
           </div>
         )}

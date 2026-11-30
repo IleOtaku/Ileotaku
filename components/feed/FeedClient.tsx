@@ -54,6 +54,8 @@ export default function FeedClient() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [pendingPosts, setPendingPosts] = useState<CreatorPost[]>([]);
+  // Set when each first page starts loading (that effect runs before the live listener subscribes).
+  const feedLoadedAtRef = useRef(0);
   const [blockedUids, setBlockedUids] = useState<Set<string>>(new Set());
   const [dismissedPostIds, setDismissedPostIds] = useState<Set<string>>(new Set());
   const [followedTags, setFollowedTags] = useState<string[]>([]);
@@ -170,6 +172,7 @@ export default function FeedClient() {
 
   const loadFirstPage = useCallback(
     async (activeTab: FeedTab) => {
+      feedLoadedAtRef.current = Date.now();
       setLoading(true);
       setPosts([]);
       setPendingPosts([]);
@@ -206,6 +209,8 @@ export default function FeedClient() {
           const pendingIds = new Set(prevPending.map((p) => p.id));
           const fresh = latest.filter((p) => {
             if (knownIds.has(p.id) || pendingIds.has(p.id)) return false;
+            // Only posts published after this feed loaded are "new"; the first snapshot is the existing feed.
+            if (new Date(p.createdAt).getTime() <= feedLoadedAtRef.current) return false;
             if (blockedUids.has(p.uid)) return false;
             // Only offer what For You would certainly show: the viewer's own posts and people they follow.
             if (tab === "following") return followingIds.includes(p.uid);
@@ -472,6 +477,7 @@ export default function FeedClient() {
         onOpenChange={setComposerOpen}
         initialFanArtSeries={fanArtSeries}
         initialMediaKind={initialMediaKind}
+        initialSoundId={searchParams.get("create") === "1" ? searchParams.get("sound") ?? undefined : undefined}
         onPosted={() => {
           setComposerOpen(false);
           loadFirstPage(tab);

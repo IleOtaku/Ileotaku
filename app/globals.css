@@ -335,6 +335,20 @@ body {
 
   /* TikTok-style double-tap like animation — bursts up from the tap point, scaling past full
    * size before settling and fading, then is unmounted (see TikTokFeedItem's setTimeout). */
+  /* Feed sound name scrolls sideways like TikTok's; still for reduced motion. */
+  .feed-marquee {
+    display: inline-block;
+    padding-right: 2rem;
+    animation: feed-marquee 9s linear infinite;
+  }
+  @keyframes feed-marquee {
+    0%, 15% { transform: translateX(0); }
+    100% { transform: translateX(-100%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .feed-marquee { animation: none; }
+  }
+
   .like-burst {
     animation: like-burst-pop 700ms ease-out forwards;
   }

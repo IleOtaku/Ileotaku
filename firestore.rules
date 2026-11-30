@@ -472,6 +472,12 @@ service cloud.firestore {
         allow read, write: if isOwner(uid);
       }
 
+      // Sounds this user saved to Favourites (sound page and the composer's sound picker).
+      match /favoriteSounds/{soundId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid) && request.resource.data.keys().hasOnly(["addedAt"]);
+      }
+
       // Missing Features sprint, Part 11 — per-series "🔔 Notify me" subscriptions. Private
       // reads/writes to the owner; notifySeriesSubscribers()/getSeriesSubscriberCount()
       // (lib/notifications.ts) both need a collectionGroup query across every user's
@@ -1444,13 +1450,16 @@ service cloud.firestore {
     // Explore's Trending Sounds need to work for signed-out visitors too).
     match /sounds/{soundId} {
       allow read: if true;
-      allow create: if isSignedIn() && request.resource.data.uploadedBy == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.uploadedBy == request.auth.uid
+        && request.resource.data.get("usageCount", 0) in [0, 1];
       allow update: if isSignedIn() && (
-        // Owner: rename, or (harmlessly) re-bump their own sound's usage/duration.
+        // Owner: rename, or set the duration. Usage only ever moves through the +1 branch below.
         (resource.data.uploadedBy == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["title", "titleLower", "usageCount", "duration"]))
-        // Anyone else attaching this sound to their own post — incrementSoundUsage() (lib/sounds.ts).
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["usageCount"])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["title", "titleLower", "duration"]))
+        // Anyone attaching this sound to their own post — incrementSoundUsage() (lib/sounds.ts) — by exactly
+        // one, so nobody can push a sound up the trending list.
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["usageCount"])
+          && request.resource.data.usageCount == resource.data.get("usageCount", 0) + 1)
         // Anyone else's <audio> element is the first to report a duration — setSoundDuration()
         // (lib/sounds.ts) — only while it's still unset, so this can never overwrite a known value.
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["duration"])

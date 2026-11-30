@@ -215,6 +215,21 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(updateDoc(doc(creator,"creatorFeed","honest"), { content: "Not yours" }));
     await assertSucceeds(updateDoc(doc(admin,"creatorFeed","honest"), { boostLevel: 0, boostExpiresAt: null }));
 
+    // Sounds: usage only ever moves up by one, so trending can't be bought; favourites are private.
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"sounds","s1"), { uploadedBy:"creator", title:"Beat", titleLower:"beat", usageCount: 3, duration: null, isPublic: true });
+    });
+    await assertSucceeds(updateDoc(doc(reader,"sounds","s1"), { usageCount: increment(1) }));
+    await assertFails(updateDoc(doc(reader,"sounds","s1"), { usageCount: 10000 }));
+    await assertFails(updateDoc(doc(creator,"sounds","s1"), { usageCount: 10000 }));
+    await assertSucceeds(updateDoc(doc(creator,"sounds","s1"), { title: "Beat v2", titleLower: "beat v2" }));
+    await assertFails(setDoc(doc(creator,"sounds","s2"), { uploadedBy:"creator", title:"Fake hit", usageCount: 5000 }));
+    await assertSucceeds(setDoc(doc(creator,"sounds","s3"), { uploadedBy:"creator", title:"New", usageCount: 0 }));
+    await assertSucceeds(setDoc(doc(reader,"users","reader","favoriteSounds","s1"), { addedAt: "2026-11-30T00:00:00Z" }));
+    await assertFails(getDoc(doc(creator,"users","reader","favoriteSounds","s1")));
+    await assertFails(setDoc(doc(creator,"users","reader","favoriteSounds","s1"), { addedAt: "x" }));
+    await assertSucceeds(deleteDoc(doc(reader,"users","reader","favoriteSounds","s1")));
+
     // Per-viewer engagement records are server-only.
     await assertFails(setDoc(doc(reader,"creatorFeed","honest","engagement","reader"), { viewed: true }));
     await assertFails(getDoc(doc(reader,"creatorFeed","honest","engagement","reader")));

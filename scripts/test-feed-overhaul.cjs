@@ -27,14 +27,15 @@ assert.doesNotMatch(feed, /md:my-4/, "Margins outside a 100%-height feed caused 
 assert.match(slide, /isolate h-full min-h-0/, "Each slide must fill the bounded scroll viewport.");
 assert.doesNotMatch(slide, /h-\[100dvh\]/, "Slide must not exceed its smaller desktop scroll viewport.");
 assert.match(slide, /data-testid="feed-video-controls"/, "Seek must be mounted in the visible slide.");
-assert.match(slide, /inset-x-3 bottom-3 z-40/, "Seek should stay above the bottom edge and information overlay.");
-assert.match(slide, /pb-\[6\.5rem\]/, "Creator metadata and action buttons must clear the seek dock.");
+assert.match(slide, /group absolute inset-x-0 bottom-0 z-40 h-5/, "TikTok-style thin progress bar along the bottom edge, above the information overlay.");
+assert.match(slide, /isVideo \? "pb-6"/, "Creator metadata and the action rail sit clear of the progress bar.");
 assert.match(slide, /onPointerCancel=\{\(\) => setScrubbing\(false\)\}/, "Cancel must end touch scrubbing.");
 
 assert.match(slide,/onContextMenu=/);
 assert.match(slide,/requestPictureInPicture/);
 assert.match(slide,/autoScroll/);
-assert.match(slide,/playbackRate = speed/);
+assert.match(slide,/playbackRate = rate/);
+assert.match(slide,/holdBoost \? 2 : speed/, "Press and hold near the edge plays at 2×.");
 assert.match(slide,/recordFeedSignal\(user\?\.uid, post, "completion"\)/);
 assert.match(feed,/document\.visibilityState === "visible"/);
 assert.match(feed,/window\.addEventListener\("blur"/);
