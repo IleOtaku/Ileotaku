@@ -1153,3 +1153,8 @@ export async function hasReposted(uid: string, postId: string): Promise<boolean>
     return false;
   }
 }
+
+/** The post's author pins one top-level comment to the top of the thread (or clears it with null). */
+export async function setPinnedComment(postId: string, commentId: string | null): Promise<void> {
+  await updateDoc(doc(db, FEED, postId), { pinnedCommentId: commentId });
+}

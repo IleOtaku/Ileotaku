@@ -1446,6 +1446,8 @@ export interface CreatorPost {
   isFeaturedFanArt?: boolean;
   /** Duet or Stitch: the post this one remixes (TikTok-style), shown as "Duet with @handle". */
   remixOf?: RemixOf;
+  /** The comment the author pinned to the top of the thread. */
+  pinnedCommentId?: string | null;
 }
 
 /* ---------------------------- Feed post comments ---------------------------- */

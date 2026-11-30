@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import TikTokFeedItem from "@/components/feed/TikTokFeedItem";
 import { useAuth } from "@/hooks/useAuth";
 import { subscribeToSavedPostIds } from "@/lib/creatorFeed";
+import { SLIDE_WINDOW, useActiveSlide } from "@/hooks/useActiveSlide";
 import type { CreatorPost } from "@/types";
 
 export interface CreatorPostsViewerProps {
@@ -24,6 +25,7 @@ export interface CreatorPostsViewerProps {
 export default function CreatorPostsViewer({ posts: initialPosts, startIndex, onClose, title }: CreatorPostsViewerProps) {
   const { user } = useAuth();
   const containerRef = useRef<HTMLDivElement>(null);
+  const activeSlide = useActiveSlide(containerRef);
   const [posts, setPosts] = useState(initialPosts);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const onCloseRef = useRef(onClose);
@@ -78,9 +80,11 @@ export default function CreatorPostsViewer({ posts: initialPosts, startIndex, on
         {title && <p className="truncate font-syne text-sm font-semibold text-white drop-shadow">{title}</p>}
       </div>
       <div ref={containerRef} data-feed-scroll className="h-full w-full snap-y snap-mandatory overflow-y-scroll [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {posts.map((post) => (
+        {posts.map((post, index) => Math.abs(index - activeSlide) > SLIDE_WINDOW ? (
+          <div key={post.id} data-feed-index={index} aria-hidden className="h-full w-full snap-start snap-always bg-black" />
+        ) : (
+          <div key={post.id} className="contents" data-feed-index={index}>
           <TikTokFeedItem
-            key={post.id}
             post={post}
             isSaved={savedIds.has(post.id)}
             onDeleted={(id) => setPosts((prev) => {
@@ -89,6 +93,7 @@ export default function CreatorPostsViewer({ posts: initialPosts, startIndex, on
               return next;
             })}
           />
+          </div>
         ))}
       </div>
     </div>
