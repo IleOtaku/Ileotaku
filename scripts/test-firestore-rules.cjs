@@ -230,6 +230,20 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(setDoc(doc(creator,"users","reader","favoriteSounds","s1"), { addedAt: "x" }));
     await assertSucceeds(deleteDoc(doc(reader,"users","reader","favoriteSounds","s1")));
 
+    // Feed comments: voice notes/stickers only from Cloudinary, GIFs only from Tenor; media can't be swapped later.
+    const cmt = (id) => doc(reader,"creatorFeed","honest","comments",id);
+    const who = { uid:"reader", displayName:"Reader", likes:[], parentId:null };
+    await assertSucceeds(setDoc(cmt("voice"), { ...who, text:"", media:{ kind:"voice", url:"https://res.cloudinary.com/demo/video/upload/v1/a.webm", seconds:12, waveform:[0.1,0.5] } }));
+    await assertSucceeds(setDoc(cmt("gif"), { ...who, text:"lol", media:{ kind:"gif", url:"https://media.tenor.com/abc/tenor.gif", width:200, height:150 } }));
+    await assertSucceeds(setDoc(cmt("sticker"), { ...who, text:"", media:{ kind:"sticker", url:"https://res.cloudinary.com/demo/image/upload/s.webp" } }));
+    await assertFails(setDoc(cmt("evil"), { ...who, text:"", media:{ kind:"gif", url:"https://evil.example/track.gif" } }));
+    await assertFails(setDoc(cmt("evil2"), { ...who, text:"", media:{ kind:"voice", url:"https://media.tenor.com/x.gif" } }));
+    await assertFails(setDoc(cmt("long"), { ...who, text:"x".repeat(501) }));
+    await assertFails(setDoc(cmt("empty"), { ...who, text:"" }));
+    await assertFails(setDoc(cmt("toolong"), { ...who, text:"", media:{ kind:"voice", url:"https://res.cloudinary.com/demo/a.webm", seconds:9999 } }));
+    await assertFails(updateDoc(cmt("gif"), { media:{ kind:"gif", url:"https://media.tenor.com/other.gif" } }));
+    await assertSucceeds(updateDoc(cmt("gif"), { text:"edited" }));
+
     // Per-viewer engagement records are server-only.
     await assertFails(setDoc(doc(reader,"creatorFeed","honest","engagement","reader"), { viewed: true }));
     await assertFails(getDoc(doc(reader,"creatorFeed","honest","engagement","reader")));

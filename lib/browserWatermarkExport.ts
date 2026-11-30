@@ -23,6 +23,7 @@ export async function exportVideoInBrowser(
   url: string,
   filename: string,
   sound?: ExportSoundtrack,
+  handle?: string,
 ): Promise<void> {
   if (typeof MediaRecorder === "undefined" || typeof HTMLCanvasElement.prototype.captureStream !== "function") {
     throw new Error("This browser does not support local video watermarking.");
@@ -82,7 +83,10 @@ export async function exportVideoInBrowser(
       context.shadowColor = "rgba(0,0,0,0.85)";
       context.shadowBlur = 5 * unit;
       context.shadowOffsetY = 2 * unit;
-      const iconTop = captionY - textSize - imageSize - 8 * unit;
+      const at = handle ? `@${handle.replace(/^@/, "").replace(/[^A-Za-z0-9_.]/g, "").slice(0, 30)}` : "";
+      const handleSize = Math.max(11, Math.round(14 * unit));
+      const nameY = at ? captionY - handleSize - 4 * unit : captionY;
+      const iconTop = nameY - textSize - imageSize - 8 * unit;
       context.drawImage(icon, anchorX - imageSize / 2, iconTop, imageSize, imageSize);
       context.globalAlpha = 0.95;
       context.textAlign = "center";
@@ -92,9 +96,14 @@ export async function exportVideoInBrowser(
       const maxWidth = Math.max(80, 115 * unit);
       context.lineWidth = Math.max(2, 3 * unit);
       context.strokeStyle = "rgba(0,0,0,0.6)";
-      context.strokeText(label, anchorX, captionY, maxWidth);
+      context.strokeText(label, anchorX, nameY, maxWidth);
       context.fillStyle = "#fff";
-      context.fillText(label, anchorX, captionY, maxWidth);
+      context.fillText(label, anchorX, nameY, maxWidth);
+      if (at.length > 1) {
+        context.font = `700 ${handleSize}px Arial, sans-serif`;
+        context.strokeText(at, anchorX, captionY, maxWidth * 1.4);
+        context.fillText(at, anchorX, captionY, maxWidth * 1.4);
+      }
       context.restore();
       if (!video.ended && !video.paused) frame = requestAnimationFrame(render);
     };

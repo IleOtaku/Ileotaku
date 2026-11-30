@@ -24,8 +24,11 @@ import {
   Plus,
   Share2,
   Sparkles,
+  Sticker,
   Trash2,
 } from "lucide-react";
+import { gifStickerFromVideoUrl, stickerFromImageUrl } from "@/lib/postStickers";
+import { saveSticker } from "@/lib/stickers";
 import { useRouter } from "next/navigation";
 import { formatCount } from "@/lib/formatCount";
 import { followUser } from "@/lib/social";
@@ -448,6 +451,33 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
     }
   }
 
+  const [makingSticker, setMakingSticker] = useState(false);
+
+  /** TikTok's "Make a sticker": the photo on screen, or a 3-second GIF of the video moment on screen,
+   * saved to the viewer's stickers for comments and messages. */
+  async function handleMakeSticker() {
+    if (!user) { toast.error("Sign in to save stickers."); return; }
+    const url = isVideo
+      ? gifStickerFromVideoUrl(post.videoUrl ?? "", videoRef.current?.currentTime ?? 0, videoRef.current?.duration || post.videoDuration)
+      : stickerFromImageUrl((post.attachments ?? [])[photoIndex] ?? (post.attachments ?? [])[0] ?? "");
+    if (!url) { toast.error("Stickers can't be made from this post."); return; }
+    setOptionsOpen(false);
+    setMakingSticker(true);
+    const toastId = `sticker-${post.id}`;
+    toast.loading(isVideo ? "Making your GIF sticker…" : "Making your sticker…", { id: toastId });
+    try {
+      // Cloudinary renders the sticker on first request; make sure it really exists before saving it.
+      const response = await fetch(url, { signal: AbortSignal.timeout(45000) });
+      if (!response.ok || !(response.headers.get("content-type") ?? "").startsWith("image/")) throw new Error("render failed");
+      await saveSticker(user.uid, url);
+      toast.success("Saved to your stickers. Use it in comments and messages.", { id: toastId });
+    } catch {
+      toast.error("Couldn't make that sticker. Try another moment.", { id: toastId });
+    } finally {
+      setMakingSticker(false);
+    }
+  }
+
   async function handleToggleSave() {
     if (!user) {
       toast.error("Sign in to save posts.");
@@ -838,6 +868,11 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
             {canDownload && (
               <button type="button" className={sheetRow} disabled={downloadingPost} onClick={() => { void downloadPost(); setOptionsOpen(false); }}>
                 <Download className="h-5 w-5" /> {isVideo ? "Save video" : "Save photo"}
+              </button>
+            )}
+            {canDownload && (isVideo || isImage) && (
+              <button type="button" className={sheetRow} disabled={makingSticker} onClick={() => void handleMakeSticker()}>
+                <Sticker className="h-5 w-5" /> {isVideo ? "Make a GIF sticker" : "Make a sticker"}
               </button>
             )}
             <button type="button" className={sheetRow} onClick={() => { void handleToggleSave(); setOptionsOpen(false); }}>

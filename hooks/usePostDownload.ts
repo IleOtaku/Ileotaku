@@ -3,7 +3,7 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { downloadMediaDirect, downloadWatermarkedVideo } from "@/lib/videoDownload";
+import { downloadMediaDirect, downloadWatermarkedImage, downloadWatermarkedVideo } from "@/lib/videoDownload";
 import { getUserProfile } from "@/lib/firestore";
 import type { CreatorPost } from "@/types";
 
@@ -21,9 +21,10 @@ function safeName(post: DownloadablePost): string {
 /** Download for a feed post's media, used by BOTH the post's three-dot menu and the share sheet so there is
  * no way to get an unmarked copy through the other door.
  *
- * Videos are branded with the ÍléOtaku icon stacked over its white name at download time,
- * unless the CREATOR turned "Add watermark to downloads" off — that's the post author's setting, so it's
- * read from their profile, not the downloader's. Photos are never watermarked. The author's own
+ * Videos and photos are branded like TikTok's: the ÍléOtaku icon, its white name and the creator's
+ * @handle, unless the CREATOR turned "Add watermark to downloads" off — that's the post author's setting,
+ * so it's read from their profile, not the downloader's. A photo that can't be branded (not on
+ * Cloudinary) downloads as is, as before. The author's own
  * downloads are never blocked, and posts with downloads disabled hide the option for everyone else. */
 export function usePostDownload(post: DownloadablePost) {
   const { user } = useAuth();
@@ -37,13 +38,22 @@ export function usePostDownload(post: DownloadablePost) {
     setDownloading(true);
     const toastId = `download-${post.id}`;
     try {
-      if (!post.videoUrl) {
-        await downloadMediaDirect(mediaUrl, `${safeName(post)}.jpg`);
-        return;
-      }
-
       const author = await getUserProfile(post.uid).catch(() => null);
       const watermarkOn = author?.creatorSettings?.videoWatermark !== false;
+      const handle = post.handle ?? author?.handle;
+
+      if (!post.videoUrl) {
+        if (!watermarkOn) {
+          await downloadMediaDirect(mediaUrl, `${safeName(post)}.jpg`);
+          return;
+        }
+        try {
+          await downloadWatermarkedImage(mediaUrl, `${safeName(post)}_ileotaku.jpg`, handle);
+        } catch {
+          await downloadMediaDirect(mediaUrl, `${safeName(post)}.jpg`);
+        }
+        return;
+      }
       if (!watermarkOn) {
         await downloadMediaDirect(post.videoUrl, `${safeName(post)}.mp4`);
         return;
@@ -53,7 +63,7 @@ export function usePostDownload(post: DownloadablePost) {
       try {
         await downloadWatermarkedVideo(post.videoUrl, safeName(post), post.videoDuration, post.soundUrl ? {
           url: post.soundUrl, start: post.soundStartSec, end: post.soundEndSec,
-        } : undefined);
+        } : undefined, handle);
         toast.success("Downloaded with the ÍléOtaku watermark.", { id: toastId });
       } catch (error) {
         console.error("[download] watermark failed:", error);

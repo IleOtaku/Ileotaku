@@ -69,6 +69,7 @@ jobs:
           node scripts/test-inbox-timestamp.cjs
           node scripts/test-feed-ranker.cjs
           node scripts/test-format-count.cjs
+          node scripts/test-post-stickers.cjs
           node scripts/test-real-money-economy.cjs
           node --test scripts/*.test.cjs
           node scripts/test-reader-username-dm-polish.cjs
