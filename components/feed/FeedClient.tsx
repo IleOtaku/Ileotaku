@@ -27,6 +27,7 @@ import { getFollowedTags } from "@/lib/tags";
 import { getPublishedSeries } from "@/lib/publishedSeries";
 import type { CreatorPost } from "@/types";
 import type { DocumentData, QueryDocumentSnapshot } from "firebase/firestore";
+import { SLIDE_WINDOW, useActiveSlide } from "@/hooks/useActiveSlide";
 
 type FeedTab = "forYou" | "following";
 type FeedFilter = "all" | "hasSound" | "hasVideo" | "africanBeats" | "noSound";
@@ -70,6 +71,7 @@ export default function FeedClient() {
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
   const sentinelRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const activeSlide = useActiveSlide(scrollContainerRef, [loading, tab]);
   const followingIds = profile?.following ?? [];
   // Beta feedback bug: "Page reloads after each comment sent." Root cause — addFeedComment (and
   // sendDM, chapter reads, etc.) calls updateLastActive() on every action, which writes
@@ -275,8 +277,10 @@ export default function FeedClient() {
     });
     observer.observe(el);
     return () => observer.disconnect();
+    // Re-arm whenever the list changes: For You pages have no cursor, so the cursor alone never changes
+    // after the first page, and the sentinel only exists once the first page has rendered.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cursor, hasMore, loadingMore, tab]);
+  }, [cursor, hasMore, loadingMore, tab, loading, posts.length]);
 
   function handleNotInterested(post: CreatorPost) {
     recordFeedSignal(user?.uid, post, "notInterested");
@@ -467,8 +471,13 @@ export default function FeedClient() {
           ) : (
             <>
               {visiblePosts.map((post, index) => (
-                <div key={post.id} className="contents">
-                  <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} onNotInterested={() => handleNotInterested(post)} feedActive={feedActive && !composerOpen && !searchOpen && !tourActive} />
+                <div key={post.id} className="contents" data-feed-index={index}>
+                  {Math.abs(index - activeSlide) <= SLIDE_WINDOW ? (
+                    <TikTokFeedItem post={post} isSaved={savedIds.has(post.id)} onDeleted={handleDeleted} onNotInterested={() => handleNotInterested(post)} feedActive={feedActive && !composerOpen && !searchOpen && !tourActive} />
+                  ) : (
+                    // Far from the screen: an empty slide of the same size, so memory stays flat on long sessions.
+                    <div aria-hidden className="relative h-full min-h-0 w-full shrink-0 snap-start snap-always bg-[#060606] md:rounded-[27px]" />
+                  )}
                   {(index + 1) % 6 === 0 && <NativeAdCard location="feed" />}
                 </div>
               ))}

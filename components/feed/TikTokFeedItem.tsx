@@ -24,6 +24,7 @@ import {
   Plus,
   Repeat2,
   Share2,
+  BarChart3,
   Columns2,
   Scissors,
   Sparkles,
@@ -41,6 +42,7 @@ import { followUser } from "@/lib/social";
 import BoostModal from "./BoostModal";
 const RemixStudio = dynamic(() => import("./RemixStudio"), { ssr: false });
 const PostComposer = dynamic(() => import("./PostComposer"), { ssr: false });
+const PostAnalyticsModal = dynamic(() => import("./PostAnalyticsModal"), { ssr: false });
 import FeedCommentSheet from "./FeedCommentSheet";
 import FeedShareSheet from "./FeedShareSheet";
 import PollCard from "./PollCard";
@@ -110,21 +112,35 @@ export interface TikTokFeedItemProps {
  * Instagram-style lists on creator/profile pages), which stays muted-by-default and doesn't need
  * any of the double-tap/action-stack/comment-sheet chrome this needs.
  */
+/**
+ * What the viewer did to a post this session (like, save, tip), kept outside the component so a slide
+ * that's unmounted while scrolled far away (see useActiveSlide) comes back as they left it, and so a saved
+ * list that loads after the slide still shows correctly.
+ */
+const sessionState = new Map<string, { likes?: string[]; saved?: boolean; tipCount?: number }>();
+function remember(postId: string, patch: { likes?: string[]; saved?: boolean; tipCount?: number }) {
+  sessionState.set(postId, { ...sessionState.get(postId), ...patch });
+}
+
 function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInterested }: TikTokFeedItemProps) {
   const { user, profile } = useAuth();
   const { download: downloadPost, downloading: downloadingPost, canDownload } = usePostDownload(post);
   const { effectiveMuted, soundReady, volume, currentVideoId, playVideo, pauseVideo } = useFeedAudio();
 
-  const [likes, setLikes] = useState(post.likes);
+  const [likes, setLikes] = useState(() => sessionState.get(post.id)?.likes ?? post.likes);
   const [liking, setLiking] = useState(false);
-  const [saved, setSaved] = useState(isSaved);
+  // The saved list arrives asynchronously; follow it unless the viewer toggled save here this session.
+  const [savedOverride, setSavedOverride] = useState<boolean | undefined>(() => sessionState.get(post.id)?.saved);
+  const saved = savedOverride ?? isSaved;
+  const setSaved = (value: boolean) => { setSavedOverride(value); remember(post.id, { saved: value }); };
   const [savingBookmark, setSavingBookmark] = useState(false);
   const [captionExpanded, setCaptionExpanded] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [boostOpen, setBoostOpen] = useState(false);
   const [tipOpen, setTipOpen] = useState(false);
-  const [tipCount, setTipCount] = useState(post.tipCount ?? 0);
+  const [tipCount, setTipCount] = useState(() => sessionState.get(post.id)?.tipCount ?? post.tipCount ?? 0);
+  useEffect(() => { remember(post.id, { likes, tipCount }); }, [post.id, likes, tipCount]);
   const [likeBurst, setLikeBurst] = useState<{ x: number; y: number; key: number } | null>(null);
   const [inView, setInView] = useState(false);
   /** Within about one screen of the viewport: buffer the video so the next swipe starts instantly. */
@@ -462,6 +478,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const [makingSticker, setMakingSticker] = useState(false);
   // Duet / Stitch: record in the studio, then post the clip from the composer.
   const [remixMode, setRemixMode] = useState<RemixMode | null>(null);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [remixClip, setRemixClip] = useState<{ mode: RemixMode; file: File; duration: number } | null>(null);
 
   /** TikTok's "Make a sticker": the photo on screen, or a 3-second GIF of the video moment on screen,
@@ -937,6 +954,9 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
             )}
             {isOwnPost ? (
               <>
+                <button type="button" className={sheetRow} onClick={() => { setOptionsOpen(false); setAnalyticsOpen(true); }}>
+                  <BarChart3 className="h-5 w-5" /> Post analytics
+                </button>
                 <button type="button" className={`${sheetRow} text-clay2`} onClick={() => { setOptionsOpen(false); setBoostOpen(true); }}>
                   <Sparkles className="h-5 w-5" /> Boost this post
                 </button>
@@ -960,6 +980,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
           </div>
         </>
       )}
+      {/* Presses inside these sheets must not reach the slide (pause, press-and-hold, swipe). */}
+      <div className="contents" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
       <FeedCommentSheet postId={post.id} postAuthorUid={post.uid} open={commentsOpen} onClose={() => setCommentsOpen(false)} />
       <FeedShareSheet post={post} open={shareOpen} onClose={() => setShareOpen(false)} />
       <TipModal
@@ -971,6 +993,13 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         onTipped={(coins) => setTipCount((c) => c + coins)}
       />
       <BoostModal open={boostOpen} onClose={() => setBoostOpen(false)} postId={post.id} onBoosted={() => {}} />
+      </div>
+      {analyticsOpen && createPortal(
+        <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+          <PostAnalyticsModal post={post} open onClose={() => setAnalyticsOpen(false)} zIndex={240} />
+        </div>,
+        document.body,
+      )}
       {remixMode && createPortal(
         <RemixStudio
           post={post}

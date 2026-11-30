@@ -262,6 +262,10 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(setDoc(doc(reader,"creatorFeed","duet-bad-type"), { ...base, uid:"reader", remixOf:{ type:"steal", postId:"real-badges", uid:"creator" } }));
     await assertFails(updateDoc(doc(reader,"creatorFeed","duet-ok"), { remixOf:{ type:"stitch", postId:"honest", uid:"reader" } }));
 
+    // Only the post's author can pin a comment.
+    await assertSucceeds(updateDoc(doc(reader,"creatorFeed","honest"), { pinnedCommentId: "gif" }));
+    await assertFails(updateDoc(doc(creator,"creatorFeed","honest"), { pinnedCommentId: "voice" }));
+
     // Per-viewer engagement records are server-only.
     await assertFails(setDoc(doc(reader,"creatorFeed","honest","engagement","reader"), { viewed: true }));
     await assertFails(getDoc(doc(reader,"creatorFeed","honest","engagement","reader")));

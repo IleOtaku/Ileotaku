@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Eye, Heart, MessageCircle, Trash2 } from "lucide-react";
+import { BarChart3, Eye, Heart, MessageCircle, Trash2 } from "lucide-react";
+import PostAnalyticsModal from "@/components/feed/PostAnalyticsModal";
 import PostComposer from "@/components/feed/PostComposer";
 import { EmptyState, Skeleton } from "@/components/ui";
 import { deletePost, getPostsByCreator } from "@/lib/creatorFeed";
@@ -18,6 +19,7 @@ export interface CreatorFeedTabProps {
 export default function CreatorFeedTab({ uid }: CreatorFeedTabProps) {
   const [posts, setPosts] = useState<CreatorPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [analyticsPost, setAnalyticsPost] = useState<CreatorPost | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -56,6 +58,7 @@ export default function CreatorFeedTab({ uid }: CreatorFeedTabProps) {
         <EmptyState title="No posts yet" description="Share an update above to reach your followers." />
       ) : (
         <div className="flex flex-col gap-3">
+          {analyticsPost && <PostAnalyticsModal post={analyticsPost} open onClose={() => setAnalyticsPost(null)} />}
           {posts.map((post) => (
             <div key={post.id} className="rounded-2xl border border-bg4 bg-bg2 p-4">
               <div className="flex items-start justify-between gap-3">
@@ -85,6 +88,9 @@ export default function CreatorFeedTab({ uid }: CreatorFeedTabProps) {
                 <span className="flex items-center gap-1.5">
                   <MessageCircle className="h-3.5 w-3.5" /> {post.commentCount} comments
                 </span>
+                <button type="button" onClick={() => setAnalyticsPost(post)} className="ml-auto flex items-center gap-1.5 font-semibold text-gold hover:underline">
+                  <BarChart3 className="h-3.5 w-3.5" /> Analytics
+                </button>
               </div>
             </div>
           ))}

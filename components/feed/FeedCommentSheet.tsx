@@ -18,6 +18,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { isSuspended, suspensionMessage } from "@/lib/suspension";
 import {
   addFeedComment,
+  getPost,
+  setPinnedComment,
   deleteFeedComment,
   subscribeToFeedComments,
   toggleFeedCommentLike,
@@ -48,6 +50,8 @@ export interface FeedCommentSheetProps {
 
 interface RowProps {
   postId: string;
+  postAuthorUid?: string;
+  pinned?: boolean;
   comment: FeedComment;
   isReply?: boolean;
   replies: FeedComment[];
@@ -55,7 +59,7 @@ interface RowProps {
   onOpenMenu: (comment: FeedComment) => void;
 }
 
-function CommentRow({ postId, comment, isReply, replies, onReply, onOpenMenu }: RowProps) {
+function CommentRow({ postId, postAuthorUid, pinned, comment, isReply, replies, onReply, onOpenMenu }: RowProps) {
   const { user } = useAuth();
   const [repliesShown, setRepliesShown] = useState(false);
   const liked = !!user && comment.likes.includes(user.uid);
@@ -106,8 +110,12 @@ function CommentRow({ postId, comment, isReply, replies, onReply, onOpenMenu }: 
             {comment.displayName}
             <VerificationBadge user={comment} size={12} />
             <PlatinumBadge isPlatinum={comment.isPlatinum} className="h-3 w-3" />
+            {postAuthorUid && comment.uid === postAuthorUid && (
+              <span className="rounded bg-clay/80 px-1 font-noto text-[9px] font-bold uppercase tracking-wide text-white">Creator</span>
+            )}
             <span className="ml-0.5 font-noto text-[10px] font-normal text-white/40">{formatPostTimestamp(comment.createdAt)}</span>
           </p>
+          {pinned && <p className="mb-0.5 font-noto text-[10px] font-semibold text-gold">📌 Pinned by creator</p>}
           {comment.text && (
             <p className="mt-0.5 break-words font-noto text-sm text-white/90">
               <MentionText text={comment.text} />
@@ -127,6 +135,9 @@ function CommentRow({ postId, comment, isReply, replies, onReply, onOpenMenu }: 
                 Reply
               </button>
             )}
+            {postAuthorUid && comment.uid !== postAuthorUid && comment.likes.includes(postAuthorUid) && (
+              <span className="flex items-center gap-1 font-noto text-[11px] text-clay2"><Heart className="h-3 w-3 fill-clay2" /> Liked by creator</span>
+            )}
           </div>
           {!isReply && replies.length > 0 && !repliesShown && (
             <button
@@ -140,7 +151,7 @@ function CommentRow({ postId, comment, isReply, replies, onReply, onOpenMenu }: 
           {!isReply &&
             repliesShown &&
             replies.map((r) => (
-              <CommentRow key={r.id} postId={postId} comment={r} isReply replies={[]} onReply={onReply} onOpenMenu={onOpenMenu} />
+              <CommentRow key={r.id} postId={postId} postAuthorUid={postAuthorUid} comment={r} isReply replies={[]} onReply={onReply} onOpenMenu={onOpenMenu} />
             ))}
         </div>
       </div>
@@ -186,6 +197,8 @@ export default function FeedCommentSheet({ postId, postAuthorUid, open, onClose 
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [menuFor, setMenuFor] = useState<FeedComment | null>(null);
   const [gifOpen, setGifOpen] = useState(false);
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const isPostAuthor = !!user && !!postAuthorUid && user.uid === postAuthorUid;
   const [stickerOpen, setStickerOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const touchStartY = useRef<number | null>(null);
@@ -196,7 +209,31 @@ export default function FeedCommentSheet({ postId, postAuthorUid, open, onClose 
     return subscribeToFeedComments(postId, setComments, () => setComments([]));
   }, [postId, open]);
 
-  const topLevel = useMemo(() => comments.filter((c) => !c.parentId), [comments]);
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void getPost(postId).then((p) => active && setPinnedId(p?.pinnedCommentId ?? null));
+    return () => { active = false; };
+  }, [postId, open]);
+
+  // The pinned comment leads the thread.
+  const topLevel = useMemo(() => {
+    const list = comments.filter((c) => !c.parentId);
+    const pinned = list.find((c) => c.id === pinnedId && !c.isDeleted);
+    return pinned ? [pinned, ...list.filter((c) => c.id !== pinned.id)] : list;
+  }, [comments, pinnedId]);
+
+  async function togglePin(comment: FeedComment) {
+    setMenuFor(null);
+    const next = pinnedId === comment.id ? null : comment.id;
+    try {
+      await setPinnedComment(postId, next);
+      setPinnedId(next);
+      toast.success(next ? "Comment pinned" : "Comment unpinned");
+    } catch {
+      toast.error("Couldn't update the pinned comment.");
+    }
+  }
   const repliesByParent = useMemo(() => {
     const map = new Map<string, FeedComment[]>();
     comments.forEach((c) => {
@@ -320,7 +357,7 @@ export default function FeedCommentSheet({ postId, postAuthorUid, open, onClose 
             >
               <div className="mx-auto h-1 w-10 rounded-full bg-white/20 md:hidden" />
               <p className="absolute left-4 font-syne text-sm font-semibold text-white">
-                {comments.filter((c) => !c.isDeleted).length} comments
+                {(() => { const n = comments.filter((c) => !c.isDeleted).length; return `${n} ${n === 1 ? "comment" : "comments"}`; })()}
               </p>
               <button type="button" onClick={onClose} className="absolute right-4 text-white/60 hover:text-white">
                 <X className="h-5 w-5" />
@@ -335,6 +372,8 @@ export default function FeedCommentSheet({ postId, postAuthorUid, open, onClose 
                   <CommentRow
                     key={c.id}
                     postId={postId}
+                    postAuthorUid={postAuthorUid}
+                    pinned={c.id === pinnedId}
                     comment={c}
                     replies={repliesByParent.get(c.id) ?? []}
                     onReply={(comment) => {
@@ -435,6 +474,15 @@ export default function FeedCommentSheet({ postId, postAuthorUid, open, onClose 
             <>
               <div className="fixed inset-0 z-[115]" onClick={() => setMenuFor(null)} />
               <div className="fixed bottom-24 left-1/2 z-[116] w-56 -translate-x-1/2 overflow-hidden rounded-xl bg-[#232323] p-1.5 shadow-2xl">
+                {isPostAuthor && !menuFor.parentId && !menuFor.isDeleted && (
+                  <button
+                    type="button"
+                    onClick={() => void togglePin(menuFor)}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left font-noto text-sm text-white hover:bg-white/10"
+                  >
+                    {pinnedId === menuFor.id ? "Unpin" : "Pin to top"}
+                  </button>
+                )}
                 {(user?.uid === menuFor.uid || (!!user && user.uid === postAuthorUid)) && (
                   <button
                     type="button"
