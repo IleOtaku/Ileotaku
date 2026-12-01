@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Eye, Mic, Pause, Play, Send, Square, Trash2, X } from "lucide-react";
+import { AudioLines, Eye, Mic, Pause, Play, Send, Square, Trash2, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { formatDuration, seededWaveform } from "@/lib/voiceRecorder";
 import type { VoiceDraft } from "@/hooks/useVoiceNote";
@@ -34,7 +34,14 @@ export function VoiceRecordingBar({
   onStop,
   onCancel,
   onBarPointerDown,
+  paused = false,
+  onTogglePause,
+  noiseCancelled = false,
 }: {
+  paused?: boolean;
+  onTogglePause?: () => void;
+  /** The voice engine is cleaning the recording: shows a small "Noise cancelled" tag. */
+  noiseCancelled?: boolean;
   seconds: number;
   maxSeconds: number;
   levels: number[];
@@ -65,7 +72,7 @@ export function VoiceRecordingBar({
           "Max 1:30" line under it that is always visible (the bar to the right is hidden on phones). */}
       <span className="flex shrink-0 flex-col items-start leading-tight">
         <span className="flex items-center gap-1.5 font-mono text-sm font-bold text-clay2" data-testid="rec-timer">
-          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" />
+          <span className={`h-2.5 w-2.5 rounded-full ${paused ? "bg-muted" : "animate-pulse bg-red-500"}`} />
           {formatDuration(seconds)}
           <span className="font-normal text-muted" data-testid="rec-limit">/ {formatDuration(maxSeconds)}</span>
         </span>
@@ -73,8 +80,13 @@ export function VoiceRecordingBar({
           data-testid="rec-max-label"
           className={`font-mono text-[10px] ${warning ? "font-bold text-red-400" : "text-muted"}`}
         >
-          {warning ? `${remaining}s left` : `Max ${formatDuration(maxSeconds)}`}
+          {paused ? "Paused" : warning ? `${remaining}s left` : `Max ${formatDuration(maxSeconds)}`}
         </span>
+        {noiseCancelled && (
+          <span className="mt-0.5 flex items-center gap-1 font-noto text-[9px] font-semibold uppercase tracking-wide text-gold2" data-testid="rec-noise-cancelled">
+            <AudioLines className="h-2.5 w-2.5" /> Noise cancelled
+          </span>
+        )}
       </span>
 
       <div className="flex h-8 min-w-0 flex-1 items-center justify-center gap-0.5 overflow-hidden" aria-hidden>
@@ -93,9 +105,22 @@ export function VoiceRecordingBar({
         </div>
       </div>
 
-      <span className="shrink-0 whitespace-nowrap font-noto text-xs text-muted" style={hintStyle}>
+      <span className="hidden shrink-0 whitespace-nowrap font-noto text-xs text-muted min-[420px]:inline" style={hintStyle}>
         ← Slide to cancel
       </span>
+
+      {onTogglePause && (
+        <button
+          type="button"
+          onClick={onTogglePause}
+          onPointerDown={(e) => e.stopPropagation()}
+          aria-label={paused ? "Resume recording" : "Pause recording"}
+          data-testid="rec-pause"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bg4 text-text"
+        >
+          {paused ? <Mic className="h-4 w-4 text-red-400" /> : <Pause className="h-4 w-4" fill="currentColor" />}
+        </button>
+      )}
 
       <button
         type="button"

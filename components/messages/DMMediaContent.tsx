@@ -157,13 +157,14 @@ export default function DMMediaContent({ message: m, isOwn, accentColor, onForwa
     case "voice":
       return (
         <div className="group relative flex items-center gap-1">
-          <VoiceMessageBubble url={m.mediaUrl ?? ""} duration={m.mediaDuration ?? 0} isOwn={isOwn} waveform={m.mediaWaveform} accentColor={accentColor} />
+          <VoiceMessageBubble id={m.id} url={m.mediaUrl ?? ""} duration={m.mediaDuration ?? 0} isOwn={isOwn} waveform={m.mediaWaveform} accentColor={accentColor} />
           {onForward && (
             <button
               type="button"
               onClick={() => onForward()}
               aria-label="Forward message"
-              className={`shrink-0 rounded-full p-1.5 ${isOwn ? "text-ivory/70 hover:text-ivory" : "text-muted hover:text-text"} transition-opacity sm:opacity-0 sm:group-hover:opacity-100`}
+              // Phones forward from the long-press menu; the icon only takes room on desktop.
+              className={`hidden shrink-0 rounded-full p-1.5 ${isOwn ? "text-ivory/70 hover:text-ivory" : "text-muted hover:text-text"} transition-opacity sm:block sm:opacity-0 sm:group-hover:opacity-100`}
             >
               <Forward className="h-4 w-4" />
             </button>

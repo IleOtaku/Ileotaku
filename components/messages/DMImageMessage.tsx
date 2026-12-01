@@ -114,6 +114,8 @@ export function DMImageMessage({ url, urls, caption, isOwn, width, height, allow
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-3 pb-2 pt-8">
             <p className="line-clamp-4 whitespace-pre-wrap font-noto text-sm text-white" data-testid="dm-media-caption">
               <MentionText text={caption} />
+              {/* Room for the time drawn over the photo's bottom-right corner. */}
+              <span aria-hidden className="inline-block w-16" />
             </p>
           </div>
         )}

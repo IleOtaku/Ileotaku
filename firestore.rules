@@ -1010,6 +1010,14 @@ service cloud.firestore {
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["archivedBy"])
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["nicknames"])
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["mutedBy"])
+          // Pinned chats (per viewer, like archivedBy): only your own entry.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["pinnedBy"])
+            && request.resource.data.get("pinnedBy", {}).diff(resource.data.get("pinnedBy", {})).affectedKeys().hasOnly([request.auth.uid]))
+          // Pinned messages (shared by everyone in the chat): up to 3; in groups only admins pin.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["pinnedMessages"])
+            && request.resource.data.pinnedMessages is list
+            && request.resource.data.pinnedMessages.size() <= 3
+            && (resource.data.get("type", "") != "group" || resource.data.get("adminUids", []).hasAny([request.auth.uid])))
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["disappearingMessages"])
           || (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isPlatinum == true
             && (
@@ -1575,10 +1583,49 @@ service cloud.firestore {
     // this rule's second OR-branch exactly, which is what lets Firestore prove the query safe
     // without needing every possible result proven individually (see joinGroupViaInvite's own
     // rule comment in the conversations match block above for the general reason this matters).
+    // calls/{callId}: one 1:1 voice/video call and its WebRTC signalling (lib/webrtc.ts).
+    //  - create: only as the caller, ringing someone else, as voice or video, and never someone who
+    //    blocked you (or whom you blocked).
+    //  - update: only the two people on it; who's calling whom, the offer and the call type never
+    //    change; only the callee answers, declines or reports busy, and only the caller restarts
+    //    ICE; a finished call (ended/declined/busy) stays finished (only its end time/duration can
+    //    still be written).
+    function callParty() {
+      return isSignedIn() && (request.auth.uid == resource.data.callerUid || request.auth.uid == resource.data.calleeUid);
+    }
+    function callFinished(status) {
+      return status in ["ended", "declined", "busy"];
+    }
     match /calls/{callId} {
       allow read: if isSignedIn() && (request.auth.uid == resource.data.callerUid || request.auth.uid == resource.data.calleeUid);
-      allow create: if isSignedIn() && request.auth.uid == request.resource.data.callerUid;
-      allow update: if isSignedIn() && (request.auth.uid == resource.data.callerUid || request.auth.uid == resource.data.calleeUid);
+      allow create: if isSignedIn()
+        && request.auth.uid == request.resource.data.callerUid
+        && request.resource.data.calleeUid is string
+        && request.resource.data.calleeUid != request.auth.uid
+        && request.resource.data.status == "ringing"
+        && request.resource.data.get("kind", "voice") in ["voice", "video"]
+        && !exists(/databases/$(database)/documents/users/$(request.resource.data.calleeUid)/blocked/$(request.auth.uid))
+        && !exists(/databases/$(database)/documents/users/$(request.auth.uid)/blocked/$(request.resource.data.calleeUid));
+      // Clients that record the end time/duration in a second write after hanging up (the native
+      // app shares this contract) may still do just that on a finished call.
+      allow update: if callParty()
+        && callFinished(resource.data.status)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["endedAt", "duration"]);
+      allow update: if callParty()
+        && !callFinished(resource.data.status)
+        && request.resource.data.callerUid == resource.data.callerUid
+        && request.resource.data.calleeUid == resource.data.calleeUid
+        && request.resource.data.get("offer", null) == resource.data.get("offer", null)
+        && request.resource.data.get("kind", "voice") == resource.data.get("kind", "voice")
+        && request.resource.data.status in ["ringing", "active", "ended", "declined", "busy"]
+        && (request.resource.data.status == resource.data.status
+          || request.resource.data.status == "ended"
+          || (resource.data.status == "ringing" && request.auth.uid == resource.data.calleeUid
+              && request.resource.data.status in ["active", "declined", "busy"]))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["answer", "answeredAt", "restartAnswer"])
+          || request.auth.uid == resource.data.calleeUid)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["restartOffer"])
+          || request.auth.uid == resource.data.callerUid);
 
       match /callerCandidates/{candidateId} {
         allow read, create: if isSignedIn()

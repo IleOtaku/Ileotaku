@@ -16,14 +16,56 @@ import {
   Room,
   RoomEvent,
   Track,
+  type AudioProcessorOptions,
+  type LocalAudioTrack,
   type Participant,
   type RemoteParticipant,
+  type TrackProcessor,
   type RemoteTrack,
   type RemoteTrackPublication,
 } from "livekit-client";
 import { auth } from "./firebase";
 import { groupCallRoomName } from "./livekitRoom";
 import { acquirePreferredMicrophone, availableMicrophones, CALL_AUDIO, onMicrophoneDevicesChanged, preferredExternalMicrophone } from "./audioInput";
+import { createVoicePipeline, shouldUseEngine, voiceContext, type VoicePipeline } from "./voiceEngine";
+
+/** Runs the published microphone through the voice engine (lib/voiceEngine.ts): noise cancellation,
+ * levelling and a limiter, the same as 1:1 calls. LiveKit owns the raw track, so it's never stopped
+ * here. */
+class VoiceEngineProcessor implements TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> {
+  name = "ileotaku-voice-engine";
+  processedTrack?: MediaStreamTrack;
+  private pipeline: VoicePipeline | null = null;
+  constructor(
+    private denoise: boolean,
+    private readonly onFallback: () => void,
+    private readonly onDenoiseLost?: () => void
+  ) {}
+  get denoising(): boolean {
+    return !!this.pipeline?.denoising;
+  }
+  async init(opts: AudioProcessorOptions): Promise<void> {
+    const pipeline = await createVoicePipeline(new MediaStream([opts.track]), "call", { denoise: this.denoise });
+    if (!pipeline.processed) throw new Error("Voice engine unavailable");
+    pipeline.onFailure(() => this.onFallback());
+    pipeline.onDenoiseLost(() => this.onDenoiseLost?.());
+    this.pipeline = pipeline;
+    this.processedTrack = pipeline.track;
+  }
+  async restart(opts: AudioProcessorOptions): Promise<void> {
+    await this.destroy();
+    await this.init(opts);
+  }
+  async destroy(): Promise<void> {
+    this.pipeline?.close({ stopInput: false });
+    this.pipeline = null;
+    this.processedTrack = undefined;
+  }
+  async setDenoise(on: boolean): Promise<boolean> {
+    this.denoise = on;
+    return this.pipeline ? this.pipeline.setDenoise(on) : false;
+  }
+}
 
 export type PeerState = "connecting" | "connected" | "reconnecting" | "failed";
 
@@ -36,6 +78,8 @@ export interface GroupCallCallbacks {
   onPeerStates?: (states: Record<string, PeerState>) => void;
   /** uid → is-speaking, INCLUDING the local user. Fires only when something changed. */
   onSpeaking?: (speaking: Record<string, boolean>) => void;
+  /** Noise cancellation turned on/off (or fell back to off). */
+  onNoiseCancellation?: (on: boolean) => void;
 }
 
 /** Best-effort — startGroupCall() fires this once and ignores failures, since LiveKit auto-creates
@@ -76,6 +120,8 @@ export class LiveKitGroupCallManager {
   private preferredMicId: string | null = null;
   private unwatchMic: (() => void) | null = null;
   private switchingMic = false;
+  private useEngine = false;
+  private processor: VoiceEngineProcessor | null = null;
 
   constructor(private readonly localUid: string, private readonly callbacks: GroupCallCallbacks = {}) {}
 
@@ -84,6 +130,7 @@ export class LiveKitGroupCallManager {
    * LiveKit gets its own mic capture in attach() (setMicrophoneEnabled), so this stream is closed
    * again immediately rather than held and republished. */
   async initLocalStream(): Promise<MediaStream> {
+    this.useEngine = await shouldUseEngine(1500);
     const stream = await acquirePreferredMicrophone("call");
     if (this.destroyed) {
       stream.getTracks().forEach((t) => t.stop());
@@ -110,7 +157,7 @@ export class LiveKitGroupCallManager {
     const room = new Room({
       adaptiveStream: true,
       dynacast: true,
-      audioCaptureDefaults: CALL_AUDIO,
+      audioCaptureDefaults: this.captureOptions(),
       publishDefaults: MIC_PUBLISH_OPTIONS,
     });
     this.room = room;
@@ -157,12 +204,73 @@ export class LiveKitGroupCallManager {
       await room.disconnect();
       return;
     }
-    await room.localParticipant.setMicrophoneEnabled(!this.muted, CALL_AUDIO, MIC_PUBLISH_OPTIONS);
+    await room.localParticipant.setMicrophoneEnabled(!this.muted, this.captureOptions(), MIC_PUBLISH_OPTIONS);
     if (this.preferredMicId) {
       await room.switchActiveDevice("audioinput", this.preferredMicId).catch(() => {});
     }
+    await this.attachEngine();
     this.unwatchMic = onMicrophoneDevicesChanged(() => { void this.refreshMicrophone(); });
     room.remoteParticipants.forEach((p) => this.setPeerState(p.identity, "connected"));
+  }
+
+  private captureOptions() {
+    // The engine's noise cancellation replaces the browser's while it runs.
+    return { ...CALL_AUDIO, noiseSuppression: !this.useEngine };
+  }
+
+  private micTrack(): LocalAudioTrack | undefined {
+    return this.room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
+  }
+
+  private async attachEngine(): Promise<void> {
+    const track = this.micTrack();
+    const ctx = voiceContext();
+    if (!track || !ctx || this.destroyed) return;
+    const processor = new VoiceEngineProcessor(
+      this.useEngine,
+      () => void this.detachEngine(),
+      () => this.callbacks.onNoiseCancellation?.(false)
+    );
+    try {
+      track.setAudioContext(ctx);
+      await track.setProcessor(processor);
+      this.processor = processor;
+    } catch (error) {
+      console.warn("[livekit] Voice engine unavailable; publishing the microphone directly.", error);
+      this.processor = null;
+      if (this.useEngine) await this.restoreBrowserSuppression();
+    }
+    this.callbacks.onNoiseCancellation?.(this.noiseCancellation);
+  }
+
+  private async detachEngine(): Promise<void> {
+    const track = this.micTrack();
+    this.processor = null;
+    await track?.stopProcessor().catch(() => {});
+    await this.restoreBrowserSuppression();
+    this.callbacks.onNoiseCancellation?.(false);
+  }
+
+  private async restoreBrowserSuppression(): Promise<void> {
+    const raw = this.micTrack()?.mediaStreamTrack;
+    await raw?.applyConstraints({ ...raw.getConstraints(), noiseSuppression: true }).catch(() => {});
+  }
+
+  get noiseCancellation(): boolean {
+    return !!this.processor?.denoising;
+  }
+
+  get noiseCancellationAvailable(): boolean {
+    return !!this.processor;
+  }
+
+  async setNoiseCancellation(on: boolean): Promise<boolean> {
+    if (!this.processor) return false;
+    const result = await this.processor.setDenoise(on);
+    const raw = this.micTrack()?.mediaStreamTrack;
+    await raw?.applyConstraints({ ...raw.getConstraints(), noiseSuppression: !result }).catch(() => {});
+    this.callbacks.onNoiseCancellation?.(result);
+    return result;
   }
 
   /** Use LiveKit's native device switcher; no room restart or dropped call. */

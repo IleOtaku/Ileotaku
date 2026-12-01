@@ -15,21 +15,27 @@ assert.match(input, /noiseSuppression: true/g);
 assert.match(input, /echoCancellation: true/);
 assert.match(input, /channelCount: \{ ideal: 1 \}/);
 assert.doesNotMatch(input, /sampleRate: 48000|sampleSize: 16/);
-assert.match(recorder, /audioBitsPerSecond: 160000/);
-assert.match(recorder, /acquirePreferredMicrophone\("voice"\)/);
+// 64 kbps mono Opus: transparent for speech, small on mobile data (lib/voiceRecorder.ts).
+assert.match(recorder, /VOICE_BITRATE = 64000/);
+assert.match(recorder, /audioBitsPerSecond: VOICE_BITRATE/);
+assert.match(recorder, /acquirePreferredMicrophone\("voice"/);
 assert.ok(recorder.indexOf("this.mediaRecorder.start()") < recorder.indexOf("this.audioContext = new Ctor()"),
  "Start capturing before optional waveform processing.");
 assert.match(hook, /stateRef.current = "starting"/);
 assert.match(hook, /\}, 120\);/);
 assert.match(composer, /Connecting microphone/);
-assert.match(calls, /acquirePreferredMicrophone\("call"\)/);
-assert.match(calls, /sender.replaceTrack\(nextTrack\)/);
+assert.match(calls, /acquirePreferredMicrophone\("call"/);
+assert.match(calls, /audioSender.replaceTrack\(nextTrack\)/);
+// Calls and voice notes go through the voice engine (noise cancellation, levelling, limiter).
+assert.match(calls, /createVoicePipeline\(stream, "call"/);
+assert.match(recorder, /createVoicePipeline\(acquired, "voice"/);
+assert.match(groups, /setProcessor\(processor\)/);
 assert.match(calls, /maxaveragebitrate=48000/);
 assert.match(calls, /maxBitrate: 48000/);
 assert.match(calls, /useinbandfec=1;usedtx=0/);
 assert.match(input, /track.contentHint = "speech"/);
 assert.doesNotMatch(recorder, /this.mediaRecorder.start\(100\)/);
-assert.match(calls, /sender.setParameters\(params\)/);
+assert.match(calls, /audioSender.setParameters\(params\)/);
 assert.match(groups, /acquirePreferredMicrophone\("call"\)/);
 assert.match(groups, /switchActiveDevice\("audioinput"/);
 assert.match(groups, /audioPreset: AudioPresets.music/);

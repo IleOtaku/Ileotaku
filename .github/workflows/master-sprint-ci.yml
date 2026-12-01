@@ -72,6 +72,7 @@ jobs:
           node scripts/test-post-stickers.cjs
           node scripts/test-gif-route.cjs
           node scripts/test-reposts.cjs
+          node scripts/test-call-engine.cjs
           node scripts/test-post-analytics.cjs
           node scripts/test-real-money-economy.cjs
           node --test scripts/*.test.cjs

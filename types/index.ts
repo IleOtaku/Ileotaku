@@ -1150,6 +1150,20 @@ export interface Conversation {
    * lib/dms.ts's sendDM, which never calls createNotification for a plain new message); the
    * sidebar dims/mutes the unread indicator for a muted conversation regardless. */
   mutedBy?: Record<string, { until: string | "forever" }>;
+
+  /** Pinned chats: each viewer's own pins (uid -> when pinned); pinned chats sit at the top of
+   * that viewer's list, newest pin first. Private to the viewer, like archivedBy. */
+  pinnedBy?: Record<string, string>;
+  /** Messages pinned to the top of the thread for everyone (max 3; group admins only in groups). */
+  pinnedMessages?: PinnedMessage[];
+}
+
+export interface PinnedMessage {
+  messageId: string;
+  preview: string;
+  senderName: string;
+  pinnedBy: string;
+  pinnedAt: string;
 }
 
 /** One emoji's worth of reactions on a message — every uid who reacted with that emoji. */

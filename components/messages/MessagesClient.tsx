@@ -28,6 +28,9 @@ import {
   MoreHorizontal,
   Paperclip,
   Pencil,
+  Pin,
+  BellOff,
+  PinOff,
   Phone,
   Plus,
   Reply,
@@ -39,6 +42,7 @@ import {
   Star,
   Trash2,
   Users,
+  Video,
   X,
 } from "lucide-react";
 import BlockButton from "@/components/social/BlockButton";
@@ -63,7 +67,7 @@ import { useActiveCall } from "@/hooks/useActiveCall";
 import { useGroupCall } from "@/hooks/useGroupCall";
 import { GROUP_CALL_MAX, isGroupCallLive, subscribeToLiveGroupCalls, type CallUser } from "@/lib/groupCalls";
 import { saveSticker } from "@/lib/stickers";
-import { checkMicrophonePermission, newCallId, WebRTCCall } from "@/lib/webrtc";
+import { checkCameraPermission, checkMicrophonePermission, newCallId, WebRTCCall, type CallKind } from "@/lib/webrtc";
 import SharePickerModal, { type SharedManga, type SharedPost } from "./SharePickerModal";
 import StickerPicker from "./StickerPicker";
 import KeptMessagesPanel from "./KeptMessagesPanel";
@@ -75,6 +79,11 @@ import { playIncomingMessageSound } from "@/lib/notificationSounds";
 import PendingBubble, { type PendingSend } from "./PendingBubble";
 import { VoiceMicButton, VoicePreviewBar, VoiceRecordingBar } from "./VoiceNoteBars";
 import { useVoiceNote, type VoiceDraft } from "@/hooks/useVoiceNote";
+import { primeVoiceEngine } from "@/lib/voiceEngine";
+import { stopVoice } from "@/lib/voicePlayback";
+import SwipeToReply from "./SwipeToReply";
+import VoiceNowPlaying from "./VoiceNowPlaying";
+import InboxSwipeRow from "./InboxSwipeRow";
 import { VOICE_MAX_SECONDS_FREE, VOICE_MAX_SECONDS_PLATINUM } from "@/lib/voiceRecorder";
 import { useAuth } from "@/hooks/useAuth";
 import { useDMStore } from "@/hooks/useDMStore";
@@ -85,6 +94,9 @@ import { uploadPrivateDM } from "@/lib/privateDMMedia";
 import {
   addReaction,
   archiveConversation,
+  pinMessage,
+  setChatPinned,
+  unpinMessage,
   clearConversationForUser,
   createGroup,
   deleteMessage,
@@ -123,6 +135,33 @@ const LONG_PRESS_MS = 450;
 // The full emoji set (search, categories, skin tones) — loaded only when someone opens it.
 const EmojiPicker = dynamic(() => import("@/components/ui/EmojiPicker"), { ssr: false });
 const REACTION_EMOJIS = ["❤️", "🔥", "😂", "😮", "😢", "👏"];
+/** Pinned chats at the top of the list. */
+const MAX_PINNED_CHATS = 5;
+/** Double tap a message to react with this. */
+const QUICK_REACTION = "❤️";
+/** Messages from one person closer together than this are drawn as one group. */
+const GROUP_WINDOW_MS = 3 * 60_000;
+
+/** What a reply quotes when the message has no text. */
+function mediaReplyPreview(m: DMMessage): string {
+  const secs = m.mediaDuration ? ` (${Math.floor(m.mediaDuration / 60)}:${String(Math.round(m.mediaDuration % 60)).padStart(2, "0")})` : "";
+  switch (m.mediaType) {
+    case "voice":
+      return `🎤 Voice message${secs}`;
+    case "image":
+      return (m.mediaUrls?.length ?? 0) > 1 ? `📷 ${m.mediaUrls!.length} photos` : "📷 Photo";
+    case "video":
+      return `🎥 Video${secs}`;
+    case "file":
+      return `📁 ${m.mediaFileName ?? "File"}`;
+    case "gif":
+      return "GIF";
+    case "sticker":
+      return "Sticker";
+    default:
+      return m.sharedMangaTitle ? `📖 ${m.sharedMangaTitle}` : m.sharedPostId ? "📤 Shared post" : "Message";
+  }
+}
 
 /** "Online" / "Last seen 3 minutes ago" / "Last seen a while ago" for the thread header. */
 function statusLabel(status: OnlineStatus | null): string {
@@ -220,6 +259,9 @@ export default function MessagesClient() {
   // memory (rather than persistent localStorage) avoids leaving private chat
   // contents on a shared device after the user closes the tab.
   const conversationDraftsRef = useRef<Map<string, string>>(new Map());
+  const draftsLoadedRef = useRef(false);
+  /** Unsent text per conversation, as of the last chat switch (for "Draft:" in the list). */
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
   // Beta feedback bug: "The emoji button doesn't work" — it rendered with no onClick at all,
   // just a "coming soon" tooltip. Same QUICK_EMOJIS-grid pattern FeedCommentSheet's own (already
@@ -307,6 +349,22 @@ export default function MessagesClient() {
   // (below). Both jump to a message by id and flash it briefly — `highlightedMessageId` drives
   // the `.message-highlight` CSS animation (see globals.css) on whichever bubble it names.
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
+  /** Unread count when this conversation was opened: draws the "N unread messages" divider. */
+  const [unreadAnchor, setUnreadAnchor] = useState<{ convo: string; count: number } | null>(null);
+  /** Scrolled away from the newest message: shows the jump-to-latest button. */
+  const [showJump, setShowJump] = useState(false);
+  /** The newest message the viewer has scrolled down to; anything newer counts on the jump button. */
+  const [bottomMarker, setBottomMarker] = useState<string | null>(null);
+  const nearBottomRef = useRef(true);
+  const scrolledForRef = useRef<string | null>(null);
+  const lastMessageIdRef = useRef<string | null>(null);
+  /** Double tap ❤️: which message shows the heart pop. */
+  const [heartBurst, setHeartBurst] = useState<string | null>(null);
+  /** Which pinned message the banner shows (cycles on tap). */
+  const [pinIndex, setPinIndex] = useState(0);
+  const menuOpenedAtRef = useRef(0);
+  /** The chat-list row currently swiped open (phones). */
+  const [openRowId, setOpenRowId] = useState<string | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [currentResultIndex, setCurrentResultIndex] = useState(0);
@@ -653,9 +711,40 @@ export default function MessagesClient() {
     // thread opens), landing well past the input and into the site footer instead of just
     // snapping the message list to its latest message. Setting scrollTop only ever touches this
     // one element, so it can't leak into page scroll no matter where the box sits on screen.
+    //
+    // Opening a conversation lands on the "unread messages" divider if there is one, else the
+    // newest message. After that, new messages only pull the view down if you were already at the
+    // bottom (or sent them yourself); reading older messages is never interrupted, and the
+    // jump-to-latest button counts what arrived instead.
     const el = messagesContainerRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, pendingSends.length]);
+    if (!el) return;
+    const last = messages[messages.length - 1];
+    const isNew = !!last && last.id !== lastMessageIdRef.current;
+    if (scrolledForRef.current !== selectedId && messages.length > 0) {
+      scrolledForRef.current = selectedId;
+      const divider = el.querySelector<HTMLElement>("[data-unread-divider]");
+      if (divider) el.scrollTop += divider.getBoundingClientRect().top - el.getBoundingClientRect().top - 16;
+      else el.scrollTop = el.scrollHeight;
+    } else if (nearBottomRef.current || (isNew && last.senderId === user?.uid)) {
+      el.scrollTop = el.scrollHeight;
+    }
+    lastMessageIdRef.current = last?.id ?? null;
+  }, [messages, pendingSends.length, selectedId, user?.uid]);
+
+  // Images and link previews load after the text: stay pinned to the bottom while they do.
+  useEffect(() => {
+    const el = messagesContainerRef.current;
+    const content = el?.querySelector("[data-thread-content]");
+    if (!el || !content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (nearBottomRef.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [selectedId]);
+
+  // Leaving a conversation stops its voice note.
+  useEffect(() => () => stopVoice(), [selectedId]);
 
   // A deep link from Shared Media can target any historical message; the existing
   // live conversation subscription loads the whole thread. Don't allow the ordinary
@@ -724,8 +813,10 @@ export default function MessagesClient() {
   }, [composeQuery, composeOpen, user]);
 
   // PART 5 — voice calls: initiates a call from the open thread's own phone icon (1:1 only).
-  async function handleStartCall(targetUid: string, targetName: string, targetPhoto: string | undefined) {
+  async function handleStartCall(targetUid: string, targetName: string, targetPhoto: string | undefined, kind: CallKind = "voice") {
     if (!user) return;
+    // Inside the tap, before any await: iOS only starts audio processing from a gesture.
+    primeVoiceEngine();
     if (useActiveCall.getState().callId) {
       toast.error("You're already on a call.");
       return;
@@ -742,6 +833,10 @@ export default function MessagesClient() {
       toast.error("Please enable microphone access in your browser settings to make a call.");
       return;
     }
+    if (kind === "video" && (await checkCameraPermission()) === "denied") {
+      toast("Camera access is blocked, so this will be a voice call.");
+      kind = "voice";
+    }
     const callId = newCallId();
     const call = new WebRTCCall(callId);
     if (selectedId) call.setChatContext(selectedId, profile?.displayName ?? "Someone");
@@ -754,9 +849,9 @@ export default function MessagesClient() {
         }
       })
       .catch(() => {});
-    useActiveCall.getState().start(callId, call, { uid: targetUid, displayName: targetName, photoURL: targetPhoto }, "outgoing", "ringing");
+    useActiveCall.getState().start(callId, call, { uid: targetUid, displayName: targetName, photoURL: targetPhoto }, "outgoing", "ringing", kind);
     try {
-      await call.startCall(user.uid, targetUid);
+      await call.startCall(user.uid, targetUid, kind);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't start the call — check your microphone permissions.");
       useActiveCall.getState().reset();
@@ -842,6 +937,47 @@ export default function MessagesClient() {
 
   const selectedGroup = conversations.find((c) => c.id === selectedId && c.type === "group");
   const isGroupAdmin = selectedGroup && user ? (selectedGroup.adminUids ?? []).includes(user.uid) : false;
+  // Pinned messages: anyone in a 1:1, admins in a group. Only pins whose message is still around.
+  const pinConvo = conversations.find((c) => c.id === selectedId);
+  const canPin = !!pinConvo && (pinConvo.type !== "group" || isGroupAdmin);
+  const pinnedList = (pinConvo?.pinnedMessages ?? []).filter((p) => messages.some((x) => x.id === p.messageId && !x.isDeleted));
+  const pinnedIds = new Set(pinnedList.map((p) => p.messageId));
+
+  async function handleTogglePinChat(c: Conversation) {
+    if (!user) return;
+    const pinned = !!c.pinnedBy?.[user.uid];
+    if (!pinned && conversations.filter((x) => x.pinnedBy?.[user.uid]).length >= MAX_PINNED_CHATS) {
+      toast(`You can pin up to ${MAX_PINNED_CHATS} chats.`);
+      return;
+    }
+    try {
+      await setChatPinned(c.id, user.uid, !pinned);
+    } catch {
+      toast.error("Couldn't pin this chat.");
+    }
+  }
+
+  async function handleTogglePin(m: DMMessage) {
+    closeMenu();
+    if (!selectedId || !user) return;
+    try {
+      if (pinnedIds.has(m.id)) {
+        await unpinMessage(selectedId, m.id);
+        toast("Unpinned");
+      } else {
+        await pinMessage(selectedId, {
+          messageId: m.id,
+          preview: truncate(m.text, 120) || mediaReplyPreview(m),
+          senderName: m.senderId === user.uid ? (profile?.displayName ?? "You") : senderNameOf(m),
+          pinnedBy: user.uid,
+        });
+        setPinIndex(0);
+        toast("Pinned for everyone in this chat");
+      }
+    } catch {
+      toast.error("Couldn't change the pin.");
+    }
+  }
   const groupParticipantsKey = selectedGroup?.participants.join(",") ?? "";
 
   // Group voice calls: a live (ringing/active, heartbeat still fresh) call in the open group drives
@@ -1344,7 +1480,15 @@ export default function MessagesClient() {
   }
 
   function openMenu(messageId: string) {
+    menuOpenedAtRef.current = Date.now();
     setMenuForId(messageId);
+  }
+  /** Taps in the first moments after the menu opens are the long press ending, not a choice. */
+  function guardMenuClick(e: React.MouseEvent) {
+    if (Date.now() - menuOpenedAtRef.current < 350) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
   }
   function closeMenu() {
     setMenuForId(null);
@@ -1357,6 +1501,7 @@ export default function MessagesClient() {
     longPressFiredRef.current = false;
     longPressTimerRef.current = setTimeout(() => {
       longPressFiredRef.current = true;
+      navigator.vibrate?.(12);
       openMenu(messageId);
     }, LONG_PRESS_MS);
   }
@@ -1413,7 +1558,7 @@ export default function MessagesClient() {
     setReplyingTo({
       messageId: m.id,
       senderName: senderNameOf(m),
-      preview: truncate(m.text, 80),
+      preview: truncate(m.text, 80) || mediaReplyPreview(m),
     });
     closeMenu();
     textareaRef.current?.focus();
@@ -1530,6 +1675,26 @@ export default function MessagesClient() {
   }, [isSearchOpen]);
 
   useEffect(() => {
+    // Drafts survive a reload (per account, on this device) and show as "Draft:" in the chat list.
+    const key = user ? `ileotaku-dm-drafts:${user.uid}` : null;
+    if (key && !draftsLoadedRef.current) {
+      draftsLoadedRef.current = true;
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(key) ?? "{}") as Record<string, string>;
+        for (const [id, value] of Object.entries(saved)) if (!conversationDraftsRef.current.has(id)) conversationDraftsRef.current.set(id, value);
+      } catch {
+        // Corrupt or unavailable storage: start fresh.
+      }
+    }
+    const snapshot = Object.fromEntries([...conversationDraftsRef.current].filter(([, v]) => v.trim()));
+    if (key) {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(snapshot));
+      } catch {
+        // Not persisted.
+      }
+    }
+    setDrafts(snapshot);
     setText(selectedId ? (conversationDraftsRef.current.get(selectedId) ?? "") : "");
     setMentionQuery(null);
     setReplyingTo(null);
@@ -1539,7 +1704,7 @@ export default function MessagesClient() {
         textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, MAX_TEXTAREA_HEIGHT) + "px";
       }
     });
-  }, [selectedId]);
+  }, [selectedId, user]);
 
   // Inbox search shortcut, without hijacking shortcuts while typing in a
   // message or any other field. Escape clears the global inbox search.
@@ -1599,11 +1764,6 @@ export default function MessagesClient() {
       ? selected.nicknames[user.uid][otherUid]
       : otherName;
   const otherPhoto = isGroupThread ? selected?.photoURL : otherUid ? selected?.participantPhotos?.[otherUid] : undefined;
-  const otherProfileHref = otherProfile?.handle
-    ? `/creator/${otherProfile.handle}`
-    : otherUid
-      ? `/profile/${otherUid}`
-      : undefined;
   const blockedByMe = !isGroupThread && otherUid ? blockedUids.has(otherUid) : false;
   const conversationBlocked = blockedByMe || blockingMe;
 
@@ -1619,12 +1779,20 @@ export default function MessagesClient() {
   // rather than the main list — getConversations/subscribeToConversations don't filter archivedBy
   // out (unlike hiddenFor, which really does hide), since "archived" is a display bucket, not a
   // removal.
-  const filteredConversations = searchFiltered.filter((c) =>
-    !c.archivedBy?.[user.uid] &&
-    (inboxFilter === "all" ||
-      (inboxFilter === "unread" && (c.unreadCounts?.[user.uid] ?? 0) > 0) ||
-      (inboxFilter === "groups" && c.type === "group"))
-  );
+  const filteredConversations = searchFiltered
+    .filter((c) =>
+      !c.archivedBy?.[user.uid] &&
+      (inboxFilter === "all" ||
+        (inboxFilter === "unread" && (c.unreadCounts?.[user.uid] ?? 0) > 0) ||
+        (inboxFilter === "groups" && c.type === "group"))
+    )
+    // Pinned chats first (most recently pinned on top), then everything else by latest message.
+    .sort((a, b) => {
+      const pa = a.pinnedBy?.[user.uid] ?? "";
+      const pb = b.pinnedBy?.[user.uid] ?? "";
+      if (pa || pb) return pb.localeCompare(pa);
+      return 0;
+    });
   const totalUnreadThreads = conversations.filter(c =>
     !c.archivedBy?.[user.uid] && (c.unreadCounts?.[user.uid] ?? 0) > 0
   ).length;
@@ -1634,7 +1802,32 @@ export default function MessagesClient() {
   // Messages this viewer chose "delete for me" on never even enter the list — everyone else's
   // view (including a second "delete for everyone" later) is untouched.
   const visibleMessages = messages.filter((m) => !m.deletedFor?.includes(user.uid));
-  const messageItems: ({ kind: "separator"; label: string; key: string } | { kind: "message"; message: DMMessage })[] = [];
+
+  // Remember how many were unread when this conversation opened (before it's marked read), for the
+  // "N unread messages" divider. Derived during render, React's pattern for state that follows a prop.
+  if (selectedId && unreadAnchor?.convo !== selectedId) {
+    const opened = conversations.find((c) => c.id === selectedId);
+    if (opened) setUnreadAnchor({ convo: selectedId, count: opened.unreadCounts?.[user.uid] ?? 0 });
+  }
+  const unreadCount = unreadAnchor?.convo === selectedId ? unreadAnchor.count : 0;
+  // The first unread message: walk back over the newest `unreadCount` messages from others.
+  let firstUnreadId: string | null = null;
+  if (unreadCount > 0) {
+    let left = unreadCount;
+    for (let i = visibleMessages.length - 1; i >= 0 && left > 0; i--) {
+      const m = visibleMessages[i];
+      if (m.senderId !== user.uid && !m.isSystem) {
+        left--;
+        firstUnreadId = m.id;
+      }
+    }
+  }
+
+  const messageItems: (
+    | { kind: "separator"; label: string; key: string }
+    | { kind: "unread"; count: number; key: string }
+    | { kind: "message"; message: DMMessage }
+  )[] = [];
   let lastDay = "";
   for (const m of visibleMessages) {
     const label = dayLabel(m.createdAt, locale);
@@ -1642,7 +1835,52 @@ export default function MessagesClient() {
       messageItems.push({ kind: "separator", label, key: `sep-${m.id}` });
       lastDay = label;
     }
+    if (m.id === firstUnreadId) messageItems.push({ kind: "unread", count: unreadCount, key: `unread-${m.id}` });
     messageItems.push({ kind: "message", message: m });
+  }
+
+  // Consecutive messages from one person within a few minutes form a group: tight spacing, one
+  // avatar and name, and bubble corners that join up (first/middle/last), like Messenger/Telegram.
+  const groupPos = new Map<string, { first: boolean; last: boolean }>();
+  const joins = (a: (typeof messageItems)[number] | undefined, b: (typeof messageItems)[number] | undefined) =>
+    a?.kind === "message" &&
+    b?.kind === "message" &&
+    !a.message.isSystem &&
+    !b.message.isSystem &&
+    a.message.senderId === b.message.senderId &&
+    Math.abs(Date.parse(b.message.createdAt) - Date.parse(a.message.createdAt)) < GROUP_WINDOW_MS;
+  messageItems.forEach((item, i) => {
+    if (item.kind !== "message") return;
+    groupPos.set(item.message.id, { first: !joins(messageItems[i - 1], item), last: !joins(item, messageItems[i + 1]) });
+  });
+
+  // Messages from others that arrived below where the viewer has scrolled to.
+  const markerIndex = bottomMarker ? visibleMessages.findIndex((m) => m.id === bottomMarker) : -1;
+  const unseenBelow = markerIndex >= 0 ? visibleMessages.slice(markerIndex + 1).filter((m) => m.senderId !== user.uid && !m.isSystem).length : 0;
+
+  function handleThreadScroll(e: React.UIEvent<HTMLDivElement>) {
+    const el = e.currentTarget;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    nearBottomRef.current = distance < 160;
+    const away = distance > 320;
+    if (away !== showJump) setShowJump(away);
+    const newest = visibleMessages[visibleMessages.length - 1]?.id ?? null;
+    if (nearBottomRef.current && newest !== bottomMarker) setBottomMarker(newest);
+  }
+
+  function jumpToLatest() {
+    const el = messagesContainerRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }
+
+  function quickReact(m: DMMessage) {
+    if (m.isSystem || m.isDeleted) return;
+    const already = m.reactions?.find((r) => r.emoji === QUICK_REACTION)?.uids.includes(user!.uid);
+    if (!already) {
+      setHeartBurst(m.id);
+      setTimeout(() => setHeartBurst((v) => (v === m.id ? null : v)), 700);
+    }
+    void handleReact(m, QUICK_REACTION);
   }
 
   return (
@@ -1732,12 +1970,25 @@ export default function MessagesClient() {
                   ? `${c.participantNames?.[typingUids[0]] ?? "Someone"} is typing...`
                   : `${typingUids.length} people are typing...`
                 : `${name} is typing...`;
+              const pinned = !!c.pinnedBy?.[user.uid];
+              const mute = c.mutedBy?.[user.uid];
+              const muted = !!mute && (mute.until === "forever" || Date.parse(mute.until) > Date.now());
+              const draft = c.id !== selectedId ? drafts[c.id]?.trim() : "";
               return (
-                <div key={c.id} className="group relative mx-2 my-1">
+                <InboxSwipeRow
+                  key={c.id}
+                  pinned={pinned}
+                  open={openRowId === c.id}
+                  onOpenChange={(o) => setOpenRowId(o ? c.id : null)}
+                  onPin={() => void handleTogglePinChat(c)}
+                  onArchive={() => archiveConversation(c.id, user.uid)}
+                  onDelete={() => handleHideConversation(c.id)}
+                >
                 <button
                   type="button"
                   onClick={() => setSelectedId(c.id)}
-                  className={`flex w-full min-w-0 items-center gap-3 rounded-2xl border border-transparent py-3 pl-3 pr-[4.75rem] text-left transition-[background-color,border-color,box-shadow] hover:border-gold/10 hover:bg-gold/5 ${
+                  data-testid="conversation-row"
+                  className={`flex w-full min-w-0 items-center gap-3 rounded-2xl border border-transparent py-3 pl-3 pr-3 text-left transition-[background-color,border-color,box-shadow] hover:border-gold/10 hover:bg-gold/5 ${
                     selectedId === c.id ? "border-gold/25 bg-gradient-to-r from-clay/20 via-gold/10 to-bg2/30 shadow-[inset_3px_0_0_#c4622d,0_5px_20px_rgba(0,0,0,.14)]" : ""
                   }`}
                 >
@@ -1777,21 +2028,21 @@ export default function MessagesClient() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-1">
-                        <span className="truncate font-syne text-sm font-semibold text-text">{name}</span>
+                        <span className={`truncate font-syne text-sm text-text ${unread > 0 ? "font-bold" : "font-semibold"}`}>{name}</span>
                         {!isGroup && <VerificationBadge user={otherParticipantProfiles.get(other)} size={12} />}
                         {!isGroup && <BirthdayBadge birthday={otherParticipantProfiles.get(other)?.birthday} size={12} />}
                       </span>
-                      <span className="shrink-0 font-noto text-[10px] text-muted">
+                      <span className={`shrink-0 font-noto text-[10px] ${unread > 0 && !muted ? "font-semibold text-clay2" : "text-muted"}`}>
                         {formatInboxTimestamp(c.lastMessageAt)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`flex min-w-0 items-center gap-1 truncate font-noto text-xs ${typingHere ? "italic text-text" : "text-muted"}`}
+                        className={`flex min-w-0 items-center gap-1 truncate font-noto text-xs ${typingHere ? "italic text-clay2" : unread > 0 ? "text-text" : "text-muted"}`}
                       >
                         {/* Beta feedback: "Show tick indicators next to last message in
                             conversation list" — only for a message the viewer themselves sent. */}
-                        {!typingHere && c.lastMessage && c.lastSenderId === user.uid && (
+                        {!typingHere && !draft && c.lastMessage && c.lastSenderId === user.uid && (
                           <MessageTicks
                             message={{ senderId: c.lastSenderId, seenBy: (c.lastMessageSeenBy ?? []).map((uid) => ({ uid, seenAt: "" })) }}
                             isSenderPlatinum={profile?.isPlatinum === true}
@@ -1803,9 +2054,14 @@ export default function MessagesClient() {
                           />
                         )}
                         <span className="truncate">
-                          {typingHere
-                            ? typingLabel
-                            : isGroup
+                          {typingHere ? (
+                            typingLabel
+                          ) : draft ? (
+                            <>
+                              <span className="font-semibold text-clay2">Draft: </span>
+                              {truncate(draft, 36)}
+                            </>
+                          ) : isGroup
                               ? c.lastMessage
                                 ? `${c.participantNames?.[c.lastSenderId] ?? ""}: ${truncate(c.lastMessage, 30)}`
                                 : `${(c.participants ?? []).length} members`
@@ -1814,40 +2070,23 @@ export default function MessagesClient() {
                                 : "Say hello 👋"}
                         </span>
                       </span>
-                      {unread > 0 && (
-                        <span className="flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full bg-clay px-1 font-syne text-[10px] font-bold text-ivory">
-                          {unread}
-                        </span>
-                      )}
+                      <span className="flex shrink-0 items-center gap-1">
+                        {muted && <BellOff className="h-3 w-3 text-muted" aria-label="Muted" />}
+                        {pinned && <Pin className="h-3 w-3 rotate-45 text-gold" aria-label="Pinned" data-testid="pinned-chat" />}
+                        {unread > 0 && (
+                          <span
+                            className={`flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 font-syne text-[10px] font-bold ${
+                              muted ? "bg-bg5 text-muted" : "bg-clay text-ivory shadow-[0_0_10px_rgba(196,98,45,0.45)]"
+                            }`}
+                          >
+                            {unread > 99 ? "99+" : unread}
+                          </span>
+                        )}
+                      </span>
                     </div>
                   </div>
                 </button>
-                {/* DM Feature Overhaul (Part I): "Long press... → Archive" — a hover-revealed
-                    icon button alongside the existing delete one, same discoverability pattern,
-                    since a press-and-hold gesture has no real desktop equivalent. */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    archiveConversation(c.id, user.uid);
-                  }}
-                  aria-label="Archive conversation"
-                  className="absolute right-10 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted opacity-70 hover:bg-bg4 hover:text-text sm:opacity-0 sm:group-hover:opacity-100"
-                >
-                  <Archive className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleHideConversation(c.id);
-                  }}
-                  aria-label="Delete conversation"
-                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted opacity-70 hover:bg-bg4 hover:text-clay2 sm:opacity-0 sm:group-hover:opacity-100"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-                </div>
+                </InboxSwipeRow>
               );
             })
           )}
@@ -1992,7 +2231,12 @@ export default function MessagesClient() {
                           the whole first line (truncating with an ellipsis, badges never squashed) and
                           the @handle drops to the second line beside the status; from sm: up it's the
                           old single line. */}
-                      <Link href={otherProfileHref ?? "#"} className="flex min-w-0 items-center gap-1 font-syne text-sm font-semibold text-text hover:underline" data-testid="dm-header-name">
+                      <button
+                        type="button"
+                        onClick={() => otherUid && setContactInfoOpen(true)}
+                        className="flex min-w-0 max-w-full items-center gap-1 text-left font-syne text-sm font-semibold text-text"
+                        data-testid="dm-header-name"
+                      >
                         <span className="min-w-0 truncate">{displayName}</span>
                         <span className="flex shrink-0 items-center gap-1">
                           <VerificationBadge user={otherProfile} size={14} />
@@ -2002,14 +2246,17 @@ export default function MessagesClient() {
                         {otherProfile?.handle && (
                           <span className="ml-1 hidden shrink-0 font-noto text-xs font-normal text-muted sm:inline">@{otherProfile.handle}</span>
                         )}
-                      </Link>
+                      </button>
                       {typingUids.length > 0 ? (
                         <p className="truncate font-noto text-xs italic text-clay2">{ui("typing...")}</p>
                       ) : (
                         otherUid && (
                           <p className="truncate font-noto text-xs text-muted" data-testid="dm-header-sub">
-                            {otherProfile?.handle && <span className="sm:hidden">@{otherProfile.handle}{statusByUid[otherUid] && statusLabel(statusByUid[otherUid]) ? " · " : ""}</span>}
-                            {statusByUid[otherUid] ? statusLabel(statusByUid[otherUid]) : ""}
+                            {statusByUid[otherUid] && statusLabel(statusByUid[otherUid])
+                              ? statusLabel(statusByUid[otherUid])
+                              : otherProfile?.handle
+                                ? `@${otherProfile.handle}`
+                                : ""}
                           </p>
                         )
                       )}
@@ -2022,20 +2269,32 @@ export default function MessagesClient() {
                     {/* PART 5 — voice calls: a 1:1 call from a direct conversation (groups get their
                         own mesh call button below). */}
                     {otherUid && !blockingMe && (
-                      <button
-                        type="button"
-                        onClick={() => handleStartCall(otherUid, otherName, otherPhoto)}
-                        aria-label={ui("Voice call")}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text"
-                      >
-                        <Phone className="h-4 w-4" />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleStartCall(otherUid, otherName, otherPhoto, "video")}
+                          aria-label={ui("Video call")}
+                          data-testid="dm-video-call"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text"
+                        >
+                          <Video className="h-[18px] w-[18px]" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStartCall(otherUid, otherName, otherPhoto, "voice")}
+                          aria-label={ui("Voice call")}
+                          data-testid="dm-voice-call"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text"
+                        >
+                          <Phone className="h-4 w-4" />
+                        </button>
+                      </>
                     )}
                     <button
                       type="button"
                       onClick={() => setIsSearchOpen((s) => !s)}
                       aria-label="Search messages"
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text"
+                      className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text sm:flex"
                     >
                       <Search className="h-4 w-4" />
                     </button>
@@ -2048,7 +2307,7 @@ export default function MessagesClient() {
                         type="button"
                         onClick={() => setContactInfoOpen(true)}
                         aria-label={ui("Contact info")}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text"
+                        className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text sm:flex"
                       >
                         <ChevronRight className="h-4 w-4" />
                       </button>
@@ -2098,6 +2357,16 @@ export default function MessagesClient() {
                     <>
                       <div className="fixed inset-0 z-10" onClick={() => setHeaderMenuOpen(false)} />
                       <div className="glass absolute right-0 top-full z-20 mt-1 w-48 overflow-hidden rounded-xl p-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHeaderMenuOpen(false);
+                            setIsSearchOpen(true);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-noto text-sm text-text hover:bg-bg4 sm:hidden"
+                        >
+                          <Search className="h-4 w-4" /> Search
+                        </button>
                         {/* DM Feature Overhaul (Part F). */}
                         <button
                           type="button"
@@ -2181,6 +2450,48 @@ export default function MessagesClient() {
                 </div>
               )}
 
+              {/* Pinned messages: the newest pin; tap to jump to it, tap again to cycle through pins. */}
+              {pinnedList.length > 0 && (
+                <div data-testid="pinned-banner" className="flex shrink-0 items-center gap-2 border-b border-gold/10 bg-bg2/90 px-3 py-1.5 backdrop-blur-md">
+                  <div className="flex h-8 flex-col justify-center gap-0.5" aria-hidden>
+                    {pinnedList.map((p, i) => (
+                      <span key={p.messageId} className={`w-[3px] flex-1 rounded-full ${i === pinIndex % pinnedList.length ? "bg-gold" : "bg-gold/25"}`} />
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const p = pinnedList[pinIndex % pinnedList.length];
+                      scrollToMessage(p.messageId);
+                      setPinIndex((i) => i + 1);
+                    }}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <p className="flex items-center gap-1 font-noto text-[11px] font-semibold text-gold2">
+                      <Pin className="h-3 w-3" />
+                      {pinnedList.length > 1 ? `Pinned message ${(pinIndex % pinnedList.length) + 1} of ${pinnedList.length}` : "Pinned message"}
+                    </p>
+                    <p className="truncate font-noto text-xs text-text">
+                      <span className="text-muted">{pinnedList[pinIndex % pinnedList.length].senderName}: </span>
+                      {pinnedList[pinIndex % pinnedList.length].preview}
+                    </p>
+                  </button>
+                  {canPin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const p = pinnedList[pinIndex % pinnedList.length];
+                        if (selectedId) void unpinMessage(selectedId, p.messageId).catch(() => toast.error("Couldn't unpin."));
+                      }}
+                      aria-label="Unpin message"
+                      className="shrink-0 rounded-full p-1.5 text-muted hover:bg-bg4 hover:text-text"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              )}
+
               {/* Group voice calls: a call is running in this group and I'm not on it. */}
               {isGroupThread && liveGroupCall && myGroupCallId !== liveGroupCall.callId && (
                 <div
@@ -2245,6 +2556,8 @@ export default function MessagesClient() {
                 )}
                 <div
                   ref={messagesContainerRef}
+                  onScroll={handleThreadScroll}
+                  data-voice-scope
                   className="relative h-full min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4 sm:px-4"
                 >
                 {/* Beta feedback: a birthday feature — "If you open a DM with someone on their
@@ -2265,21 +2578,33 @@ export default function MessagesClient() {
                       : `${Math.round(selected.disappearingMessages.duration / 3600000)} hour(s)`}
                   </div>
                 )}
-                <div className="relative z-10 flex flex-col gap-2">
+                <div className="relative z-10 flex flex-col" data-thread-content>
                   {messageItems.map((item) => {
                     if (item.kind === "separator") {
                       return (
-                        <div key={item.key} className="my-2 flex items-center justify-center">
-                          <span className="rounded-full bg-bg3 px-3 py-1 font-noto text-[10px] font-semibold uppercase tracking-wide text-muted">
+                        <div key={item.key} className="sticky top-0 z-20 my-3 flex items-center justify-center first:mt-0">
+                          <span className="rounded-full border border-white/5 bg-bg2/85 px-3 py-1 font-noto text-[10px] font-semibold uppercase tracking-wide text-muted shadow-sm backdrop-blur-md">
                             {item.label}
                           </span>
                         </div>
                       );
                     }
+                    if (item.kind === "unread") {
+                      return (
+                        <div key={item.key} data-unread-divider className="my-3 flex items-center gap-3" data-testid="unread-divider">
+                          <span className="h-px flex-1 bg-gradient-to-r from-transparent to-gold/40" />
+                          <span className="rounded-full bg-gold/15 px-3 py-1 font-noto text-[11px] font-semibold text-gold2">
+                            {item.count === 1 ? "1 unread message" : `${item.count} unread messages`}
+                          </span>
+                          <span className="h-px flex-1 bg-gradient-to-l from-transparent to-gold/40" />
+                        </div>
+                      );
+                    }
                     const m = item.message;
+                    const pos = groupPos.get(m.id) ?? { first: true, last: true };
                     if (m.isSystem) {
                       return (
-                        <div key={m.id} className="my-1 flex flex-col items-center justify-center" data-testid="system-message">
+                        <div key={m.id} className="my-2 flex flex-col items-center justify-center" data-testid="system-message">
                           <span className="rounded-full bg-bg3/60 px-3 py-1 text-center font-noto text-[11px] text-muted">
                             {m.text}
                           </span>
@@ -2304,11 +2629,16 @@ export default function MessagesClient() {
                     // class here has nothing to do with layout; it exists so globals.css's
                     // `.message-bubble.bubble-style-N` selectors have something to match (see the
                     // comment there for why a bare `.bubble-style-N` selector alone wasn't enough).
+                    // Grouped corners: a lone bubble is round; in a run, the corners on the sender's side
+                    // tighten where bubbles meet (first: bottom, middle: both, last: top).
+                    const joinedCorners = isOwn
+                      ? `${pos.first ? "" : "rounded-tr-[6px]"} ${pos.last ? "" : "rounded-br-[6px]"}`
+                      : `${pos.first ? "" : "rounded-tl-[6px]"} ${pos.last ? "" : "rounded-bl-[6px]"}`;
                     const bubbleShape = bubbleStyleNum
                       ? `message-bubble bubble-style-${bubbleStyleNum} ${!isOwn ? "other" : ""} ${bubbleColor ? "" : isOwn ? "bg-clay text-ivory" : "bg-bg3 text-text"}`
                       : isOwn
-                        ? "message-bubble rounded-tl-2xl rounded-bl-2xl rounded-tr-sm bg-clay text-ivory"
-                        : "message-bubble rounded-tr-2xl rounded-br-2xl rounded-tl-sm bg-bg3 text-text";
+                        ? `message-bubble rounded-[20px] ${joinedCorners} bg-gradient-to-br from-clay2 to-clay text-ivory shadow-[0_2px_10px_rgba(196,98,45,0.25)]`
+                        : `message-bubble rounded-[20px] ${joinedCorners} border border-white/[0.06] bg-bg3 text-text shadow-[0_2px_8px_rgba(0,0,0,0.25)]`;
                     // `background` (not backgroundColor) so a gradient string works here too, not
                     // just a plain hex color — both are valid values for the shorthand.
                     // Styles 6 and 10 draw NO fill (outline / underline only), so the usual
@@ -2321,6 +2651,14 @@ export default function MessagesClient() {
                     // text is drawn by the media component, so it isn't rendered a second time below.
                     const captionInMedia = m.mediaType === "image" || m.mediaType === "video";
                     const isVisualMedia = captionInMedia && !m.replyTo;
+                    // Plain text: the time and ticks sit inside the bubble's last line (WhatsApp style)
+                    // instead of on a line of their own. Photos: they float over the picture.
+                    const inlineMeta =
+                      !isVisualMedia && !m.mediaType && !m.sharedMangaId && !m.sharedPostId && !m.viewSettings && !!m.text && !extractFirstUrl(m.text);
+                    const overlayMeta = isVisualMedia && m.mediaType === "image";
+                    // Voice notes: send time on the same line as the note's own length, bottom right.
+                    const voiceMeta = m.mediaType === "voice" && !m.text && !m.viewSettings;
+                    const metaText = overlayMeta ? "text-white/90" : isOwn ? "text-inherit opacity-70" : "text-muted";
                     const bubbleInlineStyle = bubbleColor
                       ? ({
                           background: bubbleColor,
@@ -2342,7 +2680,7 @@ export default function MessagesClient() {
                         <div
                           key={m.id}
                           id={`message-${m.id}`}
-                          className={`flex items-end gap-2 ${isOwn ? "justify-end" : "justify-start"} ${highlightedMessageId === m.id ? "message-highlight" : ""}`}
+                          className={`flex items-end gap-2 ${pos.first ? "mt-2.5" : "mt-[3px]"} ${isOwn ? "justify-end" : "justify-start"} ${highlightedMessageId === m.id ? "message-highlight" : ""}`}
                         >
                           {isGroupThread && !isOwn && <Avatar uid={m.senderId} photoURL={senderPhoto} displayName={senderName} size={32} />}
                           <div className="max-w-[75%] rounded-2xl bg-bg3 px-4 py-2 font-noto text-sm italic text-muted">
@@ -2362,7 +2700,7 @@ export default function MessagesClient() {
                     // it yet, so it's only hidden for this one viewer, never touching m.isDeleted.
                     if (!isOwn && m.viewSettings?.hiddenFor?.includes(user.uid)) {
                       return (
-                        <div key={m.id} id={`message-${m.id}`} className={`flex items-end gap-2 ${isOwn ? "justify-end" : "justify-start"}`}>
+                        <div key={m.id} id={`message-${m.id}`} className={`flex items-end gap-2 ${pos.first ? "mt-2.5" : "mt-[3px]"} ${isOwn ? "justify-end" : "justify-start"}`}>
                           <div className="flex items-center gap-1.5 rounded-2xl bg-bg3 px-4 py-2 font-noto text-sm italic text-muted opacity-40">
                             <EyeOff className="h-3.5 w-3.5 shrink-0" />
                             You&apos;ve viewed this message
@@ -2372,16 +2710,33 @@ export default function MessagesClient() {
                     }
 
                     return (
-                      <div
+                      <SwipeToReply
                         key={m.id}
                         id={`message-${m.id}`}
-                        className={`group relative flex min-w-0 items-end gap-2 ${isOwn ? "justify-end" : "justify-start"} ${highlightedMessageId === m.id ? "message-highlight" : ""}`}
+                        onReply={() => handleReply(m)}
+                        onDoubleTap={() => quickReact(m)}
+                        disabled={isEditing}
+                        data-testid="dm-row"
+                        className={`group relative flex min-w-0 items-end ${pos.first ? "mt-2.5" : "mt-[3px]"} ${isOwn ? "justify-end" : "justify-start"} ${highlightedMessageId === m.id ? "message-highlight" : ""} ${
+                          Date.now() - Date.parse(m.createdAt) < 4000 ? "animate-[dm-in_220ms_ease-out]" : ""
+                        }`}
                       >
-                        {isGroupThread && !isOwn && (
-                          <Avatar uid={m.senderId} photoURL={senderPhoto} displayName={senderName} size={32} className="mb-1" />
-                        )}
-                        <div className="flex min-w-0 max-w-[min(82%,38rem)] flex-col sm:max-w-[75%]" style={{ alignItems: isOwn ? "flex-end" : "flex-start" }}>
-                          {isGroupThread && !isOwn && (
+                        {isGroupThread && !isOwn &&
+                          (pos.last ? (
+                            <Avatar uid={m.senderId} photoURL={senderPhoto} displayName={senderName} size={32} className="mb-0.5 shrink-0" />
+                          ) : (
+                            <span className="w-8 shrink-0" aria-hidden />
+                          ))}
+                        <div
+                          className={`relative flex min-w-0 max-w-[min(82%,38rem)] flex-col sm:max-w-[75%] ${menuForId === m.id ? "z-[45] scale-[1.02] transition-transform" : ""}`}
+                          style={{ alignItems: isOwn ? "flex-end" : "flex-start" }}
+                        >
+                          {heartBurst === m.id && (
+                            <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-30 -translate-x-1/2 -translate-y-1/2 animate-[dm-heart_700ms_ease-out_forwards] text-5xl drop-shadow-lg">
+                              ❤️
+                            </span>
+                          )}
+                          {isGroupThread && !isOwn && pos.first && (
                             <span className="mb-0.5 ml-1 flex items-center gap-1 font-noto text-[11px] font-semibold text-muted">
                               {senderName}
                               {selected?.memberTags?.[m.senderId] && (
@@ -2404,7 +2759,12 @@ export default function MessagesClient() {
                           <div
                             onContextMenu={(e) => handleContextMenu(e, m.id)}
                             onTouchStart={() => handleTouchStart(m.id)}
-                            onTouchEnd={handleTouchEnd}
+                            onTouchEnd={(e) => {
+                              // The finger lifting after a long press must not "click" whatever menu
+                              // item has just appeared under it.
+                              if (longPressFiredRef.current) e.preventDefault();
+                              handleTouchEnd();
+                            }}
                             onTouchMove={handleTouchEnd}
                             style={bubbleInlineStyle}
                             data-testid="dm-bubble"
@@ -2412,8 +2772,8 @@ export default function MessagesClient() {
                             data-message-id={m.id}
                             className={`relative w-full font-noto text-sm ${
                               isVisualMedia
-                                ? `overflow-hidden rounded-2xl ${isOwn ? "rounded-tr-sm bg-clay text-ivory" : "rounded-tl-sm bg-bg3 text-text"}`
-                                : `px-4 py-2 ${bubbleShape}`
+                                ? `overflow-hidden rounded-[20px] ${joinedCorners} ${isOwn ? "bg-clay text-ivory" : "bg-bg3 text-text"}`
+                                : `${inlineMeta ? "px-3.5 py-[7px]" : "px-3.5 py-2"} ${bubbleShape}`
                             }`}
                           >
                             {m.replyTo && (
@@ -2487,19 +2847,38 @@ export default function MessagesClient() {
                                     <MentionText text={m.text} />
                                   )
                                 )}
+                                {inlineMeta && (
+                                  // Reserves room on the last line for the time/ticks drawn at the bottom right.
+                                  <span aria-hidden className="invisible inline-flex select-none items-center gap-1 pl-2 text-[10px]">
+                                    {formatExactTime(m.createdAt)}
+                                    {m.isEdited && <span>(edited)</span>}
+                                    {m.expiresAt && !m.isKept && <span className="w-2.5" />}
+                                    {isOwn && <span className="w-4" />}
+                                    {selected?.disappearingMessages?.enabled && <span className="w-3" />}
+                                  </span>
+                                )}
                                 {/* Beta feedback: "Links should be clickable, show the preview
                                     and should be formatted to be shorter." Clickable+shortened is
                                     MentionText's own job above; this is the preview itself. */}
                                 {m.text && !captionInMedia && (!m.viewSettings || isOwn) && extractFirstUrl(m.text) && (
                                   <LinkPreviewCard url={extractFirstUrl(m.text)!} className="mt-1.5" />
                                 )}
-                                <span className={`flex items-center gap-1 text-[10px] ${isVisualMedia ? "px-3 pb-1.5 pt-0.5" : "mt-1"}`}>
+                                <span
+                                  data-testid="dm-meta"
+                                  className={
+                                    inlineMeta || voiceMeta
+                                      ? `pointer-events-auto absolute right-3 flex items-center gap-1 text-[10px] leading-none ${voiceMeta ? "bottom-[9px]" : "bottom-[6px]"}`
+                                      : overlayMeta
+                                        ? "absolute bottom-2 right-2 z-10 flex items-center gap-1 rounded-full bg-black/50 px-2 py-0.5 text-[10px] text-white backdrop-blur-sm"
+                                        : `flex items-center justify-end gap-1 text-[10px] ${isVisualMedia ? "px-3 pb-1.5 pt-0.5" : "mt-1"}`
+                                  }
+                                >
                                   {/* Beta feedback bug: "Show exact time stamps of messages, not
                                       'about 2 minutes ago'." A day separator already labels which
                                       day each group of messages is from (see dayLabel below), so
                                       a per-message clock time is unambiguous on its own. */}
-                                  <span className={isOwn ? "text-inherit opacity-70" : "text-muted"}>{formatExactTime(m.createdAt)}</span>
-                                  {m.isEdited && <span className={isOwn ? "text-inherit opacity-70" : "text-muted"}>(edited)</span>}
+                                  <span className={metaText}>{formatExactTime(m.createdAt)}</span>
+                                  {m.isEdited && <span className={metaText}>(edited)</span>}
                                   {m.expiresAt && !m.isKept && <Clock className="h-2.5 w-2.5 opacity-60" />}
                                   {/* Beta feedback: "Where's the platinum members read receipts
                                       feature?" Own messages only — you check whether THEY read
@@ -2574,7 +2953,12 @@ export default function MessagesClient() {
 
                         {menuForId === m.id && (
                           <>
-                            <div className="fixed inset-0 z-40" onClick={closeMenu} />
+                            <div
+                              className="fixed inset-0 z-40 bg-black/45 backdrop-blur-[3px] animate-[dm-in_150ms_ease-out]"
+                              onClickCapture={guardMenuClick}
+                              onClick={closeMenu}
+                              data-testid="menu-backdrop"
+                            />
                             {/* Beta feedback bug: "When i touch the three dots on desktop view
                                 on a chat, it should bring the popup directly underneath the
                                 dots, not underneath the post." This menu is a sibling of the
@@ -2585,8 +2969,11 @@ export default function MessagesClient() {
                                 `top-7` instead sits it right under the dots button regardless of
                                 how tall the message content above it is. */}
                             <div
-                              className={`glass absolute top-7 z-50 flex w-48 flex-col gap-0.5 rounded-xl p-1.5 ${
-                                isOwn ? "right-0" : "left-0"
+                              onClickCapture={guardMenuClick}
+                              data-testid="message-menu"
+                              // Phones: a sheet from the bottom with big targets. Desktop: anchored under the dots.
+                              className={`glass fixed inset-x-3 bottom-3 z-50 flex flex-col gap-0.5 rounded-3xl p-2 shadow-[0_20px_60px_rgba(0,0,0,0.6)] animate-[dm-in_180ms_ease-out] [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))] sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-7 sm:w-52 sm:rounded-2xl sm:p-1.5 ${
+                                isOwn ? "sm:right-0" : "sm:left-0"
                               }`}
                             >
                               <div className="flex items-center justify-around border-b border-white/10 px-1 pb-1.5">
@@ -2595,7 +2982,7 @@ export default function MessagesClient() {
                                     key={emoji}
                                     type="button"
                                     onClick={() => handleReact(m, emoji)}
-                                    className="rounded p-1 text-lg hover:bg-white/10"
+                                    className="rounded-full p-1.5 text-2xl transition-transform hover:bg-white/10 active:scale-125 sm:p-1 sm:text-lg"
                                   >
                                     {emoji}
                                   </button>
@@ -2620,6 +3007,24 @@ export default function MessagesClient() {
                               >
                                 <Reply className="h-4 w-4" /> Reply
                               </button>
+                              {canPin && !m.isSystem && !m.viewSettings?.mode && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleTogglePin(m)}
+                                  data-testid="pin-message"
+                                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-left font-noto text-sm text-text hover:bg-bg4"
+                                >
+                                  {pinnedIds.has(m.id) ? (
+                                    <>
+                                      <PinOff className="h-4 w-4" /> Unpin
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Pin className="h-4 w-4" /> Pin
+                                    </>
+                                  )}
+                                </button>
+                              )}
                               {!m.isSystem && !m.viewSettings?.mode && (
                                 <button
                                   type="button"
@@ -2725,7 +3130,7 @@ export default function MessagesClient() {
                             </div>
                           </>
                         )}
-                      </div>
+                      </SwipeToReply>
                     );
                   })}
                   {pendingSends
@@ -2748,6 +3153,29 @@ export default function MessagesClient() {
                   )}
                 </div>
               </div>
+              <VoiceNowPlaying
+                labelFor={(id) => {
+                  const vm = messages.find((x) => x.id === id);
+                  return vm ? `${vm.senderId === user.uid ? "You" : senderNameOf(vm)} · voice message` : null;
+                }}
+                onJump={scrollToMessage}
+              />
+              {(showJump || unseenBelow > 0) && (
+                <button
+                  type="button"
+                  onClick={jumpToLatest}
+                  aria-label={unseenBelow > 0 ? `${unseenBelow} new messages, jump to latest` : "Jump to latest"}
+                  data-testid="jump-to-latest"
+                  className="absolute bottom-3 right-3 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-bg2/90 text-text shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-transform animate-[dm-in_200ms_ease-out] active:scale-90"
+                >
+                  <ChevronDown className="h-5 w-5" />
+                  {unseenBelow > 0 && (
+                    <span className="absolute -top-1.5 -right-1 min-w-5 rounded-full bg-clay px-1.5 py-0.5 text-center font-syne text-[10px] font-bold text-ivory">
+                      {unseenBelow > 99 ? "99+" : unseenBelow}
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
 
               {conversationBlocked ? (
@@ -2810,10 +3238,10 @@ export default function MessagesClient() {
                     </div>
                   )}
                   {replyingTo && (
-                    <div className="flex items-center gap-2 border-b border-bg4 bg-bg3 px-3 py-2">
-                      <Reply className="h-3.5 w-3.5 shrink-0 text-muted" />
-                      <div className="min-w-0 flex-1 border-l-2 border-clay pl-2">
-                        <p className="font-noto text-xs font-semibold text-text">{replyingTo.senderName}</p>
+                    <div data-testid="reply-preview" className="flex items-center gap-2 border-b border-bg4 bg-bg3/80 px-3 py-2 animate-[dm-in_160ms_ease-out]">
+                      <Reply className="h-3.5 w-3.5 shrink-0 text-gold2" />
+                      <div className="min-w-0 flex-1 rounded-lg border-l-[3px] border-clay bg-black/15 py-1 pl-2.5 pr-2">
+                        <p className="font-noto text-xs font-semibold text-clay2">{replyingTo.senderName}</p>
                         <p className="truncate font-noto text-xs text-muted">{replyingTo.preview}</p>
                       </div>
                       <button
@@ -2892,6 +3320,9 @@ export default function MessagesClient() {
                       onStop={voice.stopToPreview}
                       onCancel={voice.cancelRecording}
                       onBarPointerDown={voice.beginBarSwipe}
+                      paused={voice.paused}
+                      onTogglePause={voice.togglePause}
+                      noiseCancelled={voice.noiseCancelled}
                     />
                   ) : voice.state === "preview" && voice.draft ? (
                     <VoicePreviewBar draft={voice.draft} onCancel={voice.discardDraft} onSend={voice.sendDraft} />

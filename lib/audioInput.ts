@@ -3,7 +3,8 @@
  * Device labels are privacy-gated until microphone permission is granted. Never
  * assume every device labelled "microphone" is external (laptops have those too).
  * Browser noise suppression is a capture preference, not a server-side transform.
- * Its actual effect depends on the user's OS, mic hardware, and browser.
+ * Its actual effect depends on the user's OS, mic hardware, and browser. When the
+ * voice engine's own noise cancellation runs, it replaces this (lib/voiceEngine.ts).
  */
 export type AudioInputDevice = Pick<MediaDeviceInfo, "kind" | "label" | "deviceId">;
 
@@ -64,8 +65,10 @@ function stopStream(stream: MediaStream) {
  * may be hidden: open the browser's default, enumerate again, then upgrade if
  * a headset becomes discoverable. Always keep a working fallback stream.
  */
-export async function acquirePreferredMicrophone(mode: "voice" | "call"): Promise<MediaStream> {
-  const constraints = mode === "voice" ? VOICE_NOTE_AUDIO : CALL_AUDIO;
+export async function acquirePreferredMicrophone(mode: "voice" | "call", overrides: MediaTrackConstraints = {}): Promise<MediaStream> {
+  // `overrides` lets the voice engine (lib/voiceEngine.ts) switch the browser's own noise
+  // suppression off while its stronger one is running.
+  const constraints = { ...(mode === "voice" ? VOICE_NOTE_AUDIO : CALL_AUDIO), ...overrides };
   const devices = await availableMicrophones();
   const preferred = preferredExternalMicrophone(devices);
   const get = (deviceId?: string) => navigator.mediaDevices.getUserMedia({

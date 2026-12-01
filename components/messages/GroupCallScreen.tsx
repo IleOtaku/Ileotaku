@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Mic, MicOff, Minimize2, PhoneOff, Volume2, VolumeX } from "lucide-react";
+import { AudioLines, AudioLinesOff, Mic, MicOff, Minimize2, PhoneOff, Volume2, VolumeX } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,10 @@ interface GroupCallScreenProps {
   speakerOn: boolean;
   onToggleMute: () => void;
   onToggleSpeaker: () => void;
+  /** On-device noise cancellation; the button is hidden when `noiseAvailable` is false. */
+  noiseCancellation?: boolean;
+  noiseAvailable?: boolean;
+  onToggleNoise?: () => void;
   onEnd: () => void;
   /** Shrinks the call to the floating bar so the rest of the app is usable while it runs. */
   onMinimize: () => void;
@@ -55,6 +59,9 @@ export default function GroupCallScreen({
   speakerOn,
   onToggleMute,
   onToggleSpeaker,
+  noiseCancellation = false,
+  noiseAvailable = false,
+  onToggleNoise,
   onEnd,
   onMinimize,
 }: GroupCallScreenProps) {
@@ -157,6 +164,23 @@ export default function GroupCallScreen({
             {muted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
           </button>
         </Tooltip>
+        {noiseAvailable && onToggleNoise && (
+          <Tooltip content={noiseCancellation ? "Noise cancellation on" : "Noise cancellation off"}>
+            <button
+              type="button"
+              onClick={onToggleNoise}
+              aria-label={noiseCancellation ? "Turn noise cancellation off" : "Turn noise cancellation on"}
+              aria-pressed={noiseCancellation}
+              data-testid="group-call-noise"
+              className={cn(
+                "flex h-14 w-14 items-center justify-center rounded-full transition-colors",
+                noiseCancellation ? "bg-gold/20 text-gold2 ring-1 ring-gold/40" : "bg-bg4 text-text hover:bg-bg3"
+              )}
+            >
+              {noiseCancellation ? <AudioLines className="h-6 w-6" /> : <AudioLinesOff className="h-6 w-6" />}
+            </button>
+          </Tooltip>
+        )}
         <Tooltip content={speakerOn ? "Speaker on" : "Speaker off"}>
           <button
             type="button"
