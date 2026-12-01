@@ -1,8 +1,15 @@
-/** Browser-side fallback when Cloudinary rejects a remote icon or long overlay URL.
- * Renders real video pixels AND audio into a downloaded recording with an ÍléOtaku
- * icon + wordmark baked into each frame. Does not modify the uploaded original.
- * Fallback exports WebM on Chromium/Firefox and MP4 where the browser supports it.
+/** Browser-side export: used for posts whose soundtrack is someone else's sound (it has to be mixed
+ * in), and as the fallback when Cloudinary can't render. Plays the video in real time and records
+ * the canvas (ÍléOtaku icon + wordmark + @handle baked into each frame) plus the audio.
+ *
+ * File format matters for phones: MediaRecorder writes "streaming" files with no total length, and
+ * many phone galleries then play only the first second or two. So WebM is preferred (Chromium,
+ * Firefox) and its real duration is written into the header afterwards (lib/studioWebm.ts); MP4 is
+ * used only where WebM recording isn't available (Safari), recorded as one piece rather than in
+ * timed fragments. Leaving the page mid-export stops it with an error instead of saving a cut file.
  */
+import { finalizeStudioWebm } from "./studioWebm";
+
 const MAX_EXPORT_SECONDS = 180;
 export interface ExportSoundtrack { url?: string; start?: number; end?: number }
 
@@ -24,11 +31,12 @@ export async function exportVideoInBrowser(
   filename: string,
   sound?: ExportSoundtrack,
   handle?: string,
+  onProgress?: (message: string) => void,
 ): Promise<void> {
   if (typeof MediaRecorder === "undefined" || typeof HTMLCanvasElement.prototype.captureStream !== "function") {
     throw new Error("This browser does not support local video watermarking.");
   }
-  const formats = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+  const formats = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4"];
   const mimeType = formats.find(t => MediaRecorder.isTypeSupported(t));
   if (!mimeType) throw new Error("No supported video recording format.");
   const video = document.createElement("video");
@@ -150,20 +158,52 @@ export async function exportVideoInBrowser(
         else resolve(blob);
       };
     });
-    recorder.start(1000);
+    const isWebm = mimeType.startsWith("video/webm");
+    // WebM can stream in chunks (memory-friendly); MP4 is recorded as one piece so it isn't fragmented.
+    if (isWebm) recorder.start(1000);
+    else recorder.start();
+    const startedAt = performance.now();
+    const total = video.duration;
+    const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+    let progressTimer = 0;
     try {
       await video.play();
       if (soundEl) await soundEl.play();
       render();
+      progressTimer = window.setInterval(() => {
+        onProgress?.(`Saving video ${fmt(video.currentTime)} / ${fmt(total)}. Keep this screen open.`);
+      }, 500);
       await new Promise<void>((resolve, reject) => {
-        const timeout = window.setTimeout(() => reject(new Error("Video export timed out.")), (video.duration + 25) * 1000);
-        video.addEventListener("ended", () => { clearTimeout(timeout); resolve(); }, { once: true });
+        const timeout = window.setTimeout(() => reject(new Error("Video export timed out.")), (total + 25) * 1000);
+        const onHidden = () => {
+          if (document.visibilityState === "hidden") {
+            clearTimeout(timeout);
+            reject(new Error("The download stopped because you left the screen. Try again and keep it open."));
+          }
+        };
+        document.addEventListener("visibilitychange", onHidden);
+        // The browser paused it (another app took the audio, a call came in): don't save a partial file.
+        const onPause = () => {
+          if (!video.ended) {
+            clearTimeout(timeout);
+            reject(new Error("The video stopped playing before the end, so the download was cancelled. Try again."));
+          }
+        };
+        video.addEventListener("pause", onPause);
+        video.addEventListener("ended", () => { clearTimeout(timeout); document.removeEventListener("visibilitychange", onHidden); video.removeEventListener("pause", onPause); resolve(); }, { once: true });
         video.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("Video playback failed.")); }, { once: true });
       });
     } finally {
+      window.clearInterval(progressTimer);
       if (recorder.state !== "inactive") recorder.stop();
     }
-    const blob = await finished;
+    let blob = await finished;
+    // Write the real length into the WebM header so every player shows and plays all of it.
+    if (isWebm) {
+      onProgress?.("Finishing the video…");
+      const elapsedMs = Math.max(total * 1000, performance.now() - startedAt);
+      blob = await finalizeStudioWebm(blob, elapsedMs).catch(() => blob);
+    }
     const extension = mimeType.startsWith("video/mp4") ? "mp4" : "webm";
     const objectUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");

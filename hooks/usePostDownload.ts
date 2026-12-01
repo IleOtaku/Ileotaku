@@ -61,9 +61,14 @@ export function usePostDownload(post: DownloadablePost) {
 
       toast.loading("Preparing download...", { id: toastId });
       try {
-        await downloadWatermarkedVideo(post.videoUrl, safeName(post), post.videoDuration, post.soundUrl ? {
-          url: post.soundUrl, start: post.soundStartSec, end: post.soundEndSec,
-        } : undefined, handle);
+        await downloadWatermarkedVideo(
+          post.videoUrl,
+          safeName(post),
+          post.videoDuration,
+          post.soundUrl ? { url: post.soundUrl, start: post.soundStartSec, end: post.soundEndSec } : undefined,
+          handle,
+          (message) => toast.loading(message, { id: toastId }),
+        );
         toast.success("Downloaded with the ÍléOtaku watermark.", { id: toastId });
       } catch (error) {
         console.error("[download] watermark failed:", error);

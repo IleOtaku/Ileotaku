@@ -40,13 +40,29 @@ const browser = read("lib/browserWatermarkExport.ts");
 assert.ok(browser.includes("canvas.captureStream(30)"));
 assert.ok(browser.includes("createMediaStreamDestination()"));
 assert.ok(browser.includes("drawImage(icon,"));
-assert.ok(watermark.includes("exportVideoInBrowser(videoUrl, filename, sound, handle)"), "The browser fallback keeps the soundtrack and the creator's @handle.");
+assert.ok(watermark.includes("exportVideoInBrowser(videoUrl, filename, mixSound, handle, onProgress)"), "A different soundtrack is mixed in by the browser export, with the creator's @handle.");
+assert.ok(watermark.includes("exportVideoInBrowser(videoUrl, filename, undefined, handle, onProgress)"), "The browser fallback keeps the creator's @handle.");
+// Phone galleries cut streaming recordings short: WebM first with its real duration written in.
+assert.ok(browser.indexOf('"video/webm;codecs=vp9,opus"') < browser.indexOf('"video/mp4;codecs=avc1.42E01E,mp4a.40.2"'));
+assert.ok(browser.includes("finalizeStudioWebm(blob, elapsedMs)"));
 assert.ok(hook.includes("post.soundUrl ?"));
 assert.ok(watermark.includes('.replace(/\\+/g, "-")'));
 assert.match(settings, /the ÍléOtaku icon and name are/);
 // TikTok-style: logo, name and the creator's @handle, on videos and photos alike.
 const { loadTs } = require("./ts-loader.cjs");
 const W = loadTs("lib/videoDownload.ts", {}, { process: { env: {} }, btoa });
+// A video's own audio (saved as its sound at upload) must not force the live re-recording path,
+// whose streaming files phone galleries cut off after a second or two.
+{
+  const v = "https://res.cloudinary.com/demo/video/upload/v1712/ileotaku/feed/abc123.mp4";
+  assert.equal(W.isOwnSoundtrack(v, undefined), true);
+  assert.equal(W.isOwnSoundtrack(v, v), true);
+  assert.equal(W.isOwnSoundtrack(v, "https://res.cloudinary.com/demo/video/upload/f_mp3/v1712/ileotaku/feed/abc123.mp3"), true);
+  assert.equal(W.isOwnSoundtrack(v, "https://res.cloudinary.com/demo/video/upload/f_mp3/v1712/ileotaku/feed/other.mp3"), false);
+  assert.equal(W.isOwnSoundtrack(v, "https://res.cloudinary.com/demo/video/upload/v9/ileotaku/sounds/song.mp3"), false);
+  assert.equal(W.isOwnSoundtrack("/dev-seed/clip.mp4", "https://example.com/a.mp3"), false);
+}
+
 const vurl = W.getWatermarkedVideoUrl("https://res.cloudinary.com/demo/video/upload/v1/clip.mp4", 12, "adaeze");
 assert.match(vurl, /l_text:Arial_15_bold:%40adaeze\/co_rgb:ffffff,o_85\/fl_layer_apply,g_south_west,x_20,y_16/, "the @handle sits under the name");
 assert.match(vurl, /g_south_east/, "and the mark still switches corners");

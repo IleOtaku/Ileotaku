@@ -120,26 +120,102 @@ export function getWatermarkedVideoUrl(cloudinaryUrl: string, duration?: number,
   return url.toString();
 }
 
-/** Never hand an unbranded copy to the browser if the branded export fails. */
-export async function downloadWatermarkedVideo(videoUrl: string, filename: string, duration?: number, sound?: import("./browserWatermarkExport").ExportSoundtrack, handle?: string): Promise<void> {
-  const { exportVideoInBrowser } = await import("./browserWatermarkExport");
-  // Cloudinary overlays do not mix separate feed sounds. Use the local
-  // encoder for soundtrack posts so the download matches what viewers hear.
-  if (sound?.url) return exportVideoInBrowser(videoUrl, filename, sound, handle);
+/** Cloudinary public id (folder/name, no extension) behind a delivery URL, ignoring transformations. */
+function cloudinaryAsset(url: string): string | null {
   try {
-  const watermarked = getWatermarkedVideoUrl(videoUrl, duration, handle);
-  if (watermarked === videoUrl) throw new Error("This source cannot be watermarked by Cloudinary.");
-  const response = await fetch(watermarked, { signal: AbortSignal.timeout(35000) });
-  if (!response.ok) throw new Error(`Couldn't render the branded video (HTTP ${response.status}).`);
-  const blob = await response.blob();
-  if (blob.size < 1024 || (!blob.type.includes("video") && blob.type !== "application/octet-stream")) {
-    throw new Error("The branded video did not render as a playable media file.");
+    const u = new URL(url);
+    if (u.hostname !== "res.cloudinary.com") return null;
+    const m = u.pathname.match(/^\/([^/]+)\/(?:video|raw|image)\/upload\/(.+)$/);
+    if (!m) return null;
+    // Drop transformation components ("f_mp3", "c_scale,w_54", ...) and the version ("v123").
+    const parts = m[2].split("/").filter((p) => !/^[a-z]{1,3}_[^/]*$/.test(p) && !p.includes(",") && !/^v\d+$/.test(p));
+    return `${m[1]}/${parts.join("/").replace(/\.[a-z0-9]+$/i, "")}`;
+  } catch {
+    return null;
   }
-  saveBlob(blob, `${filename}_ileotaku.mp4`);
+}
+
+/**
+ * Whether a post's "sound" is just its own video's audio (every upload's audio is saved as a sound,
+ * see createPost). Those videos already contain the right audio, so they never need re-recording.
+ */
+export function isOwnSoundtrack(videoUrl: string, soundUrl?: string): boolean {
+  if (!soundUrl) return true;
+  if (soundUrl === videoUrl) return true;
+  const a = cloudinaryAsset(videoUrl);
+  return !!a && a === cloudinaryAsset(soundUrl);
+}
+
+/** Reads a rendered file's real length (seconds), or null if the browser can't tell. */
+function measuredDuration(blob: Blob): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.muted = true;
+    const done = (value: number | null) => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      video.removeAttribute("src");
+      resolve(value);
+    };
+    const timer = setTimeout(() => done(null), 8000);
+    video.onloadedmetadata = () => done(Number.isFinite(video.duration) ? video.duration : null);
+    video.onerror = () => done(null);
+    video.src = url;
+  });
+}
+
+/** How long Cloudinary may take to render a long video on first request. */
+const RENDER_TIMEOUT_MS = 150_000;
+
+/** Fetches Cloudinary's rendered MP4, waiting while it's still processing (HTTP 423). */
+async function fetchRendered(url: string): Promise<Blob> {
+  const deadline = Date.now() + RENDER_TIMEOUT_MS;
+  for (;;) {
+    const response = await fetch(url, { signal: AbortSignal.timeout(Math.max(5000, deadline - Date.now())) });
+    if (response.status === 423 && Date.now() < deadline - 5000) {
+      await new Promise((r) => setTimeout(r, 4000));
+      continue;
+    }
+    if (!response.ok) throw new Error(`Couldn't render the branded video (HTTP ${response.status}).`);
+    const blob = await response.blob();
+    if (blob.size < 1024 || (!blob.type.includes("video") && blob.type !== "application/octet-stream")) {
+      throw new Error("The branded video did not render as a playable media file.");
+    }
+    return blob;
+  }
+}
+
+/** Never hand an unbranded copy to the browser if the branded export fails. */
+export async function downloadWatermarkedVideo(
+  videoUrl: string,
+  filename: string,
+  duration?: number,
+  sound?: import("./browserWatermarkExport").ExportSoundtrack,
+  handle?: string,
+  onProgress?: (message: string) => void,
+): Promise<void> {
+  const { exportVideoInBrowser } = await import("./browserWatermarkExport");
+  // A different soundtrack (someone else's sound) has to be mixed in, which only the browser export
+  // does. A video's own audio is already in the file: Cloudinary renders a proper MP4 server-side.
+  const mixSound = sound?.url && !isOwnSoundtrack(videoUrl, sound.url) ? sound : undefined;
+  if (mixSound) return exportVideoInBrowser(videoUrl, filename, mixSound, handle, onProgress);
+  try {
+    const watermarked = getWatermarkedVideoUrl(videoUrl, duration, handle);
+    if (watermarked === videoUrl) throw new Error("This source cannot be watermarked by Cloudinary.");
+    onProgress?.("Adding the ÍléOtaku watermark…");
+    const blob = await fetchRendered(watermarked);
+    // Belt and braces: never save a rendition that came back shorter than the post.
+    if (duration && duration > 0) {
+      const got = await measuredDuration(blob);
+      if (got !== null && got < duration - 1.5) throw new Error(`Rendered video was ${got.toFixed(1)}s, expected ${duration.toFixed(1)}s.`);
+    }
+    saveBlob(blob, `${filename}_ileotaku.mp4`);
   } catch (cloudinaryError) {
     // Branded fallback stays branded. Never silently hand out a clean original.
     console.warn("[watermark] Remote encoding unavailable; trying browser export:", cloudinaryError);
-    await exportVideoInBrowser(videoUrl, filename, sound, handle);
+    await exportVideoInBrowser(videoUrl, filename, undefined, handle, onProgress);
   }
 }
 
