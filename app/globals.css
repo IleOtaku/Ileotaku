@@ -104,6 +104,35 @@ body {
     text-wrap: balance;
   }
 
+  /* DMs: a new message rises into place; double-tap heart pops and fades. */
+  @keyframes dm-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes dm-heart {
+    0% {
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.3);
+    }
+    30% {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.25);
+    }
+    60% {
+      transform: translate(-50%, -50%) scale(0.95);
+    }
+    100% {
+      opacity: 0;
+      transform: translate(-50%, -70%) scale(1);
+    }
+  }
+
   /* Infinite horizontal scroll for the landing page feature marquee */
   .marquee-track {
     animation: marquee 28s linear infinite;

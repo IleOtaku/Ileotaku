@@ -10,6 +10,11 @@
  */
 
 import { acquirePreferredMicrophone } from "./audioInput";
+import { createVoicePipeline, shouldUseEngine, type VoicePipeline } from "./voiceEngine";
+
+/** Opus at 64 kbps mono is transparent for speech, and a 10-minute note stays under 5 MB, which
+ * matters on mobile data. */
+const VOICE_BITRATE = 64000;
 
 /** Length limits: 1 min 30 s for everyone, 10 minutes for Platinum. */
 export const VOICE_MAX_SECONDS_FREE = 90;
@@ -45,6 +50,47 @@ export class VoiceRecorder {
   private levelBuffer: Uint8Array | null = null;
   private maxReached = false;
   private cancelled = false;
+  private pipeline: VoicePipeline | null = null;
+  /** Records the untouched microphone alongside the processed one, so a stalled engine can never
+   * turn a voice note into silence: if the engine's watchdog fires, `stop()` returns this. */
+  private backupRecorder: MediaRecorder | null = null;
+  private backupChunks: BlobPart[] = [];
+  private engineFailed = false;
+  /** When the current pause began (0 = not paused). Paused time doesn't count towards the length. */
+  private pausedAt = 0;
+
+  get isPaused(): boolean {
+    return this.mediaRecorder?.state === "paused";
+  }
+
+  /** Pauses recording (both the processed and the backup copy). */
+  pause(): void {
+    if (this.mediaRecorder?.state !== "recording") return;
+    try {
+      this.mediaRecorder.pause();
+      if (this.backupRecorder?.state === "recording") this.backupRecorder.pause();
+      this.pausedAt = Date.now();
+    } catch {
+      // Browsers without pause support keep recording.
+    }
+  }
+
+  resume(): void {
+    if (this.mediaRecorder?.state !== "paused") return;
+    this.startTime += Date.now() - this.pausedAt;
+    this.pausedAt = 0;
+    this.mediaRecorder.resume();
+    if (this.backupRecorder?.state === "paused") this.backupRecorder.resume();
+  }
+
+  private now(): number {
+    return this.pausedAt || Date.now();
+  }
+
+  /** Whether the engine's noise cancellation is cleaning this recording. */
+  get noiseCancelled(): boolean {
+    return !!this.pipeline?.denoising && !this.engineFailed;
+  }
 
   get isRecording(): boolean {
     return this.mediaRecorder?.state === "recording";
@@ -52,7 +98,7 @@ export class VoiceRecorder {
 
   /** Whole seconds recorded so far (wall clock, so a throttled background tab can't undercount). */
   get elapsedSeconds(): number {
-    return this.startTime ? Math.floor((Date.now() - this.startTime) / 1000) : 0;
+    return this.startTime ? Math.floor((this.now() - this.startTime) / 1000) : 0;
   }
 
   /** Requests the microphone and starts recording. Rejects if permission is denied or the browser
@@ -67,34 +113,54 @@ export class VoiceRecorder {
     if (typeof MediaRecorder === "undefined") throw new Error("Voice recording isn't supported in this browser.");
 
     this.cancelled = false;
-    const acquired = await acquirePreferredMicrophone("voice");
+    this.engineFailed = false;
+    const useEngine = await shouldUseEngine(1200);
+    const acquired = await acquirePreferredMicrophone("voice", useEngine ? { noiseSuppression: false } : {});
     if (this.cancelled) {
       acquired.getTracks().forEach(t => t.stop());
       return;
     }
     this.stream = acquired;
+    const pipeline = await createVoicePipeline(acquired, "voice", { denoise: useEngine });
+    if (this.cancelled) {
+      pipeline.close();
+      return;
+    }
+    this.pipeline = pipeline.processed ? pipeline : null;
+    pipeline.onFailure(() => {
+      this.engineFailed = true;
+    });
 
     const mimeType = MIME_CANDIDATES.find((t) => MediaRecorder.isTypeSupported(t)) || "";
+    const makeRecorder = (stream: MediaStream): MediaRecorder => {
+      try {
+        return new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: VOICE_BITRATE });
+      } catch {
+        // Safari and older recorders sometimes reject explicit bitrate/codec constraints. Fall back
+        // to the browser's supported encoder instead of disabling all voice notes.
+        return new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      }
+    };
 
     this.chunks = [];
+    this.backupChunks = [];
     this.maxReached = false;
+    this.pausedAt = 0;
     try {
-      // Keep the high-bitrate encoder for replayable voice notes. Codec bitrate
-      // cannot restore detail lost to a narrowband Bluetooth input, though.
-      this.mediaRecorder = new MediaRecorder(this.stream, {
-        ...(mimeType ? { mimeType } : {}),
-        audioBitsPerSecond: 160000,
-      });
-    } catch {
-      // Safari and older recorders sometimes reject explicit bitrate/codec
-      // constraints. Fall back to the browser's supported encoder instead of
-      // disabling all voice notes.
-      try {
-        this.mediaRecorder = new MediaRecorder(this.stream, mimeType ? { mimeType } : undefined);
-      } catch (error) {
-        this.cleanup();
-        throw error;
+      this.mediaRecorder = makeRecorder(this.pipeline ? this.pipeline.stream : this.stream);
+      if (this.pipeline) {
+        try {
+          this.backupRecorder = makeRecorder(this.stream);
+          this.backupRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) this.backupChunks.push(e.data);
+          };
+        } catch {
+          this.backupRecorder = null;
+        }
       }
+    } catch (error) {
+      this.cleanup();
+      throw error;
     }
 
     // Avoid emitting a chunk every 100ms. Background timer/contention on
@@ -113,9 +179,15 @@ export class VoiceRecorder {
       this.cleanup();
       throw error;
     }
+    try {
+      this.backupRecorder?.start();
+    } catch {
+      this.backupRecorder = null;
+    }
 
     // Live input level for the waveform animation. Best-effort — recording never depends on it.
-    try {
+    // The engine already meters its output; otherwise tap the raw microphone.
+    if (!this.pipeline) try {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (Ctor) {
         this.audioContext = new Ctor();
@@ -131,7 +203,7 @@ export class VoiceRecorder {
 
     let lastReported = -1;
     this.timerInterval = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - this.startTime) / 1000);
+      const elapsed = Math.floor((this.now() - this.startTime) / 1000);
       if (elapsed !== lastReported) {
         lastReported = elapsed;
         onDurationUpdate(Math.min(elapsed, maxSeconds));
@@ -147,6 +219,7 @@ export class VoiceRecorder {
 
   /** Current input loudness, 0..1 (RMS) — 0 if the analyser isn't available. */
   getLevel(): number {
+    if (this.pipeline) return this.pipeline.level();
     if (!this.analyser || !this.levelBuffer) return 0;
     this.analyser.getByteTimeDomainData(this.levelBuffer as Uint8Array<ArrayBuffer>);
     let sum = 0;
@@ -168,22 +241,26 @@ export class VoiceRecorder {
       this.cleanup();
       return null;
     }
-    const durationSeconds = Math.round((Date.now() - this.startTime) / 1000);
+    const durationSeconds = Math.round((this.now() - this.startTime) / 1000);
+    this.pausedAt = 0;
 
-    return new Promise((resolve) => {
-      recorder.onstop = () => {
-        const mimeType = recorder.mimeType || "audio/webm";
-        const blob = new Blob(this.chunks, { type: mimeType });
-        this.cleanup();
-        resolve(blob.size > 0 ? { blob, durationSeconds } : null);
-      };
-      try {
-        recorder.stop(); // flushes the final chunk, then fires onstop
-      } catch {
-        this.cleanup();
-        resolve(null);
-      }
-    });
+    const finish = (rec: MediaRecorder | null, chunks: () => BlobPart[]): Promise<Blob | null> =>
+      new Promise((resolve) => {
+        if (!rec || rec.state === "inactive") return resolve(null);
+        rec.onstop = () => resolve(new Blob(chunks(), { type: rec.mimeType || "audio/webm" }));
+        try {
+          rec.stop(); // flushes the final chunk, then fires onstop
+        } catch {
+          resolve(null);
+        }
+      });
+    const [main, backup] = await Promise.all([
+      finish(recorder, () => this.chunks),
+      finish(this.backupRecorder, () => this.backupChunks),
+    ]);
+    const blob = this.engineFailed && backup && backup.size > 0 ? backup : main && main.size > 0 ? main : backup;
+    this.cleanup();
+    return blob && blob.size > 0 ? { blob, durationSeconds } : null;
   }
 
   /** Throws the recording away. Safe to call in any state. */
@@ -191,8 +268,8 @@ export class VoiceRecorder {
     this.cancelled = true;
     if (this.timerInterval) clearInterval(this.timerInterval);
     this.timerInterval = null;
-    const recorder = this.mediaRecorder;
-    if (recorder) {
+    for (const recorder of [this.mediaRecorder, this.backupRecorder]) {
+      if (!recorder) continue;
       recorder.ondataavailable = null;
       recorder.onstop = null;
       if (recorder.state !== "inactive") {
@@ -207,10 +284,14 @@ export class VoiceRecorder {
   }
 
   private cleanup(): void {
+    this.pipeline?.close();
+    this.pipeline = null;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     this.mediaRecorder = null;
+    this.backupRecorder = null;
     this.chunks = [];
+    this.backupChunks = [];
     this.startTime = 0;
     this.analyser = null;
     this.levelBuffer = null;

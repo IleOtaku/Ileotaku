@@ -26,7 +26,7 @@ import { logError } from "./errorLogger";
 import { auth, db } from "./firebase";
 import { getUserProfile, updateLastActive } from "./firestore";
 import { createNotification, sendPushToUser } from "./notifications";
-import { NotificationType, type Conversation, type DMMediaType, type DMMessage, type MessageReplyTo } from "@/types";
+import { NotificationType, type Conversation, type DMMediaType, type DMMessage, type MessageReplyTo, type PinnedMessage } from "@/types";
 
 /** DM overhaul: the conversation-list preview text for a media/share message with no caption
  * (a bare GIF, a shared manga, ...) — mirrors how every chat app shows "📷 Photo" etc. instead of
@@ -1383,3 +1383,36 @@ async function assertCanMessage(uid: string, recipients: string[]): Promise<void
   }
 }
 
+
+/* ------------------------------ pins ------------------------------ */
+
+/** Most messages that can be pinned in one chat (WhatsApp's limit). */
+export const MAX_PINNED_MESSAGES = 3;
+
+/** Pins a message to the top of the thread for everyone. The newest pin comes first; pinning a
+ * fourth drops the oldest. Groups: admins only (enforced by the rules). */
+export async function pinMessage(conversationId: string, pin: Omit<PinnedMessage, "pinnedAt">): Promise<void> {
+  const ref = doc(db, CONVERSATIONS, conversationId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const current = ((snap.data() as Conversation | undefined)?.pinnedMessages ?? []).filter((p) => p.messageId !== pin.messageId);
+    const next = [{ ...pin, preview: pin.preview.slice(0, 120), pinnedAt: new Date().toISOString() }, ...current].slice(0, MAX_PINNED_MESSAGES);
+    tx.update(ref, { pinnedMessages: next });
+  });
+}
+
+export async function unpinMessage(conversationId: string, messageId: string): Promise<void> {
+  const ref = doc(db, CONVERSATIONS, conversationId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const current = (snap.data() as Conversation | undefined)?.pinnedMessages ?? [];
+    tx.update(ref, { pinnedMessages: current.filter((p) => p.messageId !== messageId) });
+  });
+}
+
+/** Pins (or unpins) a chat to the top of this viewer's own conversation list. */
+export async function setChatPinned(conversationId: string, uid: string, pinned: boolean): Promise<void> {
+  await updateDoc(doc(db, CONVERSATIONS, conversationId), {
+    [`pinnedBy.${uid}`]: pinned ? new Date().toISOString() : deleteField(),
+  });
+}

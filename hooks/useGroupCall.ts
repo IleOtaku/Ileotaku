@@ -14,6 +14,7 @@ import {
   subscribeToGroupCall,
   type CallUser,
 } from "@/lib/groupCalls";
+import { primeVoiceEngine } from "@/lib/voiceEngine";
 import { LiveKitGroupCallManager as GroupCallManager, type PeerState } from "@/lib/livekitGroupCall";
 import { checkMicrophonePermission } from "@/lib/webrtc";
 import { useActiveCall } from "@/hooks/useActiveCall";
@@ -40,6 +41,10 @@ interface GroupCallState {
   speaking: Record<string, boolean>;
   muted: boolean;
   speakerOn: boolean;
+  /** On-device noise cancellation (lib/voiceEngine.ts); `noiseAvailable` false hides the toggle. */
+  noiseCancellation: boolean;
+  noiseAvailable: boolean;
+  toggleNoiseCancellation: () => Promise<void>;
   /** Incoming calls the user has turned away or let ring out on this device (this session only). */
   dismissedRings: string[];
 
@@ -90,6 +95,8 @@ async function teardownLocal(): Promise<void> {
  * goes wrong along the way unwinds everything already done, so a failed attempt never leaves the
  * mic on, a half-joined call, or a stuck "connecting" screen behind. */
 async function openSession(user: CallUser, enter: () => Promise<{ callId: string; initiator: boolean }>): Promise<void> {
+  // Synchronously, inside the tap that got us here: iOS only starts audio processing from a gesture.
+  primeVoiceEngine();
   const store = useGroupCall.getState();
   if (store.phase !== "idle") throw new Error("You're already on a group call.");
   if (useActiveCall.getState().callId) throw new Error("Finish your current call before starting another.");
@@ -98,10 +105,12 @@ async function openSession(user: CallUser, enter: () => Promise<{ callId: string
   }
 
   localUser = user;
-  useGroupCall.setState({ phase: "connecting", minimized: false, muted: false, speakerOn: true, peerStates: {}, speaking: {} });
+  useGroupCall.setState({ phase: "connecting", minimized: false, muted: false, speakerOn: true, peerStates: {}, speaking: {}, noiseCancellation: false, noiseAvailable: false });
   const m = new GroupCallManager(user.uid, {
     onPeerStates: (peerStates) => useGroupCall.setState({ peerStates }),
     onSpeaking: (speaking) => useGroupCall.setState({ speaking }),
+    onNoiseCancellation: (noiseCancellation) =>
+      useGroupCall.setState({ noiseCancellation, noiseAvailable: m.noiseCancellationAvailable }),
   });
   manager = m;
 
@@ -178,6 +187,13 @@ export const useGroupCall = create<GroupCallState>((set, get) => ({
   speaking: {},
   muted: false,
   speakerOn: true,
+  noiseCancellation: false,
+  noiseAvailable: false,
+  toggleNoiseCancellation: async () => {
+    if (!manager) return;
+    const on = await manager.setNoiseCancellation(!get().noiseCancellation);
+    set({ noiseCancellation: on });
+  },
   dismissedRings: [],
 
   start: (conversation, user, memberUids) =>

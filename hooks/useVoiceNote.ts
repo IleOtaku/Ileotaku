@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import toast from "react-hot-toast";
 import { computeWaveform, formatDuration, VoiceRecorder } from "@/lib/voiceRecorder";
+import { primeVoiceEngine } from "@/lib/voiceEngine";
 import type { ViewSettingsChoice } from "@/components/messages/ViewSettingsPicker";
 
 export type VoiceNoteState = "idle" | "starting" | "recording" | "preview";
@@ -39,6 +40,9 @@ export function useVoiceNote({
   const [swipeDx, setSwipeDx] = useState(0);
   const [cancelledFlash, setCancelledFlash] = useState(false);
   const [draft, setDraft] = useState<VoiceDraft | null>(null);
+  /** True while the voice engine's noise cancellation is cleaning the recording. */
+  const [noiseCancelled, setNoiseCancelled] = useState(false);
+  const [paused, setPaused] = useState(false);
 
   const recorderRef = useRef<VoiceRecorder | null>(null);
   const stateRef = useRef<VoiceNoteState>("idle");
@@ -133,6 +137,8 @@ export function useVoiceNote({
   const startRecording = useCallback(
     async (e: ReactPointerEvent) => {
       if (stateRef.current !== "idle") return;
+      // Inside the tap, before any await: iOS only starts audio processing from a gesture.
+      primeVoiceEngine();
       const startX = e.clientX;
       // Make the permission/device handshake visible. The red recording state
       // appears ONLY once the recorder is live, so speech does not begin early.
@@ -172,14 +178,25 @@ export function useVoiceNote({
       }
       stateRef.current = "recording";
       setState("recording");
+      setNoiseCancelled(recorder.noiseCancelled);
       stopLevelTimer();
+      setPaused(false);
       levelTimerRef.current = setInterval(() => {
-        const level = recorder.getLevel();
+        const level = recorder.isPaused ? 0 : recorder.getLevel();
         setLevels((prev) => [...prev.slice(1), level]);
       }, 120);
     },
     [trackSwipe, stopToPreview, endSwipeTracking, stopLevelTimer]
   );
+
+  /** Pause/resume mid-recording (the note keeps everything recorded so far). */
+  const togglePause = useCallback(() => {
+    const recorder = recorderRef.current;
+    if (!recorder || stateRef.current !== "recording") return;
+    if (recorder.isPaused) recorder.resume();
+    else recorder.pause();
+    setPaused(recorder.isPaused);
+  }, []);
 
   const discardDraft = useCallback(() => {
     revokeDraft();
@@ -216,6 +233,9 @@ export function useVoiceNote({
     cancelledFlash,
     draft,
     maxSeconds,
+    noiseCancelled,
+    paused,
+    togglePause,
     startRecording,
     stopToPreview,
     cancelRecording: () => cancelRecording(false),

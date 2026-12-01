@@ -23,5 +23,5 @@ export default defineConfig([
       "react-hooks/use-memo": "warn",
     },
   },
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "node_modules/**", "scripts/**"]),
+  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "node_modules/**", "scripts/**", "public/audio-engine/**"]),
 ]);

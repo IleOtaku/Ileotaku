@@ -29,6 +29,8 @@ export default function GroupCallHost() {
   const speaking = useGroupCall((s) => s.speaking);
   const muted = useGroupCall((s) => s.muted);
   const speakerOn = useGroupCall((s) => s.speakerOn);
+  const noiseCancellation = useGroupCall((s) => s.noiseCancellation);
+  const noiseAvailable = useGroupCall((s) => s.noiseAvailable);
   const dismissed = useGroupCall((s) => s.dismissedRings);
   const minimized = useGroupCall((s) => s.minimized);
   const inDirectCall = useActiveCall((s) => !!s.callId);
@@ -120,6 +122,9 @@ export default function GroupCallHost() {
           speakerOn={speakerOn}
           onToggleMute={() => useGroupCall.getState().toggleMute()}
           onToggleSpeaker={() => useGroupCall.getState().toggleSpeaker()}
+          noiseCancellation={noiseCancellation}
+          noiseAvailable={noiseAvailable}
+          onToggleNoise={() => void useGroupCall.getState().toggleNoiseCancellation()}
           onEnd={() => useGroupCall.getState().leave()}
           onMinimize={() => useGroupCall.getState().setMinimized(true)}
         />

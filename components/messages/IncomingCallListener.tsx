@@ -8,6 +8,7 @@ import { getUserProfile } from "@/lib/firestore";
 import { WebRTCCall, type CallDoc } from "@/lib/webrtc";
 import { useAuth } from "@/hooks/useAuth";
 import { useActiveCall } from "@/hooks/useActiveCall";
+import { useGroupCall } from "@/hooks/useGroupCall";
 import CallUI from "./CallUI";
 
 /**
@@ -49,7 +50,16 @@ export default function IncomingCallListener() {
         // Already tracking this exact call (e.g. this listener re-fired after a reconnect) —
         // never stomp an in-progress call's state with a fresh WebRTCCall instance.
         if (useActiveCall.getState().callId === docSnap.id) continue;
+        // Already on a call (or in a group call): tell the caller we're busy instead of replacing
+        // the call in progress with a ringing screen.
+        if (useActiveCall.getState().callId || useGroupCall.getState().phase !== "idle") {
+          void new WebRTCCall(docSnap.id).rejectBusy();
+          continue;
+        }
+        // Stale rings (the caller's app died mid-ring) shouldn't pop up minutes later.
+        if (Date.now() - Date.parse(data.startedAt) > 60_000) continue;
         getUserProfile(data.callerUid).then((callerProfile) => {
+          if (useActiveCall.getState().callId) return;
           const call = new WebRTCCall(docSnap.id);
           start(
             docSnap.id,
@@ -60,7 +70,8 @@ export default function IncomingCallListener() {
               photoURL: callerProfile?.photoURL,
             },
             "incoming",
-            "ringing"
+            "ringing",
+            data.kind ?? "voice"
           );
         });
       }

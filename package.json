@@ -6,7 +6,9 @@
     "node": ">=22"
   },
   "scripts": {
+    "predev": "node scripts/copy-audio-engine.cjs",
     "dev": "cross-env NODE_OPTIONS=--max-old-space-size=1024 NEXT_TELEMETRY_DISABLED=1 next dev",
+    "prebuild": "node scripts/copy-audio-engine.cjs",
     "build": "cross-env NEXT_TELEMETRY_DISABLED=1 next build",
     "start": "next start",
     "lint": "eslint .",
@@ -23,6 +25,7 @@
     "@fix-webm-duration/fix": "1.0.1",
     "@livekit/components-react": "^2.9.24",
     "@livekit/components-styles": "^1.2.0",
+    "@sapphi-red/web-noise-suppressor": "0.4.2",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "firebase": "^12.18.0",

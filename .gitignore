@@ -49,3 +49,4 @@ ui-debug.log
 # Local emulator seed images (scripts/seed-emulator.cjs)
 public/dev-seed/
 .env.emulator.local
+public/audio-engine/

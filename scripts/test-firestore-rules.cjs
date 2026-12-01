@@ -511,6 +511,48 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertSucceeds(setDoc(doc(reader,"birthdayNotified","creator"), { lastNotifiedDate: "2026-11-28" }));
     await assertFails(setDoc(doc(reader,"birthdayNotified","creator"), { lastNotifiedDate: "2026-11-28", isAdmin: true }));
 
+    // 1:1 calls: callers ring others (not blockers), only the callee answers, identities and the
+    // offer are fixed, ICE restarts belong to their side, and a finished call stays finished.
+    const offer = { type: "offer", sdp: "v=0" };
+    const ring = (id, extra = {}) => ({ callId: id, callerUid: "reader", calleeUid: "creator", status: "ringing", kind: "video", offer, startedAt: "x", ...extra });
+    await assertSucceeds(setDoc(doc(reader,"calls","c1"), ring("c1")));
+    await assertFails(setDoc(doc(reader,"calls","c-self"), ring("c-self", { calleeUid: "reader" })));
+    await assertFails(setDoc(doc(reader,"calls","c-impersonate"), ring("c-impersonate", { callerUid: "creator", calleeUid: "reader" })));
+    await assertFails(setDoc(doc(reader,"calls","c-active"), ring("c-active", { status: "active" })));
+    await assertFails(setDoc(doc(reader,"calls","c-kind"), ring("c-kind", { kind: "screen" })));
+    await env.withSecurityRulesDisabled(async ctx => setDoc(doc(ctx.firestore(),"users","creator","blocked","refund-held"), { blockedAt: "x" }));
+    await assertFails(setDoc(doc(refundHeld,"calls","c-blocked"), { ...ring("c-blocked"), callerUid: "refund-held" }));
+    await assertFails(getDoc(doc(admin,"calls","c1")));
+    await assertFails(updateDoc(doc(reader,"calls","c1"), { status: "active", answer: offer }));
+    await assertFails(updateDoc(doc(reader,"calls","c1"), { status: "declined" }));
+    await assertFails(updateDoc(doc(creator,"calls","c1"), { calleeUid: "admin" }));
+    await assertFails(updateDoc(doc(creator,"calls","c1"), { offer: { type: "offer", sdp: "forged" } }));
+    await assertFails(updateDoc(doc(creator,"calls","c1"), { kind: "voice" }));
+    await assertSucceeds(updateDoc(doc(creator,"calls","c1"), { status: "active", answeredAt: "y", answer: { type: "answer", sdp: "v=0" } }));
+    await assertFails(updateDoc(doc(creator,"calls","c1"), { restartOffer: { type: "offer", sdp: "v=0", n: 1 } }));
+    await assertSucceeds(updateDoc(doc(reader,"calls","c1"), { restartOffer: { type: "offer", sdp: "v=0", n: 1 } }));
+    await assertFails(updateDoc(doc(reader,"calls","c1"), { restartAnswer: { type: "answer", sdp: "v=0", n: 1 } }));
+    await assertSucceeds(updateDoc(doc(creator,"calls","c1"), { restartAnswer: { type: "answer", sdp: "v=0", n: 1 } }));
+    await assertFails(updateDoc(doc(creator,"calls","c1"), { status: "ringing" }));
+    await assertSucceeds(updateDoc(doc(reader,"calls","c1"), { status: "ended", endedAt: "z", duration: 61 }));
+    await assertFails(updateDoc(doc(creator,"calls","c1"), { status: "active" }));
+    await assertSucceeds(updateDoc(doc(reader,"calls","c1"), { duration: 62, endedAt: "z2" }));
+    await assertFails(updateDoc(doc(reader,"calls","c1"), { status: "ringing", duration: 1 }));
+    await assertFails(updateDoc(doc(admin,"calls","c1"), { duration: 9999 }));
+    await assertSucceeds(setDoc(doc(reader,"calls","c2"), ring("c2", { kind: "voice" })));
+    await assertSucceeds(updateDoc(doc(creator,"calls","c2"), { status: "busy", endedAt: "z" }));
+    await assertFails(updateDoc(doc(reader,"calls","c2"), { status: "ended" }));
+
+    // Pinned chats are per viewer; pinned messages are shared (admins only in groups, max 3).
+    await assertSucceeds(updateDoc(doc(reader,"conversations","private"), { pinnedBy: { reader: "2026-12-01" } }));
+    await assertFails(updateDoc(doc(reader,"conversations","private"), { pinnedBy: { reader: "2026-12-01", creator: "x" } }));
+    const pin = (id) => ({ messageId: id, preview: "hi", senderName: "Reader", pinnedBy: "reader", pinnedAt: "x" });
+    await assertSucceeds(updateDoc(doc(reader,"conversations","private"), { pinnedMessages: [pin("a")] }));
+    await assertFails(updateDoc(doc(reader,"conversations","private"), { pinnedMessages: [pin("a"), pin("b"), pin("c"), pin("d")] }));
+    await assertFails(updateDoc(doc(reader,"conversations","group"), { pinnedMessages: [pin("a")] }));
+    await assertSucceeds(updateDoc(doc(creator,"conversations","group"), { pinnedMessages: [pin("a")] }));
+    await assertFails(updateDoc(doc(admin,"conversations","private"), { pinnedMessages: [] }));
+
     process.stdout.write("Firestore security tests passed.\n");
   } finally {
     await env.cleanup();
