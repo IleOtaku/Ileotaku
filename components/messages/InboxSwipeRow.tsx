@@ -63,9 +63,14 @@ export default function InboxSwipeRow({
   };
 
   return (
-    <div className="group relative mx-2 my-1 overflow-hidden rounded-2xl" data-testid="inbox-row">
+    <div className="group relative mx-2 my-1 shrink-0 overflow-hidden rounded-2xl" data-testid="inbox-row">
       {/* Swipe actions (phones) */}
-      <div className="absolute inset-y-0 right-0 flex sm:hidden" style={{ width: OPEN_W }} aria-hidden={!open}>
+      {/* Only drawn while the row is pulled, so no colour peeks out at the rounded edges. */}
+      <div
+        className={`absolute inset-y-0 right-0 flex sm:hidden ${offset < 0 ? "" : "invisible"}`}
+        style={{ width: OPEN_W }}
+        aria-hidden={!open}
+      >
         <button type="button" onClick={act(onPin)} className="flex flex-1 flex-col items-center justify-center gap-1 bg-gold/80 font-noto text-[11px] font-semibold text-bg" tabIndex={open ? 0 : -1}>
           {pinned ? <PinOff className="h-5 w-5" /> : <Pin className="h-5 w-5" />}
           {pinned ? "Unpin" : "Pin"}
