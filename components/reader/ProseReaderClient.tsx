@@ -44,7 +44,8 @@ import {
 } from "@/lib/publishedSeries";
 import { clearReadingActivity, updateReadingActivity } from "@/lib/readingActivity";
 import type { PublishedChapter, PublishedSeries, ReadingPreferences } from "@/types";
-import { recordPlatinumRead } from "@/lib/platinumReads";
+import { usePlatinumCredits } from "@/lib/platinumCredits";
+import PlatinumCreditUnlock from "./PlatinumCreditUnlock";
 import { loginHref } from "@/lib/authRedirect";
 
 export interface ProseReaderClientProps {
@@ -319,15 +320,20 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   }, [workId, currentChapter?.id, gate.status, user]);
 
   const coinPrice = gate.config?.coinPrice ?? 0;
+  const { credits: platinumCredits, refresh: refreshCredits } = usePlatinumCredits(profile);
 
-  async function handleUnlock() {
+  async function handleUnlock(method: "coins" | "credits" = "coins") {
     if (!profile?.uid || !currentChapter || !gate.config) return;
     setUnlocking(true);
     try {
       const unlockKey = `creator:${workId}:${currentChapter.id}`;
-      const result = await unlockChapterWithCoins(profile.uid, workId, unlockKey, gate.config.coinPrice ?? 0);
+      const result = await unlockChapterWithCoins(profile.uid, workId, unlockKey, gate.config.coinPrice ?? 0, method);
       if (result.success) {
         setBalance(result.purchasedBalance ?? balance);
+        if (method === "credits") {
+          refreshCredits();
+          toast.success(`Unlocked with ${result.creditsUsed ?? coinPrice} Platinum credits · ${result.creditsLeft ?? ""} left`);
+        }
         setGate({ status: "open" });
       } else {
         toast.error(result.message ?? "Couldn't unlock this chapter.");
@@ -406,7 +412,6 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
         await updateUserPrefs(uid, { chaptersRead });
         recordChapterForChallenge(uid).catch(() => {});
         bumpCommunityChallengeProgress(uid, freshProfile?.displayName ?? "Reader").catch(() => {});
-        recordPlatinumRead(user, freshProfile?.isPlatinum, workId, currentChapter.id);
         const historyId = await addHistoryEntry(uid, {
           mangaId: workId,
           title: series.title,
@@ -690,11 +695,14 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
                 <p className="font-noto text-sm" style={{ color: palette.muted }}>
                   Unlock this chapter for {coinPrice} coins. Every coin is bought with real money, and most of it goes to {series.authorName || "the creator"}.
                 </p>
+                {profile?.uid && (
+                  <PlatinumCreditUnlock price={coinPrice} credits={platinumCredits} busy={unlocking} onUnlock={() => void handleUnlock("credits")} />
+                )}
                 {!profile?.uid ? (
                   <Link href={loginHref(`/story/${workId}/read/${currentChapter.chapterNumber}`)} className="btn-primary w-full justify-center">
                     Sign in to unlock
                   </Link>
-                ) : balance < coinPrice ? (
+                ) : balance < coinPrice && platinumCredits && platinumCredits.left >= coinPrice ? null : balance < coinPrice ? (
                   <div className="flex w-full flex-col items-center gap-2 rounded-xl border border-clay/40 bg-clay/10 p-3">
                     <p className="flex items-center gap-1.5 font-noto text-xs" style={{ color: palette.muted }}>
                       <Coins className="h-3.5 w-3.5 text-gold" /> You have {balance} coins
@@ -707,14 +715,16 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
                     <p className="flex items-center gap-1.5 font-noto text-xs" style={{ color: palette.muted }}>
                       <Coins className="h-3.5 w-3.5 text-gold" /> You have {balance} coins
                     </p>
-                    <button type="button" onClick={handleUnlock} disabled={unlocking} className="btn-primary w-full">
+                    <button type="button" onClick={() => void handleUnlock("coins")} disabled={unlocking} className={platinumCredits && platinumCredits.left >= coinPrice ? "btn-ghost w-full" : "btn-primary w-full"}>
                       {unlocking ? <Loader2 className="h-4 w-4 animate-spin" /> : tReader("unlock", { price: coinPrice })}
                     </button>
                   </>
                 )}
-                <Link href="/pricing" className="font-noto text-xs font-semibold underline-offset-2 hover:underline" style={{ color: palette.text }}>
-                  {tReader("goPlatinum")} 💎
-                </Link>
+                {!platinumCredits && (
+                  <Link href="/pricing" className="font-noto text-xs font-semibold underline-offset-2 hover:underline" style={{ color: palette.text }}>
+                    {tReader("goPlatinum")} 💎
+                  </Link>
+                )}
               </div>
             ) : bodyLoading ? (
               <div className="flex items-center justify-center gap-2 py-20"><Loader2 className="h-5 w-5 animate-spin" /> {tReader("loading")}</div>

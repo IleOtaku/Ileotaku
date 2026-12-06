@@ -71,7 +71,7 @@ export async function POST(request: Request) {
         mergeCoinWalletProfile(sender, walletControlSnap.exists ? walletControlSnap.data() ?? {} : {}),
         tipCoins,
       );
-      const creatorEarningKobo = shareOfKobo(ngnToKobo(senderWallet.costBasisSpentNGN), CREATOR_SHARE_BPS.tip);
+      const creatorEarningKobo = shareOfKobo(ngnToKobo(senderWallet.netBasisSpentNGN), CREATOR_SHARE_BPS.tip);
 
       const now = new Date().toISOString();
       const senderTxRef = senderRef.collection("transactions").doc();

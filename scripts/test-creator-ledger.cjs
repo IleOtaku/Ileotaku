@@ -3,7 +3,7 @@
  * Behaviour tests for the creator ledger, Platinum pool and payout engine. These execute the REAL
  * route handlers and server modules against an in-memory Firestore (scripts/fake-firestore.cjs)
  * and a scripted Paystack, then check money invariants after every scenario:
- *   Σ ledgerEntries.amountKobo == availableKobo + reservedKobo   (for every creator)
+ *   Σ ledgerEntries.amountKobo == availableKobo + reservedKobo + pendingKobo   (for every creator)
  */
 const assert = require("node:assert/strict");
 const { loadTs } = require("./ts-loader.cjs");
@@ -79,6 +79,45 @@ function pureTests() {
   assert.throws(() => math.balanceDeltas("payout", 100), /NEGATIVE/);
   assert.throws(() => math.balanceDeltas("tip", -1), /POSITIVE/);
 
+  // Held earnings sit in pending until they mature; the invariant includes pending.
+  {
+    const d = math.balanceDeltas("chapter_unlock", 900, true);
+    assert.equal(d.pendingKobo, 900);
+    assert.equal(d.availableKobo, 0);
+    assert.equal(d.lifetimeEarnedKobo, 900);
+    const m = math.maturityDeltas(900);
+    assert.equal(m.availableKobo + m.pendingKobo, 0, "maturing moves money, never creates it");
+    assert.equal(math.balanceDeltas("platinum_credit", 10, true).pendingKobo, 10);
+  }
+
+  // Creator shares come from what's kept after VAT (inside the price) and the Paystack fee.
+  assert.equal(config.vatInKobo(10_750), 750, "7.5% VAT inside a VAT-inclusive price");
+  assert.equal(config.estimatePaystackFeeKobo(200_000), 3_000, "₦2,000: 1.5%, no ₦100 under ₦2,500");
+  assert.equal(config.estimatePaystackFeeKobo(250_000), 3_750 + 10_000, "₦2,500 and up: 1.5% + ₦100");
+  assert.equal(config.estimatePaystackFeeKobo(50_000_000), 200_000, "capped at ₦2,000");
+  assert.equal(config.netRevenueKobo(200_000), 200_000 - config.vatInKobo(200_000) - 3_000);
+  assert.equal(config.netRevenueKobo(200_000, 0), 200_000 - config.vatInKobo(200_000), "customer paid the fee");
+  assert.ok(config.netRevenueKobo(30_000) < 30_000 && config.netRevenueKobo(30_000) > 27_000);
+  for (const gross of [30_000, 70_000, 150_000, 350_000, 2_000_000]) {
+    // Every share is a share of money actually kept: the platform can't go negative on a sale.
+    for (const bps of [7000, 8500, 6000]) assert.ok(math.shareOfKobo(config.netRevenueKobo(gross), bps) < config.netRevenueKobo(gross));
+  }
+
+  // The wallet's copy of the legacy net ratio matches the config.
+  assert.match(require("node:fs").readFileSync("lib/server/coinWallet.ts", "utf8"), /const LEGACY_NET_RATIO = 1 - 750 \/ 10750 - 0\.015;/);
+  assert.equal(config.VAT_BPS, 750);
+  assert.equal(config.LEGACY_NET_RATIO, 1 - 750 / 10750 - 0.015);
+
+  // Platinum credits: spending every credit can never pay creators more than the member's pool.
+  for (const net of [0, 1, 183_000, 1_516_000, 9_999_999]) {
+    const rate = math.perCreditKobo(net, 6000, config.PLATINUM_MONTHLY_CREDITS);
+    assert.ok(rate * config.PLATINUM_MONTHLY_CREDITS <= math.shareOfKobo(net, 6000), `credit cap for net ${net}`);
+  }
+  // ₦2,000 monthly: a credit pays more than a best-value-pack coin does through a coin unlock.
+  const monthlyRate = math.perCreditKobo(config.netRevenueKobo(200_000), 6000, config.PLATINUM_MONTHLY_CREDITS);
+  const coinUnlockRate = math.shareOfKobo(config.netRevenueKobo(350_000), 7000) / 880;
+  assert.ok(monthlyRate >= coinUnlockRate, `credit ${monthlyRate} vs coin ${coinUnlockRate}`);
+
   // Fees are platform-paid and tiered.
   assert.equal(config.paystackTransferFeeKobo(500_000), 1_000);
   assert.equal(config.paystackTransferFeeKobo(500_001), 2_500);
@@ -124,7 +163,6 @@ function harness(initial) {
     setPaystack(fn) { paystackHandler = fn; },
     unlock: load("app/api/chapters/unlock/route.ts"),
     tip: load("app/api/tip-creator/route.ts"),
-    receipt: load("app/api/reading/receipt/route.ts"),
     ledger: load("lib/server/creatorLedger.ts"),
     pool: load("lib/server/platinumPool.ts"),
     runs: load("lib/server/payoutRuns.ts"),
@@ -139,15 +177,16 @@ function assertInvariant(fake, label) {
     const b = fake.get(balancePath);
     const entries = fake.paths(balancePath + "/ledgerEntries/").map((p) => fake.get(p));
     const sum = entries.reduce((s, e) => s + e.amountKobo, 0);
-    assert.equal(sum, (b.availableKobo ?? 0) + (b.reservedKobo ?? 0), `${label}: Σ entries == available + reserved for ${balancePath}`);
+    assert.equal(sum, (b.availableKobo ?? 0) + (b.reservedKobo ?? 0) + (b.pendingKobo ?? 0), `${label}: Σ entries == available + reserved + pending for ${balancePath}`);
     assert.ok(entries.every((e) => Number.isSafeInteger(e.amountKobo)), `${label}: integer kobo only`);
   }
 }
 
 const creatorProfile = (extra = {}) => ({ displayName: "Ada", isCreator: true, isVerified: true, verifiedType: "creator", coins: 0, paidCoins: 0, bonusCoins: 0, ...extra });
-// 100 Purchased Coins bought at the best pack rate (₦4.375 each → ₦437.50 cost basis).
+// 100 Purchased Coins bought for ₦437.50, of which ₦400 was kept after VAT and the Paystack fee.
 const pricedReader = (extra = {}) => ({ displayName: "Reader", coins: 100, paidCoins: 100, bonusCoins: 0, ...extra });
-const pricedControl = { pricedPaidCoins: 100, paidCoinCostBasisNGN: 437.5 };
+const pricedControl = { pricedPaidCoins: 100, paidCoinCostBasisNGN: 437.5, paidCoinNetBasisNGN: 400 };
+const DAY = 86_400_000;
 
 /* ------------------------------------------------------------------ earnings at event time */
 
@@ -164,33 +203,35 @@ async function unlockAndTipTests() {
   const res = await h.unlock.POST(post("reader", { workId: "work1", chapterId: "ch6" }));
   assert.equal(res.status, 200);
   const balance = h.fake.get("creatorBalances/creator");
-  // 10 coins × ₦4.375 = ₦43.75 → 4375 kobo × 70% = 3062 kobo (floor).
-  assert.equal(balance.availableKobo, 3062);
-  assert.equal(balance.lifetimeEarnedKobo, 3062);
-  assert.deepEqual(balance.workEarnedKobo, { work1: 3062 }, "each work card shows what that work earned");
+  // 10 coins of a ₦400-net lot of 100 = ₦40 net → 4000 kobo × 70% = 2800 kobo, PENDING for 30 days.
+  assert.equal(balance.pendingKobo, 2800);
+  assert.equal(balance.availableKobo ?? 0, 0, "new earnings aren't payable until the hold ends");
+  assert.equal(balance.lifetimeEarnedKobo, 2800);
+  assert.deepEqual(balance.workEarnedKobo, { work1: 2800 }, "each work card shows what that work earned");
   const [entryPath] = h.fake.paths("creatorBalances/creator/ledgerEntries/");
   const entry = h.fake.get(entryPath);
   assert.equal(entry.type, "chapter_unlock");
   assert.equal(entry.period.length, 7);
   assert.ok(!JSON.stringify(entry).includes("reader"), "a creator's ledger entry never names the reader");
   const readerTx = h.fake.paths("users/reader/transactions/").map((p) => h.fake.get(p))[0];
-  assert.equal(readerTx.creatorEarningKobo, 3062);
+  assert.equal(readerTx.creatorEarningKobo, 2800);
+  assert.ok(entryPath && h.fake.get(entryPath).pending === true && typeof h.fake.get(entryPath).maturesAt === "string");
   assert.equal(readerTx.creatorLedgerEntryId, entryPath.split("/").pop());
 
   // Unlocking again is a no-op: no second charge, no second earning.
   const again = await (await h.unlock.POST(post("reader", { workId: "work1", chapterId: "ch6" }))).json();
   assert.equal(again.alreadyUnlocked, true);
-  assert.equal(h.fake.get("creatorBalances/creator").availableKobo, 3062);
+  assert.equal(h.fake.get("creatorBalances/creator").pendingKobo, 2800);
 
-  // Tip 20 Purchased Coins → 20 × ₦4.375 = ₦87.50 → 8750 × 85% = 7437 kobo of CASH.
+  // Tip 20 Purchased Coins → ₦80 net → 8000 × 85% = 6800 kobo of CASH.
   const tipRes = await h.tip.POST(post("x", { idToken: "reader", toCreatorId: "creator", coins: 20 }));
   assert.equal(tipRes.status, 200, await tipRes.clone().text());
-  assert.equal((await tipRes.json()).creatorEarningKobo, 7437);
-  assert.equal(h.fake.get("creatorBalances/creator").availableKobo, 3062 + 7437);
+  assert.equal((await tipRes.json()).creatorEarningKobo, 6800);
+  assert.equal(h.fake.get("creatorBalances/creator").pendingKobo, 2800 + 6800);
   assert.equal(h.fake.get("users/creator").paidCoins, 0, "tips are cash for the creator, never ALSO spendable Purchased Coins");
   assert.equal(h.fake.get("users/reader").paidCoins, 70);
-  assert.deepEqual(h.fake.get("creatorBalances/creator").workEarnedKobo, { work1: 3062 }, "a profile tip belongs to no work");
-  assert.equal(JSON.stringify(h.ledger.readWorkEarnings(h.fake.get("creatorBalances/creator"))), JSON.stringify({ work1: 3062 }));
+  assert.deepEqual(h.fake.get("creatorBalances/creator").workEarnedKobo, { work1: 2800 }, "a profile tip belongs to no work");
+  assert.equal(JSON.stringify(h.ledger.readWorkEarnings(h.fake.get("creatorBalances/creator"))), JSON.stringify({ work1: 2800 }));
 
   // Fractional, self and non-creator tips are refused without moving coins.
   assert.equal((await h.tip.POST(post("x", { idToken: "reader", toCreatorId: "creator", coins: 2.5 }))).status, 400);
@@ -204,7 +245,23 @@ async function unlockAndTipTests() {
   assert.equal(legacyTip.creatorEarningKobo, 0, "coins without a verified price create no cash");
   assert.equal(h.fake.get("users/creator").bonusCoins, 0, "nobody is ever credited free coins");
   assert.equal(h.fake.get("users/creator").coins, 0);
-  assert.equal(h.fake.get("creatorBalances/creator").availableKobo, 3062 + 7437);
+  assert.equal(h.fake.get("creatorBalances/creator").pendingKobo, 2800 + 6800);
+
+  // Coins bought before net values were recorded: VAT and a typical fee are assumed.
+  h.fake.put("users/old", pricedReader({ displayName: "Old" }));
+  h.fake.put("coinWalletControls/old", { pricedPaidCoins: 100, paidCoinCostBasisNGN: 437.5 });
+  const oldTip = await (await h.tip.POST(post("x", { idToken: "old", toCreatorId: "creator", coins: 10 }))).json();
+  const expectedOld = Math.floor(Math.round(437.5 * config.LEGACY_NET_RATIO * 100) / 100 * 10 / 100 * 100 * 0.85);
+  assert.ok(Math.abs(oldTip.creatorEarningKobo - expectedOld) <= 1, `legacy coins earn on an estimated net (${oldTip.creatorEarningKobo} vs ${expectedOld})`);
+  assert.ok(oldTip.creatorEarningKobo < Math.floor(4375 * 0.85), "never more than the gross share");
+  const pendingNow = h.fake.get("creatorBalances/creator").pendingKobo;
+
+  // The hold: nothing matures early; after 30 days everything moves to available exactly once.
+  assert.equal(await h.ledger.matureCreatorEarnings(h.fake.db, { uid: "creator", nowMs: Date.now() + 29 * DAY }), 0);
+  assert.equal(await h.ledger.matureCreatorEarnings(h.fake.db, { nowMs: Date.now() + 31 * DAY }), pendingNow);
+  assert.equal(await h.ledger.matureCreatorEarnings(h.fake.db, { nowMs: Date.now() + 32 * DAY }), 0, "maturing twice moves nothing");
+  assert.equal(h.fake.get("creatorBalances/creator").availableKobo, pendingNow);
+  assert.equal(h.fake.get("creatorBalances/creator").pendingKobo, 0);
 
   assertInvariant(h.fake, "unlock/tip");
 }
@@ -212,56 +269,80 @@ async function unlockAndTipTests() {
 /* ------------------------------------------------------------------ Platinum */
 
 async function platinumTests() {
-  const future = new Date(Date.now() + 20 * 86400000).toISOString();
+  const future = new Date(Date.now() + 20 * DAY).toISOString();
+  const period = config.periodKeyOf(new Date());
   const h = harness({
-    "users/sub": { displayName: "Subscriber", isPlatinum: true, platinumUntil: future },
-    "users/lapsed": { displayName: "Lapsed", isPlatinum: true, platinumUntil: "2020-01-01T00:00:00.000Z" },
+    "users/sub": { displayName: "Subscriber", isPlatinum: true, platinumUntil: future, coins: 0, paidCoins: 0, bonusCoins: 0 },
+    "users/lapsed": { displayName: "Lapsed", isPlatinum: true, platinumUntil: "2020-01-01T00:00:00.000Z", coins: 0, paidCoins: 0, bonusCoins: 0 },
+    "users/boss": { displayName: "Admin", isAdmin: true, isPlatinum: true, coins: 0, paidCoins: 0, bonusCoins: 0 },
     "users/creator": creatorProfile(),
-    "users/creator2": creatorProfile({ displayName: "Bola" }),
-    "publishedSeries/w1": { source: "creator", authorId: "creator", title: "One" },
-    "series/w1/chapters/c1": { chapterNumber: 1, status: "published" },
-    "series/w1/chapters/c2": { chapterNumber: 2, status: "published" },
-    "publishedSeries/classic": { source: "public_domain", isClassic: true, authorId: "creator" },
-    "series/classic/chapters/c1": { chapterNumber: 1 },
+    "publishedSeries/w1": { source: "creator", authorId: "creator", pricingMode: "fixed", fixedChapterPrice: 10, title: "One" },
+    "series/w1/chapters/c6": { chapterNumber: 6, status: "published" },
+    "series/w1/chapters/c7": { chapterNumber: 7, status: "published" },
+    "series/w1/chapters/c8": { chapterNumber: 8, status: "published" },
+    // ₦2,000 monthly this month: ₦1,830 kept after VAT and the fee.
+    [`platinumRevenue/ps_refA_${period}`]: { uid: "sub", source: "paystack", sourceRef: "refA", period, amountKobo: 200_000, netKobo: 183_000 },
   });
+  const rate = Math.floor(Math.floor(183_000 * 6000 / 10000) / config.PLATINUM_MONTHLY_CREDITS); // 366 kobo
 
-  const r1 = await (await h.receipt.POST(post("sub", { workId: "w1", chapterId: "c1" }))).json();
-  assert.equal(r1.counted, true);
-  const dup = await (await h.receipt.POST(post("sub", { workId: "w1", chapterId: "c1" }))).json();
-  assert.equal(dup.duplicate, true, "re-opening a chapter in the same month counts once");
-  assert.equal((await (await h.receipt.POST(post("lapsed", { workId: "w1", chapterId: "c1" }))).json()).counted, false);
-  assert.equal((await (await h.receipt.POST(post("creator", { workId: "w1", chapterId: "c1" }))).json()).counted, false, "own reads never count");
-  assert.equal((await (await h.receipt.POST(post("sub", { workId: "classic", chapterId: "c1" }))).json()).counted, false, "classics earn nobody");
-  assert.equal(h.fake.paths("platinumReadReceipts/").length, 1);
+  const res = await (await h.unlock.POST(post("sub", { workId: "w1", chapterId: "c6", method: "credits" }))).json();
+  assert.equal(res.success, true, JSON.stringify(res));
+  assert.equal(res.creditsUsed, 10);
+  assert.equal(res.creditsLeft, config.PLATINUM_MONTHLY_CREDITS - 10);
+  assert.ok(h.fake.get("users/sub/unlocked/c6"), "a credit unlock is a permanent unlock");
+  assert.equal(h.fake.get("creatorBalances/creator").pendingKobo, rate * 10, "creator paid per credit, held 30 days");
+  const credits = h.fake.get(`platinumCredits/sub_${period}`);
+  assert.equal(credits.used, 10);
+  assert.equal(credits.paidKobo, rate * 10);
 
-  // Close a past month with scripted inputs: two subscribers, one refunded charge.
-  const period = "2026-09";
-  const put = (id, data) => h.fake.put(`platinumRevenue/${id}`, { period, createdAt: "2026-09-01T00:00:00Z", ...data });
-  put("ps_ref1_2026-09", { uid: "s1", source: "paystack", sourceRef: "ref1", amountKobo: 200_000 });
+  // Without credits, Platinum no longer opens paid chapters for free.
+  const coinsTry = await h.unlock.POST(post("sub", { workId: "w1", chapterId: "c7" }));
+  assert.equal(coinsTry.status, 402, "a paying member without coins can't unlock by coins");
+  // Running out: the allowance is a hard limit.
+  h.fake.put(`platinumCredits/sub_${period}`, { ...credits, used: config.PLATINUM_MONTHLY_CREDITS - 5 });
+  const out = await h.unlock.POST(post("sub", { workId: "w1", chapterId: "c7", method: "credits" }));
+  assert.equal(out.status, 402);
+  assert.match((await out.json()).message, /5 left/);
+  // Lapsed members can't spend credits; complimentary (admin) Platinum reads free.
+  assert.equal((await h.unlock.POST(post("lapsed", { workId: "w1", chapterId: "c7", method: "credits" }))).status, 403);
+  const comp = await (await h.unlock.POST(post("boss", { workId: "w1", chapterId: "c8", method: "credits" }))).json();
+  assert.equal(comp.free, true);
+  assert.equal(h.fake.get("creatorBalances/creator").pendingKobo, rate * 10, "complimentary reads cost creators nothing and pay nothing");
+
+  // A member using every credit in a month still leaves the platform at least 40% of their net fee.
+  h.fake.put(`platinumCredits/sub_${period}`, { uid: "sub", period, allowance: config.PLATINUM_MONTHLY_CREDITS, used: 0, paidKobo: 0 });
+  for (let i = 0; i < 30; i++) {
+    h.fake.put(`series/w1/chapters/x${i}`, { chapterNumber: 10 + i, status: "published" });
+    const r = await (await h.unlock.POST(post("sub", { workId: "w1", chapterId: `x${i}`, method: "credits" }))).json();
+    assert.equal(r.success, true, JSON.stringify(r));
+  }
+  const full = h.fake.get(`platinumCredits/sub_${period}`);
+  assert.equal(full.used, config.PLATINUM_MONTHLY_CREDITS);
+  assert.ok(full.paidKobo <= Math.floor(183_000 * 0.6), "all credits together never exceed the member's 60% pool");
+
+  // Month close: an accounting record, no new payouts.
+  const past = "2026-09";
+  const put = (id, data) => h.fake.put(`platinumRevenue/${id}`, { period: past, createdAt: "2026-09-01T00:00:00Z", ...data });
+  put("ps_ref1_2026-09", { uid: "s1", source: "paystack", sourceRef: "ref1", amountKobo: 200_000, netKobo: 183_000 });
   put("ps_ref2_2026-09", { uid: "s2", source: "paystack", sourceRef: "ref2", amountKobo: 200_000 });
-  put("ps_ref3_2026-09", { uid: "s3", source: "paystack", sourceRef: "ref3", amountKobo: 200_000 });
+  put("ps_ref3_2026-09", { uid: "s3", source: "paystack", sourceRef: "ref3", amountKobo: 200_000, netKobo: 183_000 });
   h.fake.put("paystackCharges/ref3", { uid: "s3", kind: "platinum", refundStatus: "processed" });
-  const receipt = (reader, creator, ch) => h.fake.put(`platinumReadReceipts/${period}_${reader}_w_${ch}`, { period, readerUid: reader, creatorUid: creator, serverVerified: true });
-  for (let i = 0; i < 50; i++) receipt("s1", "creator", "c" + i);
-  receipt("s2", "creator", "x1"); receipt("s2", "creator2", "x2");
-  receipt("s3", "creator2", "y1");
-  h.fake.put(`animationWatchReceipts/a1_${period}`, { period, viewerUid: "s2", creatorUid: "creator2", isPlatinum: true, serverVerified: true });
-
-  await assert.rejects(h.pool.closePlatinumPeriod(h.fake.db, "2026-11", "acct", Date.now()), /can be closed from/);
-  const summary = await h.pool.closePlatinumPeriod(h.fake.db, period, "acct", Date.parse("2026-11-01T00:00:00Z"));
-  // s1: 60% of 200,000 → creator. s2: 120,000 split 1:2 (one chapter vs chapter + episode).
-  assert.equal(h.fake.get("creatorBalances/creator").availableKobo, 120_000 + 40_000);
-  assert.equal(h.fake.get("creatorBalances/creator2").availableKobo, 80_000);
-  assert.equal(summary.excludedRefundKobo, 200_000, "refunded subscriptions fund nobody");
-  assert.equal(summary.allocatedKobo, 240_000);
-  assert.equal(summary.entriesPosted, 2);
-  const again = await h.pool.closePlatinumPeriod(h.fake.db, period, "acct", Date.parse("2026-11-01T00:00:00Z"));
+  h.fake.put(`platinumCredits/s1_${past}`, { uid: "s1", period: past, allowance: 300, used: 120, paidKobo: 43_920 });
+  const before = JSON.stringify(h.fake.paths("creatorBalances/"));
+  await assert.rejects(h.pool.closePlatinumPeriod(h.fake.db, "2099-11", "acct", Date.now()), /can be closed from/);
+  const summary = await h.pool.closePlatinumPeriod(h.fake.db, past, "acct", Date.parse("2026-11-01T00:00:00Z"));
+  assert.equal(summary.recognisedKobo, 600_000);
+  assert.equal(summary.excludedRefundKobo, 200_000, "refunded subscriptions are excluded");
+  assert.equal(summary.netKobo, 183_000 + config.netRevenueKobo(200_000), "older slices get an estimated net");
+  assert.equal(summary.creditsPaidKobo, 43_920);
+  assert.equal(summary.platformKeptKobo, summary.netKobo - 43_920);
+  assert.equal(JSON.stringify(h.fake.paths("creatorBalances/")), before, "closing posts nothing");
+  const again = await h.pool.closePlatinumPeriod(h.fake.db, past, "acct", Date.parse("2026-11-01T00:00:00Z"));
   assert.equal(again.status, "closed");
-  assert.equal(h.fake.get("creatorBalances/creator").availableKobo, 160_000, "closing twice never pays twice");
 
   // Posting the same deterministic entry twice is a no-op.
-  assert.equal(await h.ledger.postEntryOnce(h.fake.db, { uid: "creator", entryId: `platinum_${period}`, type: "platinum_pool", amountKobo: 999, period, description: "dup" }), false);
-  assert.equal(h.fake.get("creatorBalances/creator").availableKobo, 160_000);
+  assert.equal(await h.ledger.postEntryOnce(h.fake.db, { uid: "creator", entryId: `platinum_${past}`, type: "platinum_pool", amountKobo: 999, period: past, description: "x" }), true);
+  assert.equal(await h.ledger.postEntryOnce(h.fake.db, { uid: "creator", entryId: `platinum_${past}`, type: "platinum_pool", amountKobo: 999, period: past, description: "dup" }), false);
 
   assertInvariant(h.fake, "platinum");
 }
@@ -285,10 +366,26 @@ function payoutWorld() {
   return h;
 }
 
+/** Already-payable money (as if its hold ended long ago). */
 async function earn(h, uid, kobo, id = "seed") {
-  await h.ledger.postEntryOnce(h.fake.db, { uid, entryId: `${id}_${uid}`, type: "chapter_unlock", amountKobo: kobo, period: "2026-11", description: "seed" });
+  await h.ledger.postEntryOnce(h.fake.db, { uid, entryId: `${id}_${uid}`, type: "chapter_unlock", amountKobo: kobo, period: "2026-11", description: "seed", held: false });
 }
 const actor = (h, uid) => { const p = h.fake.get(`users/${uid}`); return { uid, displayName: p.displayName, isSuperAdmin: p.isAdmin && (p.adminType ?? "super") === "super", isAccountant: p.adminType === "accountant" }; };
+
+async function holdTests() {
+  // A payout run releases matured earnings first and never pays anything still on hold.
+  const h = payoutWorld();
+  const old = new Date(Date.now() - 31 * DAY).toISOString();
+  await h.ledger.postEntryOnce(h.fake.db, { uid: "a", entryId: "old_a", type: "tip", amountKobo: 150_000, period: "2026-10", description: "old", createdAt: old });
+  await h.ledger.postEntryOnce(h.fake.db, { uid: "a", entryId: "new_a", type: "tip", amountKobo: 90_000, period: "2026-11", description: "new" });
+  await h.ledger.postEntryOnce(h.fake.db, { uid: "f", entryId: "new_f", type: "chapter_unlock", amountKobo: 500_000, period: "2026-11", description: "new" });
+  const run = await h.runs.prepareRun(h.fake.db, actor(h, "acct"), "Hold");
+  assert.deepEqual(run.lines.map((l) => [l.uid, l.amountKobo]), [["a", 150_000]], "only matured money is paid");
+  assert.equal(h.fake.get("creatorBalances/a").pendingKobo, 90_000);
+  assert.equal(h.fake.get("creatorBalances/f").pendingKobo, 500_000);
+  assert.equal(h.fake.get("creatorBalances/f").availableKobo ?? 0, 0);
+  assertInvariant(h.fake, "hold");
+}
 
 async function payoutTests() {
   const h = payoutWorld();
@@ -420,6 +517,7 @@ async function payoutTests() {
   pureTests();
   await unlockAndTipTests();
   await platinumTests();
+  await holdTests();
   await payoutTests();
-  console.log("Creator ledger: kobo maths, event-time accrual, user-centric Platinum close, payout runs (reserve, send, fees, reversals, reconcile, reject) and two-person adjustments passed.");
+  console.log("Creator ledger: kobo maths, net-of-VAT-and-fees shares, 30-day hold, Platinum credits and month close, payout runs (reserve, send, fees, reversals, reconcile, reject) and two-person adjustments passed.");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -1267,6 +1267,13 @@ service cloud.firestore {
       allow read: if isAccountant() || isSuperAdmin();
       allow write: if false;
     }
+    // Platinum credits (lib/server/platinumCredits.ts): written only by /api/chapters/unlock. A
+    // member can read their own month (the doc may not exist yet, hence the id check).
+    match /platinumCredits/{creditsId} {
+      allow read: if isAccountant() || isSuperAdmin()
+        || (isSignedIn() && creditsId.matches(request.auth.uid + '_[0-9]{4}-[0-9]{2}'));
+      allow write: if false;
+    }
 
     // Legacy pre-ledger payout rows (read-only history). A creator may read their own.
     match /earnings/{earningId} {

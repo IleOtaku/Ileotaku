@@ -15,7 +15,7 @@ interface FinanceOverview {
   accruedThisMonth: { chapterUnlockKobo: number; tipKobo: number; stickerKobo: number; platinumKobo: number; adjustmentKobo: number; paidOutKobo: number; returnedKobo: number; creatorEarnedKobo: number };
   recognisedThisMonth: { coinSpendKobo: number; platinumKobo: number; otherKobo: number; totalKobo: number };
   platformMarginThisMonthKobo: number;
-  owed: { availableKobo: number; reservedKobo: number; creatorsOwed: number; creatorsPayable: number; belowMinimumKobo: number };
+  owed: { availableKobo: number; reservedKobo: number; pendingKobo?: number; creatorsOwed: number; creatorsPayable: number; belowMinimumKobo: number };
   coinLiability: { kobo: number; coins: number; wallets: number };
   openRuns: { id: string; status: string; totalKobo: number; creatorCount: number }[];
   platinum: { lastMonthClose: null | { status: string; allocatedKobo?: number; unallocatedKobo?: number }; thisMonthRecognisedKobo: number };
@@ -99,6 +99,7 @@ export default function AccountantOverviewTab() {
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Stat label="Owed to creators now" value={formatKobo(owed.availableKobo)} sub={`${owed.creatorsOwed} creators · ${formatKobo(owed.reservedKobo)} reserved in a run`} />
+        <Stat label="Pending (30-day hold)" value={formatKobo(owed.pendingKobo ?? 0)} sub="earned, not payable until the hold ends" />
         <Stat label="Unspent coins (owed to buyers)" value={formatKobo(data.coinLiability.kobo)}
           sub={`${Math.round(data.coinLiability.coins).toLocaleString()} coins in ${data.coinLiability.wallets} wallets — not income until spent`} />
         <Stat label="Payable at next run" value={String(owed.creatorsPayable)} sub={`at or above ${formatKobo(data.minimumPayoutKobo)}`} subClass="text-green2" />

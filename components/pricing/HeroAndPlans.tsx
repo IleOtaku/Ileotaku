@@ -1,5 +1,6 @@
 "use client";
 
+import { PLATINUM_MONTHLY_CREDITS } from "@/lib/earningsConfig";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -199,7 +200,7 @@ export default function HeroAndPlans() {
             {[
               "Everything in Free",
               "Zero ads, ever",
-              "Unlimited access to all imported manga — no chapter locks",
+              `${PLATINUM_MONTHLY_CREDITS} chapter credits every month (unlocks are yours for good)`,
               "Early access to new chapters",
               "HD page quality + offline downloads",
               "5 exclusive reading themes (Midnight, Sakura, Matrix + more)",

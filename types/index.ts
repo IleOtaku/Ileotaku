@@ -1765,13 +1765,15 @@ export interface PayoutDetails {
 /* All money is integer kobo (₦1 = 100). See lib/server/creatorLedger.ts and lib/server/payoutRuns.ts. */
 
 export type LedgerEntryType =
-  | "chapter_unlock" | "tip" | "sticker_sale" | "platinum_pool" | "adjustment" | "clawback"
+  | "chapter_unlock" | "tip" | "sticker_sale" | "platinum_pool" | "platinum_credit" | "adjustment" | "clawback"
   | "payout" | "payout_returned" | "payout_direct";
 
 export interface CreatorBalanceDoc {
   uid: string;
   availableKobo: number;
   reservedKobo: number;
+  /** Earned but still inside the hold period (EARNINGS_HOLD_DAYS); not payable yet. */
+  pendingKobo?: number;
   lifetimeEarnedKobo: number;
   lifetimePaidOutKobo: number;
   updatedAt?: string;

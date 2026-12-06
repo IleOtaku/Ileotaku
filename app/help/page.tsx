@@ -14,11 +14,11 @@ const FAQS = [
 
   {
     q: "How do I unlock a chapter with coins?",
-    a: "The first five chapters of every series are free. If a later chapter is priced by its creator, you'll see a price overlay — tap Unlock to spend coins (buy them on the Pricing page; they're added as soon as Paystack confirms). Unlocks are permanent, and the creator keeps 70% of what you paid. Platinum members read every chapter without unlocking.",
+    a: "The first five chapters of every series are free. If a later chapter is priced by its creator, you'll see a price overlay — tap Unlock to spend coins (buy them on the Pricing page; they're added as soon as Paystack confirms). Unlocks are permanent, and the creator keeps 70% of what you paid (after VAT and payment fees). Platinum members get 300 chapter credits a month to unlock with instead of coins.",
   },
   {
     q: "What does Platinum include?",
-    a: "Zero ads, unlimited chapter unlocks, offline downloads, HD image quality, 5 reading themes, early access to new chapters, a custom profile tagline, and a Platinum badge across the app. See the Pricing page for the full comparison.",
+    a: "Zero ads, 300 chapter credits every month, offline downloads, HD image quality, 5 reading themes, early access to new chapters, a custom profile tagline, and a Platinum badge across the app. See the Pricing page for the full comparison.",
   },
   {
     q: "How do I become a creator and publish my own series?",

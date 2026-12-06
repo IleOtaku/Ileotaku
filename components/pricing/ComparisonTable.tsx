@@ -1,4 +1,5 @@
 import { Check, X } from "lucide-react";
+import { PLATINUM_MONTHLY_CREDITS } from "@/lib/earningsConfig";
 
 interface FeatureRow {
   label: string;
@@ -18,14 +19,14 @@ const FEATURES: FeatureRow[] = [
   {
     label: "Premium chapter unlocks",
     free: "Pay per chapter",
-    platinum: "Included",
+    platinum: `${PLATINUM_MONTHLY_CREDITS} credits a month, then coins`,
     coins: "Pay per chapter",
   },
   { label: "Support creators directly", free: false, platinum: true, coins: true },
   {
     label: "Monthly cost",
     free: "₦0",
-    platinum: "₦1,000–2,000 (~$0.70–1.35)",
+    platinum: "₦2,000 (~$1.35), or ₦1,667 a month billed yearly",
     coins: "Pay as you go",
   },
 ];

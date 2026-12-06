@@ -49,17 +49,18 @@ export async function GET(request: Request) {
       if (e.type === "chapter_unlock") accrued.chapterUnlockKobo += a;
       else if (e.type === "tip") accrued.tipKobo += a;
       else if (e.type === "sticker_sale") accrued.stickerKobo += a;
-      else if (e.type === "platinum_pool") accrued.platinumKobo += a;
+      else if (e.type === "platinum_pool" || e.type === "platinum_credit") accrued.platinumKobo += a;
       else if (e.type === "adjustment" || e.type === "clawback") accrued.adjustmentKobo += a;
       else if (e.type === "payout" || e.type === "payout_direct") accrued.paidOutKobo += -a;
       else if (e.type === "payout_returned") accrued.returnedKobo += a;
     });
 
-    const owed = { availableKobo: 0, reservedKobo: 0, creatorsOwed: 0, creatorsPayable: 0, belowMinimumKobo: 0 };
+    const owed = { availableKobo: 0, reservedKobo: 0, pendingKobo: 0, creatorsOwed: 0, creatorsPayable: 0, belowMinimumKobo: 0 };
     balanceSnap.forEach((d) => {
       const b = readBalance(d.id, d.data());
       owed.availableKobo += b.availableKobo;
       owed.reservedKobo += b.reservedKobo;
+      owed.pendingKobo += b.pendingKobo;
       if (b.availableKobo > 0) owed.creatorsOwed++;
       if (b.availableKobo >= MIN_PAYOUT_KOBO) owed.creatorsPayable++;
       else if (b.availableKobo > 0) owed.belowMinimumKobo += b.availableKobo;

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { SectionEyebrow } from "@/components/ui";
-import { CREATOR_SPLITS, MIN_PAYOUT_KOBO, formatKobo } from "@/lib/earningsConfig";
+import { CREATOR_SPLITS, EARNINGS_HOLD_DAYS, MIN_PAYOUT_KOBO, PLATINUM_MONTHLY_CREDITS, VAT_BPS, formatKobo } from "@/lib/earningsConfig";
 
 export const metadata: Metadata = {
   title: "Creator Agreement",
@@ -12,7 +12,7 @@ const pct = (share: number) => `${Math.round(share * 100)}%`;
 const REVENUE_SPLIT = [
   { source: "Chapter coin unlocks", creator: pct(CREATOR_SPLITS.coinUnlocks), platform: pct(1 - CREATOR_SPLITS.coinUnlocks) },
   { source: "Reader tips", creator: pct(CREATOR_SPLITS.tips), platform: pct(1 - CREATOR_SPLITS.tips) },
-  { source: "Platinum subscriptions (each subscriber's fee, shared by what they read)", creator: pct(CREATOR_SPLITS.platinum), platform: pct(1 - CREATOR_SPLITS.platinum) },
+  { source: "Platinum credits spent on your chapters (from each subscriber's own fee)", creator: `Up to ${pct(CREATOR_SPLITS.platinum)}`, platform: `${pct(1 - CREATOR_SPLITS.platinum)} or more` },
   { source: "Feed ad & boost revenue (launch period)", creator: "0%", platform: "100%" },
 ];
 
@@ -33,22 +33,25 @@ export default function CreatorAgreementPage() {
       <div className="text-center">
         <SectionEyebrow>Legal</SectionEyebrow>
         <h1 className="font-cinzel text-3xl text-gold sm:text-4xl">Creator Agreement</h1>
-        <p className="mt-3 font-noto text-xs text-muted">Last updated: November 2026</p>
+        <p className="mt-3 font-noto text-xs text-muted">Last updated: December 2026</p>
       </div>
 
       <div className="prose mt-12 flex max-w-none flex-col gap-10">
         <Section title="Revenue Split">
           <p>What you keep from every way your work earns on ÍléOtaku:</p>
           <p>
-            Shares apply to the real naira behind each action. Coin unlocks and tips earn your share of
-            what the reader actually paid for those coins. Every coin on ÍléOtaku is bought with real
-            money — there are no free or promotional coins.
+            Shares apply to the real naira ÍléOtaku keeps from each action: what the reader paid for the
+            coins they spent, minus VAT ({VAT_BPS / 100}%, already included in every price) and the payment
+            processor&rsquo;s fee. Every coin on ÍléOtaku is bought with real money — there are no free or
+            promotional coins.
           </p>
           <p>
-            Platinum is shared <strong>per subscriber</strong>: {pct(CREATOR_SPLITS.platinum)} of each
-            subscriber&rsquo;s monthly fee is divided among the creators that subscriber read that month, in
-            proportion to the chapters they opened (each chapter counts once a month). Annual plans are
-            spread evenly across the months they cover. Reading your own work never counts.
+            <strong>Platinum.</strong> Each Platinum member gets {PLATINUM_MONTHLY_CREDITS} credits a month to
+            unlock paid chapters (one credit per coin of the chapter&rsquo;s price). Every credit spent on one of
+            your chapters pays you a fixed amount from that member&rsquo;s own subscription: their monthly fee
+            after VAT and fees, times {pct(CREATOR_SPLITS.platinum)}, divided by {PLATINUM_MONTHLY_CREDITS}. Annual
+            plans are spread evenly across the months they cover. Credits a member doesn&rsquo;t use stay with
+            the platform. Unlocking your own work never counts.
           </p>
           <div className="overflow-hidden rounded-2xl border border-bg4">
             <table className="w-full border-collapse text-left">
@@ -107,8 +110,8 @@ export default function CreatorAgreementPage() {
             unlock chapter pricing.
           </p>
           <p>
-            Unverified creators can still publish free chapters, receive tips, and earn their
-            share of Platinum reads. If creator or publisher verification is revoked,
+            Unverified creators can still publish free chapters and receive tips. Platinum credits are
+            only spent on priced chapters. If creator or publisher verification is revoked,
             priced chapters become free to read while past reader unlocks remain recorded.
           </p>
         </Section>
@@ -116,8 +119,9 @@ export default function CreatorAgreementPage() {
         <Section title="Payout Terms">
           <p>
             Earnings are added to your creator balance the moment they happen, and you can see every
-            entry in Creator Studio → Payout. Payouts are sent monthly through Paystack to your verified
-            Nigerian bank account.
+            entry in Creator Studio → Payout. Each earning is <strong>pending for {EARNINGS_HOLD_DAYS} days</strong>{" "}
+            (the window in which most refunds and card disputes arrive) and then becomes available. Payouts
+            of available money are sent monthly through Paystack to your verified Nigerian bank account.
           </p>
           <ul className="list-disc space-y-1.5 pl-5">
             <li>
@@ -134,8 +138,8 @@ export default function CreatorAgreementPage() {
               notify you whenever it changes.
             </li>
             <li>
-              Platinum shares for a month are finalised two days after it ends. Purchases that are refunded
-              or disputed are excluded, and confirmed fraud may be reversed with a written explanation.
+              Earnings from purchases that are refunded or disputed may be reversed, and so may confirmed
+              fraud, always with a written explanation. The hold period means this is normally caught before the money is paid out.
             </li>
           </ul>
         </Section>

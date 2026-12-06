@@ -7,6 +7,7 @@ import { Check, Coins, Copy, Crown, Flame, Users } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getCoinBalances } from "@/lib/coinBalances";
 import { ensureReferralCode, referralLink } from "@/lib/referrals";
+import { usePlatinumCredits } from "@/lib/platinumCredits";
 import type { UserProfile } from "@/types";
 
 export interface ProfileSidebarProps {
@@ -18,6 +19,7 @@ export interface ProfileSidebarProps {
 export default function ProfileSidebar({ profile }: ProfileSidebarProps) {
   const { user } = useAuth();
   const [copied, setCopied] = useState(false);
+  const { credits } = usePlatinumCredits(user && profile?.uid === user.uid ? profile : null);
   const [referralCode, setReferralCode] = useState(profile?.referralCode);
   const isPlatinum = profile?.isPlatinum === true;
   const streakDays = profile?.streakDays ?? [];
@@ -72,12 +74,24 @@ export default function ProfileSidebar({ profile }: ProfileSidebarProps) {
                 : ""}
               .
             </p>
+            {credits && (
+              <div className="mt-3" data-testid="profile-platinum-credits">
+                <div className="flex items-baseline justify-between font-noto text-xs">
+                  <span className="text-muted">Chapter credits this month</span>
+                  <span className="font-semibold text-plat2">{credits.left} / {credits.allowance}</span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-bg4">
+                  <div className="h-full rounded-full bg-gradient-to-r from-plat to-plat2" style={{ width: `${Math.round((credits.left / credits.allowance) * 100)}%` }} />
+                </div>
+                <p className="mt-1 font-noto text-[10px] text-muted">Resets on the 1st. Chapters you unlock stay yours.</p>
+              </div>
+            )}
             <span className="badge-plat mt-3 inline-flex">Platinum</span>
           </>
         ) : (
           <>
             <p className="mt-2 font-noto text-xs text-muted">
-              Go Platinum for zero ads and early chapters.
+              Go Platinum for zero ads, early chapters and 300 chapter credits a month.
             </p>
             <Link href="/pricing" className="btn-plat mt-3 w-full justify-center text-sm">
               Get Platinum

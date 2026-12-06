@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
-import { CREATOR_SPLITS } from "@/lib/earningsConfig";
+import { CREATOR_SPLITS, EARNINGS_HOLD_DAYS, PLATINUM_MONTHLY_CREDITS } from "@/lib/earningsConfig";
 
 const FAQS = [
   {
@@ -12,8 +12,12 @@ const FAQS = [
   },
   { q: "Do coins expire?", a: "No. Coins you buy stay in your account until you spend them." },
   {
+    q: "How do Platinum credits work?",
+    a: `Every month Platinum gives you ${PLATINUM_MONTHLY_CREDITS} credits to unlock paid chapters, one credit per coin of the chapter's price (a 5-coin chapter takes 5 credits). Chapters you unlock stay yours for good. Credits reset on the 1st of each month and don't roll over; once they're used up, you can keep unlocking with coins.`,
+  },
+  {
     q: "What happens to my library if I cancel Platinum?",
-    a: "Everything you've bookmarked or unlocked with coins stays yours — you just go back to reading at the free tier's pace.",
+    a: "Everything you've bookmarked or unlocked, with coins or Platinum credits, stays yours. You just stop getting new monthly credits and the other Platinum perks.",
   },
   {
     q: "Is Platinum available in my country?",
@@ -21,7 +25,7 @@ const FAQS = [
   },
   {
     q: "How do creators get paid?",
-    a: `Creators keep ${Math.round(CREATOR_SPLITS.coinUnlocks * 100)}% of what readers pay to unlock their chapters and ${Math.round(CREATOR_SPLITS.tips * 100)}% of tips. With Platinum, ${Math.round(CREATOR_SPLITS.platinum * 100)}% of your own subscription goes to the creators you actually read that month — your money follows your reading. Earnings land in the creator's balance instantly and are paid to their bank monthly.`,
+    a: `Creators keep ${Math.round(CREATOR_SPLITS.coinUnlocks * 100)}% of what readers pay to unlock their chapters and ${Math.round(CREATOR_SPLITS.tips * 100)}% of tips, after VAT and payment fees. With Platinum, every credit you spend on a chapter pays its creator from your own subscription: ${Math.round(CREATOR_SPLITS.platinum * 100)}% of it is set aside for the creators you unlock. Earnings become payable ${EARNINGS_HOLD_DAYS} days after they're earned and are paid to the creator's bank.`,
   },
   {
     q: "Can I switch between Monthly and Annual billing?",

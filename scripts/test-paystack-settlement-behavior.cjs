@@ -83,6 +83,7 @@ const platinumPool = loadTs("lib/server/platinumPool.ts", {
   "firebase-admin/firestore": { FieldValue },
   "./firebaseAdmin": { HttpError: MockHttpError },
 });
+const earningsConfig = require("./ts-loader.cjs").loadTs("lib/earningsConfig.ts", {}, {});
 const moduleObject = { exports: {} };
 const source = fs.readFileSync("lib/server/settlePaystackCharge.ts", "utf8");
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -96,6 +97,7 @@ const context = vm.createContext({
     if (id === "@/lib/server/coinWallet") return walletModule.exports;
     if (id === "@/lib/server/platinumPool") return platinumPool;
     if (id === "@/lib/catalog") return catalog;
+    if (id === "@/lib/earningsConfig") return earningsConfig;
     throw new Error("Unexpected dependency " + id);
   },
   AbortSignal,

@@ -10,16 +10,17 @@ export interface ChapterListProps {
   chapters: MangaChapterSummary[];
 }
 
-/** Per-chapter lock indicator — every chapter's own author sets its coinPrice (0 for free),
- * bypassed entirely for Platinum members, matching lib/contentLocking.ts's getLockConfig(). */
+/** Per-chapter price indicator — every chapter's own author sets its coinPrice (0 for free). Only
+ * founders/admins (complimentary Platinum) skip it; paying Platinum members see the price, which
+ * they can pay with coins or their monthly Platinum credits (lib/contentLocking.ts). */
 export default function ChapterList({ mangaId, chapters }: ChapterListProps) {
   const { profile } = useAuth();
-  const isPlatinum = profile?.isPlatinum === true;
+  const unlimited = profile?.isFounder === true || profile?.isAdmin === true;
 
   return (
     <div className="flex flex-col gap-1.5">
       {chapters.map((chapter) => {
-        const locked = !isPlatinum && (chapter.coinPrice ?? 0) > 0;
+        const locked = !unlimited && (chapter.coinPrice ?? 0) > 0;
 
         return (
           <Link

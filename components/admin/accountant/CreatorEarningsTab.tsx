@@ -14,8 +14,8 @@ type Ledger = Awaited<ReturnType<typeof getCreatorLedger>>;
 
 interface PoolStatus {
   period: string;
-  close: null | { status: string; recognisedKobo?: number; allocatedKobo?: number; unallocatedKobo?: number; excludedRefundKobo?: number; creatorCount?: number; readCount?: number; subscriberCount?: number; closedAt?: string };
-  preview: { recognisedKobo: number; subscriberCount: number; readReceipts: number };
+  close: null | { status: string; recognisedKobo?: number; netKobo?: number; creditsPaidKobo?: number; creditsUsed?: number; platformKeptKobo?: number; allocatedKobo?: number; unallocatedKobo?: number; excludedRefundKobo?: number; creatorCount?: number; readCount?: number; subscriberCount?: number; closedAt?: string };
+  preview: { recognisedKobo: number; subscriberCount: number; creditsUsed?: number; creditsPaidKobo?: number };
   closableAt: string;
 }
 
@@ -60,7 +60,7 @@ function PlatinumPoolCard() {
   return (
     <section className="rounded-2xl border border-bg4 bg-bg2 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 font-syne text-sm font-semibold text-text"><Crown className="h-4 w-4 text-plat" /> Platinum pool</h3>
+        <h3 className="flex items-center gap-2 font-syne text-sm font-semibold text-text"><Crown className="h-4 w-4 text-plat" /> Platinum month</h3>
         <select value={period} onChange={(e) => setPeriod(e.target.value)} className="input-base text-xs" aria-label="Platinum month">
           {periods.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
         </select>
@@ -70,17 +70,18 @@ function PlatinumPoolCard() {
       ) : closed ? (
         <div className="mt-4 grid gap-2 font-noto text-xs text-text sm:grid-cols-3">
           <p>Recognised revenue: <strong>{formatKobo(status.close!.recognisedKobo ?? 0)}</strong></p>
-          <p>Paid to creators: <strong className="text-gold">{formatKobo(status.close!.allocatedKobo ?? 0)}</strong> ({status.close!.creatorCount ?? 0} creators)</p>
-          <p>Unallocated (no reads): <strong>{formatKobo(status.close!.unallocatedKobo ?? 0)}</strong></p>
+          <p>After VAT and fees: <strong>{formatKobo(status.close!.netKobo ?? status.close!.recognisedKobo ?? 0)}</strong></p>
+          <p>Paid to creators (credits): <strong className="text-gold">{formatKobo(status.close!.creditsPaidKobo ?? status.close!.allocatedKobo ?? 0)}</strong> ({status.close!.creatorCount ?? 0} creators)</p>
+          <p>Kept by the platform: <strong className="text-green2">{formatKobo(status.close!.platformKeptKobo ?? status.close!.unallocatedKobo ?? 0)}</strong></p>
           <p>Excluded (refunds): <strong>{formatKobo(status.close!.excludedRefundKobo ?? 0)}</strong></p>
-          <p>Reads: <strong>{status.close!.readCount ?? 0}</strong> from {status.close!.subscriberCount ?? 0} subscribers</p>
+          <p>Credits used: <strong>{status.close!.creditsUsed ?? status.close!.readCount ?? 0}</strong> by {status.close!.subscriberCount ?? 0} subscribers</p>
           <p className="text-muted">Closed {status.close!.closedAt ? new Date(status.close!.closedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : ""}</p>
         </div>
       ) : (
         <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
           <div className="font-noto text-xs text-text">
             <p>Recognised so far: <strong>{formatKobo(status.preview.recognisedKobo)}</strong> from {status.preview.subscriberCount} subscribers</p>
-            <p>Read receipts: <strong>{status.preview.readReceipts}</strong></p>
+            <p>Credits used: <strong>{status.preview.creditsUsed ?? 0}</strong> · paid to creators so far: <strong>{formatKobo(status.preview.creditsPaidKobo ?? 0)}</strong></p>
             <p className="text-muted">{closable ? "Ready to close. Preparing a payout run also closes finished months." : `Can be closed from ${new Date(status.closableAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}.`}</p>
           </div>
           <button type="button" onClick={close} disabled={!closable || closing} className="btn-primary flex items-center gap-1.5 text-xs disabled:opacity-40">

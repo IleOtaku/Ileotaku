@@ -31,12 +31,12 @@ assert.equal(readCoinWallet(trustedProfile).pricedPaid, 100);
 assert.equal(readCoinWallet(trustedProfile).costBasisNGN, 500);
 
 const legacy = readCoinWallet({ coins: 120 });
-assert.deepEqual({ ...legacy }, { total: 120, paid: 0, bonus: 120, pricedPaid: 0, costBasisNGN: 0 });
+assert.deepEqual({ ...legacy }, { total: 120, paid: 0, bonus: 120, pricedPaid: 0, costBasisNGN: 0, netBasisNGN: 0 });
 
 const purchased = creditMixedCoins({ coins: 120 }, 60, 50);
-assert.deepEqual({ ...purchased }, { total: 180, paid: 50, bonus: 130, pricedPaid: 0, costBasisNGN: 0 });
+assert.deepEqual({ ...purchased }, { total: 180, paid: 50, bonus: 130, pricedPaid: 0, costBasisNGN: 0, netBasisNGN: 0 });
 assert.deepEqual({ ...coinWalletPatch(purchased) }, { coins: 180, paidCoins: 50, bonusCoins: 130 });
-assert.deepEqual({ ...coinWalletControlPatch(purchased) }, { pricedPaidCoins: 0, paidCoinCostBasisNGN: 0 });
+assert.deepEqual({ ...coinWalletControlPatch(purchased) }, { pricedPaidCoins: 0, paidCoinCostBasisNGN: 0, paidCoinNetBasisNGN: 0 });
 
 const spentPurchased = spendPurchasedCoinWallet({ coins: 180, paidCoins: 50, bonusCoins: 130 }, 40);
 assert.deepEqual(
@@ -56,8 +56,24 @@ assert.throws(
 // Spending Purchased Coins never touches a legacy bonus bucket (it is retired, not spendable).
 assert.equal(spentPurchased.bonus, 130);
 
+// Net value (after VAT and fees) travels with priced coins and is spent proportionally.
+{
+  const bought = creditMixedCoins({ coins: 0, paidCoins: 0, bonusCoins: 0 }, 100, 100, 100, 437.5, 400);
+  assert.equal(bought.netBasisNGN, 400);
+  const control = coinWalletControlPatch(bought);
+  assert.equal(control.paidCoinNetBasisNGN, 400);
+  const spend = spendPurchasedCoinWallet(mergeCoinWalletProfile(coinWalletPatch(bought), control), 25);
+  assert.equal(spend.netBasisSpentNGN, 100);
+  assert.equal(spend.costBasisSpentNGN, 109.38);
+  assert.equal(spend.netBasisNGN, 300);
+  assert.equal(coinSpendLedgerFields(spend).netValueNGN, 100);
+  // A forged net above the price paid is ignored in favour of the estimate.
+  const forged = readCoinWallet(mergeCoinWalletProfile({ coins: 10, paidCoins: 10, bonusCoins: 0 }, { pricedPaidCoins: 10, paidCoinCostBasisNGN: 50, paidCoinNetBasisNGN: 999 }));
+  assert.ok(forged.netBasisNGN < 50);
+}
+
 const tipped = creditMixedCoins({ coins: 10, paidCoins: 10, bonusCoins: 0 }, 8.5, 4.25);
-assert.deepEqual({ ...tipped }, { total: 18.5, paid: 14.25, bonus: 4.25, pricedPaid: 0, costBasisNGN: 0 });
+assert.deepEqual({ ...tipped }, { total: 18.5, paid: 14.25, bonus: 4.25, pricedPaid: 0, costBasisNGN: 0, netBasisNGN: 0 });
 
 
 const clientSource = fs.readFileSync("lib/coinBalances.ts", "utf8");
@@ -82,7 +98,7 @@ assert.deepEqual(
 );
 
 const inconsistent = readCoinWallet({ coins: 100, paidCoins: 70, bonusCoins: 10 });
-assert.deepEqual({ ...inconsistent }, { total: 100, paid: 0, bonus: 100, pricedPaid: 0, costBasisNGN: 0 });
+assert.deepEqual({ ...inconsistent }, { total: 100, paid: 0, bonus: 100, pricedPaid: 0, costBasisNGN: 0, netBasisNGN: 0 });
 
 assert.throws(
   () => spendPurchasedCoinWallet({ coins: 10, paidCoins: 0, bonusCoins: 10 }, 1),
@@ -167,7 +183,11 @@ const packB = creditMixedCoins({
 assert.equal(packB.pricedPaid, 180);
 assert.equal(packB.costBasisNGN, 1000);
 assert.deepEqual({ ...coinWalletPatch(packB) }, { coins: 180, paidCoins: 180, bonusCoins: 0 });
-assert.deepEqual({ ...coinWalletControlPatch(packB) }, { pricedPaidCoins: 180, paidCoinCostBasisNGN: 1000 });
+{
+  const { paidCoinNetBasisNGN, ...gross } = coinWalletControlPatch(packB);
+  assert.deepEqual(gross, { pricedPaidCoins: 180, paidCoinCostBasisNGN: 1000 });
+  assert.ok(paidCoinNetBasisNGN > 0 && paidCoinNetBasisNGN < 1000, "net value is below the price paid");
+}
 
 const tippedPriced = creditMixedCoins({ coins: 0, paidCoins: 0, bonusCoins: 0 }, 85, 85, 85, 297.5);
 assert.equal(tippedPriced.paid, 85);
@@ -189,8 +209,9 @@ assert.equal(pricedSpend.pricedPaid, 700);
 assert.equal(pricedSpend.costBasisNGN, 3062.5);
 assert.deepEqual({ ...coinSpendLedgerFields(pricedSpend) }, {
   coinAccountingVersion: 2, paidCoinsSpent: 100, pricedPaidCoinsSpent: 100,
-  cashEligibleCoins: 100, cashEligibleValueNGN: 437.5,
+  cashEligibleCoins: 100, cashEligibleValueNGN: 437.5, netValueNGN: pricedSpend.netBasisSpentNGN,
 });
+assert.ok(pricedSpend.netBasisSpentNGN > 0 && pricedSpend.netBasisSpentNGN < 437.5, "creators are paid from the net, never the gross");
 
 const finalSpend = spendPurchasedCoinWallet({
   coins: 700, paidCoins: 700, bonusCoins: 0, pricedPaidCoins: 700, paidCoinCostBasisNGN: 3062.5,
@@ -209,10 +230,10 @@ const unlockRouteSource = fs.readFileSync("app/api/chapters/unlock/route.ts", "u
 const tipRouteSource = fs.readFileSync("app/api/tip-creator/route.ts", "utf8");
 const settlementSource = fs.readFileSync("lib/server/settlePaystackCharge.ts", "utf8");
 const rulesSource = fs.readFileSync("firestore.rules", "utf8");
-assert.match(unlockRouteSource, /shareOfKobo\(ngnToKobo\(walletAfter\.costBasisSpentNGN\), CREATOR_SHARE_BPS\.chapterUnlock\)/);
+assert.match(unlockRouteSource, /shareOfKobo\(ngnToKobo\(walletAfter\.netBasisSpentNGN\), CREATOR_SHARE_BPS\.chapterUnlock\)/);
 assert.match(unlockRouteSource, /postEntryInTransaction\(tx, db,/);
 assert.match(unlockRouteSource, /creatorUid !== caller\.uid/, "self-unlocks never earn");
-assert.match(tipRouteSource, /shareOfKobo\(ngnToKobo\(senderWallet\.costBasisSpentNGN\), CREATOR_SHARE_BPS\.tip\)/);
+assert.match(tipRouteSource, /shareOfKobo\(ngnToKobo\(senderWallet\.netBasisSpentNGN\), CREATOR_SHARE_BPS\.tip\)/);
 assert.match(tipRouteSource, /postEntryInTransaction\(tx, db,/);
 assert.match(tipRouteSource, /tipAccountingVersion: 3/);
 assert.doesNotMatch(tipRouteSource, /creditMixedCoins/, "tips must not credit the creator Purchased Coins as well as cash");

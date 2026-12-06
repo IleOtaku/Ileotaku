@@ -12,13 +12,14 @@
 export const COIN_TO_NGN = 6;
 
 /** Creator share of each income stream, in basis points (10000 = 100%). These MUST match the
- * published Creator Agreement (app/creator-agreement/page.tsx renders from this object). Each
- * share applies to the verified NGN value behind the activity:
- *  - chapterUnlock: the cost basis of the Purchased Coins the reader spent.
- *  - tip: the cost basis of the Purchased Coins the tipper sent.
- *  - stickerSale: the cost basis of the Purchased Coins a buyer spent on the creator's sticker pack.
- *  - platinum: each subscriber's recognised monthly fee, split across the creators THEY read
- *    (user-centric — a reader's money only ever goes to what that reader actually read). */
+ * published Creator Agreement (app/creator-agreement/page.tsx renders from this object). Every
+ * share is of the NET money behind the activity: what the reader paid, minus VAT and the Paystack
+ * fee (see netRevenueKobo), so the platform never pays a share of money it didn't keep.
+ *  - chapterUnlock: the net value of the Purchased Coins the reader spent.
+ *  - tip: the net value of the Purchased Coins the tipper sent.
+ *  - stickerSale: the net value of the Purchased Coins a buyer spent on the creator's sticker pack.
+ *  - platinum: of each subscriber's own net monthly fee, paid out per Platinum credit they spend on
+ *    a creator's chapter (PLATINUM_MONTHLY_CREDITS). Credits they don't use stay with the platform. */
 export const CREATOR_SHARE_BPS = {
   chapterUnlock: 7000,
   tip: 8500,
@@ -35,6 +36,50 @@ export const CREATOR_SPLITS = {
   /** Feed ads and boosts stay with the platform during the launch period. */
   adRevenue: 0,
 } as const;
+
+/** VAT included in every price, in basis points (750 = 7.5%, Nigeria's rate). Creator shares are
+ * worked out after removing it. Set to 0 only if the business is confirmed VAT-exempt. */
+export const VAT_BPS = 750;
+
+/** Earnings wait this long before they can be paid out, so a card dispute or refund (most arrive
+ * within a month) is caught before the money has left. */
+export const EARNINGS_HOLD_DAYS = 30;
+export const EARNINGS_HOLD_MS = EARNINGS_HOLD_DAYS * 24 * 60 * 60 * 1000;
+
+/** Platinum: chapter-unlock credits every member gets each calendar month (1 credit = 1 coin of a
+ * chapter's price). Unused credits don't roll over. Creators are paid for each credit spent on
+ * their chapters from that member's own fee: CREATOR_SHARE_BPS.platinum of the member's net
+ * monthly revenue ÷ this number. Sized so a credit pays creators at least what a coin from the
+ * best-value pack does (₦2,000/month → about ₦3.66 per credit; annual → about ₦3.03; a coin
+ * unlock pays ₦2.47–₦3.84). */
+export const PLATINUM_MONTHLY_CREDITS = 300;
+
+/** The VAT inside a VAT-inclusive amount. */
+export function vatInKobo(grossKobo: number): number {
+  if (!Number.isSafeInteger(grossKobo) || grossKobo <= 0) return 0;
+  return Math.round((grossKobo * VAT_BPS) / (10000 + VAT_BPS));
+}
+
+/** Paystack's fee on a local Nigerian card/transfer payment: 1.5%, plus ₦100 from ₦2,500, capped at
+ * ₦2,000. Used only when Paystack's own reported fee isn't available. */
+export function estimatePaystackFeeKobo(grossKobo: number): number {
+  if (!Number.isSafeInteger(grossKobo) || grossKobo <= 0) return 0;
+  const fee = Math.ceil(grossKobo * 0.015) + (grossKobo >= 250_000 ? 10_000 : 0);
+  return Math.min(fee, 200_000);
+}
+
+/** What the platform actually keeps from a payment: the price, minus the VAT inside it, minus the
+ * Paystack fee the platform paid (0 when the customer paid the fee). Creator shares are taken from
+ * this, never from the gross price. */
+export function netRevenueKobo(grossKobo: number, merchantFeeKobo: number = estimatePaystackFeeKobo(grossKobo)): number {
+  if (!Number.isSafeInteger(grossKobo) || grossKobo <= 0) return 0;
+  const fee = Number.isSafeInteger(merchantFeeKobo) && merchantFeeKobo > 0 ? merchantFeeKobo : 0;
+  return Math.max(0, grossKobo - vatInKobo(grossKobo) - fee);
+}
+
+/** For older Purchased Coins bought before net values were recorded: the share of their price that
+ * was kept after VAT and a typical 1.5% fee. */
+export const LEGACY_NET_RATIO = 1 - VAT_BPS / (10000 + VAT_BPS) - 0.015;
 
 /** Balances below this roll over to the next payout run — nothing is ever forfeited. Chosen so a
  * Paystack transfer fee (₦10–₦50, paid by the platform) is never a large slice of a payout. */

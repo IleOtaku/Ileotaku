@@ -553,6 +553,15 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertSucceeds(updateDoc(doc(creator,"conversations","group"), { pinnedMessages: [pin("a")] }));
     await assertFails(updateDoc(doc(admin,"conversations","private"), { pinnedMessages: [] }));
 
+    // Platinum credits: a member reads only their own month (even before it exists); only the server writes.
+    await assertSucceeds(getDoc(doc(reader,"platinumCredits","reader_2026-12")));
+    await env.withSecurityRulesDisabled(async ctx => setDoc(doc(ctx.firestore(),"platinumCredits","reader_2026-11"), { uid:"reader", period:"2026-11", allowance:300, used:20, paidKobo:7320 }));
+    await assertSucceeds(getDoc(doc(reader,"platinumCredits","reader_2026-11")));
+    await assertFails(getDoc(doc(creator,"platinumCredits","reader_2026-11")));
+    await assertFails(getDoc(doc(reader,"platinumCredits","readerx_2026-11")));
+    await assertFails(setDoc(doc(reader,"platinumCredits","reader_2026-12"), { uid:"reader", used:0, allowance:999999 }));
+    await assertFails(updateDoc(doc(reader,"platinumCredits","reader_2026-11"), { used: 0 }));
+
     process.stdout.write("Firestore security tests passed.\n");
   } finally {
     await env.cleanup();
