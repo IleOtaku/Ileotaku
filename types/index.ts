@@ -1319,6 +1319,10 @@ export interface CreatorPost {
    * (see lib/creatorFeed.ts's extractHashtags/getPostsByHashtag). Absent on posts created before
    * this field existed. */
   hashtags?: string[];
+  /** Normalised words and prefixes for feed search (lib/feedSearch.ts). */
+  searchTokens?: string[];
+  /** Server-maintained: what people searched before opening this video ("Others searched for"). */
+  searchedFor?: Record<string, number>;
   type: CreatorPostType;
   /** Up to 4 image URLs (Firebase Storage download URLs). */
   attachments: string[];
@@ -1358,6 +1362,9 @@ export interface CreatorPost {
   soundUrl?: string;
   soundTitle?: string;
   soundArtist?: string;
+  /** Cover art and Spotify track of a recognised song (see Sound.isSong). */
+  soundArt?: string;
+  soundSpotifyId?: string;
   soundSource?: SoundSource;
   soundDuration?: number;
   /** Seconds into the selected soundtrack when playback should begin. */
@@ -1641,6 +1648,16 @@ export interface Sound {
   videoPublicId?: string;
   postId?: string;
   createdAt: string;
+  /** Set by the server (lib/server/soundIdentify.ts) once the audio is recognised as a released
+   * song: the sound is then named after the song and every video using it is filed here. */
+  isSong?: boolean;
+  artist?: string;
+  album?: string;
+  albumArt?: string;
+  isrc?: string;
+  spotifyTrackId?: string;
+  spotifyUrl?: string;
+  recognition?: { status: "matched" | "none" | "skipped" | "error"; provider?: string; at: string };
 }
 
 /* ---------------------------- PART 6: Sticker packs ---------------------------- */

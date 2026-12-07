@@ -9,6 +9,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { useAuth } from "@/hooks/useAuth";
 import { loginHref } from "@/lib/authRedirect";
 import CreatorPostsViewer from "@/components/creator/CreatorPostsViewer";
+import AddToSpotifyButton from "@/components/feed/AddToSpotifyButton";
 import PostGridCard from "@/components/creator/PostGridCard";
 import { formatCount } from "@/lib/formatCount";
 import { getFavoriteSoundIds, getPostsUsingSound, getSound, setSoundFavorite } from "@/lib/sounds";
@@ -102,9 +103,14 @@ export default function SoundPageClient({ soundId }: { soundId: string }) {
           aria-label={playing ? "Pause sound" : "Play sound"}
           className="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[conic-gradient(from_0deg,#141414,#2c2c2c,#141414,#2c2c2c,#141414)]"
         >
-          <span className="animate-[spin_5s_linear_infinite]" style={{ animationPlayState: playing ? "running" : "paused" }}>
-            <Avatar uid={sound.uploadedBy} photoURL={uploader?.photoURL} displayName={sound.uploaderName} size={56} />
-          </span>
+          {sound.albumArt ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={sound.albumArt} alt={`${sound.title} cover art`} className="absolute inset-0 h-full w-full object-cover" />
+          ) : (
+            <span className="animate-[spin_5s_linear_infinite]" style={{ animationPlayState: playing ? "running" : "paused" }}>
+              <Avatar uid={sound.uploadedBy} photoURL={uploader?.photoURL} displayName={sound.uploaderName} size={56} />
+            </span>
+          )}
           <span className="absolute inset-0 flex items-center justify-center bg-black/25">
             {playing ? <Pause className="h-8 w-8 fill-white text-white" /> : <Play className="ml-1 h-8 w-8 fill-white text-white" />}
           </span>
@@ -112,9 +118,18 @@ export default function SoundPageClient({ soundId }: { soundId: string }) {
         <audio ref={audioRef} src={sound.url} preload="none" onEnded={() => setPlaying(false)} />
         <div className="min-w-0 flex-1">
           <h1 className="line-clamp-2 font-syne text-lg font-bold leading-snug">{sound.title}</h1>
-          <Link href={getUserProfileUrl({ uid: sound.uploadedBy, isCreator: uploader?.isCreator ?? true, handle: uploader?.handle ?? sound.uploaderHandle })} className="mt-1 block truncate font-noto text-sm text-muted hover:text-text">
-            @{sound.uploaderHandle || sound.uploaderName}
-          </Link>
+          {sound.isSong && sound.artist ? (
+            <>
+              <p className="mt-1 truncate font-noto text-sm text-text">{sound.artist}</p>
+              <Link href={getUserProfileUrl({ uid: sound.uploadedBy, isCreator: uploader?.isCreator ?? true, handle: uploader?.handle ?? sound.uploaderHandle })} className="block truncate font-noto text-xs text-muted hover:text-text">
+                First used by @{sound.uploaderHandle || sound.uploaderName}
+              </Link>
+            </>
+          ) : (
+            <Link href={getUserProfileUrl({ uid: sound.uploadedBy, isCreator: uploader?.isCreator ?? true, handle: uploader?.handle ?? sound.uploaderHandle })} className="mt-1 block truncate font-noto text-sm text-muted hover:text-text">
+              @{sound.uploaderHandle || sound.uploaderName}
+            </Link>
+          )}
           <p className="mt-1 font-noto text-xs text-muted">{formatCount(useCount)} {useCount === 1 ? "post" : "posts"}</p>
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={toggleFavorite} disabled={favoritePending} aria-pressed={favorite}
@@ -125,6 +140,7 @@ export default function SoundPageClient({ soundId }: { soundId: string }) {
               onClick={() => void navigator.clipboard.writeText(window.location.href).then(() => toast.success("Link copied")).catch(() => toast.error("Couldn't copy link."))}
               className="inline-flex items-center rounded-lg border border-bg4 px-2.5 py-1.5"><Link2 className="h-3.5 w-3.5" /></button>
           </div>
+          {sound.spotifyTrackId && <AddToSpotifyButton trackId={sound.spotifyTrackId} className="mt-2" />}
         </div>
       </div>
 
@@ -134,7 +150,7 @@ export default function SoundPageClient({ soundId }: { soundId: string }) {
           : posts.map((p, i) => (
               <div key={p.id} className="relative">
                 <PostGridCard post={p} onClick={() => setViewerIndex(i)} />
-                {p.id === sound.postId && (
+                {p.id === sound.postId && !sound.isSong && (
                   <span className="pointer-events-none absolute left-1 top-1 rounded bg-clay px-1.5 py-0.5 font-syne text-[10px] font-semibold text-white">Original</span>
                 )}
               </div>
