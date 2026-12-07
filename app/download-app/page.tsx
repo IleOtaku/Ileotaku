@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowDownToLine, ArrowUpRight, Check, Smartphone } from "lucide-react";
 import { getAndroidRelease } from "@/lib/server/appReleases";
@@ -31,17 +32,8 @@ export default async function DownloadAppPage() {
           <div aria-hidden="true" className="relative mx-auto flex aspect-[4/5] w-full max-w-xs items-center justify-center rounded-[3rem] border border-gold/20 bg-gradient-to-b from-bg2 to-bg shadow-[0_20px_100px_#9b6ee515]">
             <div className="absolute top-4 h-1 w-14 rounded-full bg-gold/20" />
             <div className="w-full px-8 text-center">
-              <svg viewBox="0 0 300 180" fill="none" className="w-full overflow-visible">
-                <ellipse cx="150" cy="90" rx="126" ry="65" stroke="#9b6ee5" strokeOpacity=".3" transform="rotate(-20 150 90)" />
-                <path d="M20 90 Q150 -18 280 90 Q150 198 20 90Z" stroke="#d4a843" strokeWidth="5" />
-                <path d="M20 90 4 72M38 72 24 48M65 52 56 27M101 40 98 13M142 35 142 6M183 38 189 12M221 50 234 27M252 69 272 48M280 90 297 74" stroke="#d4a843" strokeWidth="4" strokeLinecap="round" />
-                <circle cx="150" cy="90" r="42" stroke="#d4a843" strokeWidth="3" />
-                <circle cx="150" cy="90" r="29" stroke="#d4a843" strokeOpacity=".4" strokeWidth="9" strokeDasharray="2 5" />
-                <ellipse cx="150" cy="90" rx="11" ry="28" fill="#d4a843" />
-                <circle cx="164" cy="74" r="6" fill="#fff0ca" />
-                <path d="M113 140 150 163 187 140" stroke="#d4a843" strokeWidth="3" />
-                <circle cx="267" cy="34" r="4" fill="#9b6ee5" />
-              </svg>
+              {/* The same artwork as the favicon and app icon (public/icons, generated from public/icon.png). */}
+              <Image src="/icons/icon-512.png" alt="" width={192} height={192} priority className="mx-auto h-40 w-40 object-contain drop-shadow-[0_10px_40px_#d4a84330]" />
               <p className="mt-6 font-cinzel text-2xl tracking-wider text-gold">ÍléOtaku</p>
               <p className="mt-3 text-[10px] uppercase tracking-[.3em] text-muted">Stories awaken here</p>
             </div>
