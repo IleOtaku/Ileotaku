@@ -64,6 +64,11 @@ export function popularity(s: AnimationSeries): number {
   return (s.plays ?? 0) * 1e13 + recent;
 }
 
+/** Episodes Screen plays itself: our own stream, or an official YouTube upload. */
+export function isPlayable(ep: Pick<AnimationEpisode, "playback" | "youtubeId"> | undefined | null): boolean {
+  return !!ep && (!!ep.playback || (typeof ep.youtubeId === "string" && /^[A-Za-z0-9_-]{11}$/.test(ep.youtubeId)));
+}
+
 export function episodeLabel(ep: Pick<AnimationEpisode, "episodeNumber" | "externalPlaylist">, single = false): string {
   if (ep.externalPlaylist || ep.episodeNumber === 0) return "Official";
   return single ? "Film" : `E${ep.episodeNumber}`;

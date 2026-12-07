@@ -6,10 +6,10 @@ import toast from "react-hot-toast";
 import { BookmarkCheck, BookmarkPlus, Info, Play, Sparkles } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUiText } from "@/lib/uiCopy";
-import { SOURCE_LABEL, episodeThumbnail, type AnimationSeries } from "@/lib/animationCatalog";
+import { sourceLabel, episodeThumbnail, type AnimationSeries } from "@/lib/animationCatalog";
 import { setInMyList, useScreenLibrary, type SeriesProgress } from "@/lib/animationProgress";
 import { PosterCard, Rail, RatingBadge, ScreenSkeleton, SeriesArt, metaLine, seriesHref, watchHref } from "./screen/ScreenParts";
-import { episodeLabel, minutes, popularity, useScreenCatalog, useSeriesEpisodes } from "./screen/useScreenCatalog";
+import { episodeLabel, isPlayable, minutes, popularity, useScreenCatalog, useSeriesEpisodes } from "./screen/useScreenCatalog";
 
 /** ÍléOtaku Screen home: a featured hero, then rails — like a streaming service's front page. */
 export default function AnimationLibraryClient() {
@@ -38,7 +38,10 @@ export default function AnimationLibraryClient() {
       popular: popular.slice(0, 20),
       newest: newest.slice(0, 20),
       open: popular.filter((s) => s.source === "open_license"),
-      official: popular.filter((s) => s.source === "official_external"),
+      anime: popular.filter((s) => s.source === "official_external" && s.kind === "anime"),
+      donghua: popular.filter((s) => s.source === "official_external" && s.kind === "donghua"),
+      african: popular.filter((s) => s.source === "official_external" && s.kind === "african"),
+      official: popular.filter((s) => s.source === "official_external" && !s.kind),
       genres,
     };
   }, [series]);
@@ -98,6 +101,15 @@ export default function AnimationLibraryClient() {
         {rails.open.length > 0 && (
           <Rail title="Open films" subtitle="Creative Commons animation, credited to its makers">{rails.open.map(card)}</Rail>
         )}
+        {rails.anime.length > 0 && (
+          <Rail title="Free anime" subtitle="Full episodes from the studios' official channels" href="/animation/browse?type=anime" testId="rail-anime">{rails.anime.map(card)}</Rail>
+        )}
+        {rails.donghua.length > 0 && (
+          <Rail title="Donghua" subtitle="Chinese animation, free from the official studios" href="/animation/browse?type=donghua" testId="rail-donghua">{rails.donghua.map(card)}</Rail>
+        )}
+        {rails.african.length > 0 && (
+          <Rail title="Made in Africa" subtitle="African animation for kids and families" href="/animation/browse?type=african" testId="rail-african">{rails.african.map(card)}</Rail>
+        )}
         {rails.official.length > 0 && (
           <Rail title="Official free anime" subtitle="Streams on the rightsholder's own channel — availability varies by region">{rails.official.map(card)}</Rail>
         )}
@@ -138,8 +150,8 @@ function Hero({ items, list, progress, onToggleList }: {
   if (!active) return null;
   const p = progress[active.id];
   const resume = p ? episodes.find((e) => e.id === p.episodeId) : undefined;
-  const first = episodes.find((e) => e.playback);
-  const target = resume?.playback ? resume : first;
+  const first = episodes.find((e) => isPlayable(e));
+  const target = resume && isPlayable(resume) ? resume : first;
   const external = !target && episodes.find((e) => e.officialUrl);
   const inList = !!list[active.id];
 
@@ -169,7 +181,7 @@ function Hero({ items, list, progress, onToggleList }: {
       <div className="absolute inset-x-0 bottom-24 px-4 sm:bottom-32 sm:px-8">
         <div key={active.id} className="max-w-xl animate-[heroIn_700ms_ease-out]">
           <p className="mb-3 inline-flex items-center gap-2 font-syne text-[11px] font-extrabold uppercase tracking-[.25em] text-gold">
-            {SOURCE_LABEL[active.source]}
+            {sourceLabel(active)}
           </p>
           <h1 className="font-cinzel text-4xl font-bold leading-[1.05] text-white drop-shadow-lg sm:text-6xl">{active.title}</h1>
           <div className="mt-3 flex flex-wrap items-center gap-2 font-noto text-xs text-white/75 sm:text-sm">
@@ -181,7 +193,7 @@ function Hero({ items, list, progress, onToggleList }: {
             {target ? (
               <Link href={watchHref(active.id, target.id)} className="inline-flex items-center gap-2 rounded-md bg-gold px-5 py-2.5 font-syne text-sm font-bold uppercase tracking-wide text-bg shadow-lg shadow-gold/20 transition hover:bg-gold2">
                 <Play className="h-4 w-4 fill-current" />
-                {resume?.playback ? `Continue ${episodeLabel(resume, active.episodeCount === 1)}` : `Start watching ${episodeLabel(target, active.episodeCount === 1)}`}
+                {resume && isPlayable(resume) ? `Continue ${episodeLabel(resume, active.episodeCount === 1)}` : `Start watching ${episodeLabel(target, active.episodeCount === 1)}`}
               </Link>
             ) : external ? (
               <a href={external.officialUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-md bg-gold px-5 py-2.5 font-syne text-sm font-bold uppercase tracking-wide text-bg hover:bg-gold2">
@@ -229,11 +241,11 @@ function ContinueCard({ progress, series }: { progress: SeriesProgress; series: 
   const index = episodes.findIndex((e) => e.id === progress.episodeId);
   const current = index >= 0 ? episodes[index] : undefined;
   const done = progress.episodes?.[progress.episodeId]?.done;
-  const upNext = done ? episodes.slice(index + 1).find((e) => e.playback) : undefined;
+  const upNext = done ? episodes.slice(index + 1).find((e) => isPlayable(e)) : undefined;
   const ep = upNext ?? current;
   const pct = !upNext && progress.duration ? Math.min(100, (progress.position / progress.duration) * 100) : 0;
   const left = !upNext && progress.duration ? progress.duration - progress.position : 0;
-  const href = ep?.playback ? watchHref(series.id, ep.id) : seriesHref(series.id);
+  const href = ep && isPlayable(ep) ? watchHref(series.id, ep.id) : seriesHref(series.id);
   const thumb = ep ? ep.thumbnailUrl || episodeThumbnail({ videoUrl: "", posterUrl: ep.posterUrl }, series.bannerUrl || series.posterUrl) : "";
   return (
     <Link href={href} className="group/cw block w-[72vw] shrink-0 snap-start sm:w-72 lg:w-80" data-testid="continue-card">

@@ -5,10 +5,10 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { ArrowDownUp, BookmarkCheck, BookmarkPlus, Check, ExternalLink, Flag, Play, Share2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { SOURCE_LABEL, type AnimationEpisode, type AnimationSeries } from "@/lib/animationCatalog";
+import { sourceLabel, type AnimationEpisode, type AnimationSeries } from "@/lib/animationCatalog";
 import { setInMyList, useScreenLibrary } from "@/lib/animationProgress";
 import { PosterCard, Rail, RatingBadge, SeriesArt, metaLine, watchHref } from "./screen/ScreenParts";
-import { episodeLabel, minutes, popularity, useScreenCatalog, useSeries, useSeriesEpisodes } from "./screen/useScreenCatalog";
+import { episodeLabel, isPlayable, minutes, popularity, useScreenCatalog, useSeries, useSeriesEpisodes } from "./screen/useScreenCatalog";
 
 /** A series' page: banner, synopsis, start/continue, the episode grid, credits and more like it. */
 export default function AnimationDetailClient({ id }: { id: string }) {
@@ -29,12 +29,12 @@ export default function AnimationDetailClient({ id }: { id: string }) {
   const sorted = useMemo(() => (newestFirst ? [...episodes].reverse() : episodes), [episodes, newestFirst]);
   const resumeEp = progress ? episodes.find((e) => e.id === progress.episodeId) : undefined;
   const resumeDone = progress?.episodes?.[progress.episodeId]?.done;
-  const nextAfterResume = resumeEp && resumeDone ? episodes.slice(episodes.indexOf(resumeEp) + 1).find((e) => e.playback) : undefined;
-  const firstPlayable = episodes.find((e) => e.playback);
-  const primary = nextAfterResume ?? (resumeEp?.playback ? resumeEp : firstPlayable);
+  const nextAfterResume = resumeEp && resumeDone ? episodes.slice(episodes.indexOf(resumeEp) + 1).find((e) => isPlayable(e)) : undefined;
+  const firstPlayable = episodes.find((e) => isPlayable(e));
+  const primary = nextAfterResume ?? (resumeEp && isPlayable(resumeEp) ? resumeEp : firstPlayable);
   const primaryLabel = nextAfterResume
     ? `Continue: ${episodeLabel(nextAfterResume, single)}`
-    : resumeEp?.playback && primary === resumeEp
+    : resumeEp && isPlayable(resumeEp) && primary === resumeEp
       ? resumeDone ? `Watch again: ${episodeLabel(resumeEp, single)}` : `Continue ${episodeLabel(resumeEp, single)}`
       : `Start watching ${primary ? episodeLabel(primary, single) : ""}`;
   const external = !primary ? episodes.find((e) => e.officialUrl) : undefined;
@@ -106,7 +106,7 @@ export default function AnimationDetailClient({ id }: { id: string }) {
             <div className="aspect-[2/3]"><SeriesArt series={series} eager /></div>
           </div>
           <div className="min-w-0 max-w-2xl self-end">
-            <p className="font-syne text-[11px] font-extrabold uppercase tracking-[.25em] text-gold">{SOURCE_LABEL[series.source]}</p>
+            <p className="font-syne text-[11px] font-extrabold uppercase tracking-[.25em] text-gold">{sourceLabel(series)}</p>
             <h1 className="mt-2 font-cinzel text-3xl font-bold leading-tight text-white sm:text-5xl">{series.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2 font-noto text-xs text-white/75 sm:text-sm">
               <RatingBadge rating={series.contentRating} />
@@ -153,7 +153,7 @@ export default function AnimationDetailClient({ id }: { id: string }) {
         <div className="mx-auto flex max-w-screen-2xl items-center gap-6 px-4 sm:px-8">
           {(["episodes", "details"] as const).map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} className={`relative py-3.5 font-syne text-sm font-bold uppercase tracking-wider ${tab === t ? "text-white" : "text-white/50 hover:text-white/80"}`}>
-              {t === "episodes" ? (series.source === "official_external" ? "Watch links" : single ? "Film" : `Episodes${episodes.length ? ` (${episodes.length})` : ""}`) : "Details"}
+              {t === "episodes" ? (single ? "Film" : `Episodes${episodes.length ? ` (${episodes.length})` : ""}`) : "Details"}
               {tab === t && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-gold" />}
             </button>
           ))}
@@ -190,7 +190,7 @@ export default function AnimationDetailClient({ id }: { id: string }) {
               <p className="whitespace-pre-line font-noto text-sm leading-relaxed text-white/80">{series.synopsis}</p>
               <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 font-noto text-sm">
                 <dt className="text-muted">Creator</dt><dd className="text-white">{series.creatorName}</dd>
-                <dt className="text-muted">Type</dt><dd className="text-white">{SOURCE_LABEL[series.source]}</dd>
+                <dt className="text-muted">Type</dt><dd className="text-white">{sourceLabel(series)}</dd>
                 {series.audioLanguage && <><dt className="text-muted">Audio</dt><dd className="text-white">{series.audioLanguage}</dd></>}
                 <dt className="text-muted">Rating</dt><dd className="text-white">{!series.contentRating || series.contentRating === "all" ? "All ages" : series.contentRating}</dd>
                 {series.genres?.length ? <><dt className="text-muted">Genres</dt><dd className="text-white">{series.genres.join(", ")}</dd></> : null}
@@ -233,11 +233,11 @@ function EpisodeCard({ series, ep, single, mark }: {
         {thumb ? <img src={thumb} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover transition duration-500 group-hover/ep:scale-105" /> : <SeriesArt series={series} wide />}
         <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover/ep:bg-black/45">
           <span className="flex h-12 w-12 scale-75 items-center justify-center rounded-full bg-gold text-bg opacity-0 transition group-hover/ep:scale-100 group-hover/ep:opacity-100">
-            {ep.playback ? <Play className="ml-0.5 h-5 w-5 fill-current" /> : <ExternalLink className="h-5 w-5" />}
+            {isPlayable(ep) ? <Play className="ml-0.5 h-5 w-5 fill-current" /> : <ExternalLink className="h-5 w-5" />}
           </span>
         </span>
         {ep.durationSeconds > 0 && <span className="absolute bottom-2.5 right-2 rounded bg-black/75 px-1.5 py-0.5 font-noto text-[10px] text-white">{minutes(ep.durationSeconds)}</span>}
-        {!ep.playback && <span className="absolute left-2 top-2 rounded bg-black/75 px-1.5 py-0.5 font-noto text-[10px] text-white">{series.source === "official_external" ? "YouTube ↗" : "Official site ↗"}</span>}
+        {!isPlayable(ep) && <span className="absolute left-2 top-2 rounded bg-black/75 px-1.5 py-0.5 font-noto text-[10px] text-white">{series.source === "official_external" ? "YouTube ↗" : "Official site ↗"}</span>}
         {mark?.done && <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 font-noto text-[10px] text-gold"><Check className="h-3 w-3" /> Watched</span>}
         {pct > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-white/20"><span className="block h-full bg-gold" style={{ width: `${pct}%` }} /></span>}
       </div>
@@ -248,7 +248,7 @@ function EpisodeCard({ series, ep, single, mark }: {
       {ep.synopsis && <p className="mt-1 line-clamp-2 font-noto text-xs text-muted">{ep.synopsis}</p>}
     </>
   );
-  if (ep.playback) return <Link href={watchHref(series.id, ep.id)} className="group/ep block" data-testid="episode-card">{body}</Link>;
+  if (isPlayable(ep)) return <Link href={watchHref(series.id, ep.id)} className="group/ep block" data-testid="episode-card">{body}</Link>;
   if (ep.officialUrl) return <a href={ep.officialUrl} target="_blank" rel="noopener noreferrer" className="group/ep block" data-testid="episode-card">{body}</a>;
   return <div className="group/ep block opacity-60">{body}</div>;
 }

@@ -6,11 +6,14 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { ArrowLeft, BookmarkCheck, BookmarkPlus, Check, ExternalLink, Flag, Play, Share2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import type { AnimationEpisode } from "@/lib/animationCatalog";
+import { isYouTubeId, type AnimationEpisode } from "@/lib/animationCatalog";
 import { saveEpisodeProgress, setInMyList, useScreenLibrary } from "@/lib/animationProgress";
 import CinematicPlayer from "./CinematicPlayer";
+import YouTubeEpisodePlayer from "./YouTubeEpisodePlayer";
 import { RatingBadge, SeriesArt, seriesHref, watchHref } from "./screen/ScreenParts";
-import { episodeLabel, minutes, useSeries, useSeriesEpisodes } from "./screen/useScreenCatalog";
+import { episodeLabel, isPlayable, minutes, useSeries, useSeriesEpisodes } from "./screen/useScreenCatalog";
+
+const playable = (e: AnimationEpisode) => isPlayable(e);
 
 /** The watch page: theatre player on black, then the episode's details and what's next. */
 export default function AnimationWatchClient({ id, episodeId }: { id: string; episodeId: string }) {
@@ -41,7 +44,7 @@ export default function AnimationWatchClient({ id, episodeId }: { id: string; ep
 
   const index = episodes.findIndex((e) => e.id === episodeId);
   const episode: AnimationEpisode | undefined = index >= 0 ? episodes[index] : undefined;
-  const next = index >= 0 ? episodes.slice(index + 1).find((e) => e.playback) : undefined;
+  const next = index >= 0 ? episodes.slice(index + 1).find(playable) : undefined;
   const single = episodes.length === 1;
   const mark = library.progress[id]?.episodes?.[episodeId];
   const startAt = mark && !mark.done ? mark.p : 0;
@@ -162,7 +165,20 @@ export default function AnimationWatchClient({ id, episodeId }: { id: string; ep
             }}
             onCheckpoint={save}
           />
-        ) : episode && !episode.playback ? (
+        ) : ready && episode && isYouTubeId(episode.youtubeId) ? (
+          <YouTubeEpisodePlayer
+            key={episode.id}
+            videoId={episode.youtubeId}
+            title={`${title} - ${label}`}
+            startAt={startAt}
+            next={nextInfo}
+            onPlay={() => onStartWatch(episode.id)}
+            onTimeUpdate={(seconds, duration) => {
+              if (Math.abs(seconds - lastSaved.current) >= 10) save(seconds, duration);
+            }}
+            onCheckpoint={save}
+          />
+        ) : episode && !playable(episode) ? (
           <div className="relative flex aspect-video flex-col items-center justify-center gap-4 overflow-hidden p-6 text-center">
             {series && <div className="absolute inset-0 opacity-30"><SeriesArt series={series} wide /></div>}
             <div className="absolute inset-0 bg-black/60" />
@@ -214,7 +230,10 @@ export default function AnimationWatchClient({ id, episodeId }: { id: string; ep
           </div>
           {series && (
             <p className="mt-6 font-noto text-[11px] text-white/40">
-              {series.attribution || `© ${series.creatorName}`}. Streaming only — episodes can&apos;t be downloaded, and recordings carry your account watermark.
+              {(series.attribution || `© ${series.creatorName}`).replace(/\.$/, "")}.{" "}
+              {isYouTubeId(episode?.youtubeId)
+                ? "Streamed free from the rightsholder's official YouTube channel. YouTube hosts the video and may show ads; availability depends on your region."
+                : "Streaming only — episodes can't be downloaded, and recordings carry your account watermark."}
             </p>
           )}
         </div>
@@ -259,7 +278,7 @@ export default function AnimationWatchClient({ id, episodeId }: { id: string; ep
                   );
                   return (
                     <li key={ep.id}>
-                      {ep.playback ? (
+                      {playable(ep) ? (
                         <Link href={watchHref(id, ep.id)} replace className={`flex gap-3 rounded-md p-1.5 ${current ? "bg-white/10" : "hover:bg-white/5"}`}>{inner}</Link>
                       ) : (
                         <a href={ep.officialUrl} target="_blank" rel="noopener noreferrer" className="flex gap-3 rounded-md p-1.5 hover:bg-white/5">{inner}</a>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, Play } from "lucide-react";
-import { SOURCE_LABEL, type AnimationSeries } from "@/lib/animationCatalog";
+import { sourceLabel, type AnimationSeries } from "@/lib/animationCatalog";
 import { fallbackHue } from "./useScreenCatalog";
 
 export const seriesHref = (id: string) => `/animation/${encodeURIComponent(id)}`;
@@ -45,8 +45,8 @@ export function RatingBadge({ rating }: { rating?: string }) {
 
 export function metaLine(series: AnimationSeries): string[] {
   const out: string[] = [];
-  if (series.source !== "official_external" && series.episodeCount) out.push(series.episodeCount === 1 ? "Film" : `${series.episodeCount} episodes`);
-  out.push(SOURCE_LABEL[series.source]);
+  if (series.episodeCount) out.push(series.episodeCount === 1 ? "Film" : `${series.episodeCount} episodes`);
+  out.push(sourceLabel(series));
   if (series.genres?.length) out.push(series.genres.slice(0, 2).join(", "));
   return out;
 }
@@ -77,7 +77,7 @@ export function PosterCard({ series, inList, onToggleList, progressPct }: {
           </div>
         </div>
         <p className="mt-2 line-clamp-1 font-syne text-sm font-semibold text-text group-hover/card:text-gold">{series.title}</p>
-        <p className="line-clamp-1 font-noto text-xs text-muted">{SOURCE_LABEL[series.source]}</p>
+        <p className="line-clamp-1 font-noto text-xs text-muted">{sourceLabel(series)}</p>
       </Link>
       {onToggleList && (
         <button

@@ -4,9 +4,9 @@
 
 1. Wait for PR #11 CI and Vercel checks and merge only when both pass.
 2. Verify Vercel has CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME, and NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET. Keep secrets server-side.
-3. In GitHub Actions > Firebase release operations (main), run open-animation-dry-run. The importer checks the original Commons file metadata and refuses unverified rights.
-4. Run import-open-animation using confirmation CONFIRM-ILEOTAKU-PRODUCTION. This manually creates credited, free Blender animated shorts and official Morevna anime watch links. It does not overwrite existing titles.
-5. Check /animation and playback. The Morevna episodes deliberately link to the original creators rather than copying their soundtrack or hosting their own video on our CDN.
+3. The first imports (Blender open films, Morevna links, three TMS playlist links) were retired in December 2026. To remove them from a database, run remove-imported-animation-dry-run, then remove-imported-animation with confirmation CONFIRM-ILEOTAKU-PRODUCTION. It only deletes those seven IDs, and only when an importer wrote them.
+4. Run official-anime-dry-run, read the list, then import-official-anime with confirmation CONFIRM-ILEOTAKU-PRODUCTION (see "Official free anime, donghua and African animation" below). Re-run it every few weeks: it adds new episodes and drops ones the studios took down.
+5. Check /animation and playback.
 6. Run library-status. If the existing CC BY Pepper&Carrot comic collection has not been imported, run import-open-comic with the same confirmation, then check /manga/open-pepper-carrot.
 7. Test creator dashboard > Animation and Admin > Animation: submit an ORIGINAL series, upload a video, verify it stays private in catalog, approve series, approve episode, then play it.
 8. Test a copyright report and an admin takedown. Remove unauthorized video copies from the underlying media provider when investigating an infringement.
@@ -48,3 +48,15 @@ Progress and My List live in `users/{uid}/animationProgress` and `users/{uid}/an
 - Signed-in viewers see a faint watermark of their @handle and account id that drifts every 22 seconds, so screen recordings are traceable.
 - This is **not DRM**. Someone determined can still capture the HLS segments or record their screen. Real DRM (Widevine/FairPlay, as large streaming services use) needs a DRM-capable video provider (for example Mux, Bitmovin or AWS MediaPackage with a licence server) and is the next step before premium or licensed catalogue content.
 - Open-licence films keep their Commons file: their licences allow downloading anyway.
+
+### Official free anime, donghua and African animation
+
+`scripts/import-official-free-anime.js` lists titles that their **rightsholders publish free on their own YouTube channels**: TMS Entertainment (Sonic X, Cardfight!! Vanguard, Rémi sans famille), Yuewen Animation, Tencent Video, bilibili (donghua), and Ubongo (Akili and Me, Ubongo Kids). Screen plays each episode through **YouTube's official embedded player** (`youtube-nocookie.com`, IFrame API). This is the use YouTube's terms allow for embeddable videos.
+
+- YouTube hosts and streams the video, shows the owner's ads, and enforces the owner's region and embedding settings. ÍléOtaku never downloads, copies, proxies or monetises these videos, and charges nothing for them (`coins: 0`, `monetizationEnabled: false`, no watch-receipt payouts).
+- Before listing an episode the importer checks that the uploading channel ID matches the configured official channel. It also checks that the video is not members-only and is not a trailer, clip or compilation, and that the owner allows embedding (oEmbed).
+- If YouTube refuses to play an episode (region block, embedding turned off, removed), the player says so and offers "Watch on YouTube".
+- The importer only replaces or removes documents it wrote (`reviewedBy: official-youtube-curator`). To add a title, add an entry to `SERIES` with the channel and playlist IDs, then dry-run.
+- Use `node scripts/discover-official-anime.js @Handle` to list a channel's public playlists before curating them (read-only).
+- Availability differs by country. The dry run executes from GitHub's US runners, so a title can pass the check and still be region-blocked in Nigeria. Spot-check on a Nigerian connection.
+- Embedded YouTube playback has no Screen watermark, quality menu or skip-intro. YouTube's own controls apply.
