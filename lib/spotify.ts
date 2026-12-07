@@ -10,7 +10,7 @@ const NOW_PLAYING = "nowPlaying";
  * an active device are required to modify playback. Existing grants must be reauthorized
  * to add user-modify-playback-state; never silently assume the old grant has it. */
 export const SPOTIFY_SCOPES =
-  "user-read-currently-playing user-read-playback-state user-read-recently-played user-modify-playback-state";
+  "user-read-currently-playing user-read-playback-state user-read-recently-played user-modify-playback-state user-library-modify user-library-read";
 
 /** Redirects the browser to Spotify's consent screen. `state` carries the signed-in uid through
  * the round trip so the callback page knows whose spotifyAuth doc to write, the same way OAuth
@@ -289,6 +289,45 @@ export async function getTrackPreview(trackId: string, uid: string): Promise<str
     await logError(error, { operation: "spotify.getTrackPreview", uid, trackId });
     return null;
   }
+}
+
+export type SaveTrackResult = "saved" | "not-connected" | "reconnect" | "error";
+
+/** "Add to Spotify": saves a track to the listener's Liked Songs through /api/spotify/library.
+ * "not-connected" and "reconnect" (an older grant without the library scope) mean the caller
+ * should offer Connect Spotify, or open the track in Spotify where they can add it themselves. */
+export async function saveTrackToSpotify(uid: string, trackId: string): Promise<SaveTrackResult> {
+  const token = await getSpotifyAuth(uid);
+  if (!token) return "not-connected";
+  try {
+    const res = await fetch(`/api/spotify/library?trackId=${encodeURIComponent(trackId)}`, {
+      method: "PUT", headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
+    });
+    if (res.ok) return "saved";
+    if (res.status === 401 || res.status === 403) return "reconnect";
+    return "error";
+  } catch (error) {
+    await logError(error, { operation: "spotify.saveTrackToSpotify", uid, trackId });
+    return "error";
+  }
+}
+
+/** Whether the listener already has this track in their Spotify library (false when unknown). */
+export async function isTrackSavedOnSpotify(uid: string, trackId: string): Promise<boolean> {
+  const token = await getSpotifyAuth(uid);
+  if (!token) return false;
+  try {
+    const res = await fetch(`/api/spotify/library?trackId=${encodeURIComponent(trackId)}`, {
+      headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
+    });
+    return res.ok && ((await res.json()) as { saved?: boolean }).saved === true;
+  } catch {
+    return false;
+  }
+}
+
+export function spotifyTrackUrl(trackId: string): string {
+  return `https://open.spotify.com/track/${encodeURIComponent(trackId)}`;
 }
 
 /** Exposed only so lib/nowPlaying.ts writes to the exact same doc this module reads/refreshes

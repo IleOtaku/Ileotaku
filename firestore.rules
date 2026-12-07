@@ -1340,7 +1340,7 @@ service cloud.firestore {
         return ["viewCount", "uniqueViewers", "views", "watchTime", "completedViews", "replayCount",
           "profileVisits", "profileVisitsFromPost", "shareCount", "repostCount", "forYouScore",
           "isFounder", "isAdmin", "isVerified", "verifiedType", "isPublisher",
-          "boostLevel", "boostExpiresAt", "uid", "createdAt"];
+          "boostLevel", "boostExpiresAt", "uid", "createdAt", "searchedFor"];
       }
       function feedBadgesMatchAuthor() {
         let author = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
@@ -1359,6 +1359,11 @@ service cloud.firestore {
           && p.get('profileVisits', 0) == 0 && p.get('profileVisitsFromPost', 0) == 0
           && p.get('shareCount', 0) == 0 && p.get('repostCount', 0) == 0
           && p.get('bookmarkCount', 0) == 0 && p.get('forYouScore', 0) == 0;
+      }
+      // Search candidates only; results are re-scored against the post's real text (lib/feedSearch.ts).
+      function feedSearchTokensOk() {
+        return !('searchTokens' in request.resource.data)
+          || (request.resource.data.searchTokens is list && request.resource.data.searchTokens.size() <= 200);
       }
       function feedChanged() {
         return request.resource.data.diff(resource.data).affectedKeys();
@@ -1390,6 +1395,9 @@ service cloud.firestore {
         && request.resource.data.get('boostExpiresAt', null) == null
         && feedBadgesMatchAuthor()
         && feedCountersStartAtZero()
+        // "Others searched for" comes only from real searches (app/api/search/click).
+        && !('searchedFor' in request.resource.data)
+        && feedSearchTokensOk()
         // A Duet/Stitch must point at a real post.
         && (!('remixOf' in request.resource.data)
             || (request.resource.data.remixOf is map
@@ -1413,6 +1421,7 @@ service cloud.firestore {
             || cleanInitialPollOptions(request.resource.data.get('options', [])));
       allow update: if isSignedIn() && (isAdmin() || (
         !feedChanged().hasAny(serverOwnedFeedFields())
+        && feedSearchTokensOk()
         // An author cannot publish at 480p and later self-upgrade to 4K without Platinum.
         && (
           !feedChanged().hasAny(['videoResolution', 'imageResolution'])
@@ -1524,12 +1533,22 @@ service cloud.firestore {
     // Explore's Trending Sounds need to work for signed-out visitors too).
     match /sounds/{soundId} {
       allow read: if true;
+      // Song identity, recognition and fingerprint state are written only by the server
+      // (lib/server/soundIdentify.ts): nobody can label their upload as someone else's song.
+      function soundServerFields() {
+        return ["isSong", "artist", "artistLower", "album", "albumArt", "isrc", "spotifyTrackId", "spotifyUrl",
+          "recognition", "identify", "fingerprinted"];
+      }
       allow create: if isSignedIn() && request.resource.data.uploadedBy == request.auth.uid
-        && request.resource.data.get("usageCount", 0) in [0, 1];
+        && request.resource.data.get("usageCount", 0) in [0, 1]
+        && !request.resource.data.keys().hasAny(soundServerFields());
       allow update: if isSignedIn() && (
-        // Owner: rename, or set the duration. Usage only ever moves through the +1 branch below.
+        // Owner: rename (not once it is a recognised song), or set the duration. Usage only ever
+        // moves through the +1 branch below.
         (resource.data.uploadedBy == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["title", "titleLower", "duration"]))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["title", "titleLower", "duration"])
+          && (resource.data.get("isSong", false) != true
+            || !request.resource.data.diff(resource.data).affectedKeys().hasAny(["title", "titleLower"])))
         // Anyone attaching this sound to their own post — incrementSoundUsage() (lib/sounds.ts) — by exactly
         // one, so nobody can push a sound up the trending list.
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["usageCount"])
@@ -1539,8 +1558,16 @@ service cloud.firestore {
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["duration"])
           && resource.data.get("duration", null) == null)
       );
-      allow delete: if isSignedIn() && (resource.data.uploadedBy == request.auth.uid || isAdmin());
+      // A recognised song is shared by everyone who used it, so only an admin removes it.
+      allow delete: if isSignedIn() && ((resource.data.uploadedBy == request.auth.uid && resource.data.get("isSong", false) != true) || isAdmin());
     }
+
+    // Sound fingerprints, their lookup index, song → sound links and search logs: server only.
+    match /soundPrints/{printId} { allow read, write: if false; }
+    match /soundPrintIndex/{bucket} { allow read, write: if false; }
+    match /songSounds/{songKey} { allow read, write: if false; }
+    match /searchQueries/{key} { allow read, write: if false; }
+    match /searchQueryUsers/{key} { allow read, write: if false; }
 
     // ---------------------------- PART 6: sticker packs ----------------------------
     // Public read (the Sticker Store browses without requiring sign-in first, same as

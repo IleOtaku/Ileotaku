@@ -225,6 +225,27 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertSucceeds(updateDoc(doc(creator,"sounds","s1"), { title: "Beat v2", titleLower: "beat v2" }));
     await assertFails(setDoc(doc(creator,"sounds","s2"), { uploadedBy:"creator", title:"Fake hit", usageCount: 5000 }));
     await assertSucceeds(setDoc(doc(creator,"sounds","s3"), { uploadedBy:"creator", title:"New", usageCount: 0 }));
+    // Song identity is the server's: nobody can label their upload as a hit song, rename a
+    // recognised song, delete one everybody uses, or read/write fingerprints and search logs.
+    await assertFails(setDoc(doc(creator,"sounds","s4"), { uploadedBy:"creator", title:"Calm Waters", usageCount: 0, isSong: true, spotifyTrackId: "4uLU6hMCjMI75M1A2tKUQC" }));
+    await assertFails(setDoc(doc(creator,"sounds","s5"), { uploadedBy:"creator", title:"x", usageCount: 0, recognition: { status: "matched" } }));
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"sounds","song1"), { uploadedBy:"creator", title:"Calm Waters", titleLower:"calm waters", artist:"Ayo Star", isSong: true, spotifyTrackId:"4uLU6hMCjMI75M1A2tKUQC", usageCount: 4, duration: null, isPublic: true });
+    });
+    await assertFails(updateDoc(doc(creator,"sounds","song1"), { title: "My song now", titleLower: "my song now" }));
+    await assertFails(updateDoc(doc(creator,"sounds","song1"), { artist: "Me" }));
+    await assertSucceeds(updateDoc(doc(reader,"sounds","song1"), { usageCount: increment(1) }));
+    await assertFails(deleteDoc(doc(creator,"sounds","song1")));
+    await assertSucceeds(deleteDoc(doc(admin,"sounds","song1")));
+    for (const c of ["soundPrints","soundPrintIndex","songSounds","searchQueries","searchQueryUsers"]) {
+      await assertFails(getDoc(doc(reader,c,"x")));
+      await assertFails(setDoc(doc(reader,c,"x"), { soundId: "s1" }));
+    }
+    // Search: tokens are capped; "Others searched for" is written only by the server.
+    await assertFails(updateDoc(doc(reader,"creatorFeed","honest"), { searchedFor: { "free money": 999 } }));
+    await assertFails(updateDoc(doc(reader,"creatorFeed","honest"), { searchTokens: Array.from({ length: 201 }, (_, i) => "t" + i) }));
+    await assertSucceeds(updateDoc(doc(reader,"creatorFeed","honest"), { searchTokens: ["edited", "ed"] }));
+
     await assertSucceeds(setDoc(doc(reader,"users","reader","favoriteSounds","s1"), { addedAt: "2026-11-30T00:00:00Z" }));
     await assertFails(getDoc(doc(creator,"users","reader","favoriteSounds","s1")));
     await assertFails(setDoc(doc(creator,"users","reader","favoriteSounds","s1"), { addedAt: "x" }));

@@ -26,6 +26,8 @@ import { auth, db } from "./firebase";
 import { getUserProfile, updateLastActive } from "./firestore";
 import { createNotification } from "./notifications";
 import { audioUrlFromVideo, incrementSoundUsage, saveSoundFromVideo } from "./sounds";
+import { authenticatedJson } from "./apiClient";
+import { postSearchTokens } from "./feedSearch";
 import { bumpTagPostCounts } from "./tags";
 import { NotificationType, type CreatorPost, type CreatorPostType, type EditingApp, type FeedComment, type Sound, type UserProfile } from "@/types";
 
@@ -267,6 +269,18 @@ function extractHashtags(text: string): string[] {
   return Array.from(new Set(matches.map((m) => m.slice(1).toLowerCase()))).slice(0, 10);
 }
 
+/** Asks the server to match a new video's sound against the library and known songs. Never
+ * blocks or fails the post: the post simply keeps its "original sound" if this doesn't finish. */
+export function identifyPostSound(postId: string): Promise<IdentifiedSound | null> {
+  return authenticatedJson<IdentifiedSound>("/api/sounds/identify", { postId }).catch(() => null);
+}
+export interface IdentifiedSound {
+  action: "attached" | "renamed" | "original" | "skipped";
+  soundId: string;
+  title?: string;
+  artist?: string;
+}
+
 /** Publishes a new feed post. Content is hard-capped at 500 chars here too, as a server-of-truth
  * backstop behind the composer's own client-side limit. Badges are denormalized onto the post at
  * write-time (from the author's current profile) so the feed never needs a per-post profile
@@ -324,6 +338,12 @@ export async function createPost(input: CreatePostInput): Promise<string> {
       ...(handle ? { handle } : {}),
       content: content.trim().slice(0, 500),
       hashtags: extractHashtags(content),
+      // Feed search candidates (lib/feedSearch.ts); results are re-scored against the real text.
+      searchTokens: postSearchTokens({
+        content: content.trim().slice(0, 500), hashtags: extractHashtags(content), handle, displayName,
+        soundTitle: sound?.title ?? (videoUrl ? `original sound ${handle ?? displayName}` : ""), soundArtist: sound?.artist,
+        taggedSeriesTitle,
+      }),
       type,
       attachments: attachments.slice(0, 4),
       likes: [],
@@ -343,6 +363,9 @@ export async function createPost(input: CreatePostInput): Promise<string> {
             soundUrl: sound.url,
             soundTitle: sound.title,
             soundSource: sound.source,
+            ...(sound.artist ? { soundArtist: sound.artist } : {}),
+            ...(sound.albumArt ? { soundArt: sound.albumArt } : {}),
+            ...(sound.spotifyTrackId ? { soundSpotifyId: sound.spotifyTrackId } : {}),
             ...(Number.isFinite(soundStartSec) && soundStartSec! >= 0 ? { soundStartSec } : {}),
             ...(Number.isFinite(soundEndSec) && soundEndSec! > (soundStartSec ?? 0) ? { soundEndSec } : {}),
             ...(sound.duration != null ? { soundDuration: sound.duration } : {}),
@@ -395,6 +418,9 @@ export async function createPost(input: CreatePostInput): Promise<string> {
           soundTitle: `Sound by @${handle ?? displayName}`,
           soundSource: "video_upload",
         });
+        // TikTok's rule: if this audio already exists (someone posted it first, or it's a released
+        // song), the server files the video under that sound instead. Runs in the background.
+        identifyPostSound(ref.id);
       } catch (error) {
         await logError(error, { operation: "creatorFeed.createPost.autoSound", uid });
       }
@@ -663,6 +689,12 @@ export async function getPost(postId: string): Promise<CreatorPost | null> {
     await logError(error, { operation: "creatorFeed.getPost", postId });
     return null;
   }
+}
+
+/** Full posts for a list of ids (search results opening in the swipe viewer), in the given order. */
+export async function getPostsByIds(ids: string[]): Promise<CreatorPost[]> {
+  const snaps = await Promise.all(ids.slice(0, 60).map((id) => getDoc(doc(db, FEED, id)).catch(() => null)));
+  return snaps.filter((s) => s?.exists()).map((s) => toPost(s as QueryDocumentSnapshot<DocumentData>));
 }
 
 /** Fetches every post by one creator, newest first — used by the creator dashboard's own Feed

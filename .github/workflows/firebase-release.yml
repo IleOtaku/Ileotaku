@@ -18,6 +18,8 @@ on:
           - official-anime-discover
           - remove-imported-animation-dry-run
           - remove-imported-animation
+          - search-tokens-dry-run
+          - search-tokens-backfill
           - import-open-comic
           - import-open-animation
           - import-official-anime
@@ -80,7 +82,7 @@ jobs:
             echo "::error::Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT"
             exit 1
           fi
-          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "import-official-anime" || "$OPERATION" == "remove-imported-animation" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "deploy-firestore-indexes" || "$OPERATION" == "creator-ledger-apply" || "$OPERATION" == "retire-phantom-coins-apply" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
+          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "import-official-anime" || "$OPERATION" == "remove-imported-animation" || "$OPERATION" == "search-tokens-backfill" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "deploy-firestore-indexes" || "$OPERATION" == "creator-ledger-apply" || "$OPERATION" == "retire-phantom-coins-apply" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
             if [[ "$CONFIRMATION" != "CONFIRM-ILEOTAKU-PRODUCTION" ]]; then
               echo "::error::Write operations require explicit production confirmation."
               exit 1
@@ -98,6 +100,7 @@ jobs:
           node --check scripts/import-official-free-anime.js
           node --check scripts/discover-official-anime.js
           node --check scripts/remove-imported-animation.cjs
+          node --check scripts/backfill-search-tokens.cjs
           node --check scripts/seed-admin.js
           node --check scripts/audit-library.js
           node --check scripts/diagnose-book-chapters.js
@@ -133,6 +136,10 @@ jobs:
               node scripts/remove-imported-animation.cjs ;;
             remove-imported-animation)
               node scripts/remove-imported-animation.cjs --apply --confirm-remove-imported ;;
+            search-tokens-dry-run)
+              node scripts/backfill-search-tokens.cjs ;;
+            search-tokens-backfill)
+              node scripts/backfill-search-tokens.cjs --apply --confirm-search-backfill ;;
             import-official-anime)
               node scripts/import-official-free-anime.js --apply --confirm-official-anime-import ;;
             audit-classics)

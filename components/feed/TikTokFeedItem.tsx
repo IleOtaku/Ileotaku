@@ -2,7 +2,7 @@
 
 import { getPostVideoPoster } from "@/lib/feedMedia";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import {
@@ -27,6 +27,7 @@ import {
   BarChart3,
   Columns2,
   Scissors,
+  Search,
   Sparkles,
   Sticker,
   Trash2,
@@ -53,6 +54,8 @@ import { PlatinumBadge } from "@/components/ui/Badges";
 import { BirthdayBadge } from "@/components/ui/BirthdayBadge";
 import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import MentionText from "@/components/ui/MentionText";
+import AddToSpotifyButton from "@/components/feed/AddToSpotifyButton";
+import { relatedSearches } from "@/lib/feedSearch";
 import { useAuth } from "@/hooks/useAuth";
 import { useFeedAudio } from "@/lib/audioContext";
 import { tierImageUrl, tierVideoUrl } from "@/lib/mediaQuality";
@@ -590,8 +593,11 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   // Following feed: shown when this slide is here because someone you follow reposted it.
   const repostedBy = (post as CreatorPost & { repostedBy?: { displayName: string; handle?: string | null } }).repostedBy;
   const soundHref = post.soundId ? `/sound/${encodeURIComponent(post.soundId)}` : null;
-  const soundLabel = post.soundTitle || (isVideo ? `original sound - ${post.handle ? `@${post.handle}` : post.displayName}` : "");
+  const soundLabel = post.soundTitle
+    ? post.soundArtist ? `${post.soundTitle} · ${post.soundArtist}` : post.soundTitle
+    : isVideo ? `original sound - ${post.handle ? `@${post.handle}` : post.displayName}` : "";
   const gradient = brandGradientFor(post.uid + post.id);
+  const related = useMemo(() => relatedSearches(post, 1), [post]);
 
   // Photo posts play as a slideshow, like TikTok's photo mode: advance every few seconds while on screen.
   useEffect(() => {
@@ -822,6 +828,14 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
             </p>
           )
         )}
+        {post.soundSpotifyId && <AddToSpotifyButton trackId={post.soundSpotifyId} variant="overlay" className="mt-2" />}
+        {related.length > 0 && (
+          <div className="mt-2 flex max-w-[18rem] items-center gap-1.5 overflow-hidden font-noto text-[12px] text-white/90">
+            <Search className="h-3.5 w-3.5 shrink-0" />
+            <span className="shrink-0 text-white/70">{related[0].searched ? "Others searched for" : "Search"}</span>
+            <Link href={`/feed/search?q=${encodeURIComponent(related[0].query)}`} className="min-w-0 truncate font-semibold text-white hover:underline">{related[0].query}</Link>
+          </div>
+        )}
       </div>
 
       {/* ---------------------------- Right rail ---------------------------- */}
@@ -891,7 +905,10 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
             className="mt-1 flex h-11 w-11 items-center justify-center rounded-full bg-[conic-gradient(from_0deg,#1a1a1a,#3a3a3a,#1a1a1a,#3a3a3a,#1a1a1a)] p-2.5 shadow-lg animate-[spin_5s_linear_infinite]"
             style={{ animationPlayState: playing ? "running" : "paused" }}
           >
-            <Avatar uid={post.uid} photoURL={post.photoURL} displayName={post.displayName} size={24} />
+            {post.soundArt
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={post.soundArt} alt="" className="h-6 w-6 rounded-full object-cover" />
+              : <Avatar uid={post.uid} photoURL={post.photoURL} displayName={post.displayName} size={24} />}
           </Link>
         )}
       </div>
