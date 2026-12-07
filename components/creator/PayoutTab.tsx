@@ -219,14 +219,23 @@ export default function PayoutTab() {
         <Lock className="h-4 w-4 text-gold" aria-label="Secure" />
       </div>
 
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {earnings === undefined ? (
-          [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full rounded-2xl" />)
+          [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-24 w-full rounded-2xl" />)
         ) : earnings === null || !balance ? (
           <p className="col-span-full font-noto text-sm text-clay2">Couldn&apos;t load your earnings. Refresh to try again.</p>
         ) : (
           <>
             <StatCard label="Available balance" value={formatKobo(balance.availableKobo)} hint={balance.availableKobo >= minimum ? "Included in the next payout" : `Paid once it reaches ${formatKobo(minimum)}`} />
+            <StatCard
+              label="Pending"
+              value={formatKobo(balance.pendingKobo ?? 0)}
+              hint={
+                (balance.pendingKobo ?? 0) > 0 && earnings.nextAvailableAt
+                  ? `Next available ${new Date(earnings.nextAvailableAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
+                  : `Earnings wait ${earnings.holdDays ?? 30} days for refunds`
+              }
+            />
             <StatCard label="In a payout right now" value={formatKobo(balance.reservedKobo)} hint={balance.reservedKobo > 0 ? "Reserved, awaiting transfer" : "Nothing in transit"} />
             <StatCard label="Lifetime earned" value={formatKobo(balance.lifetimeEarnedKobo)} />
             <StatCard label="Paid out" value={formatKobo(balance.lifetimePaidOutKobo)} />
@@ -247,8 +256,8 @@ export default function PayoutTab() {
             <p>Platinum: <strong>{formatKobo(earnings.summary.platinumKobo)}</strong></p>
           </div>
           <p className="mt-2 font-noto text-[11px] text-muted">
-            {earnings.platinumReads} chapter read{earnings.platinumReads === 1 ? "" : "s"} by Platinum members this month.
-            Your share of each reader&apos;s subscription is added two days after the month ends.
+            {earnings.platinumCredits ?? 0} Platinum credit{earnings.platinumCredits === 1 ? "" : "s"} spent on your chapters this month.
+            All earnings are shared after VAT and payment fees, and become payable {earnings.holdDays ?? 30} days after they&apos;re earned.
           </p>
           <div className="mt-4">
             <div className="mb-1 flex justify-between font-noto text-[11px] text-muted">

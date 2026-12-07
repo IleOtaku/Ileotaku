@@ -1,11 +1,12 @@
 import { BarChart3, BookOpenCheck, Crown, Download, Palette, Rocket, Shield, Sparkles, Tag } from "lucide-react";
+import { PLATINUM_MONTHLY_CREDITS } from "@/lib/earningsConfig";
 
 const PERKS = [
   { icon: Shield, label: "Zero Ads", text: "Read without a single interruption, ever." },
   {
     icon: BookOpenCheck,
-    label: "Unlimited Manga",
-    text: "Unlimited access to all imported manga — no chapter locks.",
+    label: `${PLATINUM_MONTHLY_CREDITS} Chapter Credits`,
+    text: `${PLATINUM_MONTHLY_CREDITS} credits every month to unlock paid chapters. What you unlock is yours for good.`,
   },
   { icon: Download, label: "Offline", text: "Download chapters to read anywhere, anytime." },
   {
@@ -55,11 +56,11 @@ export default function PlatinumSpotlight() {
         <div className="mb-12 text-center">
           <p className="font-syne text-xs font-bold uppercase tracking-[0.2em] text-plat2">Platinum</p>
           <h2 className="mt-2 font-cinzel text-2xl text-text sm:text-3xl">
-            Everything unlocked. Nothing in the way.
+            More chapters. Nothing in the way.
           </h2>
           <p className="mx-auto mt-3 max-w-lg font-noto text-sm text-muted">
-            Access African original manga and prose stories, including all premium chapters — no
-            ads, no ad-watches, no coin spends, ever.
+            {PLATINUM_MONTHLY_CREDITS} chapter credits every month for African original manga and prose,
+            no ads, and every perk below. Every credit you spend pays the creator you read.
           </p>
         </div>
 

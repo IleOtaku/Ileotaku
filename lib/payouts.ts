@@ -55,7 +55,8 @@ export const ENTRY_LABEL: Record<CreatorLedgerEntry["type"], string> = {
   chapter_unlock: "Chapter unlock",
   tip: "Tip",
   sticker_sale: "Sticker pack sale",
-  platinum_pool: "Platinum reads",
+  platinum_pool: "Platinum reads (before credits)",
+  platinum_credit: "Platinum credits",
   adjustment: "Adjustment",
   clawback: "Correction",
   payout: "Payout sent",
@@ -134,7 +135,12 @@ export interface MyEarnings {
   period: string;
   balance: CreatorBalanceDoc;
   summary: { chapterUnlockKobo: number; tipKobo: number; stickerKobo: number; platinumKobo: number; adjustmentKobo: number; totalKobo: number };
-  platinumReads: number;
+  /** Platinum credits members spent on this creator's chapters in the period. */
+  platinumCredits: number;
+  /** Days earnings wait before they can be paid out. */
+  holdDays: number;
+  /** When the next pending earning becomes payable, if any. */
+  nextAvailableAt: string | null;
   recentEntries: CreatorLedgerEntry[];
   minimumPayoutKobo: number;
   payoutHold: string | null;

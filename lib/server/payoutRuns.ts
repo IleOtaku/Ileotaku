@@ -20,7 +20,7 @@ import { createHash, randomBytes } from "crypto";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { MIN_PAYOUT_KOBO, formatKobo, paystackTransferFeeKobo, periodKeyOf, recentPeriods } from "@/lib/earningsConfig";
 import type { PayoutHold, PayoutLine, PayoutLineStatus, PayoutRun, PayoutRunStatus } from "@/types";
-import { balanceRef, entryRef, payoutHoldReason, postEntryInTransaction, readBalance, reservationPatch, CREATOR_BALANCES } from "./creatorLedger";
+import { balanceRef, entryRef, matureCreatorEarnings, payoutHoldReason, postEntryInTransaction, readBalance, reservationPatch, CREATOR_BALANCES } from "./creatorLedger";
 import { HttpError } from "./firebaseAdmin";
 import { notifyUser } from "./payoutHelpers";
 import { paystack } from "./paystackServer";
@@ -118,6 +118,13 @@ export async function prepareRun(db: Firestore, actor: Actor, notes = ""): Promi
 
   const now = new Date();
   const warnings = await closeDuePlatinumMonths(db, actor.uid, now.getTime());
+  // Earnings past their hold period become payable before anything is reserved. Only matured
+  // money is ever in availableKobo, so nothing still inside the hold can be paid out.
+  try {
+    await matureCreatorEarnings(db, { nowMs: now.getTime() });
+  } catch (error) {
+    warnings.push(`Matured earnings could not all be released: ${error instanceof Error ? error.message : "unknown error"}`);
+  }
   const runId = newRunId(now);
   const runRef = db.collection(PAYOUT_RUNS).doc(runId);
   const base = {

@@ -1,8 +1,13 @@
-# Creator ledger, Platinum pool and payouts
+# Creator ledger, Platinum credits and payouts
 
 This is how ÍléOtaku tracks what it owes creators and pays them. It replaces the old system, which rebuilt earnings by scanning the whole database every month and then sent amounts typed in the accountant's browser.
 
 All money is stored as **integer kobo** (₦1 = 100 kobo). Shares are rounded down, so the platform can never owe more than it received, and allocations always add up exactly.
+
+**Three rules keep the platform out of debt:**
+1. **Shares come from net money.** Every creator share is taken from what the platform actually keeps: the price minus the VAT inside it (7.5%, `VAT_BPS`) minus the Paystack fee the platform paid. Paystack's reported fee is recorded on each charge; when it isn't reported, the standard local fee is assumed (1.5%, plus ₦100 from ₦2,500, capped at ₦2,000).
+2. **Earnings are held for 30 days** (`EARNINGS_HOLD_DAYS`) before they can be paid out, the window in which most refunds and card disputes arrive.
+3. **Platinum pays per credit, capped by each member's own fee.** Unused credits stay with the platform.
 
 ## The economics
 
@@ -10,11 +15,32 @@ All money is stored as **integer kobo** (₦1 = 100 kobo). Shares are rounded do
 
 | Source | Creator share | Of what |
 |---|---|---|
-| Chapter coin unlock | 70% | The verified naira the reader paid for the coins they spent |
-| Tip | 85% | The verified naira behind the coins the tipper sent |
-| Sticker-pack sale | 70% | The verified naira behind the coins the buyer spent |
-| Platinum | 60% | **Each subscriber's own** monthly fee, split across the creators *that subscriber* read |
+| Chapter coin unlock | 70% | The **net** naira behind the coins the reader spent |
+| Tip | 85% | The net naira behind the coins the tipper sent |
+| Sticker-pack sale | 70% | The net naira behind the coins the buyer spent |
+| Platinum credits | up to 60% | **Each member's own** net monthly fee, paid per credit spent on the creator's chapters |
 | Feed ads and boosts | 0% | During the launch period |
+
+## Platinum credits
+
+Paying Platinum members get `PLATINUM_MONTHLY_CREDITS` (300) credits each calendar month. One credit pays for one coin of a chapter's price, so a 5-coin chapter takes 5 credits. A credit unlock is permanent, exactly like a coin unlock. Credits reset on the 1st and don't roll over. Founders and admins have complimentary Platinum: they read everything free, and nothing is paid or charged.
+
+Each credit spent pays the chapter's creator:
+
+> floor( 60% × the member's net Platinum revenue for the month ÷ 300 )
+
+The net revenue comes from `platinumRevenue` slices, which already have VAT and fees removed (`netKobo`). Because the member's pool is divided by the *full* allowance and rounded down, spending every credit can never pay creators more than 60% of that member's net fee. The platform keeps at least 40%, plus everything behind credits that aren't used.
+
+| Plan | Price | Net after VAT and fee | Creator pool / month | Per credit | A coin unlock pays |
+|---|---|---|---|---|---|
+| Monthly | ₦2,000 | ₦1,830 | ₦1,098 | ₦3.66 | ₦2.47–₦3.84 per coin |
+| Annual | ₦20,000 | ₦18,205 (₦1,517/month) | ₦910 | ₦3.03 | |
+
+Credits pay creators at least as well as a coin from the best-value pack does, so Platinum never makes a creator worse off than a coin reader.
+
+**Where it lives:**
+- `platinumCredits/{uid}_{YYYY-MM}` holds `{ allowance, used, paidKobo }` (server-written; the member can read their own).
+- `/api/chapters/unlock` with `method: "credits"` checks the allowance, pays the creator through a `platinum_credit` ledger entry, and writes the unlock, all in one transaction.
 
 Everything else people buy (the verification badge, boosts, ad-free hours, visitor reveals, cover styles, official sticker packs) is platform revenue.
 
@@ -27,13 +53,9 @@ The numbers live in `lib/earningsConfig.ts` (`CREATOR_SHARE_BPS`). The Creator A
 **What changed from before, and why**
 
 - **Tips are now withdrawable cash.** The Agreement promised 85% of tips, but the old code gave creators spendable coins that could never be cashed out. Creators now earn 85% as money, and *don't* also receive coins, which would pay the same naira twice.
-- **Platinum is user-centric.** The old pool counted "reads" from browser-written history: every chapter open added a row, and nothing checked it, so one account could claim most of the pool. Now:
-  - the server writes the read receipt (`/api/reading/receipt`);
-  - each chapter counts once per reader per month;
-  - the receipt is only written if the reader's paid Platinum is active at the time of the read;
-  - most importantly, a reader's fee can only go to what *that reader* read. A fake account reading a friend's work a thousand times can only move its own ₦2,000.
+- **Platinum is credits, not unlimited reading.** Unlimited reading let one heavy reader take hundreds of chapters for ₦2,000, diluting creators to a few naira a chapter. Credits give every member a generous monthly allowance, pay creators a fixed, predictable amount per credit from that member's own fee, and leave unused value with the platform. (The earlier "user-centric pool" split each fee by read receipts at month end; receipts and `/api/reading/receipt` are retired.)
 - **Platinum is revenue-recognised.** An annual plan's ₦20,000 is spread over the months it covers (`allocateAcrossMonths`), instead of landing in one month as a windfall.
-- **Platinum creators get 60% of the fee, up from 18%.** The old formula paid creators 60% of a 30% pool. Platinum readers unlock paid chapters for free, so the subscription is the only way those reads pay creators; 18% was far below the unlock economics it replaces.
+- **Shares are net of VAT and fees, and earnings are held 30 days.** Before, creators got their percentage of the gross price while the platform paid VAT and Paystack's fee out of its own share, which on a tip left about 6%. A dispute after payout came out of the platform's pocket.
 - **Coin prices for Platinum and verification match cash.** Paying with coins used to be 56–61% cheaper than paying cash. Coin prices now match the cheapest coin pack (`coinParityPrice`): 510 coins monthly, 5,030 annual, 260 for the badge.
 - **Minimum payout is ₦1,000, and balances roll over.** Nothing is forfeited, and the platform pays Paystack's transfer fees. The old Agreement promised "no minimum" while the code silently dropped anyone without bank details.
 
@@ -41,23 +63,26 @@ The numbers live in `lib/earningsConfig.ts` (`CREATOR_SHARE_BPS`). The Creator A
 
 | Collection | Written by | Purpose |
 |---|---|---|
-| `creatorBalances/{uid}` | server | `availableKobo`, `reservedKobo`, `lifetimeEarnedKobo`, `lifetimePaidOutKobo`, and `workEarnedKobo.{workId}` (unlocks and tips per work, shown on each work card; counted from entries posted after it was added, and Platinum shares are not split by work) |
-| `creatorBalances/{uid}/ledgerEntries/{id}` | server, append-only | Every earning, payout, return and adjustment |
+| `creatorBalances/{uid}` | server | `availableKobo`, `reservedKobo`, `pendingKobo` (earned, inside the 30-day hold), `lifetimeEarnedKobo`, `lifetimePaidOutKobo`, and `workEarnedKobo.{workId}` (unlocks and tips per work, shown on each work card; counted from entries posted after it was added, and Platinum shares are not split by work) |
+| `creatorBalances/{uid}/ledgerEntries/{id}` | server, append-only | Every earning, payout, return and adjustment. Earnings carry `pending` and `maturesAt`; maturing only flips `pending` |
 | `payoutRuns/{runId}` | server | Frozen run: lines, holds, totals, Paystack state |
 | `payoutTransfers/{reference}` | server | Reference → run lookup for webhooks |
 | `ledgerAdjustments/{id}` | server | Two-person corrections |
-| `platinumRevenue/{source}_{period}` | server | One purchase's share of revenue for one month |
-| `platinumReadReceipts/{period}_{reader}_{work}_{chapter}` | server | Platinum reads that count |
-| `platinumPoolCloses/{period}` | server | Close status and totals; makes closing a month idempotent |
+| `platinumRevenue/{source}_{period}` | server | One purchase's share of revenue for one month: gross `amountKobo` and `netKobo` |
+| `platinumCredits/{uid}_{period}` | server | A member's credits for one month: allowance, used, paid to creators |
+| `platinumPoolCloses/{period}` | server | The month's accounting record; makes closing idempotent |
+| `paystackCharges/{reference}` | server | Each settled charge, with `merchantFeeKobo`, `vatKobo` and `netKobo` |
 
-**Invariant, checked by the tests after every scenario:** the sum of a creator's `ledgerEntries.amountKobo` equals `availableKobo + reservedKobo`.
+**Invariant, checked by the tests after every scenario:** the sum of a creator's `ledgerEntries.amountKobo` equals `availableKobo + reservedKobo + pendingKobo`.
+
+**The 30-day hold.** Every earning entry (unlocks, credits, tips, sticker sales) is posted to `pendingKobo` with `maturesAt` = 30 days later. `matureCreatorEarnings` moves due entries to `availableKobo`, one transaction per creator that re-checks each entry, so it can't move money twice. It runs before every payout run and whenever a creator opens their Payout tab. Only `availableKobo` is ever reserved for payout. Adjustments and returned payouts aren't held.
 
 Earnings are posted inside the same Firestore transaction as the reader's coin spend, so an unlock can never exist without its earning, or the other way round. Creators can read their own balance and entries; finance roles can read everything; no client can write any of it (`firestore.rules`).
 
 ## Lifecycle of a payout
 
 1. **Prepare** (Accountant, or a Super Admin): Finance Dashboard → Payout Runs → *Prepare run*.
-   - The server first closes any finished Platinum month.
+   - The server first closes any finished Platinum month and releases every earning whose 30-day hold has ended.
    - Then, for every creator owed at least ₦1,000 who has a verified bank account and no hold, it **reserves** that exact balance in a transaction.
    - Everyone else is listed as *held* or *below minimum*, and their money stays owed.
    - Only one run can be open at a time.
@@ -81,11 +106,12 @@ Earnings are posted inside the same Firestore transaction as the reader's coin s
 
 ## Platinum month close
 
-Creator Balances → Platinum pool → *Close {month}*. A month can be closed from two days after it ends, which leaves time for late receipts and refunds; preparing a payout run also closes it automatically. Closing:
+Creator Balances → Platinum month → *Close {month}*. A month can be closed from two days after it ends, which leaves time for late refunds; preparing a payout run also closes it automatically. Creators were already paid per credit when each unlock happened, so closing posts nothing. It records:
 
-- excludes any charge with refund activity;
-- posts one `platinum_{period}` entry per creator, exactly once;
-- records how much was allocated and how much stayed unallocated (subscribers who read nothing eligible).
+- recognised revenue and its net after VAT and fees;
+- refunded charges, which are excluded;
+- credits used and what they paid creators;
+- what the platform kept (net minus credit payments, which includes unused credits).
 
 ## Migrating existing data
 
@@ -106,7 +132,7 @@ Add `--apply` to post. Entry IDs are deterministic, so running it again never do
 - [ ] Deploy indexes and rules: GitHub → Actions → *Firebase release operations* → `deploy-firestore-indexes`, then `deploy-firestore-rules` (both need the `CONFIRM-ILEOTAKU-PRODUCTION` confirmation). Wait for the indexes to show *Enabled* in the Firebase console. Until then, the finance overview and the creator Payout tab can error.
 - [ ] Run `creator-ledger-dry-run` from the same workflow. Have the accountant review it against the Paystack reconciliation (`docs/finance-reconciliation.md`), then run `creator-ledger-apply`. (To also record old paid payouts, run the script locally with `--include-legacy-payouts`.)
 - [ ] Confirm the Paystack webhook URL is `https://<domain>/api/paystack/webhook`, with transfer events enabled.
-- [ ] Get a qualified reviewer to sign off on the economics above (gross vs. net of Paystack fees, VAT treatment) and the updated Creator Agreement.
+- [ ] Get a qualified reviewer to sign off on the economics above and the updated Creator Agreement. In particular, confirm the VAT position: `VAT_BPS` is 7.5%. If the business is VAT-exempt (for example as a small company under the Nigeria Tax Act 2025), set it to 0 so creators aren't short-changed.
 - [ ] Test in staging with Paystack test keys: prepare → reject; prepare → send; force a failed transfer and watch it return to the balance; run *Check status*.
 - [ ] Set `CREATOR_PAYOUTS_ENABLED=true` in production only after a separate, explicit approval.
 
@@ -114,6 +140,6 @@ Earnings accrue in the ledger whether or not payouts are switched on, so nothing
 
 ## Tests
 
-- `npm run test:creator-ledger`: maths, unlock/tip accrual, read receipts, the Platinum close, every payout path, adjustments, and the backfill planner. These run the real route and engine code against `scripts/fake-firestore.cjs`.
+- `npm run test:creator-ledger`: maths, net-of-VAT-and-fee shares, the 30-day hold, Platinum credits (rate, allowance, cap, complimentary access) and month close, every payout path, adjustments, and the backfill planner. These run the real route and engine code against `scripts/fake-firestore.cjs`.
 - `scripts/test-real-money-economy.cjs`: sticker sales pay creators real earnings, cosmetics need Purchased Coins, and streaks and referrals mint nothing. `scripts/test-coin-provenance.cjs` enforces that only Paystack settlement can credit a wallet.
 - `scripts/test-firestore-rules.cjs`: real emulator tests, including the ledger lockdown (CI job `firestore-rules`).

@@ -80,10 +80,13 @@ export async function POST(request: Request) {
         patch.platinumUntil = window.end.toISOString();
         description = `Platinum (${plan.label}) — paid with coins`;
         category = "platinum";
-        // Only the verified naira behind the coins funds the creator pool.
+        // Only the verified naira behind the coins (net of VAT and fees) funds creators.
         const costBasisKobo = ngnToKobo(walletAfter.costBasisSpentNGN);
         if (costBasisKobo > 0) {
-          recordPlatinumRevenueInTx(tx, db, { uid, source: "coins", sourceRef: transactionRef.id, window, amountKobo: costBasisKobo, tier: plan.tier });
+          recordPlatinumRevenueInTx(tx, db, {
+            uid, source: "coins", sourceRef: transactionRef.id, window, amountKobo: costBasisKobo,
+            netKobo: Math.min(costBasisKobo, ngnToKobo(walletAfter.netBasisSpentNGN)), tier: plan.tier,
+          });
         }
       } else if (item === "verification") {
         // Creator/Publisher badges are free and admin-granted (Part A), so a coin purchase can

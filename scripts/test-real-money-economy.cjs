@@ -51,11 +51,13 @@ const post = (uid, body) => new Request("https://test.local/api", { method: "POS
     "stickerPacks/official": { name: "ÍléOtaku Classics", price: 10, isOfficial: true, downloads: 0 },
   });
 
-  // A creator's sticker pack: 20 coins × ₦4.375 = ₦87.50 → 70% = 6125 kobo of real earnings.
+  // A creator's sticker pack: 20 coins × ₦4.375 = ₦87.50 paid, of which about ₦80.08 was kept after
+  // VAT and the fee (estimated for these older coins) → 70% = 5605 kobo, pending for 30 days.
   const sale = await h.store.POST(post("buyer", { item: "sticker_pack", packId: "artist-pack" }));
   assert.equal(sale.status, 200, await sale.clone().text());
   assert.equal(h.fake.get("users/buyer").paidCoins, 80);
-  assert.equal(h.fake.get("creatorBalances/artist").availableKobo, 6125);
+  assert.equal(h.fake.get("creatorBalances/artist").pendingKobo, 5605);
+  assert.equal(h.fake.get("creatorBalances/artist").availableKobo ?? 0, 0);
   const [entry] = h.fake.paths("creatorBalances/artist/ledgerEntries/").map((p) => h.fake.get(p));
   assert.equal(entry.type, "sticker_sale");
   assert.equal(h.fake.get("users/artist").coins, 0, "sellers earn money, never free coins");

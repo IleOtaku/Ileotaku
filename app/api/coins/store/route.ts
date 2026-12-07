@@ -110,7 +110,7 @@ export async function POST(request: Request) {
       }
       const transactionRef = userRef.collection("transactions").doc();
       const sellerUid = creatorRef && creatorSnap?.exists && earnsMoney(creatorSnap.data()) ? creatorRef.id : "";
-      const creatorEarningKobo = sellerUid ? shareOfKobo(ngnToKobo(walletAfter.costBasisSpentNGN), CREATOR_SHARE_BPS.stickerSale) : 0;
+      const creatorEarningKobo = sellerUid ? shareOfKobo(ngnToKobo(walletAfter.netBasisSpentNGN), CREATOR_SHARE_BPS.stickerSale) : 0;
       tx.create(transactionRef, {
         userId: caller.uid, type: "spend", amount: -cost, balanceAfter: nextBalance,
         description, category, ...coinSpendLedgerFields(walletAfter),

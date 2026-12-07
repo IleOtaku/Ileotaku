@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/server/firebaseAdmin";
 import { COIN_PACKS, PLATINUM_PLANS, WHITE_VERIFICATION_DAYS, WHITE_VERIFICATION_PRICE_NGN } from "@/lib/catalog";
 import { creditMixedCoins, coinWalletPatch, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 import { platinumWindow, recordPlatinumRevenueInTx } from "@/lib/server/platinumPool";
+import { estimatePaystackFeeKobo, netRevenueKobo, vatInKobo } from "@/lib/earningsConfig";
 
 interface PaystackVerifyResponse {
   data?: {
@@ -121,6 +122,16 @@ export async function settlePaystackReference(uid: string, reference: string): P
     throw new SettlementError(400, "Payment amount does not match product.");
   }
 
+  // What the platform keeps: the price minus VAT minus the Paystack fee WE paid. When Paystack
+  // passed its fee to the customer (requested_amount + fees), we paid none. When the response has
+  // no fee figure, assume the standard local-card fee.
+  const customerPaidFee = typeof verified.requested_amount === "number" && (verified.fees ?? 0) > 0;
+  const merchantFeeKobo = customerPaidFee ? 0
+    : Number.isSafeInteger(verified.fees) && (verified.fees as number) >= 0 ? (verified.fees as number)
+    : estimatePaystackFeeKobo(expectedKobo);
+  const vatKobo = vatInKobo(expectedKobo);
+  const netKobo = netRevenueKobo(expectedKobo, merchantFeeKobo);
+
   const db = adminDb();
   const chargeRef = db.collection("paystackCharges").doc(reference);
   const userRef = db.collection("users").doc(uid);
@@ -143,7 +154,7 @@ export async function settlePaystackReference(uid: string, reference: string): P
       paystackRef: reference, serverVerified: true, createdAt: now.toISOString(),
     };
     if (entitlement.kind === "coins") {
-      const credited = creditMixedCoins(walletProfile, entitlement.coins, entitlement.paidCoins, entitlement.paidCoins, entitlement.expectedNGN);
+      const credited = creditMixedCoins(walletProfile, entitlement.coins, entitlement.paidCoins, entitlement.paidCoins, entitlement.expectedNGN, netKobo / 100);
       balanceAfter = credited.total;
       tx.update(userRef, coinWalletPatch(credited));
       tx.set(walletControlRef, coinWalletControlPatch(credited), { merge: true });
@@ -153,13 +164,14 @@ export async function settlePaystackReference(uid: string, reference: string): P
       ledger.coinAccountingVersion = 2;
       ledger.pricedPaidCoinsCredited = entitlement.paidCoins;
       ledger.paidCoinCostBasisNGNCredited = entitlement.expectedNGN;
+      ledger.paidCoinNetBasisNGNCredited = netKobo / 100;
     } else if (entitlement.kind === "platinum") {
       const window = platinumWindow(profile, entitlement.months, now);
       tx.update(userRef, { isPlatinum: true, platinumTier: entitlement.tier, platinumUntil: window.end.toISOString() });
       // Recognise the fee across the months it pays for; this is what funds creators.
       recordPlatinumRevenueInTx(tx, db, {
         uid, source: "paystack", sourceRef: reference, window,
-        amountKobo: entitlement.expectedNGN * 100, tier: entitlement.tier,
+        amountKobo: entitlement.expectedNGN * 100, netKobo, tier: entitlement.tier,
       });
       ledger.category = "platinum";
       ledger.platinumWindowStart = window.start.toISOString();
@@ -174,6 +186,7 @@ export async function settlePaystackReference(uid: string, reference: string): P
     tx.set(userRef.collection("transactions").doc(), ledger);
     tx.create(chargeRef, {
       reference, uid, kind: entitlement.kind, amountNGN: entitlement.expectedNGN,
+      merchantFeeKobo, vatKobo, netKobo,
       settledAt: now.toISOString(), settledVia: "verified-paystack",
     });
     return { success: true as const };

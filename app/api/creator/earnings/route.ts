@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { MIN_PAYOUT_KOBO, isValidPeriod, periodKeyOf } from "@/lib/earningsConfig";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { CREATOR_BALANCES, LEDGER_ENTRIES, readBalance, readWorkEarnings } from "@/lib/server/creatorLedger";
+import { CREATOR_BALANCES, LEDGER_ENTRIES, matureCreatorEarnings, nextMaturity, readBalance, readWorkEarnings } from "@/lib/server/creatorLedger";
 import { bankHoldReason, payoutsEnabled } from "@/lib/server/payoutRuns";
-import { PLATINUM_READ_RECEIPTS } from "@/lib/server/platinumPool";
+import { EARNINGS_HOLD_DAYS } from "@/lib/earningsConfig";
 
 export const dynamic = "force-dynamic";
 
@@ -24,13 +24,16 @@ export async function GET(request: Request) {
 
     const db = adminDb();
     const balanceDoc = db.collection(CREATOR_BALANCES).doc(caller.uid);
-    const [balanceSnap, periodEntries, recentEntries, platinumReads, bankSnap] = await Promise.all([
+    // Release anything whose hold period has ended, so the balance shown is current.
+    await matureCreatorEarnings(db, { uid: caller.uid }).catch(() => 0);
+    const [balanceSnap, periodEntries, recentEntries, bankSnap, nextAvailableAt] = await Promise.all([
       balanceDoc.get(),
       balanceDoc.collection(LEDGER_ENTRIES).where("period", "==", period).get(),
       balanceDoc.collection(LEDGER_ENTRIES).orderBy("createdAt", "desc").limit(30).get(),
-      db.collection(PLATINUM_READ_RECEIPTS).where("creatorUid", "==", caller.uid).where("period", "==", period).count().get(),
       db.collection("users").doc(caller.uid).collection("payoutDetails").doc("bank").get(),
+      nextMaturity(db, caller.uid).catch(() => null),
     ]);
+    let platinumCredits = 0;
 
     const summary = { chapterUnlockKobo: 0, tipKobo: 0, stickerKobo: 0, platinumKobo: 0, adjustmentKobo: 0, totalKobo: 0 };
     periodEntries.forEach((d) => {
@@ -40,6 +43,10 @@ export async function GET(request: Request) {
       else if (e.type === "tip") summary.tipKobo += a;
       else if (e.type === "sticker_sale") summary.stickerKobo += a;
       else if (e.type === "platinum_pool") summary.platinumKobo += a;
+      else if (e.type === "platinum_credit") {
+        summary.platinumKobo += a;
+        platinumCredits += Number.isSafeInteger(e.refs?.credits) ? (e.refs.credits as number) : 0;
+      }
       else if (e.type === "adjustment" || e.type === "clawback") summary.adjustmentKobo += a;
       else return;
       summary.totalKobo += a;
@@ -51,7 +58,9 @@ export async function GET(request: Request) {
       balance: readBalance(caller.uid, balanceSnap.data()),
       workEarnedKobo: readWorkEarnings(balanceSnap.data()),
       summary,
-      platinumReads: platinumReads.data().count,
+      platinumCredits,
+      holdDays: EARNINGS_HOLD_DAYS,
+      nextAvailableAt,
       recentEntries: recentEntries.docs.map((d) => ({ id: d.id, ...d.data() })),
       minimumPayoutKobo: MIN_PAYOUT_KOBO,
       payoutHold: bankHoldReason(bankSnap.data()),

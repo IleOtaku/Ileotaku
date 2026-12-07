@@ -4,6 +4,7 @@ import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLed
 import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
 import { ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
 import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
+import { PLATINUM_CREDITS, creditRateKobo, creditsDocId, hasPaidPlatinumNow, isComplimentaryPlatinum, memberNetKoboInTx, readCredits } from "@/lib/server/platinumCredits";
 
 export const dynamic = "force-dynamic";
 
@@ -13,13 +14,18 @@ export const dynamic = "force-dynamic";
  * The creator's cash earning (CREATOR_SHARE_BPS.chapterUnlock of the verified NGN cost basis of
  * the Purchased Coins spent) is posted to the creator ledger inside this same transaction, so an
  * unlock and its earning can never exist without each other.
+ *
+ * `method: "credits"` spends the caller's Platinum credits instead of coins (lib/server/
+ * platinumCredits.ts): the creator is paid per credit from that member's own net Platinum fee.
+ * Founders and admins (complimentary Platinum) read everything free.
  */
 export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request);
-    const { workId, chapterId } = (await request.json().catch(() => ({}))) as {
-      workId?: string; chapterId?: string;
+    const { workId, chapterId, method } = (await request.json().catch(() => ({}))) as {
+      workId?: string; chapterId?: string; method?: string;
     };
+    const useCredits = method === "credits";
     if (typeof workId !== "string" || typeof chapterId !== "string" ||
       !/^[a-zA-Z0-9_-]{1,160}$/.test(workId) ||
       !/^[a-zA-Z0-9_-]{1,160}$/.test(chapterId)) {
@@ -32,9 +38,12 @@ export async function POST(request: Request) {
     const userRef = db.collection("users").doc(caller.uid);
     const walletControlRef = db.collection("coinWalletControls").doc(caller.uid);
 
+    const period = periodKeyOf(new Date());
+    const creditsRef = db.collection(PLATINUM_CREDITS).doc(creditsDocId(caller.uid, period));
+
     const result = await db.runTransaction(async (tx) => {
-      const [workSnap, chapterSnap, readerSnap, walletControlSnap] = await Promise.all([
-        tx.get(workRef), tx.get(chapterRef), tx.get(userRef), tx.get(walletControlRef),
+      const [workSnap, chapterSnap, readerSnap, walletControlSnap, creditsSnap] = await Promise.all([
+        tx.get(workRef), tx.get(chapterRef), tx.get(userRef), tx.get(walletControlRef), tx.get(creditsRef),
       ]);
       if (!workSnap.exists || workSnap.data()?.isHidden === true || !chapterSnap.exists ||
         chapterSnap.data()?.status === "draft") throw new HttpError(404, "Chapter not found.");
@@ -79,14 +88,59 @@ export async function POST(request: Request) {
         (work.pricingMode !== "fixed" && !canPrice) || work.pricingMode === "free" ||
         !validPaidPrice || work.authorId === caller.uid;
 
-      const until = typeof reader.platinumUntil === "string"
-        ? new Date(reader.platinumUntil).getTime() : 0;
-      const hasPlatinum = reader.isPlatinum === true &&
-        (reader.isFounder === true || reader.isAdmin === true ||
-          (Number.isFinite(until) && until > Date.now()));
-
-      if (isFree || hasPlatinum) {
+      // Complimentary (founder/admin) Platinum reads everything; paying members use credits.
+      if (isFree || isComplimentaryPlatinum(reader)) {
         return { success: true, free: true, balance, purchasedBalance: purchasedBalance };
+      }
+
+      if (useCredits) {
+        if (!hasPaidPlatinumNow(reader)) throw new HttpError(403, "Platinum credits need an active Platinum membership.");
+        const credits = readCredits(creditsSnap.exists ? creditsSnap.data() : undefined);
+        if (credits.used + price > credits.allowance) {
+          throw new HttpError(402, `Not enough Platinum credits this month (${credits.allowance - credits.used} left). Use coins, or wait for next month's credits.`);
+        }
+        const creatorUid = typeof work.authorId === "string" ? work.authorId : "";
+        const memberNet = await memberNetKoboInTx(tx, db, caller.uid, period);
+        const earning = creatorUid && creatorUid !== caller.uid && earnsMoney(author)
+          ? creditRateKobo(memberNet, credits.allowance) * price
+          : 0;
+        const at = new Date().toISOString();
+        const transactionRef = userRef.collection("transactions").doc();
+        const ledgerEntryId = `credit_${transactionRef.id}`;
+        tx.set(creditsRef, {
+          uid: caller.uid, period, allowance: credits.allowance,
+          used: credits.used + price, paidKobo: credits.paidKobo + earning, updatedAt: at,
+        }, { merge: true });
+        tx.create(userRef.collection("unlocked").doc(unlockId), {
+          unlockedVia: "platinum_credits", creditsSpent: price, mangaId: workId, chapterId,
+          unlockedAt: FieldValue.serverTimestamp(),
+        });
+        tx.create(transactionRef, {
+          userId: caller.uid, type: "spend", amount: 0, balanceAfter: balance,
+          description: `Unlocked a creator chapter with ${price} Platinum credit${price === 1 ? "" : "s"}`,
+          category: "chapter_unlock", relatedMangaId: workId, relatedChapterId: chapterId,
+          platinumCreditsSpent: price, period,
+          ...(creatorUid ? { creatorUid } : {}),
+          creatorEarningKobo: earning,
+          ...(earning > 0 ? { creatorLedgerEntryId: ledgerEntryId } : {}),
+          serverVerified: true, createdAt: at,
+        });
+        if (earning > 0) {
+          postEntryInTransaction(tx, db, {
+            uid: creatorUid,
+            entryId: ledgerEntryId,
+            type: "platinum_credit",
+            amountKobo: earning,
+            period,
+            description: `Platinum credits — ${typeof work.title === "string" ? work.title : "your series"}`,
+            refs: { workId, chapterId, credits: price },
+            createdAt: at,
+          });
+        }
+        return {
+          success: true, balance, purchasedBalance,
+          creditsUsed: price, creditsLeft: credits.allowance - credits.used - price, creditAllowance: credits.allowance,
+        };
       }
       if (!Number.isFinite(purchasedBalance) || purchasedBalance < price) {
         throw new HttpError(402, "Not enough coins to unlock this chapter.");
@@ -98,7 +152,7 @@ export async function POST(request: Request) {
       // Only coins with a verified Paystack cost basis create cash; legacy unpriced coins and
       // self-unlocks earn nothing.
       const creatorEarningKobo = creatorUid && creatorUid !== caller.uid && earnsMoney(author)
-        ? shareOfKobo(ngnToKobo(walletAfter.costBasisSpentNGN), CREATOR_SHARE_BPS.chapterUnlock)
+        ? shareOfKobo(ngnToKobo(walletAfter.netBasisSpentNGN), CREATOR_SHARE_BPS.chapterUnlock)
         : 0;
       const transactionRef = userRef.collection("transactions").doc();
       const ledgerEntryId = `unlock_${transactionRef.id}`;

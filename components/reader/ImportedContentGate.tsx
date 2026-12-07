@@ -1,5 +1,8 @@
 "use client";
 
+import { usePlatinumCredits, type PlatinumCredits } from "@/lib/platinumCredits";
+import { PLATINUM_MONTHLY_CREDITS } from "@/lib/earningsConfig";
+import PlatinumCreditUnlock from "./PlatinumCreditUnlock";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -65,6 +68,7 @@ export default function ImportedContentGate({
 }: ImportedContentGateProps) {
   const [state, setState] = useState<GateState>({ status: "checking" });
   const [balance, setBalance] = useState(getCoinBalances(userProfile).purchased);
+  const { credits, refresh: refreshCredits } = usePlatinumCredits(userProfile);
 
   useEffect(() => {
     setBalance(getCoinBalances(userProfile).purchased);
@@ -122,11 +126,13 @@ export default function ImportedContentGate({
       balance={balance}
       signedIn={!!userProfile?.uid}
       firstPageUrl={firstPageUrl}
-      onUnlock={async () => {
+      credits={credits}
+      onUnlock={async (method) => {
         if (!userProfile?.uid) return { success: false, message: "Sign in to unlock this chapter." };
-        const result = await unlockChapterWithCoins(userProfile.uid, mangaId, chapterId, state.config.coinPrice ?? 0);
+        const result = await unlockChapterWithCoins(userProfile.uid, mangaId, chapterId, state.config.coinPrice ?? 0, method);
         if (result.success) {
-          setBalance(result.balance ?? balance);
+          if (method === "credits") refreshCredits();
+          else setBalance(result.balance ?? balance);
           setState({ status: "open" });
         }
         return result;
@@ -145,6 +151,7 @@ function CoinGate({
   balance,
   signedIn,
   firstPageUrl,
+  credits,
   onUnlock,
   children,
 }: {
@@ -153,7 +160,8 @@ function CoinGate({
   coinPrice: number;
   balance: number;
   firstPageUrl?: string;
-  onUnlock: () => Promise<{ success: boolean; message?: string }>;
+  credits: PlatinumCredits | null;
+  onUnlock: (method: "coins" | "credits") => Promise<{ success: boolean; message?: string }>;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -162,11 +170,11 @@ function CoinGate({
   const [open, setOpen] = useState(true);
   const short = balance < coinPrice;
 
-  async function handleUnlock() {
+  async function handleUnlock(method: "coins" | "credits" = "coins") {
     setUnlocking(true);
     setFailure(null);
     try {
-      const result = await onUnlock();
+      const result = await onUnlock(method);
       if (!result.success) setFailure(result.message ?? "Couldn't unlock this chapter. Please try again.");
       else setOpen(false);
     } finally {
@@ -212,9 +220,12 @@ function CoinGate({
                 </p>
               )}
 
+              {signedIn && (
+                <PlatinumCreditUnlock price={coinPrice} credits={credits} busy={unlocking} onUnlock={() => void handleUnlock("credits")} />
+              )}
               {!signedIn ? (
                 <Link href={loginHref(pathname)} className="btn-primary w-full justify-center">Sign in to unlock</Link>
-              ) : short ? (
+              ) : short && credits && credits.left >= coinPrice ? null : short ? (
                 <div className="flex w-full flex-col items-center gap-2 rounded-xl border border-clay/40 bg-clay/10 p-3">
                   <p className="font-noto text-xs font-semibold text-clay2">
                     You need {coinPrice - balance} more coins for this chapter.
@@ -222,18 +233,20 @@ function CoinGate({
                   <Link href="/pricing#coins" className="btn-gold w-full justify-center text-sm">Get coins</Link>
                 </div>
               ) : (
-                <button type="button" onClick={handleUnlock} disabled={unlocking} className="btn-primary w-full">
+                <button type="button" onClick={() => void handleUnlock("coins")} disabled={unlocking} className={credits && credits.left >= coinPrice ? "btn-ghost w-full" : "btn-primary w-full"}>
                   {unlocking ? <Loader2 className="h-4 w-4 animate-spin" /> : `Unlock for ${coinPrice} 🪙`}
                 </button>
               )}
               {failure && <p role="alert" className="font-noto text-xs text-clay2">{failure}</p>}
 
-              <Link
-                href="/pricing"
-                className="flex items-center gap-1.5 font-noto text-xs font-semibold text-plat2 hover:underline"
-              >
-                <Sparkles className="h-3 w-3" /> Or go Platinum 💎
-              </Link>
+              {!credits && (
+                <Link
+                  href="/pricing"
+                  className="flex items-center gap-1.5 font-noto text-xs font-semibold text-plat2 hover:underline"
+                >
+                  <Sparkles className="h-3 w-3" /> Or go Platinum: {PLATINUM_MONTHLY_CREDITS} chapter credits a month 💎
+                </Link>
+              )}
             </div>
           </motion.div>
         )}

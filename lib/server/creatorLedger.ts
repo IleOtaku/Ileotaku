@@ -6,12 +6,15 @@
  *
  * Every earning is posted at the moment it happens, inside the same Firestore transaction as the
  * reader's coin spend, so an unlock can never exist without its creator earning (or vice versa).
- * Payout runs reserve money from `availableKobo`, and the balance always satisfies
- *   Σ ledgerEntries.amountKobo == availableKobo + reservedKobo
+ * Earnings land in `pendingKobo` and only become payable (`availableKobo`) EARNINGS_HOLD_DAYS later
+ * (matureCreatorEarnings), so a refund or card dispute is caught before money leaves. Payout runs
+ * reserve money from `availableKobo`, and the balance always satisfies
+ *   Σ ledgerEntries.amountKobo == availableKobo + reservedKobo + pendingKobo
  * Clients may read their own balance and entries (firestore.rules); only the Admin SDK writes.
  */
 import { FieldValue, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
-import { balanceDeltas, assertKobo, type LedgerEntryType } from "./ledgerMath";
+import { EARNINGS_HOLD_MS } from "@/lib/earningsConfig";
+import { balanceDeltas, assertKobo, maturityDeltas, EARNING_TYPES, type LedgerEntryType } from "./ledgerMath";
 
 export const CREATOR_BALANCES = "creatorBalances";
 export const LEDGER_ENTRIES = "ledgerEntries";
@@ -29,12 +32,17 @@ export interface LedgerEntryInput {
   refs?: Record<string, string | number | boolean | null>;
   actorUid?: string;
   createdAt?: string;
+  /** Earnings are held for EARNINGS_HOLD_DAYS by default; pass false only for money that was
+   * already payable (e.g. migrating balances). Non-earning entries are never held. */
+  held?: boolean;
 }
 
 export interface CreatorBalance {
   uid: string;
   availableKobo: number;
   reservedKobo: number;
+  /** Earned but still inside the hold period. */
+  pendingKobo: number;
   lifetimeEarnedKobo: number;
   lifetimePaidOutKobo: number;
   updatedAt?: string;
@@ -69,15 +77,22 @@ export function readBalance(uid: string, data: Record<string, unknown> | undefin
     uid,
     availableKobo: n(data?.availableKobo),
     reservedKobo: n(data?.reservedKobo),
+    pendingKobo: n(data?.pendingKobo),
     lifetimeEarnedKobo: n(data?.lifetimeEarnedKobo),
     lifetimePaidOutKobo: n(data?.lifetimePaidOutKobo),
     ...(typeof data?.updatedAt === "string" ? { updatedAt: data.updatedAt } : {}),
   };
 }
 
+function isHeld(input: LedgerEntryInput): boolean {
+  return EARNING_TYPES.includes(input.type) && input.held !== false;
+}
+
 function entryDocument(input: LedgerEntryInput, now: string) {
   assertKobo(input.amountKobo);
+  const createdAt = input.createdAt ?? now;
   return {
+    ...(isHeld(input) ? { pending: true, maturesAt: new Date(Date.parse(createdAt) + EARNINGS_HOLD_MS).toISOString() } : {}),
     uid: input.uid,
     type: input.type,
     amountKobo: input.amountKobo,
@@ -90,7 +105,7 @@ function entryDocument(input: LedgerEntryInput, now: string) {
 }
 
 /** Earning types that belong to one work, so each work card can show what it has earned. */
-const WORK_ATTRIBUTED_TYPES = new Set<LedgerEntryType>(["chapter_unlock", "tip", "clawback"]);
+const WORK_ATTRIBUTED_TYPES = new Set<LedgerEntryType>(["chapter_unlock", "platinum_credit", "tip", "clawback"]);
 
 function workEarnedPatch(input: LedgerEntryInput) {
   const workId = input.refs?.workId;
@@ -110,12 +125,13 @@ export function readWorkEarnings(data: Record<string, unknown> | undefined): Rec
 }
 
 function balancePatch(uid: string, input: LedgerEntryInput, now: string) {
-  const d = balanceDeltas(input.type, input.amountKobo);
+  const d = balanceDeltas(input.type, input.amountKobo, isHeld(input));
   return {
     ...workEarnedPatch(input),
     uid,
     availableKobo: FieldValue.increment(d.availableKobo),
     reservedKobo: FieldValue.increment(d.reservedKobo),
+    pendingKobo: FieldValue.increment(d.pendingKobo),
     lifetimeEarnedKobo: FieldValue.increment(d.lifetimeEarnedKobo),
     lifetimePaidOutKobo: FieldValue.increment(d.lifetimePaidOutKobo),
     updatedAt: now,
@@ -162,4 +178,60 @@ export function reservationPatch(amountKobo: number, direction: "reserve" | "rel
     reservedKobo: FieldValue.increment(sign * amountKobo),
     updatedAt: new Date().toISOString(),
   };
+}
+
+/**
+ * Moves every earning whose hold period has ended from pending to available. Pass `uid` to settle
+ * one creator (their earnings page), or omit it to settle everyone (before a payout run). Each
+ * creator is updated in one transaction that re-checks every entry, so running this twice, or two
+ * copies at once, can never move the same money twice. Returns the total matured, in kobo.
+ */
+export async function matureCreatorEarnings(db: Firestore, options: { uid?: string; nowMs?: number; limit?: number } = {}): Promise<number> {
+  const nowIso = new Date(options.nowMs ?? Date.now()).toISOString();
+  const base = options.uid
+    ? balanceRef(db, options.uid).collection(LEDGER_ENTRIES)
+    : db.collectionGroup(LEDGER_ENTRIES);
+  const due = await base.where("pending", "==", true).where("maturesAt", "<=", nowIso).limit(options.limit ?? 2000).get();
+  const byUid = new Map<string, DocumentReference[]>();
+  due.forEach((doc) => {
+    const uid = doc.ref.parent.parent?.id;
+    if (!uid) return;
+    byUid.set(uid, [...(byUid.get(uid) ?? []), doc.ref]);
+  });
+  let total = 0;
+  for (const [uid, refs] of byUid) {
+    // Firestore transactions are limited to 500 writes: settle in chunks.
+    for (let i = 0; i < refs.length; i += 400) {
+      const chunk = refs.slice(i, i + 400);
+      total += await db.runTransaction(async (tx) => {
+        const snaps = await Promise.all(chunk.map((ref) => tx.get(ref)));
+        let sum = 0;
+        for (const snap of snaps) {
+          const e = snap.data();
+          if (!e || e.pending !== true || typeof e.maturesAt !== "string" || e.maturesAt > nowIso) continue;
+          const amount = Number.isSafeInteger(e.amountKobo) && e.amountKobo > 0 ? (e.amountKobo as number) : 0;
+          tx.update(snap.ref, { pending: false, maturedAt: nowIso });
+          sum += amount;
+        }
+        if (sum > 0) {
+          const d = maturityDeltas(sum);
+          tx.set(balanceRef(db, uid), {
+            availableKobo: FieldValue.increment(d.availableKobo),
+            pendingKobo: FieldValue.increment(d.pendingKobo),
+            updatedAt: nowIso,
+          }, { merge: true });
+        }
+        return sum;
+      });
+    }
+  }
+  return total;
+}
+
+/** When the creator's next pending earning becomes payable, or null if nothing is pending. */
+export async function nextMaturity(db: Firestore, uid: string): Promise<string | null> {
+  const snap = await balanceRef(db, uid).collection(LEDGER_ENTRIES)
+    .where("pending", "==", true).orderBy("maturesAt", "asc").limit(1).get();
+  const at = snap.docs[0]?.data().maturesAt;
+  return typeof at === "string" ? at : null;
 }

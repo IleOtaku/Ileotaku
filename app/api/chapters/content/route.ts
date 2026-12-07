@@ -20,12 +20,11 @@ function canCharge(author: FirebaseFirestore.DocumentData | undefined): boolean 
   return !!author && (author.isFounder === true || author.isAdmin === true ||
     (author.isVerified === true && ["creator", "publisher"].includes(author.verifiedType)));
 }
-function eligiblePlatinum(profile: FirebaseFirestore.DocumentData | undefined): boolean {
-  if (!profile) return false;
-  if (profile.isFounder || profile.isAdmin) return true;
-  const expiry = typeof profile.platinumUntil === "string"
-    ? new Date(profile.platinumUntil).getTime() : 0;
-  return profile.isPlatinum === true && expiry > Date.now();
+/** Founder/admin Platinum is complimentary and unlimited. Paying members unlock chapters with
+ * their monthly Platinum credits (app/api/chapters/unlock), which writes the same unlock record a
+ * coin unlock does, so they're covered by the `unlocked` check below. */
+function complimentaryAccess(profile: FirebaseFirestore.DocumentData | undefined): boolean {
+  return !!profile && (profile.isFounder === true || profile.isAdmin === true);
 }
 function chapterIsFree(
   work: FirebaseFirestore.DocumentData,
@@ -109,7 +108,7 @@ export async function GET(request: Request) {
         db.collection("users").doc(uid).collection("unlocked").doc(chapterId).get(),
         db.collection("users").doc(uid).collection("unlocked").doc(`creator:${workId}:${chapterId}`).get(),
       ]);
-      if (uid !== authorId && reader.isAdmin !== true && !eligiblePlatinum(reader) &&
+      if (uid !== authorId && !complimentaryAccess(reader) &&
         !unlocked.some(s => s.exists)) throw new HttpError(402, "Unlock this chapter to continue.");
     }
     if (uid) {

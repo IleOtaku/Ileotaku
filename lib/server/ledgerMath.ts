@@ -12,8 +12,10 @@ export type LedgerEntryType =
   | "tip"
   /** + creator share of a Purchased-Coin sticker-pack sale. */
   | "sticker_sale"
-  /** + creator share of the closed monthly user-centric Platinum pool. */
+  /** + creator share of the closed monthly user-centric Platinum pool (before Platinum credits). */
   | "platinum_pool"
+  /** + creator pay for Platinum credits a member spent on one of their chapters. */
+  | "platinum_credit"
   /** ± two-person-approved manual correction. */
   | "adjustment"
   /** − money removed from earnings (e.g. confirmed fraud/refund), never below zero by itself. */
@@ -26,11 +28,13 @@ export type LedgerEntryType =
    * (migration script), or a transfer Paystack confirmed AFTER it had been returned to balance. */
   | "payout_direct";
 
-export const EARNING_TYPES: readonly LedgerEntryType[] = ["chapter_unlock", "tip", "sticker_sale", "platinum_pool"];
+export const EARNING_TYPES: readonly LedgerEntryType[] = ["chapter_unlock", "tip", "sticker_sale", "platinum_pool", "platinum_credit"];
 
 export interface BalanceDeltas {
   availableKobo: number;
   reservedKobo: number;
+  /** Earnings still inside the hold period (EARNINGS_HOLD_DAYS); not payable yet. */
+  pendingKobo: number;
   lifetimeEarnedKobo: number;
   lifetimePaidOutKobo: number;
 }
@@ -56,20 +60,24 @@ export function shareOfKobo(baseKobo: number, bps: number): number {
 
 /**
  * How one ledger entry moves the balance document. Invariant (tested):
- *   Σ entry.amountKobo  ==  availableKobo + reservedKobo
- * Reservations move money between available and reserved without an entry; a `payout` entry is
- * written when reserved money is actually handed to Paystack.
+ *   Σ entry.amountKobo  ==  availableKobo + reservedKobo + pendingKobo
+ * Earnings posted with `held` land in pendingKobo and move to availableKobo when they mature
+ * (maturityDeltas); reservations move money between available and reserved without an entry; a
+ * `payout` entry is written when reserved money is actually handed to Paystack.
  */
-export function balanceDeltas(type: LedgerEntryType, amountKobo: number): BalanceDeltas {
+export function balanceDeltas(type: LedgerEntryType, amountKobo: number, held = false): BalanceDeltas {
   assertKobo(amountKobo);
-  const zero: BalanceDeltas = { availableKobo: 0, reservedKobo: 0, lifetimeEarnedKobo: 0, lifetimePaidOutKobo: 0 };
+  const zero: BalanceDeltas = { availableKobo: 0, reservedKobo: 0, pendingKobo: 0, lifetimeEarnedKobo: 0, lifetimePaidOutKobo: 0 };
   switch (type) {
     case "chapter_unlock":
     case "tip":
     case "sticker_sale":
     case "platinum_pool":
+    case "platinum_credit":
       if (amountKobo <= 0) throw new Error("EARNING_MUST_BE_POSITIVE");
-      return { ...zero, availableKobo: amountKobo, lifetimeEarnedKobo: amountKobo };
+      return held
+        ? { ...zero, pendingKobo: amountKobo, lifetimeEarnedKobo: amountKobo }
+        : { ...zero, availableKobo: amountKobo, lifetimeEarnedKobo: amountKobo };
     case "adjustment":
       if (amountKobo === 0) throw new Error("ADJUSTMENT_MUST_BE_NONZERO");
       return { ...zero, availableKobo: amountKobo, lifetimeEarnedKobo: amountKobo };
@@ -88,6 +96,21 @@ export function balanceDeltas(type: LedgerEntryType, amountKobo: number): Balanc
     default:
       throw new Error("UNKNOWN_LEDGER_TYPE");
   }
+}
+
+/** Matured earnings move from pending to available; the ledger total is unchanged. */
+export function maturityDeltas(amountKobo: number): Pick<BalanceDeltas, "availableKobo" | "pendingKobo"> {
+  assertKobo(amountKobo);
+  if (amountKobo <= 0) throw new Error("MATURITY_MUST_BE_POSITIVE");
+  return { availableKobo: amountKobo, pendingKobo: -amountKobo };
+}
+
+/** Creator pay per Platinum credit: the member's creator pool for the month divided evenly across
+ * their monthly credits, rounded down, so all of them together can never exceed the pool. */
+export function perCreditKobo(memberNetKobo: number, shareBps: number, monthlyCredits: number): number {
+  assertKobo(memberNetKobo, "net");
+  if (!Number.isInteger(monthlyCredits) || monthlyCredits <= 0) throw new Error("INVALID_CREDITS");
+  return Math.floor(shareOfKobo(Math.max(0, memberNetKobo), shareBps) / monthlyCredits);
 }
 
 /**

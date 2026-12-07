@@ -118,7 +118,8 @@ export interface LockConfig {
 /**
  * The single source of truth for whether one chapter of one manga is locked, and why. Checked in
  * this exact order (each one short-circuits the rest):
- *   1. A Platinum member never sees a lock, anywhere.
+ *   1. Founders and admins (complimentary Platinum) never see a lock. Paying Platinum members do,
+ *      and can unlock with their monthly Platinum credits (unlockChapter with method "credits").
  *   2. Creator-uploaded and African-original content ("creator"/"african" sources) is priced
  *      per-chapter by its own author (Sprint 9f's Add Chapter flow) rather than by engagement
  *      tier — `creatorChapterCoinPrice` is that chapter's own coinPrice field, 0 for a free one.
@@ -134,11 +135,10 @@ export async function getLockConfig(
   userProfile: Pick<UserProfile, "isPlatinum"> | null | undefined,
   creatorChapterCoinPrice?: number
 ): Promise<LockConfig> {
-  // Expired Platinum must not bypass the UI lock while server access denies
-  // the same chapter. Founder/admin access is permanent.
+  // Founder/admin Platinum is complimentary and unlimited. Paying Platinum members see the lock
+  // like everyone else, with the option to unlock using their monthly Platinum credits.
   const premium = userProfile as (Pick<UserProfile, "isPlatinum"> & Partial<Pick<UserProfile, "platinumUntil" | "isFounder" | "isAdmin">>) | null | undefined;
-  const until = premium?.platinumUntil ? new Date(premium.platinumUntil).getTime() : 0;
-  if (premium?.isFounder || premium?.isAdmin || (premium?.isPlatinum && until > Date.now()))
+  if (premium?.isFounder || premium?.isAdmin)
     return { locked: false, reason: "platinum" };
   if (source === "creator" || source === "african") {
     // Chapter prices are NOT authoritative: author verification can be revoked
@@ -158,6 +158,10 @@ export async function getLockConfig(
 export interface UnlockResult {
   success: boolean;
   message?: string;
+  /** Platinum credits: spent on this unlock, and what's left this month. */
+  creditsUsed?: number;
+  creditsLeft?: number;
+  creditAllowance?: number;
   balance?: number;
   purchasedBalance?: number;
   paidCoins?: number;
@@ -171,7 +175,8 @@ export async function unlockChapterWithCoins(
   uid: string,
   mangaId: string,
   chapterId: string,
-  _coinPrice: number
+  _coinPrice: number,
+  method: "coins" | "credits" = "coins"
 ): Promise<UnlockResult> {
   const rawChapterId = chapterId.startsWith(`creator:${mangaId}:`)
     ? chapterId.slice(`creator:${mangaId}:`.length) : chapterId;
@@ -184,7 +189,7 @@ export async function unlockChapterWithCoins(
     const response = await fetch("/api/chapters/unlock", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ workId: mangaId, chapterId: rawChapterId }),
+      body: JSON.stringify({ workId: mangaId, chapterId: rawChapterId, method }),
     });
     const result = await response.json() as UnlockResult;
     if (!response.ok || !result.success) return {

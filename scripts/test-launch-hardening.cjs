@@ -19,7 +19,7 @@ assert.ok(screen.includes('document.visibilityState === "visible") markDMRead'),
 assert.ok(rules.includes("request.resource.data.seenBy[request.resource.data.seenBy.size() - 1].uid == request.auth.uid"), "Cannot forge others' read receipts.");
 assert.ok(backend.includes("launchWaitlist") && backend.includes("tx.create(subscriber"), "Waitlist must persist.");
 assert.ok(form.includes('fetch("/api/waitlist"') && !form.includes("setTimeout(resolve, 500)"));
-assert.ok(tips.includes("shareOfKobo(ngnToKobo(senderWallet.costBasisSpentNGN), CREATOR_SHARE_BPS.tip)"), "Tip route must apply the published split only to the verified value of Purchased Coins actually spent.");
+assert.ok(tips.includes("shareOfKobo(ngnToKobo(senderWallet.netBasisSpentNGN), CREATOR_SHARE_BPS.tip)"), "Tip route must apply the published split only to the verified net value (after VAT and fees) of Purchased Coins actually spent.");
 for (const [label, value] of [["chapterUnlock", "7000"], ["tip", "8500"], ["platinum", "6000"], ["adRevenue", "0"]]) {
   assert.ok(earnings.includes(label + ": " + value), label + " mismatch.");
 }
