@@ -64,6 +64,7 @@ jobs:
           node scripts/test-paystack-webhook-behavior.cjs
           node scripts/test-creator-ledger.cjs
           node scripts/test-creator-monetization.cjs
+          node scripts/test-platinum-perks.cjs
           node scripts/test-creator-ledger-backfill.cjs
           node scripts/test-rating-rollup.cjs
           node scripts/test-auth-redirect.cjs

@@ -1,5 +1,8 @@
 "use client";
 
+import { getDownloadedProse } from "@/lib/offlineReader";
+import ProseDownloadButton from "./ProseDownloadButton";
+import EarlyAccessGate from "./EarlyAccessGate";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -156,7 +159,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   // the reader has actually reached the end of it.
   const [pendingCompletion, setPendingCompletion] = useState<{ chapterId: string; title: string; chapterCount: number; authorId?: string } | null>(null);
 
-  const [gate, setGate] = useState<{ status: "checking" | "open" | "locked"; config?: LockConfig }>({
+  const [gate, setGate] = useState<{ status: "checking" | "open" | "locked" | "early"; config?: LockConfig }>({
     status: "checking",
   });
   const [balance, setBalance] = useState(0);
@@ -270,8 +273,12 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
     let cancelled = false;
     setGate({ status: "checking" });
     (async () => {
-      const config = await getLockConfig(workId, currentChapter.chapterNumber - 1, "creator", profile, currentChapter.coinPrice);
+      const config = await getLockConfig(workId, currentChapter.chapterNumber - 1, "creator", profile, currentChapter.coinPrice, currentChapter.earlyAccessUntil);
       if (cancelled) return;
+      if (config.reason === "early") {
+        setGate({ status: "early", config });
+        return;
+      }
       if (!config.locked) {
         setGate({ status: "open" });
         return;
@@ -302,6 +309,12 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
     setBodyLoading(true);
     (async () => {
       try {
+        // Downloaded for offline reading (Platinum): read it from this device.
+        const local = await getDownloadedProse(currentChapter.id);
+        if (local !== null) {
+          if (active) setChapterBody(local);
+          return;
+        }
         const token = await user?.getIdToken();
         const response = await fetch(
           `/api/chapters/content?workId=${encodeURIComponent(workId)}&chapterId=${encodeURIComponent(currentChapter.id)}`,
@@ -582,6 +595,18 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
         >
           {prefs.theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
         </button>
+        {currentChapter && chapterBody && gate.status === "open" && (
+          <ProseDownloadButton
+            workId={workId}
+            chapterId={currentChapter.id}
+            text={chapterBody}
+            meta={{
+              mangaTitle: series?.title ?? "",
+              coverURL: series?.coverImage ?? "",
+              chapterLabel: currentChapter.title?.trim() || `Chapter ${currentChapter.chapterNumber}`,
+            }}
+          />
+        )}
         <button
           type="button"
           onClick={() => setSettingsOpen((o) => !o)}
@@ -684,6 +709,8 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
                   Checking chapter access...
                 </p>
               </div>
+            ) : gate.status === "early" ? (
+              <EarlyAccessGate chapterLabel={currentChapter?.title?.trim() || `Chapter ${currentChapter?.chapterNumber ?? ""}`} until={gate.config?.earlyAccessUntil ?? 0} />
             ) : gate.status === "locked" ? (
               <div
                 className="mx-auto flex max-w-sm flex-col items-center gap-4 rounded-2xl border p-6 text-center"

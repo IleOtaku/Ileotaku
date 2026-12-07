@@ -16,6 +16,7 @@ import { auth, db } from "./firebase";
 import { getUserProfile } from "./firestore";
 import { getPublishedSeries } from "./publishedSeries";
 import { effectiveCreatorChapterPrice } from "./chapterPricing";
+import { earlyAccessUntilMs, inEarlyAccess, platinumActiveNow } from "./earlyAccess";
 import type { UserProfile } from "@/types";
 
 const MANGA_STATS = "mangaStats";
@@ -106,13 +107,15 @@ export async function getEngagementTier(mangaId: string): Promise<EngagementTier
   return stats.engagementTier;
 }
 
-export type LockReason = "free" | "platinum" | "creator" | "coins";
+export type LockReason = "free" | "platinum" | "creator" | "coins" | "early";
 
 export interface LockConfig {
   locked: boolean;
   reason: LockReason;
   /** Set when `reason === "coins"`: the creator's price for this chapter. */
   coinPrice?: number;
+  /** Set when `reason === "early"`: when the chapter opens to everyone (ms). */
+  earlyAccessUntil?: number;
 }
 
 /**
@@ -133,7 +136,9 @@ export async function getLockConfig(
   chapterIndex: number,
   source: string | undefined,
   userProfile: Pick<UserProfile, "isPlatinum"> | null | undefined,
-  creatorChapterCoinPrice?: number
+  creatorChapterCoinPrice?: number,
+  /** The chapter's earlyAccessUntil (lib/earlyAccess.ts). */
+  earlyAccessUntil?: unknown,
 ): Promise<LockConfig> {
   // Founder/admin Platinum is complimentary and unlimited. Paying Platinum members see the lock
   // like everyone else, with the option to unlock using their monthly Platinum credits.
@@ -143,10 +148,15 @@ export async function getLockConfig(
   if (source === "creator" || source === "african") {
     // Chapter prices are NOT authoritative: author verification can be revoked
     // after a chapter is published. Always check the live user document.
-    if (chapterIndex < 5) return { locked: false, reason: "creator" };
+    if (chapterIndex < 5 && !inEarlyAccess({ earlyAccessUntil })) return { locked: false, reason: "creator" };
     const series = await getPublishedSeries(mangaId);
     if (!series || series.isClassic || !series.authorId) return { locked: false, reason: "creator" };
+    // Platinum early access comes before the price: non-members wait, whatever it costs.
+    const viewer = userProfile as (UserProfile & { uid?: string }) | null | undefined;
+    if (inEarlyAccess({ earlyAccessUntil }) && !platinumActiveNow(viewer) && viewer?.uid !== series.authorId)
+      return { locked: true, reason: "early", earlyAccessUntil: earlyAccessUntilMs(earlyAccessUntil) };
     const author = await getUserProfile(series.authorId);
+    if (chapterIndex < 5) return { locked: false, reason: "creator" };
     const price = effectiveCreatorChapterPrice(chapterIndex + 1, creatorChapterCoinPrice ?? 0, author);
     return price > 0 ? { locked: true, reason: "coins", coinPrice: price } : { locked: false, reason: "creator" };
   }

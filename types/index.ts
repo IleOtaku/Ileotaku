@@ -554,6 +554,9 @@ export interface PublishedChapter {
    * (which explicitly opts in via `includeDrafts: true`) so it can be edited or re-published. */
   status: "published" | "draft";
   publishedAt: string;
+  /** Platinum early access (lib/earlyAccess.ts): a Firestore Timestamp on the doc, an ISO string
+   * in the chapter index. Members read it now; everyone else after this moment. */
+  earlyAccessUntil?: string | { seconds: number; toMillis?: () => number } | null;
   /** Prose-only: the chapter's full text. */
   content?: string;
   /** Prose-only: word count of `content`, computed at write time. */
@@ -579,6 +582,7 @@ export interface ChapterDraft {
   content?: string;
   wordCount?: number;
   estimatedReadTime?: number;
+  earlyAccess?: boolean;
 }
 
 /** A creator-to-creator series handoff, pending the recipient's decision — see
@@ -1709,6 +1713,8 @@ export interface DownloadedChapterMeta {
   /** Approximate total size in bytes of every stored page blob. */
   sizeBytes: number;
   downloadedAt: string;
+  /** "prose" for a text chapter (stored whole, pageCount 0); absent for image pages. */
+  kind?: "pages" | "prose";
 }
 
 /* ---------------------------- Reports ---------------------------- */

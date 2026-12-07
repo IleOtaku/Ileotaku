@@ -1,5 +1,6 @@
 "use client";
 
+import EarlyAccessToggle from "./EarlyAccessToggle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
@@ -66,6 +67,7 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [coinPrice, setCoinPrice] = useState(0);
+  const [earlyAccess, setEarlyAccess] = useState(false);
   const [pages, setPages] = useState<PageItem[]>([]);
   const [existingDraft, setExistingDraft] = useState<ChapterDraft | null>(null);
   const [existingChapter, setExistingChapter] = useState<PublishedChapter | null>(null);
@@ -116,6 +118,7 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
         setTitle(source?.title ?? "");
         setContent(source?.content ?? "");
         setCoinPrice(source?.coinPrice ?? 0);
+        setEarlyAccess((source as { earlyAccess?: boolean } | undefined)?.earlyAccess === true);
         setPages((source?.images ?? []).map((url, i) => ({ id: "stored-" + i, url, name: "Page " + (i + 1) })));
         setDirty(false);
         if (recoveryKey && selected.format?.toLowerCase() === "prose") {
@@ -254,7 +257,7 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
     setBusy(publish ? "publishing" : "saving");
     try {
       const images = isProse ? [] : await persistImages();
-      const data = { chapterNumber, title: title.trim(), coinPrice: effectivePrice, ...(isProse ? { content } : { images }) };
+      const data = { chapterNumber, title: title.trim(), coinPrice: effectivePrice, ...(earlyAccess ? { earlyAccess: true } : {}), ...(isProse ? { content } : { images }) };
       if (existingChapter) {
         await updateChapter(workId, existingChapter.id, {
           title: data.title, chapterNumber, coinPrice: effectivePrice,
@@ -416,6 +419,7 @@ export default function ChapterWorkspace({ workId }: { workId: string }) {
               <label htmlFor="chapter-price" className="mb-2 block font-syne text-xs text-muted">Unlock price</label>
               <div className="flex items-center gap-3"><input id="chapter-price" type="number" min={0} max={MAX_CREATOR_CHAPTER_PRICE} step={1} disabled={!chaptersPriceable} value={chaptersPriceable ? coinPrice : 0} onChange={e => { setCoinPrice(Number(e.target.value)); setDirty(true); }} className="input-base w-24" /><span className="text-xs text-muted">coins · 0 = free</span></div>
               <p className="mt-3 font-noto text-xs leading-relaxed text-muted">{!canPriceChapters(profile) ? "Chapter prices open once monetisation is on. See the checklist at the top of your Creator Studio." : chapterNumber <= FREE_CREATOR_CHAPTERS ? "Your first five chapters are always free for everyone." : "Set any price from 0 to 15 coins. Readers will see the price before unlocking."}</p>
+              {!existingChapter && <div className="mt-4"><EarlyAccessToggle checked={earlyAccess} onChange={(v) => { setEarlyAccess(v); setDirty(true); }} /></div>}
             </section>
             <section className="rounded-2xl border border-bg4 bg-bg2 p-5">
               <div className="mb-3 flex items-center gap-2"><Sparkles className="h-4 w-4 text-gold" /><h3 className="font-syne text-sm font-semibold">At a glance</h3></div>

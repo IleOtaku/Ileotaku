@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Coins } from "lucide-react";
+import { Coins, Rocket } from "lucide-react";
+import { inEarlyAccess } from "@/lib/earlyAccess";
 import { useAuth } from "@/hooks/useAuth";
 import type { MangaChapterSummary } from "@/lib/manga-api";
 
@@ -29,7 +30,11 @@ export default function ChapterList({ mangaId, chapters }: ChapterListProps) {
             className="flex items-center justify-between gap-3 rounded-xl border border-bg4 bg-bg2 px-4 py-3 transition-colors hover:border-clay"
           >
             <span className="flex items-center gap-2 font-noto text-sm text-text">
-              {locked && (
+              {inEarlyAccess(chapter) ? (
+                <span className="flex items-center gap-1 rounded-full bg-plat/15 px-2 py-0.5 text-[11px] font-semibold text-plat">
+                  <Rocket className="h-3 w-3" /> Platinum early
+                </span>
+              ) : locked && (
                 <span className="flex items-center gap-1 rounded-full bg-gold/15 px-2 py-0.5 text-[11px] font-semibold text-gold2">
                   <Coins className="h-3 w-3" /> {chapter.coinPrice}
                 </span>

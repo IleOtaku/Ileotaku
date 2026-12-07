@@ -13,6 +13,10 @@ function pageKey(chapterId: string, pageIndex: number): string {
   return `ileotaku-chapter-${chapterId}::${pageIndex}`;
 }
 
+function textKey(chapterId: string): string {
+  return `ileotaku-chapter-${chapterId}::text`;
+}
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") {
@@ -93,7 +97,7 @@ export async function downloadChapter(
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-
+    void enableOfflineFallback();
   } catch (error) {
     await logError(error, { operation: "offlineReader.downloadChapter", chapterId });
     // Roll back any partial pages so a failed download doesn't masquerade as a complete one.
@@ -104,13 +108,68 @@ export async function downloadChapter(
   }
 }
 
+/** Prose chapters: the whole text, stored the same way so the Downloads list, storage total and
+ * delete paths treat both kinds alike. `pageCount` is 0 and `kind` is "prose". */
+export async function downloadProseChapter(
+  workId: string,
+  chapterId: string,
+  text: string,
+  meta: DownloadChapterMeta & { workUrl?: string },
+): Promise<void> {
+  const db = await openDb();
+  try {
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const record: DownloadedChapterMeta = {
+      chapterId, mangaId: workId, mangaTitle: meta.mangaTitle, coverURL: meta.coverURL,
+      chapterLabel: meta.chapterLabel, pageCount: 0, sizeBytes: blob.size,
+      downloadedAt: new Date().toISOString(), kind: "prose",
+    };
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([PAGES_STORE, CHAPTERS_STORE], "readwrite");
+      tx.objectStore(PAGES_STORE).put(text, textKey(chapterId));
+      tx.objectStore(CHAPTERS_STORE).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    void enableOfflineFallback();
+  } finally {
+    db.close();
+  }
+}
+
+/** The downloaded text of a prose chapter, or null if it isn't downloaded. */
+export async function getDownloadedProse(chapterId: string): Promise<string | null> {
+  const db = await openDb();
+  try {
+    const text = await promisifyRequest(db.transaction(PAGES_STORE, "readonly").objectStore(PAGES_STORE).get(textKey(chapterId)));
+    return typeof text === "string" ? text : null;
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+}
+
+/** Offline reading works even with no connection at all: registering the worker lets it serve
+ * /offline.html (which reads these downloads straight from IndexedDB) when a page can't load. */
+export async function enableOfflineFallback(): Promise<void> {
+  try {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    const existing = await navigator.serviceWorker.getRegistration("/");
+    if (!existing) await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    else await existing.update().catch(() => undefined);
+  } catch {
+    // Downloads still work in the app; only the no-connection fallback page is unavailable.
+  }
+}
+
 /** Returns blob: URLs for every downloaded page of a chapter, in page order. Caller is
  * responsible for revoking them (URL.revokeObjectURL) once no longer needed. */
 export async function getDownloadedChapter(chapterId: string): Promise<string[]> {
   const db = await openDb();
   try {
     const meta = await promisifyRequest(db.transaction(CHAPTERS_STORE, "readonly").objectStore(CHAPTERS_STORE).get(chapterId));
-    if (!meta) return [];
+    if (!meta || (meta as DownloadedChapterMeta).kind === "prose") return [];
     const pageCount = (meta as DownloadedChapterMeta).pageCount;
     const tx = db.transaction(PAGES_STORE, "readonly");
     const store = tx.objectStore(PAGES_STORE);
@@ -149,6 +208,7 @@ export async function deleteDownloadedChapter(chapterId: string): Promise<void> 
       const tx = db.transaction([PAGES_STORE, CHAPTERS_STORE], "readwrite");
       const pagesStore = tx.objectStore(PAGES_STORE);
       for (let i = 0; i < pageCount; i++) pagesStore.delete(pageKey(chapterId, i));
+      pagesStore.delete(textKey(chapterId));
       tx.objectStore(CHAPTERS_STORE).delete(chapterId);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);

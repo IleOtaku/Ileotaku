@@ -1,11 +1,24 @@
-/** Browser notifications only. PWA installation and response caching are retired.
- * Keep this URL so existing push subscriptions survive the transition. */
-self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
+/** Push notifications, plus one offline fallback: when a page can't load with no connection, show
+ * /offline.html, which reads the chapters a Platinum member downloaded straight from IndexedDB.
+ * App responses are not cached (that PWA layer is retired). Keep this URL so existing push
+ * subscriptions survive. */
+const OFFLINE_CACHE = "ileotaku-offline-v1";
+const OFFLINE_URL = "/offline.html";
+self.addEventListener("install", event => event.waitUntil(
+  caches.open(OFFLINE_CACHE).then(cache => cache.add(new Request(OFFLINE_URL, { cache: "reload" }))).catch(() => {}).then(() => self.skipWaiting()),
+));
 self.addEventListener("activate", event => {
   event.waitUntil(Promise.all([
     caches.keys().then(names => Promise.all(names.filter(name => /^ileotaku-(shell|static|dynamic|covers|chapters)-/.test(name)).map(name => caches.delete(name)))),
     self.clients.claim(),
   ]));
+});
+
+self.addEventListener("fetch", (event) => {
+  if (event.request.mode !== "navigate") return;
+  event.respondWith(
+    fetch(event.request).catch(() => caches.match(OFFLINE_URL, { cacheName: OFFLINE_CACHE }).then(res => res || Response.error())),
+  );
 });
 
 // ---------------------------- Push notifications ----------------------------

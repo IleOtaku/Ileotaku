@@ -4,6 +4,7 @@ import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLed
 import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
 import { profileWithMonetization } from "@/lib/server/monetization";
 import { chapterPrice } from "@/lib/chapterPricing";
+import { inEarlyAccess, platinumActiveNow } from "@/lib/earlyAccess";
 import { ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
 import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
 import { PLATINUM_CREDITS, creditRateKobo, creditsDocId, hasPaidPlatinumNow, isComplimentaryPlatinum, memberNetKoboInTx, readCredits } from "@/lib/server/platinumCredits";
@@ -81,6 +82,10 @@ export async function POST(request: Request) {
       const author = authorSnap?.exists
         ? await profileWithMonetization(db, String(work.authorId), authorSnap.data(), tx)
         : null;
+      // Early-access chapters are for Platinum members until the window ends; nobody else can buy in.
+      if (inEarlyAccess(chapter) && work.authorId !== caller.uid && !platinumActiveNow(reader)) {
+        throw new HttpError(403, "This chapter is in Platinum early access. It opens for everyone soon.");
+      }
       const price = chapterPrice(work, chapter, author);
       const isFree = price === 0 || work.authorId === caller.uid;
 

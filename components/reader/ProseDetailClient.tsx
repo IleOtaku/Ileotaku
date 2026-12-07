@@ -1,9 +1,10 @@
 "use client";
 
+import { inEarlyAccess } from "@/lib/earlyAccess";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { notFound, useRouter } from "next/navigation";
-import { BookOpen, Lock, Sparkles, Star } from "lucide-react";
+import { BookOpen, Lock, Rocket, Sparkles, Star } from "lucide-react";
 import AddToLibraryButton from "@/components/manga/AddToLibraryButton";
 import PublishedWorkCard from "@/components/creator/PublishedWorkCard";
 import LiveStatsStrip from "@/components/manga/LiveStatsStrip";
@@ -76,7 +77,11 @@ function ChapterRow({ workId, chapter, canCharge }: { workId: string; chapter: P
           {new Date(chapter.publishedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
         </p>
       </div>
-      {locked ? (
+      {inEarlyAccess(chapter) ? (
+        <span className="flex shrink-0 items-center gap-1 rounded-full bg-plat/15 px-2.5 py-1 font-noto text-xs font-semibold text-plat">
+          <Rocket className="h-3 w-3" /> Platinum early
+        </span>
+      ) : locked ? (
         <span className="flex shrink-0 items-center gap-1 rounded-full bg-clay/15 px-2.5 py-1 font-noto text-xs font-semibold text-clay2">
           <Lock className="h-3 w-3" /> {chapter.coinPrice} 🪙
         </span>
