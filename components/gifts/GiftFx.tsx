@@ -119,17 +119,19 @@ function FullScreenGift({ item }: { item: GiftFxItem }) {
       <div className="absolute inset-0" style={{ background: `radial-gradient(circle at 50% 45%, ${c2}55 0%, ${c1}66 35%, rgba(0,0,0,0.82) 75%)` }} />
       {!reduce && (
         <motion.div
-          className="absolute left-1/2 top-[45%] h-[160vmax] w-[160vmax] -translate-x-1/2 -translate-y-1/2 opacity-40"
+          className="absolute left-1/2 top-[45%] h-[160vmax] w-[160vmax] opacity-40"
+          initial={{ x: "-50%", y: "-50%", rotate: 0 }}
           style={{ background: `repeating-conic-gradient(from 0deg, ${c2}66 0deg 8deg, transparent 8deg 22deg)` }}
-          animate={{ rotate: 360 }}
+          animate={{ x: "-50%", y: "-50%", rotate: 360 }}
           transition={{ duration: 14, ease: "linear", repeat: Infinity }}
         />
       )}
       {legend && !reduce && (
         <motion.div className="absolute inset-0 bg-white" initial={{ opacity: 0 }} animate={{ opacity: [0, 0.55, 0, 0.35, 0] }} transition={{ duration: 1.1, times: [0, 0.1, 0.3, 0.4, 1] }} />
       )}
+      <div className="absolute inset-x-0 top-[45%] flex h-0 items-center justify-center">
       <motion.div
-        className="absolute left-1/2 top-[45%] -translate-x-1/2 -translate-y-1/2"
+        className="relative"
         animate={legend && !reduce ? { x: [0, -8, 8, -6, 6, 0] } : undefined}
         transition={{ duration: 0.6, delay: 0.35 }}
       >
@@ -154,6 +156,7 @@ function FullScreenGift({ item }: { item: GiftFxItem }) {
           </motion.span>
         ))}
       </motion.div>
+      </div>
       {rain.map((r) => (
         <motion.span
           key={r.i}

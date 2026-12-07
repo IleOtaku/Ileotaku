@@ -147,7 +147,7 @@ export default function GiftSheet({ open, onClose, recipient, context, onSent }:
               value={note}
               onChange={(e) => setNote(e.target.value.slice(0, GIFT_NOTE_MAX))}
               placeholder="Add a note (optional)"
-              className="input-field"
+              className="input-base w-full"
               maxLength={GIFT_NOTE_MAX}
             />
             {context.type !== "dm" && (
