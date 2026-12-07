@@ -56,6 +56,10 @@ import MentionText, { extractFirstUrl } from "@/components/ui/MentionText";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { isBirthdayToday } from "@/lib/birthday";
 import AttachmentTray from "./AttachmentTray";
+import GiftSheet from "@/components/gifts/GiftSheet";
+import GiftCommentCard from "@/components/gifts/GiftCommentCard";
+import { playGift } from "@/components/gifts/GiftFx";
+import { useCreatorCanEarn } from "@/hooks/useCreatorCanEarn";
 import ViewControlledMedia from "./ViewControlledMedia";
 import MessageTicks from "./MessageTicks";
 import DMSettingsPanel from "./DMSettingsPanel";
@@ -241,6 +245,24 @@ export default function MessagesClient() {
   // (an on-demand, additive-only cache) rather than a new denormalize-and-propagate write path.
   const [otherParticipantProfiles, setOtherParticipantProfiles] = useState<Map<string, UserProfile>>(new Map());
   const [messages, setMessages] = useState<DMMessage[]>([]);
+  const [giftOpen, setGiftOpen] = useState(false);
+  const giftConvo = conversations.find((c) => c.id === selectedId);
+  const otherCanEarn = useCreatorCanEarn(giftConvo && giftConvo.type !== "group" ? giftConvo.participants.find((id) => id !== user?.uid) : undefined);
+  // Gifts that land while the chat is open play their animation (ones already there don't).
+  const seenGifts = useRef<{ convo: string | null; ids: Set<string> | null }>({ convo: null, ids: null });
+  useEffect(() => {
+    const seen = seenGifts.current;
+    const gifts = messages.filter((m) => m.gift);
+    if (seen.convo !== selectedId || !seen.ids) {
+      seenGifts.current = { convo: selectedId, ids: new Set(gifts.map((m) => m.id)) };
+      return;
+    }
+    for (const m of gifts) {
+      if (seen.ids.has(m.id)) continue;
+      seen.ids.add(m.id);
+      if (m.senderId !== user?.uid && m.gift) playGift(m.gift, "They", undefined, `dm-${m.id}`);
+    }
+  }, [messages, selectedId, user?.uid]);
   // DM Feature Overhaul (Part C/D): per-session cache of every sender's bubble style/color
   // preferences, so the message list can render each sender's OWN look (a group chat naturally
   // ends up with every member's bubbles styled differently) without a per-message profile fetch.
@@ -2694,6 +2716,25 @@ export default function MessagesClient() {
                       );
                     }
 
+                    if (m.gift) {
+                      return (
+                        <div
+                          key={m.id}
+                          id={`message-${m.id}`}
+                          className={`flex items-end gap-2 ${pos.first ? "mt-2.5" : "mt-[3px]"} ${isOwn ? "justify-end" : "justify-start"}`}
+                        >
+                          {isGroupThread && !isOwn && <Avatar uid={m.senderId} photoURL={senderPhoto} displayName={senderName} size={32} />}
+                          <div className="w-[min(78%,320px)]">
+                            {isGroupThread && !isOwn && <p className="mb-0.5 font-syne text-[11px] text-gold2">{senderName}</p>}
+                            <GiftCommentCard gift={m.gift} />
+                            <p className={`mt-0.5 font-noto text-[10px] text-muted ${isOwn ? "text-right" : ""}`}>
+                              {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    }
+
                     // Beta feedback: "Group view-once: delete per viewer, not for everyone." Once
                     // THIS viewer has left the chat having opened it, they're in viewSettings.hiddenFor
                     // — the message itself is still very much alive for anyone else who hasn't opened
@@ -3293,6 +3334,7 @@ export default function MessagesClient() {
                   onSharePost={() => setSharePickerMode("post")}
                   onGif={() => setGifPickerOpen(true)}
                   onSticker={() => setStickerPickerOpen(true)}
+                  onGift={!isGroupThread && otherUid && otherCanEarn ? () => setGiftOpen(true) : undefined}
                 />
                 <input ref={photoVideoInputRef} type="file" accept="image/*,video/*" multiple onChange={handlePhotoVideoPicked} className="hidden" />
                 <input ref={anyFileInputRef} type="file" onChange={handleAnyFilePicked} className="hidden" />
@@ -3392,6 +3434,14 @@ export default function MessagesClient() {
           <InAppCamera open={cameraOpen} onClose={() => setCameraOpen(false)} onCapture={handleCameraCapture} />
           <GifPicker open={gifPickerOpen} onClose={() => setGifPickerOpen(false)} onSelect={handleGifSelected} />
           <StickerPicker open={stickerPickerOpen} onClose={() => setStickerPickerOpen(false)} onSelect={handleStickerSelected} />
+          {selected && !isGroupThread && otherUid && (
+            <GiftSheet
+              open={giftOpen}
+              onClose={() => setGiftOpen(false)}
+              recipient={{ uid: otherUid, name: otherName, photoURL: selected.participantPhotos?.[otherUid] }}
+              context={{ type: "dm", conversationId: selected.id }}
+            />
+          )}
           {user && (
             <ForwardMessageModal
               open={!!forwardingMessage}

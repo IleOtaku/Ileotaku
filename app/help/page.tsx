@@ -26,15 +26,19 @@ const FAQS = [
   },
   {
     q: "How do creator earnings and payouts work?",
-    a: "Once monetisation is on, you earn from chapter unlocks, tips and Platinum readers. Each earning is held for 30 days, then paid monthly to your verified Nigerian bank account once you have ₦1,000 or more. Track everything in Creator Studio → Payout.",
+    a: "Once monetisation is on, you earn from chapter unlocks, gifts, tips and Platinum readers. Each earning is held for 30 days, then paid monthly to your verified Nigerian bank account once you have ₦1,000 or more. Track everything in Creator Studio → Payout.",
   },
   {
-    q: "When can I start charging for chapters or receiving tips?",
+    q: "When can I start charging for chapters or receiving gifts and tips?",
     a: "Publishing is free for everyone, and your work is free to read until monetisation is on. You can turn it on in Creator Studio once you have an approved creator badge (free, apply in Settings), an account at least 30 days old, 100 followers, and 100 different people who have read, watched or finished your work.",
   },
   {
+    q: "How do gifts work?",
+    a: "Tap the gold gift button on a post, in the comments, on a creator's profile or work page, or in a chat. Gifts run from 500 coins (a Kola Nut) to 250,000 coins (the Oba's Throne), each with its own animation that everyone watching sees. Small gifts can be sent as combos (×5, ×10, ×99), you can add a note, and you can send as a secret admirer. Only creators with monetisation on can receive gifts. They keep 80% of the gift's value after VAT and payment fees. Every gift you send raises your gifter level, which shows beside your name.",
+  },
+  {
     q: "How do I buy coins?",
-    a: "Go to Pricing and choose a coin package under Buy Coins. Coins are used to unlock chapters, tip creators, boost feed posts, and buy stickers and profile styles. Bigger packs cost less per coin.",
+    a: "Go to Pricing and choose a coin package under Buy Coins. Coins are used to unlock chapters, send gifts and tips to creators, boost feed posts, and buy profile styles. Bigger packs cost less per coin, and the gifting packs (2,500 to 250,000 coins) are sized for the big gifts.",
   },
   {
     q: "I forgot my password / can't log in — what do I do?",

@@ -17,6 +17,7 @@ import IncomingCallListener from "@/components/messages/IncomingCallListener";
 import GroupCallHost from "@/components/messages/GroupCallHost";
 import GlobalDMListener from "@/components/messages/GlobalDMListener";
 import GiftPopup from "@/components/layout/GiftPopup";
+import GiftFxLayer from "@/components/gifts/GiftFx";
 import ShakeReporter from "@/components/feedback/ShakeReporter";
 import { FeedAudioProvider } from "@/lib/audioContext";
 import "./globals.css";
@@ -115,6 +116,7 @@ export default function RootLayout({
               <GlobalDMListener />
               <GroupCallHost />
               <GiftPopup />
+              <GiftFxLayer />
               <ShakeReporter />
               <GlobalSpotifyPlayer />
             </FeedAudioProvider>

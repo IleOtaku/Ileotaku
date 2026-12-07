@@ -54,6 +54,7 @@ export const LINE_STATUS_STYLE: Record<PayoutLineStatus, { label: string; classN
 export const ENTRY_LABEL: Record<CreatorLedgerEntry["type"], string> = {
   chapter_unlock: "Chapter unlock",
   tip: "Tip",
+  gift: "Gift",
   sticker_sale: "Sticker pack sale",
   platinum_pool: "Platinum reads (before credits)",
   platinum_credit: "Platinum credits",
@@ -134,7 +135,7 @@ export function decideAdjustment(user: User, id: string, approve: boolean, note?
 export interface MyEarnings {
   period: string;
   balance: CreatorBalanceDoc;
-  summary: { chapterUnlockKobo: number; tipKobo: number; stickerKobo: number; platinumKobo: number; adjustmentKobo: number; totalKobo: number };
+  summary: { chapterUnlockKobo: number; tipKobo: number; giftKobo?: number; stickerKobo: number; platinumKobo: number; adjustmentKobo: number; totalKobo: number };
   /** Platinum credits members spent on this creator's chapters in the period. */
   platinumCredits: number;
   /** Days earnings wait before they can be paid out. */

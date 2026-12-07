@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, File, Film, Image as ImageIcon, Send, Smile, Sticker } from "lucide-react";
+import { Camera, File, Film, Gift, Image as ImageIcon, Send, Smile, Sticker } from "lucide-react";
 
 export interface AttachmentTrayProps {
   open: boolean;
@@ -12,6 +12,8 @@ export interface AttachmentTrayProps {
   onSharePost: () => void;
   onGif: () => void;
   onSticker: () => void;
+  /** Present only when the other person can receive gifts (a monetised creator). */
+  onGift?: () => void;
 }
 
 const ITEMS = [
@@ -22,6 +24,7 @@ const ITEMS = [
   { key: "sharePost", label: "Share Post", icon: Send, color: "bg-gold2" },
   { key: "gif", label: "GIF", icon: Smile, color: "bg-pink-500" },
   { key: "sticker", label: "Sticker", icon: Sticker, color: "bg-indigo-500" },
+  { key: "gift", label: "Gift", icon: Gift, color: "bg-gradient-to-br from-amber-500 to-yellow-300" },
 ] as const;
 
 /** DM Feature Overhaul (Part A): the paperclip button's attachment tray — a grid of every
@@ -38,10 +41,11 @@ export default function AttachmentTray({
   onSharePost,
   onGif,
   onSticker,
+  onGift,
 }: AttachmentTrayProps) {
   if (!open) return null;
 
-  const handlers: Record<(typeof ITEMS)[number]["key"], () => void> = {
+  const handlers: Record<(typeof ITEMS)[number]["key"], (() => void) | undefined> = {
     camera: onCamera,
     photoVideo: onPhotoVideo,
     file: onFile,
@@ -49,18 +53,19 @@ export default function AttachmentTray({
     sharePost: onSharePost,
     gif: onGif,
     sticker: onSticker,
+    gift: onGift,
   };
 
   return (
     <>
       <div className="fixed inset-0 z-10" onClick={onClose} />
       <div className="relative z-20 grid grid-cols-4 gap-3 border-t border-bg4 bg-bg2 p-4">
-        {ITEMS.map(({ key, label, icon: Icon, color }) => (
+        {ITEMS.filter(({ key }) => handlers[key]).map(({ key, label, icon: Icon, color }) => (
           <button
             key={key}
             type="button"
             onClick={() => {
-              handlers[key]();
+              handlers[key]?.();
               onClose();
             }}
             className="flex flex-col items-center gap-1.5"

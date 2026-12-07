@@ -172,6 +172,20 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
       earlyAccessUntil: Timestamp.fromMillis(Date.now() + 30 * 86400000),
     }));
 
+    // Gifts: only the server writes a gift (after spending the coins). Clients can't forge a gift
+    // comment or DM, bolt a gift onto their comment, inflate a post's gift total, or touch stats.
+    const forgedGift = { id: "throne", name: "Oba's Throne", emoji: "👑", coins: 250000, quantity: 1, tier: "mythic", toUid: "creator", gifterLevel: 8 };
+    await assertSucceeds(setDoc(doc(reader,"creatorFeed","poll-security","comments","plain"), { uid: "reader", text: "nice", likes: [], createdAt: "2026-12-07" }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","poll-security","comments","forged-gift"), { uid: "reader", text: "x", gift: forgedGift, likes: [], createdAt: "2026-12-07" }));
+    await assertFails(updateDoc(doc(reader,"creatorFeed","poll-security","comments","plain"), { gift: forgedGift }));
+    await assertFails(setDoc(doc(reader,"conversations","private","messages","forged-gift"), { senderId: "reader", text: "x", gift: forgedGift, createdAt: "2026-12-07" }));
+    await assertSucceeds(setDoc(doc(reader,"conversations","private","messages","plain"), { senderId: "reader", text: "hi", createdAt: "2026-12-07" }));
+    await assertFails(updateDoc(doc(creator,"creatorFeed","poll-security"), { giftCoins: 999999 }));
+    await assertFails(updateDoc(doc(creator,"creatorFeed","poll-security"), { tipCount: 999999 }));
+    await assertFails(setDoc(doc(creator,"giftStats","creator"), { receivedCoins: 1e9 }));
+    await assertFails(setDoc(doc(reader,"giftStats","creator","supporters","reader"), { coins: 1e9 }));
+    await assertSucceeds(getDoc(doc(anon,"giftStats","creator")));
+
     // Anonymous chapter readers may increment daily analytics exactly once per write,
     // but cannot reset or forge the counter/date.
     await assertSucceeds(setDoc(doc(anon,"analytics","work","daily","2026-11-04"), {

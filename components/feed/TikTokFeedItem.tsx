@@ -9,7 +9,7 @@ import {
   Bookmark,
   Check,
   ChevronsDown,
-  Coins,
+  Gift,
   Download,
   EyeOff,
   Heart,
@@ -48,7 +48,8 @@ import FeedCommentSheet from "./FeedCommentSheet";
 import FeedShareSheet from "./FeedShareSheet";
 import PollCard from "./PollCard";
 import ReportButton from "@/components/social/ReportButton";
-import TipModal from "@/components/monetisation/TipModal";
+import GiftSheet from "@/components/gifts/GiftSheet";
+import { useLiveGifts } from "@/components/gifts/useLiveGifts";
 import { Avatar } from "@/components/ui/Avatar";
 import { PlatinumBadge } from "@/components/ui/Badges";
 import { BirthdayBadge } from "@/components/ui/BirthdayBadge";
@@ -154,8 +155,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [boostOpen, setBoostOpen] = useState(false);
-  const [tipOpen, setTipOpen] = useState(false);
-  const [tipCount, setTipCount] = useState(() => sessionState.get(post.id)?.tipCount ?? post.tipCount ?? 0);
+  const [giftOpen, setGiftOpen] = useState(false);
+  const [tipCount, setTipCount] = useState(() => sessionState.get(post.id)?.tipCount ?? post.giftCoins ?? 0);
   useEffect(() => { remember(post.id, { likes, tipCount }); }, [post.id, likes, tipCount]);
   const [likeBurst, setLikeBurst] = useState<{ x: number; y: number; key: number } | null>(null);
   const [inView, setInView] = useState(false);
@@ -203,6 +204,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const liked = !!user && likes.includes(user.uid);
   const isOwnPost = user?.uid === post.uid;
   const authorCanEarn = useCreatorCanEarn(post.uid);
+  useLiveGifts(post.id, inView && feedActive, user?.uid);
   const isVideo = post.mediaType === "video" && !!post.videoUrl;
   const isImage = !isVideo && (post.attachments?.length ?? 0) > 0;
   const isPoll = post.type === "poll" && !!post.options;
@@ -890,8 +892,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         </button>
 
         {!isOwnPost && authorCanEarn && (
-          <button type="button" onClick={() => setTipOpen(true)} disabled={!user} aria-label="Tip the creator" className={railButton}>
-            <Coins className="h-7 w-7" />
+          <button type="button" onClick={() => setGiftOpen(true)} disabled={!user} aria-label="Send a gift" className={railButton}>
+            <Gift className="h-7 w-7 text-gold drop-shadow" />
             {tipCount > 0 && <span className={railCount}>{formatCount(tipCount)}</span>}
           </button>
         )}
@@ -1020,15 +1022,14 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
       )}
       {/* Presses inside these sheets must not reach the slide (pause, press-and-hold, swipe). */}
       <div className="contents" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
-      <FeedCommentSheet postId={post.id} postAuthorUid={post.uid} open={commentsOpen} onClose={() => setCommentsOpen(false)} />
+      <FeedCommentSheet postId={post.id} postAuthorUid={post.uid} postAuthorName={post.displayName} postAuthorPhotoURL={post.photoURL} open={commentsOpen} onClose={() => setCommentsOpen(false)} />
       <FeedShareSheet post={post} open={shareOpen} onClose={() => setShareOpen(false)} />
-      <TipModal
-        open={tipOpen}
-        onClose={() => setTipOpen(false)}
-        creatorId={post.uid}
-        creatorName={post.displayName}
-        postId={post.id}
-        onTipped={(coins) => setTipCount((c) => c + coins)}
+      <GiftSheet
+        open={giftOpen}
+        onClose={() => setGiftOpen(false)}
+        recipient={{ uid: post.uid, name: post.displayName, photoURL: post.photoURL }}
+        context={{ type: "post", postId: post.id }}
+        onSent={(g) => setTipCount((c) => c + g.coins * g.quantity)}
       />
       <BoostModal open={boostOpen} onClose={() => setBoostOpen(false)} postId={post.id} onBoosted={() => {}} />
       </div>

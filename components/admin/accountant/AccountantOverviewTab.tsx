@@ -12,7 +12,7 @@ interface FinanceOverview {
   periods: { thisMonth: string; lastMonth: string };
   cash: { thisMonth: Cash; lastMonth: Cash };
   refunds: { thisMonthKobo: number; lastMonthKobo: number };
-  accruedThisMonth: { chapterUnlockKobo: number; tipKobo: number; stickerKobo: number; platinumKobo: number; adjustmentKobo: number; paidOutKobo: number; returnedKobo: number; creatorEarnedKobo: number };
+  accruedThisMonth: { chapterUnlockKobo: number; tipKobo: number; giftKobo?: number; stickerKobo: number; platinumKobo: number; adjustmentKobo: number; paidOutKobo: number; returnedKobo: number; creatorEarnedKobo: number };
   recognisedThisMonth: { coinSpendKobo: number; platinumKobo: number; otherKobo: number; totalKobo: number };
   platformMarginThisMonthKobo: number;
   owed: { availableKobo: number; reservedKobo: number; pendingKobo?: number; creatorsOwed: number; creatorsPayable: number; belowMinimumKobo: number };
@@ -73,7 +73,7 @@ export default function AccountantOverviewTab() {
   const last = cash.lastMonth.totalKobo;
   const change = last === 0 ? (cash.thisMonth.totalKobo > 0 ? 100 : 0) : Math.round(((cash.thisMonth.totalKobo - last) / last) * 100);
   const up = change >= 0;
-  const max = Math.max(cash.thisMonth.coinsKobo, cash.thisMonth.platinumKobo, cash.thisMonth.otherKobo, a.chapterUnlockKobo, a.tipKobo, a.platinumKobo, 1);
+  const max = Math.max(cash.thisMonth.coinsKobo, cash.thisMonth.platinumKobo, cash.thisMonth.otherKobo, a.chapterUnlockKobo, a.tipKobo, a.giftKobo ?? 0, a.platinumKobo, 1);
 
   return (
     <div className="flex flex-col gap-6">
@@ -116,6 +116,7 @@ export default function AccountantOverviewTab() {
           <Bar label="Other purchases" kobo={cash.thisMonth.otherKobo} max={max} color="bg-muted2" note="cash, e.g. verification" />
           <Bar label="Creator share — chapter unlocks" kobo={a.chapterUnlockKobo} max={max} color="bg-green2" />
           <Bar label="Creator share — tips" kobo={a.tipKobo} max={max} color="bg-green2" />
+          <Bar label="Creator share — gifts" kobo={a.giftKobo ?? 0} max={max} color="bg-gold2" />
           <Bar label="Creator share — sticker sales" kobo={a.stickerKobo} max={max} color="bg-green2" />
           <Bar label="Creator share — Platinum" kobo={a.platinumKobo} max={max} color="bg-plat" note="posted when a month closes" />
         </div>

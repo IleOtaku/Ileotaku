@@ -14,6 +14,7 @@ const pct = (share: number) => `${Math.round(share * 100)}%`;
 const REVENUE_SPLIT = [
   { source: "Chapter coin unlocks", creator: pct(CREATOR_SPLITS.coinUnlocks), platform: pct(1 - CREATOR_SPLITS.coinUnlocks) },
   { source: "Reader tips", creator: pct(CREATOR_SPLITS.tips), platform: pct(1 - CREATOR_SPLITS.tips) },
+  { source: "Gifts (feed comments, profile, DMs, work pages)", creator: pct(CREATOR_SPLITS.gifts), platform: pct(1 - CREATOR_SPLITS.gifts) },
   { source: "Platinum credits spent on your chapters (from each subscriber's own fee)", creator: `Up to ${pct(CREATOR_SPLITS.platinum)}`, platform: `${pct(1 - CREATOR_SPLITS.platinum)} or more` },
   { source: "Platinum members' animation episode watches (from their unused credits)", creator: `${ANIMATION_EPISODE_CREDITS} credits' worth per episode`, platform: "The rest" },
   ...(STICKERS_FREE
@@ -119,7 +120,7 @@ export default function CreatorAgreementPage() {
           <p>
             Anyone can publish on ÍléOtaku for free. Earning money is a programme you qualify for.
             Until monetisation is on for your account, everything you publish is free to read, you
-            can&rsquo;t receive tips, and your episodes don&rsquo;t earn from Platinum. You can turn it on
+            can&rsquo;t receive tips or gifts, and your episodes don&rsquo;t earn from Platinum. You can turn it on
             in Creator Studio once you have all of these:
           </p>
           <ul className="list-disc space-y-1.5 pl-5">
@@ -132,7 +133,7 @@ export default function CreatorAgreementPage() {
           <p>
             We may also turn monetisation on for founding creators and publishers we sign directly.
             We may pause it for fraud, fake engagement, or breaking these terms or our content rules.
-            When monetisation is paused, your work becomes free to read and tips close. Money you
+            When monetisation is paused, your work becomes free to read and tips and gifts close. Money you
             already earned stays yours and is paid as normal, unless it came from the fraud itself.
           </p>
         </Section>

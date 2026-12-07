@@ -108,7 +108,7 @@ function entryDocument(input: LedgerEntryInput, now: string) {
 }
 
 /** Earning types that belong to one work, so each work card can show what it has earned. */
-const WORK_ATTRIBUTED_TYPES = new Set<LedgerEntryType>(["chapter_unlock", "platinum_credit", "tip", "clawback"]);
+const WORK_ATTRIBUTED_TYPES = new Set<LedgerEntryType>(["chapter_unlock", "platinum_credit", "tip", "gift", "clawback"]);
 
 function workEarnedPatch(input: LedgerEntryInput) {
   const workId = input.refs?.workId;
