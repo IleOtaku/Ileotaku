@@ -18,7 +18,9 @@ const TYPES = [
   { id: "", label: "All" },
   { id: "creator", label: "Originals" },
   { id: "open_license", label: "Open films" },
-  { id: "official_external", label: "Official free anime" },
+  { id: "anime", label: "Anime" },
+  { id: "donghua", label: "Donghua" },
+  { id: "african", label: "Made in Africa" },
 ] as const;
 
 /** Browse / My List: a filterable poster grid. */
@@ -51,7 +53,7 @@ export default function ScreenBrowseClient({ mode = "browse" }: { mode?: "browse
     let list = mode === "list" ? series.filter((s) => library.list[s.id]) : series;
     if (term) list = list.filter((s) => [s.title, s.creatorName, s.synopsis, ...(s.genres ?? [])].join(" ").toLowerCase().includes(term));
     if (genre) list = list.filter((s) => s.genres?.includes(genre));
-    if (type) list = list.filter((s) => s.source === type);
+    if (type) list = list.filter((s) => s.source === type || s.kind === type);
     const sorted = [...list];
     if (sort === "added") sorted.sort((a, b) => (library.list[b.id] ?? 0) - (library.list[a.id] ?? 0));
     else if (sort === "new") sorted.sort((a, b) => (Date.parse(b.latestEpisodeAt || b.createdAt) || 0) - (Date.parse(a.latestEpisodeAt || a.createdAt) || 0));

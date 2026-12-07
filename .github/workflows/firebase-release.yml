@@ -15,6 +15,9 @@ on:
           - open-comic-dry-run
           - open-animation-dry-run
           - official-anime-dry-run
+          - official-anime-discover
+          - remove-imported-animation-dry-run
+          - remove-imported-animation
           - import-open-comic
           - import-open-animation
           - import-official-anime
@@ -77,7 +80,7 @@ jobs:
             echo "::error::Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT"
             exit 1
           fi
-          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "import-official-anime" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "deploy-firestore-indexes" || "$OPERATION" == "creator-ledger-apply" || "$OPERATION" == "retire-phantom-coins-apply" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
+          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "import-official-anime" || "$OPERATION" == "remove-imported-animation" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "deploy-firestore-indexes" || "$OPERATION" == "creator-ledger-apply" || "$OPERATION" == "retire-phantom-coins-apply" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
             if [[ "$CONFIRMATION" != "CONFIRM-ILEOTAKU-PRODUCTION" ]]; then
               echo "::error::Write operations require explicit production confirmation."
               exit 1
@@ -93,6 +96,8 @@ jobs:
           node --check scripts/import-open-comic.js
           node --check scripts/import-open-animation.js
           node --check scripts/import-official-free-anime.js
+          node --check scripts/discover-official-anime.js
+          node --check scripts/remove-imported-animation.cjs
           node --check scripts/seed-admin.js
           node --check scripts/audit-library.js
           node --check scripts/diagnose-book-chapters.js
@@ -122,6 +127,12 @@ jobs:
               node scripts/import-open-animation.js --apply --confirm-open-animation-import ;;
             official-anime-dry-run)
               node scripts/import-official-free-anime.js ;;
+            official-anime-discover)
+              node scripts/discover-official-anime.js ;;
+            remove-imported-animation-dry-run)
+              node scripts/remove-imported-animation.cjs ;;
+            remove-imported-animation)
+              node scripts/remove-imported-animation.cjs --apply --confirm-remove-imported ;;
             import-official-anime)
               node scripts/import-official-free-anime.js --apply --confirm-official-anime-import ;;
             audit-classics)

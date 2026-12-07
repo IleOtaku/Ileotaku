@@ -27,6 +27,8 @@ export interface AnimationSeries {
   episodeCount?: number;
   latestEpisodeAt?: string;
   plays?: number;
+  /** Official free titles: what kind of animation it is, for Screen's rails and filters. */
+  kind?: "anime" | "donghua" | "african";
 }
 export interface AnimationEpisode {
   id: string;
@@ -59,6 +61,9 @@ export interface AnimationEpisode {
    * file to fall back to. */
   playback?: EpisodePlayback;
   thumbnailUrl?: string;
+  /** Official free anime: a video on the rightsholder's own YouTube channel, played through
+   * YouTube's embedded player (YouTube hosts, streams and controls it; we never copy the file). */
+  youtubeId?: string;
 }
 export interface SubtitleTrack { lang: string; label: string; url: string }
 export interface EpisodePlayback { hls: string | null; file: string }
@@ -173,12 +178,34 @@ export function episodePlayback(ep: Pick<AnimationEpisode, "videoUrl" | "publicI
 }
 
 /** A 16:9 still for episode cards, cut from the video itself when nothing was uploaded. */
-export function episodeThumbnail(ep: Pick<AnimationEpisode, "videoUrl" | "publicId" | "posterUrl">, seriesArt = ""): string {
+export function episodeThumbnail(ep: Pick<AnimationEpisode, "videoUrl" | "publicId" | "posterUrl" | "youtubeId">, seriesArt = ""): string {
   if (ep.posterUrl) return ep.posterUrl;
+  if (isYouTubeId(ep.youtubeId)) return youtubeThumbnail(ep.youtubeId);
   const cloud = ep.videoUrl ? cloudOf(ep.videoUrl) : null;
   const id = ep.publicId || (cloud && ep.videoUrl ? cloudinaryVideoPublicId(ep.videoUrl) : null);
   if (cloud && id) return `https://res.cloudinary.com/${cloud}/video/upload/so_6,w_640,h_360,c_fill,q_auto/${id}.jpg`;
   return seriesArt;
+}
+
+/** A YouTube video id: exactly 11 URL-safe characters. */
+export function isYouTubeId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{11}$/.test(value);
+}
+export function youtubeThumbnail(id: string): string {
+  return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+}
+/** Privacy-enhanced embed: no YouTube cookies until the viewer presses play. */
+export function youtubeEmbedUrl(id: string, opts: { start?: number; autoplay?: boolean; origin?: string } = {}): string {
+  const q = new URLSearchParams({
+    enablejsapi: "1", rel: "0", modestbranding: "1", playsinline: "1", iv_load_policy: "3",
+  });
+  if (opts.autoplay) q.set("autoplay", "1");
+  if (opts.start && opts.start > 0) q.set("start", String(Math.floor(opts.start)));
+  if (opts.origin) q.set("origin", opts.origin);
+  return `https://www.youtube-nocookie.com/embed/${id}?${q.toString()}`;
+}
+export function youtubeWatchUrl(id: string): string {
+  return `https://www.youtube.com/watch?v=${id}`;
 }
 
 export const SOURCE_LABEL: Record<AnimationSeries["source"], string> = {
@@ -186,6 +213,15 @@ export const SOURCE_LABEL: Record<AnimationSeries["source"], string> = {
   open_license: "Open film",
   official_external: "Official free anime",
 };
+
+const KIND_LABEL: Record<NonNullable<AnimationSeries["kind"]>, string> = {
+  anime: "Free anime", donghua: "Donghua", african: "Made in Africa",
+};
+/** What Screen calls a title: Original, Open film, or the kind of official free stream. */
+export function sourceLabel(series: Pick<AnimationSeries, "source" | "kind">): string {
+  if (series.source === "official_external" && series.kind) return KIND_LABEL[series.kind] ?? SOURCE_LABEL.official_external;
+  return SOURCE_LABEL[series.source];
+}
 
 export const VALID_RIGHTS: RightsBasis[] = ["original", "licensed", "cc-by", "cc-by-sa", "public-domain"];
 export function verifyRightsInput(value: unknown): value is RightsBasis {

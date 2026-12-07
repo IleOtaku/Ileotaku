@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     const seriesArt = String(series.data()?.bannerUrl || series.data()?.posterUrl || "");
     const episodes = snap.docs.filter(d => !approvedOnly || d.data().status === "approved").map(d => {
       const data = d.data();
-      const thumbnailUrl = episodeThumbnail({ videoUrl: data.videoUrl, publicId: data.publicId, posterUrl: data.posterUrl }, seriesArt);
+      const thumbnailUrl = episodeThumbnail({ videoUrl: data.videoUrl, publicId: data.publicId, posterUrl: data.posterUrl, youtubeId: data.youtubeId }, seriesArt);
       if (!approvedOnly) return { ...data, id: d.id, thumbnailUrl, playback: episodePlayback({ videoUrl: data.videoUrl, publicId: data.publicId }) };
       // Viewers get a stream, not the uploaded file: no original URL, public id or rights evidence.
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
