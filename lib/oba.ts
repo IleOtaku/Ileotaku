@@ -16,6 +16,9 @@
 
 export const OBA_MONTHLY_CREDITS = 1000;
 
+/** An expiry that never comes: the founder's Oba, and limited-pack items once owned. */
+export const OBA_PERMANENT_UNTIL = "9999-12-31T23:59:59.999Z";
+
 export const OBA_TIERS = ["oba_monthly", "oba_annual"] as const;
 export type ObaTier = (typeof OBA_TIERS)[number];
 export function isObaTier(tier: unknown): tier is ObaTier {
