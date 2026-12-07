@@ -35,6 +35,8 @@ on:
           - inspect-book-chapters
           - seed-admin
           - rotate-admin-password
+          - founder-oba-dry-run
+          - grant-founder-oba
       confirmation:
         description: "For a write operation, enter CONFIRM-ILEOTAKU-PRODUCTION"
         required: false
@@ -82,7 +84,7 @@ jobs:
             echo "::error::Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT"
             exit 1
           fi
-          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "import-official-anime" || "$OPERATION" == "remove-imported-animation" || "$OPERATION" == "search-tokens-backfill" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "deploy-firestore-indexes" || "$OPERATION" == "creator-ledger-apply" || "$OPERATION" == "retire-phantom-coins-apply" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" ]]; then
+          if [[ "$OPERATION" == "backfill-chapter-prices" || "$OPERATION" == "import-classics" || "$OPERATION" == "import-open-comic" || "$OPERATION" == "import-open-animation" || "$OPERATION" == "import-official-anime" || "$OPERATION" == "remove-imported-animation" || "$OPERATION" == "search-tokens-backfill" || "$OPERATION" == "deploy-firestore-rules" || "$OPERATION" == "deploy-firestore-indexes" || "$OPERATION" == "creator-ledger-apply" || "$OPERATION" == "retire-phantom-coins-apply" || "$OPERATION" == "seed-admin" || "$OPERATION" == "rotate-admin-password" || "$OPERATION" == "grant-founder-oba" ]]; then
             if [[ "$CONFIRMATION" != "CONFIRM-ILEOTAKU-PRODUCTION" ]]; then
               echo "::error::Write operations require explicit production confirmation."
               exit 1
@@ -109,6 +111,7 @@ jobs:
           node --check scripts/backfill-chapter-pricing.js
           node --check scripts/migrate-creator-ledger.cjs
           node --check scripts/retire-phantom-coins.cjs
+          node --check scripts/grant-founder-oba.cjs
       - name: Run selected operation
         shell: bash
         run: |
@@ -168,6 +171,10 @@ jobs:
               node scripts/retire-phantom-coins.cjs --project-id ileotaku-17a2d --confirm-project ileotaku-17a2d ;;
             retire-phantom-coins-apply)
               node scripts/retire-phantom-coins.cjs --project-id ileotaku-17a2d --confirm-project ileotaku-17a2d --apply ;;
+            founder-oba-dry-run)
+              node scripts/grant-founder-oba.cjs --project-id ileotaku-17a2d --confirm-project ileotaku-17a2d ;;
+            grant-founder-oba)
+              node scripts/grant-founder-oba.cjs --project-id ileotaku-17a2d --confirm-project ileotaku-17a2d --apply ;;
             *)
               echo "::error::Unknown operation"; exit 1 ;;
           esac
