@@ -59,6 +59,9 @@ import AttachmentTray from "./AttachmentTray";
 import GiftSheet from "@/components/gifts/GiftSheet";
 import GiftCommentCard from "@/components/gifts/GiftCommentCard";
 import { playGift } from "@/components/gifts/GiftFx";
+import { playRain } from "@/components/secrets/SecretFx";
+import { chatEffectFor } from "@/lib/chatEffects";
+import { unlockSecret } from "@/lib/secrets";
 import { useCreatorCanEarn } from "@/hooks/useCreatorCanEarn";
 import ViewControlledMedia from "./ViewControlledMedia";
 import MessageTicks from "./MessageTicks";
@@ -250,19 +253,29 @@ export default function MessagesClient() {
   const [giftOpen, setGiftOpen] = useState(false);
   const giftConvo = conversations.find((c) => c.id === selectedId);
   const otherCanEarn = useCreatorCanEarn(giftConvo && giftConvo.type !== "group" ? giftConvo.participants.find((id) => id !== user?.uid) : undefined);
-  // Gifts that land while the chat is open play their animation (ones already there don't).
+  // Gifts and magic words (lib/chatEffects.ts) that land while the chat is open play their
+  // animation, for both people; messages already there when the chat opened don't replay.
   const seenGifts = useRef<{ convo: string | null; ids: Set<string> | null }>({ convo: null, ids: null });
   useEffect(() => {
     const seen = seenGifts.current;
-    const gifts = messages.filter((m) => m.gift);
     if (seen.convo !== selectedId || !seen.ids) {
-      seenGifts.current = { convo: selectedId, ids: new Set(gifts.map((m) => m.id)) };
+      seenGifts.current = { convo: selectedId, ids: new Set(messages.map((m) => m.id)) };
       return;
     }
-    for (const m of gifts) {
+    for (const m of messages) {
       if (seen.ids.has(m.id)) continue;
       seen.ids.add(m.id);
-      if (m.senderId !== user?.uid && m.gift) playGift(m.gift, "They", undefined, `dm-${m.id}`);
+      if (m.gift) {
+        if (m.senderId !== user?.uid) playGift(m.gift, "They", undefined, `dm-${m.id}`);
+        continue;
+      }
+      // Optimistic copies are replaced by the stored message, which plays it once.
+      if (m.isDeleted || m.id.startsWith("optimistic-") || m.id.startsWith("pending-")) continue;
+      const effect = chatEffectFor(m.text);
+      if (effect) {
+        playRain(effect.emojis, undefined, `chat-${m.id}`);
+        if (m.senderId === user?.uid) void unlockSecret("word-wizard");
+      }
     }
   }, [messages, selectedId, user?.uid]);
   // DM Feature Overhaul (Part C/D): per-session cache of every sender's bubble style/color

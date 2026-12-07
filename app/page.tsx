@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import HomeClient from "@/components/home/HomeClient";
+import { AnnouncementBanner } from "@/components/announcements/LiveAnnouncements";
 import Trending from "@/components/landing/Trending";
 import { getAfricanOriginals } from "@/lib/publishedSeries";
 
@@ -22,6 +23,8 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   const africanOriginals = await getAfricanOriginals(3);
   return (
+    <>
+    <AnnouncementBanner />
     <HomeClient
       trendingSlot={
         <Suspense fallback={<TrendingFallback />}>
@@ -30,5 +33,6 @@ export default async function Home() {
       }
       africanOriginals={africanOriginals}
     />
+    </>
   );
 }

@@ -50,6 +50,7 @@ import type { PublishedChapter, PublishedSeries, ReadingPreferences } from "@/ty
 import { usePlatinumCredits } from "@/lib/platinumCredits";
 import PlatinumCreditUnlock from "./PlatinumCreditUnlock";
 import { loginHref } from "@/lib/authRedirect";
+import { isWitchingHour, unlockSecret } from "@/lib/secrets";
 
 export interface ProseReaderClientProps {
   workId: string;
@@ -425,6 +426,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
         await updateUserPrefs(uid, { chaptersRead });
         recordChapterForChallenge(uid).catch(() => {});
         bumpCommunityChallengeProgress(uid, freshProfile?.displayName ?? "Reader").catch(() => {});
+        if (isWitchingHour()) void unlockSecret("night-owl");
         const historyId = await addHistoryEntry(uid, {
           mangaId: workId,
           title: series.title,

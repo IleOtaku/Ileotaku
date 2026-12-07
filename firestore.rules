@@ -1272,7 +1272,16 @@ service cloud.firestore {
     // users happens through their own notifications subcollection, which already has its own
     // rules and needs none of these.
     match /announcements/{announcementId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      // Sent only through /api/admin/announcements (server fan-out, push, banners).
+      allow write: if false;
+    }
+
+    // Live home banners and critical modals (lib/announcements.ts). Public so signed-out
+    // visitors see "everyone" banners; written only by /api/admin/announcements.
+    match /liveAnnouncements/{announcementId} {
+      allow read: if true;
+      allow write: if false;
     }
 
     // ---------------------------- creator ledger + payouts ----------------------------

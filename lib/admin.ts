@@ -60,7 +60,7 @@ import { logError } from "./errorLogger";
 import { auth, db } from "./firebase";
 import { authenticatedJson } from "./apiClient";
 import { getAllUsers, getUserProfile } from "./firestore";
-import { createNotification, sendPushToUser } from "./notifications";
+import { createNotification } from "./notifications";
 import { deleteWork } from "./publishedSeries";
 import { computeVerifiedType } from "./verification";
 import { getTransactionCoinBreakdown } from "./coinAccounting";
@@ -914,71 +914,46 @@ export function transactionsToCsv(transactions: TransactionLogEntry[]): string {
 
 /* ============================== Announcements ============================== */
 
-const NOTIFY_BATCH_SIZE = 500;
-
-async function targetedUserIds(target: AnnouncementTarget): Promise<{ uid: string }[]> {
-  let clause;
-  if (target === "platinum") clause = where("isPlatinum", "==", true);
-  else if (target === "creators") clause = where("isCreator", "==", true);
-  else if (target === "publishers") clause = where("isPublisher", "==", true);
-
-  const q = clause ? query(collection(db, USERS), clause) : collection(db, USERS);
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ uid: d.id }));
+export interface SendAnnouncementInput {
+  title: string;
+  body: string;
+  target: AnnouncementTarget;
+  link?: string | null;
+  deliverInApp: boolean;
+  deliverPush: boolean;
+  deliverHomeBanner: boolean;
+  deliverCriticalModal: boolean;
+  liveDays?: number;
 }
 
-/**
- * Writes the announcement doc, then fans out an ANNOUNCEMENT notification to every targeted
- * user in batches of 500 (Firestore's own batch-write limit) via `onProgress` so the caller
- * can show a "Sending to N users..." indicator. Returns the final recipient count.
- */
-export async function sendAnnouncement(
-  input: Omit<Announcement, "id" | "createdAt" | "recipientCount">,
-  onProgress?: (sent: number, total: number) => void
-): Promise<number> {
-  const recipients = await targetedUserIds(input.target);
-  const total = recipients.length;
-
-  // Beta feedback: "Everything that shows in notification bell should push notifications to the
-  // users device." This was the one notification-creating call site in the whole app that wrote
-  // straight to the notifications subcollection instead of going through createNotification() —
-  // every other notification type gets a device push alongside its in-app entry; an announcement
-  // never did. Also now actually respects `deliverInApp`, which the compose form has always
-  // offered but this never checked (every announcement paged out an in-app entry regardless of
-  // that toggle).
-  if (input.deliverInApp) {
-    for (let i = 0; i < recipients.length; i += NOTIFY_BATCH_SIZE) {
-      const chunk = recipients.slice(i, i + NOTIFY_BATCH_SIZE);
-      const batch = writeBatch(db);
-      chunk.forEach(({ uid }) => {
-        const ref = doc(collection(db, USERS, uid, "notifications"));
-        batch.set(ref, {
-          type: NotificationType.ANNOUNCEMENT,
-          title: input.title,
-          body: input.body,
-          actionURL: "/",
-          sentByName: input.sentByName,
-          isRead: false,
-          createdAt: new Date().toISOString(),
-        });
-      });
-      await batch.commit();
-      await Promise.all(
-        chunk.map(({ uid }) =>
-          sendPushToUser(uid, NotificationType.ANNOUNCEMENT, input.title, input.body, "/")
-        )
-      );
-      onProgress?.(Math.min(i + NOTIFY_BATCH_SIZE, total), total);
-    }
-  }
-
-  await addDoc(collection(db, "announcements"), {
-    ...input,
-    recipientCount: total,
-    createdAt: new Date().toISOString(),
+async function announcementsApi(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in again.");
+  const res = await fetch("/api/admin/announcements", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${await user.getIdToken()}` },
+    body: JSON.stringify(payload),
   });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok || data.success !== true) throw new Error(typeof data.message === "string" ? data.message : "Couldn't send this announcement.");
+  return data;
+}
 
-  return total;
+/** Sends an announcement through app/api/admin/announcements (Super Admin only): in-app
+ * notifications, device push, a home banner and/or a critical modal, all done server-side. */
+export async function sendAnnouncement(input: SendAnnouncementInput): Promise<{ id: string; recipientCount: number; pushSent: number; expiresAt: string | null }> {
+  const data = await announcementsApi({ ...input });
+  return {
+    id: String(data.id),
+    recipientCount: Number(data.recipientCount) || 0,
+    pushSent: Number(data.pushSent) || 0,
+    expiresAt: typeof data.expiresAt === "string" ? data.expiresAt : null,
+  };
+}
+
+/** Takes a live banner/modal down before it expires. */
+export async function endAnnouncement(id: string): Promise<void> {
+  await announcementsApi({ action: "end", id });
 }
 
 export async function getAnnouncements(take = 20): Promise<Announcement[]> {

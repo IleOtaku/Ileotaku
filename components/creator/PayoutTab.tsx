@@ -10,6 +10,7 @@ import { db } from "@/lib/firebase";
 import { CREATOR_SPLITS, formatKobo, formatNGN, periodLabel } from "@/lib/earningsConfig";
 import { ENTRY_LABEL, callApi, getMyEarnings, getMyPayoutDetails, type MyEarnings } from "@/lib/payouts";
 import type { EarningsRecord, PayoutDetails } from "@/types";
+import { celebrateEarnings } from "@/lib/secrets";
 
 interface Bank {
   name: string;
@@ -207,6 +208,12 @@ export default function PayoutTab() {
     [legacyRows]
   );
   const balance = earnings?.balance;
+  const lifetimeKobo = balance?.lifetimeEarnedKobo ?? 0;
+  const earnerUid = user?.uid;
+  // Hidden: the first naira (and each big milestone after it) gets a celebration, once.
+  useEffect(() => {
+    if (earnerUid && lifetimeKobo > 0) celebrateEarnings(earnerUid, lifetimeKobo);
+  }, [earnerUid, lifetimeKobo]);
   const minimum = earnings?.minimumPayoutKobo ?? 100_000;
   const progress = balance ? Math.min(100, Math.round((balance.availableKobo / minimum) * 100)) : 0;
 

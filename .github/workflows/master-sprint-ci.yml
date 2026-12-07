@@ -67,6 +67,8 @@ jobs:
           node scripts/test-platinum-perks.cjs
           node scripts/test-gifts.cjs
           node scripts/test-oba.cjs
+          node scripts/test-announcements.cjs
+          node scripts/test-hidden-features.cjs
           node scripts/test-creator-ledger-backfill.cjs
           node scripts/test-rating-rollup.cjs
           node scripts/test-auth-redirect.cjs
