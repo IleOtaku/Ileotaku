@@ -115,6 +115,7 @@ service cloud.firestore {
         && p.get('isPlatinum', false) == false
         && p.get('platinumTier', null) == null
         && p.get('platinumUntil', null) == null
+        && p.get('obaUntil', null) == null
         && p.get('tier', 'free') == 'free'
         && p.get('role', 'reader') == 'reader'
         && p.get('coins', 0) == 0
@@ -184,6 +185,7 @@ service cloud.firestore {
           || next.get('isVerified', false) == false)
         && next.get('platinumTier', null) == prev.get('platinumTier', null)
         && next.get('platinumUntil', null) == prev.get('platinumUntil', null)
+        && next.get('obaUntil', null) == prev.get('obaUntil', null)
         && next.get('verifiedType', null) == prev.get('verifiedType', null)
         && next.get('verificationExpiresAt', null) == prev.get('verificationExpiresAt', null);
     }
@@ -297,6 +299,8 @@ service cloud.firestore {
         && (isAdmin() || noSelfGrantedEntitlements())
         // Only the audited server routes can turn monetisation on or off, for admins too.
         && request.resource.data.get('monetized', false) == resource.data.get('monetized', false)
+        // Oba is only ever bought (lib/server/oba.ts); no client, admin included, can grant it.
+        && request.resource.data.get('obaUntil', null) == resource.data.get('obaUntil', null)
         && request.resource.data.get('monetizedAt', null) == resource.data.get('monetizedAt', null)
         // Only the audited server route can revoke or restore creator access.
         && request.resource.data.get('creatorAccessRevoked', false) == resource.data.get('creatorAccessRevoked', false)
@@ -1987,6 +1991,13 @@ service cloud.firestore {
         allow read: if true;
         allow write: if false;
       }
+    }
+
+    // Oba flair (lib/oba.ts): public so every client can render names and avatars with effects;
+    // written only by the payment handlers and /api/oba/flair.
+    match /flair/{uid} {
+      allow read: if true;
+      allow write: if false;
     }
 
     // Deny everything else by default.

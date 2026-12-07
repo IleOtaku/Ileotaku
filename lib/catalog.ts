@@ -64,6 +64,9 @@ export const PLATINUM_PLANS: PlatinumPlan[] = [
   { tier: "annual", label: "Annual", priceNGN: 20000, priceUSD: 13.33, months: 12 },
   { tier: "student", label: "Student", priceNGN: 1000, priceUSD: 0.67, months: 1 },
   { tier: "family", label: "Family", priceNGN: 4500, priceUSD: 3, months: 1 },
+  // Oba (lib/oba.ts): everything in Platinum, more of it, and presence. Sold beside Platinum.
+  { tier: "oba_monthly", label: "Oba Monthly", priceNGN: 7500, priceUSD: 5, months: 1 },
+  { tier: "oba_annual", label: "Oba Annual", priceNGN: 75000, priceUSD: 50, months: 12 },
 ];
 
 /** The two tiers /pricing actually sells. */
@@ -86,6 +89,12 @@ export function coinParityPrice(priceNGN: number): number {
 export const PLATINUM_COIN_PRICES: Record<"monthly" | "annual", number> = {
   monthly: coinParityPrice(2000),
   annual: coinParityPrice(20000),
+};
+
+/** Oba with coins, at the same cash parity (₦7,500 → 1,890 coins; ₦75,000 → 18,860 coins). */
+export const OBA_COIN_PRICES: Record<"oba_monthly" | "oba_annual", number> = {
+  oba_monthly: coinParityPrice(7500),
+  oba_annual: coinParityPrice(75000),
 };
 
 /* ---------------------------- Verification ---------------------------- */

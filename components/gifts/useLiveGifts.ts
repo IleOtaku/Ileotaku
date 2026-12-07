@@ -5,8 +5,10 @@ import { collection, onSnapshot, orderBy, query, where } from "firebase/firestor
 import { db } from "@/lib/firebase";
 import type { FeedComment } from "@/types";
 import { playGift } from "./GiftFx";
+import { flairOf } from "@/lib/flairClient";
+import { playArrival } from "@/components/oba/ObaFx";
 
-/** While a post is on screen, play every gift other people send on it, live (the TikTok-live
+/** While a post is on screen, announce Oba members arriving in the comments and play every gift other people send on it, live (the TikTok-live
  * feeling: you see someone's Thunder Dragon land while you're watching). Only gifts sent after
  * the post came on screen; the viewer's own gifts already played when they sent them. */
 export function useLiveGifts(postId: string, enabled: boolean, viewerUid: string | null | undefined) {
@@ -18,7 +20,11 @@ export function useLiveGifts(postId: string, enabled: boolean, viewerUid: string
       snap.docChanges().forEach((change) => {
         if (change.type !== "added") return;
         const c = change.doc.data() as FeedComment;
-        if (!c.gift || c.uid === viewerUid) return;
+        if (c.uid === viewerUid) return;
+        // An Oba member dropping into the comments is announced (once per member per post).
+        const flair = flairOf(c.uid);
+        if (flair && !c.gift) playArrival(flair, c.displayName || "Oba", c.photoURL, `arrive-${postId}-${c.uid}`);
+        if (!c.gift) return;
         playGift(c.gift, c.displayName || "Someone", undefined, `post-${postId}-${change.doc.id}`);
       });
     }, () => {});

@@ -1,5 +1,6 @@
 "use client";
 
+import { MEMBERSHIP_LIMITS, obaActiveNow } from "@/lib/oba";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
@@ -76,9 +77,9 @@ export default function StoryCreateModal({ open, onClose }: StoryCreateModalProp
       probe.preload = "metadata";
       probe.onloadedmetadata = () => {
         URL.revokeObjectURL(probe.src);
-        const maxSeconds = profile?.isPlatinum ? MAX_VIDEO_SECONDS_PLATINUM : MAX_VIDEO_SECONDS_FREE;
+        const maxSeconds = obaActiveNow(profile) ? MEMBERSHIP_LIMITS.oba.storySeconds : profile?.isPlatinum ? MAX_VIDEO_SECONDS_PLATINUM : MAX_VIDEO_SECONDS_FREE;
         if (probe.duration > maxSeconds) {
-          toast.error(`Video must be under ${MAX_VIDEO_SECONDS_FREE}s (${MAX_VIDEO_SECONDS_PLATINUM}s for Platinum)`);
+          toast.error(`Video must be under ${maxSeconds}s (${MAX_VIDEO_SECONDS_PLATINUM}s for Platinum, ${MEMBERSHIP_LIMITS.oba.storySeconds}s for Oba)`);
           e.target.value = "";
           return;
         }

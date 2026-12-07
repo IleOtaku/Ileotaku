@@ -20,6 +20,8 @@ import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import { formatBirthday } from "@/lib/birthday";
 import { getUserProfile } from "@/lib/firestore";
 import type { UserProfile } from "@/types";
+import { FlairName } from "@/components/oba/FlairName";
+import ObaPresence from "@/components/oba/ObaPresence";
 
 interface PublicProfilePageProps {
   params: Promise<{ uid: string }>;
@@ -90,9 +92,10 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
 
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center justify-center gap-2 sm:justify-start">
-            <h1 className="min-w-0 break-words font-cinzel text-xl leading-tight text-text sm:text-2xl">{profile.displayName}</h1>
+            <h1 className="min-w-0 break-words font-cinzel text-xl leading-tight text-text sm:text-2xl"><FlairName uid={profile.uid} crown={false}>{profile.displayName}</FlairName></h1>
             <VerificationBadge user={profile} size={20} />
             <PlatinumBadge isPlatinum={profile.isPlatinum} className="h-5 w-5" />
+            <ObaPresence uid={profile.uid} name={profile.displayName} photoURL={profile.photoURL} />
             {profile.isPlatinum && <span className="badge-plat">Platinum</span>}
             <BirthdayBadge birthday={profile.birthday} size={20} />
           </div>

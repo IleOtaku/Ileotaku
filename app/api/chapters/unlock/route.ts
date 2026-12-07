@@ -7,7 +7,7 @@ import { chapterPrice } from "@/lib/chapterPricing";
 import { inEarlyAccess, platinumActiveNow } from "@/lib/earlyAccess";
 import { ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
 import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
-import { PLATINUM_CREDITS, creditRateKobo, creditsDocId, hasPaidPlatinumNow, isComplimentaryPlatinum, memberNetKoboInTx, readCredits } from "@/lib/server/platinumCredits";
+import { PLATINUM_CREDITS, creditRateKobo, creditsDocId, hasPaidPlatinumNow, isComplimentaryPlatinum, memberNetKoboInTx, memberPoolKobo, monthlyAllowance, readCredits } from "@/lib/server/platinumCredits";
 
 export const dynamic = "force-dynamic";
 
@@ -96,14 +96,14 @@ export async function POST(request: Request) {
 
       if (useCredits) {
         if (!hasPaidPlatinumNow(reader)) throw new HttpError(403, "Platinum credits need an active Platinum membership.");
-        const credits = readCredits(creditsSnap.exists ? creditsSnap.data() : undefined);
+        const credits = readCredits(creditsSnap.exists ? creditsSnap.data() : undefined, monthlyAllowance(reader));
         if (credits.used + price > credits.allowance) {
           throw new HttpError(402, `Not enough Platinum credits this month (${credits.allowance - credits.used} left). Use coins, or wait for next month's credits.`);
         }
         const creatorUid = typeof work.authorId === "string" ? work.authorId : "";
         const memberNet = await memberNetKoboInTx(tx, db, caller.uid, period);
         const earning = creatorUid && creatorUid !== caller.uid && earnsMoney(author)
-          ? creditRateKobo(memberNet, credits.allowance) * price
+          ? Math.min(creditRateKobo(memberNet, credits.allowance) * price, Math.max(0, memberPoolKobo(memberNet) - credits.paidKobo))
           : 0;
         const at = new Date().toISOString();
         const transactionRef = userRef.collection("transactions").doc();

@@ -366,6 +366,11 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralCoins: 999 }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralCode: "FORGED" }));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referredBy: "creator" }));
+    // Oba is bought, never granted from a client, admins included; flair is server-written.
+    await assertFails(updateDoc(doc(reader,"users","reader"), { obaUntil: "2999-01-01T00:00:00.000Z" }));
+    await assertFails(updateDoc(doc(admin,"users","reader"), { obaUntil: "2999-01-01T00:00:00.000Z" }));
+    await assertFails(setDoc(doc(reader,"flair","reader"), { uid: "reader", until: "2999-01-01T00:00:00.000Z", name: "gold" }));
+    await assertSucceeds(getDoc(doc(anon,"flair","someone")));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralStats: { referred: ["fake"], totalCoins: 30 } }));
     await assertFails(setDoc(doc(reader,"referralClaims","reader"), {
       referrerUid: "reader", amount: 10,

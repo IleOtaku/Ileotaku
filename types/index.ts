@@ -45,6 +45,8 @@ export interface UserProfile {
   isPlatinum?: boolean;
   /** ISO date the current Platinum subscription (if any) is active until. */
   platinumUntil?: string;
+  /** Oba (lib/oba.ts), the tier above Platinum: paid-through date, server-written only. */
+  obaUntil?: string;
   /** Blue checkmark for verified creators. */
   verified?: boolean;
   /** Badge for creators who joined during ÍléOtaku's founding cohort. */
@@ -272,7 +274,7 @@ export interface SocialLinks {
   website?: string;
 }
 
-export type PlatinumTier = "monthly" | "annual" | "student" | "family" | "hourly";
+export type PlatinumTier = "monthly" | "annual" | "student" | "family" | "hourly" | "oba_monthly" | "oba_annual";
 
 export interface ReadingProgressEntry {
   title: string;

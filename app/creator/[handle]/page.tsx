@@ -23,6 +23,8 @@ import ProfileVisitRecorder from "@/components/social/ProfileVisitRecorder";
 import ReportButton from "@/components/social/ReportButton";
 import NowPlayingCard from "@/components/spotify/NowPlayingCard";
 import type { CreatorPost, PublishedSeries, UserProfile } from "@/types";
+import { FlairName } from "@/components/oba/FlairName";
+import ObaPresence from "@/components/oba/ObaPresence";
 
 interface CreatorProfilePageProps {
   params: Promise<{ handle: string }>;
@@ -142,9 +144,10 @@ export default async function CreatorProfilePage({ params }: CreatorProfilePageP
 
             <div className="min-w-0 flex-1 pb-2">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h1 className="min-w-0 break-words font-cinzel text-xl leading-snug text-text sm:text-2xl">{creator.displayName}</h1>
+                <h1 className="min-w-0 break-words font-cinzel text-xl leading-snug text-text sm:text-2xl"><FlairName uid={creator.uid} crown={false}>{creator.displayName}</FlairName></h1>
                 <VerificationBadge user={creator} size={20} />
                 <PlatinumBadge isPlatinum={creator.isPlatinum} className="h-5 w-5" />
+            <ObaPresence uid={creator.uid} name={creator.displayName} photoURL={creator.photoURL} />
                 <BirthdayBadge birthday={creator.birthday} size={20} />
               </div>
               {creator.handle && <p className="break-all font-noto text-sm text-muted">@{creator.handle}</p>}

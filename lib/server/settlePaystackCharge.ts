@@ -3,6 +3,8 @@ import { adminDb } from "@/lib/server/firebaseAdmin";
 import { COIN_PACKS, PLATINUM_PLANS, WHITE_VERIFICATION_DAYS, WHITE_VERIFICATION_PRICE_NGN } from "@/lib/catalog";
 import { creditMixedCoins, coinWalletPatch, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 import { platinumWindow, recordPlatinumRevenueInTx } from "@/lib/server/platinumPool";
+import { grantObaInTx, obaWindow } from "@/lib/server/oba";
+import { isObaTier } from "@/lib/oba";
 import { estimatePaystackFeeKobo, netRevenueKobo, vatInKobo } from "@/lib/earningsConfig";
 
 interface PaystackVerifyResponse {
@@ -44,7 +46,7 @@ function resolveEntitlement(metadata: Record<string, unknown>): Entitlement | nu
       kind: "platinum",
       tier: plan.tier,
       months: plan.months,
-      description: `Subscribed to Platinum (${plan.label})`,
+      description: isObaTier(plan.tier) ? `Became Oba (${plan.label})` : `Subscribed to Platinum (${plan.label})`,
       expectedNGN: plan.priceNGN,
     };
   }
@@ -166,8 +168,11 @@ export async function settlePaystackReference(uid: string, reference: string): P
       ledger.paidCoinCostBasisNGNCredited = entitlement.expectedNGN;
       ledger.paidCoinNetBasisNGNCredited = netKobo / 100;
     } else if (entitlement.kind === "platinum") {
-      const window = platinumWindow(profile, entitlement.months, now);
-      tx.update(userRef, { isPlatinum: true, platinumTier: entitlement.tier, platinumUntil: window.end.toISOString() });
+      const oba = isObaTier(entitlement.tier);
+      const window = oba ? obaWindow(profile, entitlement.months, now) : platinumWindow(profile, entitlement.months, now);
+      tx.update(userRef, oba
+        ? grantObaInTx(tx, db, uid, profile, entitlement.tier, window)
+        : { isPlatinum: true, platinumTier: entitlement.tier, platinumUntil: window.end.toISOString() });
       // Recognise the fee across the months it pays for; this is what funds creators.
       recordPlatinumRevenueInTx(tx, db, {
         uid, source: "paystack", sourceRef: reference, window,

@@ -565,3 +565,103 @@ body {
 @keyframes heroZoom { from { transform: scale(1.08); } to { transform: scale(1); } }
 @keyframes heroIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @keyframes heroProgress { from { width: 0; } to { width: 100%; } }
+
+/* ── Oba flair (lib/oba.ts): name effects, avatar auras, the crown. ─────────────────────────── */
+.oba-name {
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: oba-shimmer 3.2s linear infinite;
+}
+.oba-name-gold { background-image: linear-gradient(90deg, #b8860b, #ffd76a, #fff4c2, #ffd76a, #b8860b); filter: drop-shadow(0 0 6px rgba(255, 215, 106, 0.35)); }
+.oba-name-aurora { background-image: linear-gradient(90deg, #3fe0b0, #5aa9ff, #9b6bff, #ff6bd6, #3fe0b0); animation-duration: 5s; }
+.oba-name-fire { background-image: linear-gradient(90deg, #ff3d00, #ff8a3d, #ffd76a, #ff8a3d, #ff3d00); filter: drop-shadow(0 0 6px rgba(255, 106, 0, 0.55)); animation: oba-shimmer 2s linear infinite, oba-flicker 1.6s steps(1) infinite; }
+.oba-name-sakura { background-image: linear-gradient(90deg, #e05a8a, #ffc2e0, #fff0f6, #ffc2e0, #e05a8a); animation-duration: 4.5s; }
+.oba-name-kente { background-image: repeating-linear-gradient(90deg, #d4a843 0 10px, #1f8a4c 10px 16px, #d4a843 16px 26px, #c0392b 26px 32px, #111 32px 34px); background-size: 68px auto; animation: oba-weave 2.5s linear infinite; }
+.oba-name-neon {
+  background: none; color: #fff; -webkit-text-fill-color: #fff;
+  text-shadow: 0 0 4px var(--oba-accent, #3fe0b0), 0 0 10px var(--oba-accent, #3fe0b0), 0 0 20px var(--oba-accent, #3fe0b0);
+  animation: oba-neon 3s ease-in-out infinite;
+}
+.oba-name-glitch {
+  background: none; color: #fff; -webkit-text-fill-color: #fff;
+  text-shadow: 1.5px 0 #ff2d55, -1.5px 0 #00e5ff;
+  animation: oba-glitch 2.4s steps(1) infinite;
+}
+.oba-crown { animation: oba-bob 2.6s ease-in-out infinite; filter: drop-shadow(0 0 4px rgba(255, 215, 106, 0.7)); }
+
+@keyframes oba-shimmer { to { background-position: -200% center; } }
+@keyframes oba-weave { to { background-position: 68px center; } }
+@keyframes oba-flicker { 0%, 100% { opacity: 1; } 47% { opacity: 0.86; } 50% { opacity: 1; } 73% { opacity: 0.92; } }
+@keyframes oba-neon { 0%, 100% { opacity: 1; } 42% { opacity: 1; } 43% { opacity: 0.55; } 44% { opacity: 1; } 70% { opacity: 0.9; } }
+@keyframes oba-glitch {
+  0%, 100% { text-shadow: 1.5px 0 #ff2d55, -1.5px 0 #00e5ff; transform: none; }
+  20% { text-shadow: -2px 0 #ff2d55, 2px 0 #00e5ff; transform: translateX(0.5px); }
+  21% { transform: skewX(-8deg); }
+  22% { transform: none; }
+  60% { text-shadow: 2px 1px #ff2d55, -2px -1px #00e5ff; }
+  61% { transform: translateX(-1px); }
+  62% { transform: none; }
+}
+@keyframes oba-bob { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-2px) rotate(6deg); } }
+
+.oba-aura { position: relative; display: inline-flex; flex-shrink: 0; border-radius: 9999px; isolation: isolate; }
+.oba-aura > img, .oba-aura > div { position: relative; z-index: 1; }
+.oba-aura::before {
+  content: ""; position: absolute; inset: calc(var(--oba-size) * -0.07 - 1.5px); border-radius: 9999px; z-index: 0;
+  background: conic-gradient(from 0deg, var(--oba-accent), transparent 28%, var(--oba-accent) 50%, transparent 78%, var(--oba-accent));
+  animation: oba-spin 3s linear infinite;
+}
+.oba-aura::after {
+  content: ""; position: absolute; inset: calc(var(--oba-size) * -0.12); border-radius: 9999px; z-index: -1; pointer-events: none;
+  box-shadow: 0 0 calc(var(--oba-size) * 0.25) color-mix(in srgb, var(--oba-accent) 55%, transparent);
+  animation: oba-pulse 2.8s ease-in-out infinite;
+}
+.oba-aura-kente::before {
+  background: repeating-conic-gradient(from 0deg, #d4a843 0 18deg, #1f8a4c 18deg 28deg, #d4a843 28deg 46deg, #c0392b 46deg 56deg, #111 56deg 60deg);
+  animation-duration: 6s;
+}
+.oba-aura-lightning::before { animation: oba-spin 1.2s linear infinite, oba-zap 1.8s steps(1) infinite; }
+.oba-aura-embers::after { box-shadow: 0 0 calc(var(--oba-size) * 0.3) rgba(255, 106, 0, 0.55); }
+.oba-aura-petals::after { box-shadow: 0 0 calc(var(--oba-size) * 0.3) rgba(255, 156, 204, 0.5); }
+
+.oba-particle {
+  position: absolute; left: 50%; top: 50%; z-index: 2; pointer-events: none; line-height: 1;
+  font-size: max(8px, calc(var(--oba-size) * 0.2)); color: var(--oba-accent);
+  text-shadow: 0 0 6px var(--oba-accent);
+}
+.oba-particle-orbit { animation: oba-orbit 5s linear infinite; animation-delay: calc(var(--i) * -5s / var(--n)); }
+.oba-particle-rise {
+  --dx: calc((var(--i) - var(--n) / 2) * var(--oba-size) * 0.16);
+  top: auto; bottom: 10%; color: #ffb36b; text-shadow: 0 0 6px #ff6a00;
+  animation: oba-rise 2.2s ease-out infinite; animation-delay: calc(var(--i) * -2.2s / var(--n));
+}
+.oba-particle-flicker { animation: oba-zap-pos 1.8s steps(1) infinite; animation-delay: calc(var(--i) * -0.6s); }
+.oba-particle-none { top: calc(var(--oba-size) * -0.2); font-size: max(10px, calc(var(--oba-size) * 0.32)); animation: oba-crown-bob 2.6s ease-in-out infinite; text-shadow: none; }
+
+@keyframes oba-spin { to { transform: rotate(360deg); } }
+@keyframes oba-pulse { 0%, 100% { opacity: 0.55; transform: scale(0.97); } 50% { opacity: 1; transform: scale(1.04); } }
+@keyframes oba-zap { 0%, 100% { opacity: 1; } 30% { opacity: 0.3; } 32% { opacity: 1; } 64% { opacity: 0.5; } 66% { opacity: 1; } }
+@keyframes oba-orbit {
+  from { transform: translate(-50%, -50%) rotate(0deg) translateX(calc(var(--oba-size) * 0.62)) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg) translateX(calc(var(--oba-size) * 0.62)) rotate(-360deg); }
+}
+@keyframes oba-rise {
+  0% { transform: translate(calc(-50% + var(--dx)), 0) scale(0.5); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(var(--oba-size) * -0.95)) scale(1.1); opacity: 0; }
+}
+@keyframes oba-zap-pos {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(calc(var(--i) * 120deg)) translateX(calc(var(--oba-size) * 0.55)); }
+  12% { opacity: 0; }
+  50% { opacity: 1; transform: translate(-50%, -50%) rotate(calc(var(--i) * 120deg + 60deg)) translateX(calc(var(--oba-size) * 0.58)); }
+  62% { opacity: 0; }
+}
+@keyframes oba-crown-bob { 0%, 100% { transform: translate(-50%, 0) rotate(-8deg); } 50% { transform: translate(-50%, -3px) rotate(8deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .oba-name, .oba-crown, .oba-aura::before, .oba-aura::after, .oba-particle { animation: none !important; }
+  .oba-particle-rise, .oba-particle-flicker { display: none; }
+}

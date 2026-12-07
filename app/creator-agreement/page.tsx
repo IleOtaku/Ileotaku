@@ -142,7 +142,8 @@ export default function CreatorAgreementPage() {
           <p>
             The first five chapters of every series are free. With monetisation on, you can charge
             1–15 coins for each later chapter, or set one price for the whole book. Platinum credits are
-            only spent on priced chapters. If your badge or monetisation is removed, priced chapters
+            only spent on priced chapters. Oba members get more credits a month; every credit is still
+            paid from that member&apos;s own fee, so a credit is never worth more than their membership. If your badge or monetisation is removed, priced chapters
             become free to read, and readers keep the chapters they already unlocked.
           </p>
         </Section>

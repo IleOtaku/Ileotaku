@@ -1,0 +1,109 @@
+/**
+ * Oba: the membership above Platinum, for people who want to be seen. Everything Platinum has,
+ * more of it, plus presence: an animated name, an aura around their avatar everywhere it shows,
+ * an entrance when people open their profile, and an arrival announcement when they drop into a
+ * post's live comments.
+ *
+ * Data:
+ *  - users/{uid}.obaUntil (ISO): paid-through date, written only by the payment handlers.
+ *    Oba includes Platinum, so purchase also extends platinumUntil to at least obaUntil.
+ *  - flair/{uid}: the public, server-written record every client loads once per session (a single
+ *    query of active members) so names and avatars can render effects with no per-user lookups.
+ *    { uid, until, name, aura, entrance, accent }
+ *
+ * Pure and client-safe.
+ */
+
+export const OBA_MONTHLY_CREDITS = 1000;
+
+export const OBA_TIERS = ["oba_monthly", "oba_annual"] as const;
+export type ObaTier = (typeof OBA_TIERS)[number];
+export function isObaTier(tier: unknown): tier is ObaTier {
+  return tier === "oba_monthly" || tier === "oba_annual";
+}
+
+export const NAME_EFFECTS = [
+  { id: "gold", label: "Royal Gold", hint: "A shimmer of beaten gold." },
+  { id: "aurora", label: "Aurora", hint: "Northern lights drifting through your name." },
+  { id: "fire", label: "Harmattan Fire", hint: "Embers that flicker as people read." },
+  { id: "sakura", label: "Sakura", hint: "Soft pink, always in bloom." },
+  { id: "neon", label: "Lagos Neon", hint: "Island nightlife, glowing." },
+  { id: "glitch", label: "Glitch", hint: "Your name won't sit still." },
+  { id: "kente", label: "Kente", hint: "Woven in gold, green and red." },
+] as const;
+export type NameEffect = (typeof NAME_EFFECTS)[number]["id"];
+
+export const AURAS = [
+  { id: "halo", label: "Halo", hint: "A turning ring of light." },
+  { id: "embers", label: "Embers", hint: "Sparks rising around you." },
+  { id: "petals", label: "Petals", hint: "Sakura circling your picture." },
+  { id: "lightning", label: "Lightning", hint: "Crackling at the edges." },
+  { id: "stars", label: "Orbit", hint: "Stars in orbit." },
+  { id: "kente", label: "Kente Crown", hint: "A woven crown that never stops turning." },
+] as const;
+export type AuraEffect = (typeof AURAS)[number]["id"];
+
+export const ENTRANCES = [
+  { id: "crown", label: "Coronation", emoji: "👑", hint: "Gold falls and a crown lands." },
+  { id: "thunder", label: "Thunderclap", emoji: "⚡", hint: "The screen flashes; you arrive." },
+  { id: "petals", label: "Petal Storm", emoji: "🌸", hint: "A wall of sakura parts for you." },
+  { id: "drums", label: "Talking Drums", emoji: "🥁", hint: "The drums announce you." },
+  { id: "dragon", label: "Dragon Flight", emoji: "🐉", hint: "A dragon crosses the screen first." },
+] as const;
+export type EntranceEffect = (typeof ENTRANCES)[number]["id"];
+
+export const ACCENTS = ["#d4a843", "#c9d6e8", "#e05a8a", "#3fe0b0", "#ff8a3d", "#9b6bff", "#ff4d4d"] as const;
+
+export interface FlairRecord {
+  uid: string;
+  /** ISO; the flair only renders while this is in the future. */
+  until: string;
+  name: NameEffect;
+  aura: AuraEffect;
+  entrance: EntranceEffect;
+  accent: string;
+  displayName?: string;
+}
+
+export const DEFAULT_FLAIR: Pick<FlairRecord, "name" | "aura" | "entrance" | "accent"> = {
+  name: "gold", aura: "halo", entrance: "crown", accent: ACCENTS[0],
+};
+
+export function validFlairChoice(input: Record<string, unknown>): Partial<Pick<FlairRecord, "name" | "aura" | "entrance" | "accent">> | null {
+  const out: Partial<Pick<FlairRecord, "name" | "aura" | "entrance" | "accent">> = {};
+  if (input.name !== undefined) {
+    if (!NAME_EFFECTS.some((e) => e.id === input.name)) return null;
+    out.name = input.name as NameEffect;
+  }
+  if (input.aura !== undefined) {
+    if (!AURAS.some((e) => e.id === input.aura)) return null;
+    out.aura = input.aura as AuraEffect;
+  }
+  if (input.entrance !== undefined) {
+    if (!ENTRANCES.some((e) => e.id === input.entrance)) return null;
+    out.entrance = input.entrance as EntranceEffect;
+  }
+  if (input.accent !== undefined) {
+    if (!(ACCENTS as readonly string[]).includes(input.accent as string)) return null;
+    out.accent = input.accent as string;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** Oba that's active right now (founders/admins don't get it for free: it's for being seen). */
+export function obaActiveNow(profile: { obaUntil?: unknown } | null | undefined, now = Date.now()): boolean {
+  const until = typeof profile?.obaUntil === "string" ? Date.parse(profile.obaUntil) : NaN;
+  return Number.isFinite(until) && until > now;
+}
+
+export function flairActive(flair: Pick<FlairRecord, "until"> | null | undefined, now = Date.now()): boolean {
+  const until = flair ? Date.parse(flair.until) : NaN;
+  return Number.isFinite(until) && until > now;
+}
+
+/** What each membership gets, in one place, so the pricing page, members hub and server limits agree. */
+export const MEMBERSHIP_LIMITS = {
+  free: { credits: 0, storySeconds: 30, voiceSeconds: 90 },
+  platinum: { credits: 300, storySeconds: 90, voiceSeconds: 600 },
+  oba: { credits: OBA_MONTHLY_CREDITS, storySeconds: 180, voiceSeconds: 1200 },
+} as const;

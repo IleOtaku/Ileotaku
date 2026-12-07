@@ -64,7 +64,7 @@ async function settlePaystackCharge(user: User, reference: string): Promise<Paym
  * the entitlement fields can stay unwritable from the client). */
 async function purchaseWithCoins(
   user: User,
-  body: { item: "platinum"; tier: "monthly" | "annual" } | { item: "verification" } | { item: "ads_free_hour" }
+  body: { item: "platinum"; tier: "monthly" | "annual" | "oba_monthly" | "oba_annual" } | { item: "verification" } | { item: "ads_free_hour" }
 ): Promise<PaymentResult> {
   try {
     const idToken = await user.getIdToken();
@@ -142,7 +142,7 @@ export async function subscribePlatinum(user: User, tier: PlatinumTier): Promise
  * client — this used to deduct and activate straight from the browser. */
 export async function purchasePlatinumWithCoins(
   user: User,
-  tier: "monthly" | "annual"
+  tier: "monthly" | "annual" | "oba_monthly" | "oba_annual"
 ): Promise<PaymentResult> {
   const result = await purchaseWithCoins(user, { item: "platinum", tier });
   if (result.success) {

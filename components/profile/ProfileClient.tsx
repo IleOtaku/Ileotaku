@@ -41,6 +41,7 @@ import { auth } from "@/lib/firebase";
 import { getOptimizedImageUrl, uploadImage } from "@/lib/cloudinary";
 import { getUserProfile, propagateProfileChange, upsertUserProfile } from "@/lib/firestore";
 import { initials, stringToColor } from "@/lib/utils";
+import { FlairName } from "@/components/oba/FlairName";
 
 type ProfileTab = "library" | "collections" | "history" | "achievements" | "posts" | "settings";
 
@@ -281,7 +282,7 @@ export default function ProfileClient() {
 
           <div className="min-w-0 flex-1 pb-1">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
-              <h1 className="min-w-0 break-words font-cinzel text-lg leading-snug text-text sm:text-2xl">{displayName}</h1>
+              <h1 className="min-w-0 break-words font-cinzel text-lg leading-snug text-text sm:text-2xl"><FlairName uid={profile?.uid} crown={false}>{displayName}</FlairName></h1>
               <VerificationBadge user={profile} size={20} />
               <PlatinumBadge isPlatinum={isPlatinum} className="h-5 w-5" />
               {isPlatinum ? (
