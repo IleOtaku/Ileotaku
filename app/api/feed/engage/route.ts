@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { countAudience } from "@/lib/server/monetization";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,9 @@ export async function POST(request: Request) {
     const db = adminDb();
     const postRef = db.collection("creatorFeed").doc(body.postId);
     const markRef = postRef.collection("engagement").doc(caller.uid);
+    let audienceOf = "";
     const counted = await db.runTransaction(async (tx) => {
+      audienceOf = "";
       const [postSnap, markSnap] = await Promise.all([tx.get(postRef), tx.get(markRef)]);
       if (!postSnap.exists) return false;
       const post = postSnap.data() ?? {};
@@ -46,7 +49,11 @@ export async function POST(request: Request) {
         inc.views = FieldValue.increment(1);
       };
       firstView();
-      if (kind === "complete" && !mark.completed) { next.completed = true; inc.completedViews = FieldValue.increment(1); }
+      if (kind === "complete" && !mark.completed) {
+        next.completed = true;
+        inc.completedViews = FieldValue.increment(1);
+        if (typeof post.uid === "string") audienceOf = post.uid;
+      }
       if (kind === "share" && !mark.shared) { next.shared = true; inc.shareCount = FieldValue.increment(1); }
       if (kind === "profileVisit" && !mark.profileVisited) { next.profileVisited = true; inc.profileVisitsFromPost = FieldValue.increment(1); }
       if (kind === "replay" && (mark.replays ?? 0) < MAX_REPLAYS_PER_VIEWER) {
@@ -66,6 +73,8 @@ export async function POST(request: Request) {
       if (Object.keys(inc).length > 0) tx.update(postRef, inc);
       return Object.keys(inc).length > 0;
     });
+    // Finishing a video counts the viewer once toward the creator's monetisation audience.
+    if (audienceOf) await countAudience(db, audienceOf, caller.uid, "video");
     return NextResponse.json({ success: true, counted });
   });
 }

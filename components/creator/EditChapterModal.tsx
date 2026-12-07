@@ -162,7 +162,7 @@ export default function EditChapterModal({ open, onClose, workId, chapter, onSav
               placeholder="0 = free"
             />
             {!canPriceChapters(profile) ? (
-              <p className="mt-1 text-xs text-muted">Get verified to set chapter prices — it&apos;s free. Apply in Settings → Verification.</p>
+              <p className="mt-1 text-xs text-muted">Chapter prices open once monetisation is on: a creator badge, 100 followers and 100 readers. See your Creator Studio.</p>
             ) : (chapter?.chapterNumber ?? 0) <= FREE_CREATOR_CHAPTERS ? (
               <p className="mt-1 text-xs text-muted">The first five chapters are always free.</p>
             ) : <p className="mt-1 text-xs text-muted">0 = free; paid chapters cost 1–15 Purchased Coins.</p>}

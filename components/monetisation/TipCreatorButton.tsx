@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Coins } from "lucide-react";
 import TipModal from "./TipModal";
+import { useCreatorCanEarn } from "@/hooks/useCreatorCanEarn";
 
 export interface TipCreatorButtonProps {
   /** Real ÍléOtaku uid to credit, or null if this creator isn't a real account yet. */
@@ -22,6 +23,9 @@ export default function TipCreatorButton({
   className = "btn-gold",
 }: TipCreatorButtonProps) {
   const [open, setOpen] = useState(false);
+  // Tips open once the creator's monetisation is on (lib/monetization.ts).
+  const canEarn = useCreatorCanEarn(creatorId);
+  if (!canEarn) return null;
 
   return (
     <>

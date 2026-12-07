@@ -101,6 +101,8 @@ service cloud.firestore {
         && p.get('creatorAccessReason', null) == null
         && p.get('creatorAccessChangedAt', null) == null
         && p.get('isCreator', false) == false
+        && p.get('monetized', false) == false
+        && p.get('monetizedAt', null) == null
         && p.get('isAdmin', false) == false
         && p.get('adminType', null) == null
         && p.get('isFounder', false) == false
@@ -140,6 +142,9 @@ service cloud.firestore {
       let prev = resource.data;
       return next.get('isAdmin', false) == prev.get('isAdmin', false)
         && next.get('adminType', null) == prev.get('adminType', null)
+        // Monetisation is granted by the server (app/api/creator/monetization); this is its display copy.
+        && next.get('monetized', false) == prev.get('monetized', false)
+        && next.get('monetizedAt', null) == prev.get('monetizedAt', null)
         && next.get('isFounder', false) == prev.get('isFounder', false)
         && next.get('isPublisher', false) == prev.get('isPublisher', false)
         && next.get('foundingCreator', false) == prev.get('foundingCreator', false)
@@ -290,6 +295,9 @@ service cloud.firestore {
         // but a plain owner-write can never switch on Platinum or verification for itself — see
         // noSelfGrantedEntitlements' own doc comment for why downgrades stay allowed.
         && (isAdmin() || noSelfGrantedEntitlements())
+        // Only the audited server routes can turn monetisation on or off, for admins too.
+        && request.resource.data.get('monetized', false) == resource.data.get('monetized', false)
+        && request.resource.data.get('monetizedAt', null) == resource.data.get('monetizedAt', null)
         // Only the audited server route can revoke or restore creator access.
         && request.resource.data.get('creatorAccessRevoked', false) == resource.data.get('creatorAccessRevoked', false)
         && request.resource.data.get('creatorAccessReason', null) == resource.data.get('creatorAccessReason', null)

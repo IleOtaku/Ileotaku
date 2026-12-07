@@ -26,7 +26,11 @@ const FAQS = [
   },
   {
     q: "How do creator earnings and payouts work?",
-    a: "You earn from reads, tips, and Platinum subscriptions to your published work. Earnings are calculated monthly and paid out within 15 days of month-end — track them anytime from your Creator Studio's Earnings tab.",
+    a: "Once monetisation is on, you earn from chapter unlocks, tips and Platinum readers. Each earning is held for 30 days, then paid monthly to your verified Nigerian bank account once you have ₦1,000 or more. Track everything in Creator Studio → Payout.",
+  },
+  {
+    q: "When can I start charging for chapters or receiving tips?",
+    a: "Publishing is free for everyone, and your work is free to read until monetisation is on. You can turn it on in Creator Studio once you have an approved creator badge (free, apply in Settings), an account at least 30 days old, 100 followers, and 100 different people who have read, watched or finished your work.",
   },
   {
     q: "How do I buy coins?",

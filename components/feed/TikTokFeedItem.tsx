@@ -74,6 +74,7 @@ import {
   unsavePost,
 } from "@/lib/creatorFeed";
 import { getUserProfile } from "@/lib/firestore";
+import { useCreatorCanEarn } from "@/hooks/useCreatorCanEarn";
 import { usePostDownload } from "@/hooks/usePostDownload";
 import { recordFeedSignal } from "@/lib/feedPreferences";
 import { formatPostTimestamp, getUserProfileUrl, stringToColor } from "@/lib/utils";
@@ -201,6 +202,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
 
   const liked = !!user && likes.includes(user.uid);
   const isOwnPost = user?.uid === post.uid;
+  const authorCanEarn = useCreatorCanEarn(post.uid);
   const isVideo = post.mediaType === "video" && !!post.videoUrl;
   const isImage = !isVideo && (post.attachments?.length ?? 0) > 0;
   const isPoll = post.type === "poll" && !!post.options;
@@ -887,7 +889,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
           <span className={railCount}>{formatCount(post.shareCount)}</span>
         </button>
 
-        {!isOwnPost && (
+        {!isOwnPost && authorCanEarn && (
           <button type="button" onClick={() => setTipOpen(true)} disabled={!user} aria-label="Tip the creator" className={railButton}>
             <Coins className="h-7 w-7" />
             {tipCount > 0 && <span className={railCount}>{formatCount(tipCount)}</span>}

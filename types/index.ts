@@ -35,6 +35,10 @@ export interface UserProfile {
   creatorAccessRevoked?: boolean;
   creatorAccessChangedAt?: string;
   creatorAccessReason?: string | null;
+  /** Display copy of creatorMonetization/{uid} (lib/monetization.ts), written only by the server.
+   * Server checks never trust it; they read the record. */
+  monetized?: boolean;
+  monetizedAt?: string | null;
   onboardingCompletedAt?: string;
   onboardingVersion?: number;
   isAdmin?: boolean;

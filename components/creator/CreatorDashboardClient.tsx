@@ -33,6 +33,7 @@ import TransferOwnershipModal from "@/components/creator/TransferOwnershipModal"
 import AnalyticsTab from "@/components/creator/AnalyticsTab";
 import EarningsChart from "@/components/creator/EarningsChart";
 import PayoutTab from "@/components/creator/PayoutTab";
+import MonetizationCard from "@/components/creator/MonetizationCard";
 import { EmptyState, SectionEyebrow, Skeleton, Tabs } from "@/components/ui";
 import { getPendingTransfersFor, respondToOwnershipTransfer } from "@/lib/publishedSeries";
 import { verificationRequest } from "@/lib/verification";
@@ -337,6 +338,8 @@ export default function CreatorDashboardClient() {
             <StatCard icon={Wallet} label="Lifetime earnings" value={formatNGN(totalEarned)} />
           </section>
 
+          <MonetizationCard />
+
           {pendingTransfers.length > 0 && (
             <section className="mt-8 flex flex-col gap-3">
               {pendingTransfers.map((req) => (
@@ -451,8 +454,8 @@ export default function CreatorDashboardClient() {
                   <p className="mt-1 font-cinzel text-3xl text-gold">{formatNGN(totalEarned)}</p>
                   <EarningsChart />
                   <p className="mt-6 font-noto text-xs text-muted">
-                    Earnings are added as readers unlock chapters, tip you or buy your sticker packs, and
-                    from Platinum readers each month. They are paid to your verified bank account once your
+                    Once monetisation is on, earnings are added as readers unlock chapters, tip you or buy
+                    your sticker packs, and from Platinum readers each month. They are paid to your verified bank account once your
                     balance reaches {formatKobo(MIN_PAYOUT_KOBO)}. See the Payout tab for your balance.
                   </p>
                 </div>

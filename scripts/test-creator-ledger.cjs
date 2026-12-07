@@ -195,10 +195,29 @@ async function unlockAndTipTests() {
     "users/reader": pricedReader(),
     "coinWalletControls/reader": pricedControl,
     "users/creator": creatorProfile(),
+    "creatorMonetization/creator": { status: "active" },
     "users/plainreader": { displayName: "Not a creator", coins: 0 },
     "publishedSeries/work1": { source: "creator", authorId: "creator", pricingMode: "fixed", fixedChapterPrice: 10, title: "Ìtàn" },
     "series/work1/chapters/ch6": { chapterNumber: 6, status: "published" },
+    // A verified creator who hasn't qualified for monetisation: a stored price is never charged,
+    // even a fixed book price, and they can't be tipped. A forged profile flag changes nothing.
+    "users/newbie": creatorProfile({ displayName: "Newbie", monetized: true }),
+    "publishedSeries/work2": { source: "creator", authorId: "newbie", pricingMode: "fixed", fixedChapterPrice: 10, title: "Two" },
+    "series/work2/chapters/ch6": { chapterNumber: 6, status: "published" },
+    "users/paused": creatorProfile({ displayName: "Paused" }),
+    "creatorMonetization/paused": { status: "revoked" },
   });
+
+  const freeRes = await (await h.unlock.POST(post("reader", { workId: "work2", chapterId: "ch6" }))).json();
+  assert.equal(freeRes.free, true, "an unmonetised author's chapter is free: " + JSON.stringify(freeRes));
+  assert.equal(h.fake.get("users/reader").paidCoins, 100, "nothing charged");
+  assert.equal(h.fake.get("creatorBalances/newbie"), undefined, "nothing earned");
+  for (const who of ["newbie", "paused"]) {
+    const refused = await h.tip.POST(post("x", { idToken: "reader", toCreatorId: who, coins: 5 }));
+    assert.equal(refused.status, 400);
+    assert.match((await refused.json()).message, /monetisation/);
+  }
+  assert.equal(h.fake.get("users/reader").paidCoins, 100, "refused tips move no coins");
 
   const res = await h.unlock.POST(post("reader", { workId: "work1", chapterId: "ch6" }));
   assert.equal(res.status, 200);
@@ -276,6 +295,7 @@ async function platinumTests() {
     "users/lapsed": { displayName: "Lapsed", isPlatinum: true, platinumUntil: "2020-01-01T00:00:00.000Z", coins: 0, paidCoins: 0, bonusCoins: 0 },
     "users/boss": { displayName: "Admin", isAdmin: true, isPlatinum: true, coins: 0, paidCoins: 0, bonusCoins: 0 },
     "users/creator": creatorProfile(),
+    "creatorMonetization/creator": { status: "active" },
     "publishedSeries/w1": { source: "creator", authorId: "creator", pricingMode: "fixed", fixedChapterPrice: 10, title: "One" },
     "series/w1/chapters/c6": { chapterNumber: 6, status: "published" },
     "series/w1/chapters/c7": { chapterNumber: 7, status: "published" },
@@ -332,8 +352,13 @@ async function platinumTests() {
   // the refunded s3 and a complimentary admin also watched (they fund nothing).
   h.fake.put("users/animator", creatorProfile({ displayName: "Animator" }));
   h.fake.put("users/animator2", creatorProfile({ displayName: "Animator Two" }));
+  h.fake.put("creatorMonetization/animator", { status: "active" });
+  h.fake.put("creatorMonetization/animator2", { status: "active" });
+  // Not monetised: watched, but paid nothing, and takes nothing from the monetised animators.
+  h.fake.put("users/animator3", creatorProfile({ displayName: "Animator Three" }));
   const watch = (viewer, creator, ep) => h.fake.put(`animationWatchReceipts/${viewer}_s_${ep}_${past}`, { viewerUid: viewer, creatorUid: creator, episodeId: ep, period: past, isPlatinum: true, serverVerified: true });
   for (let i = 0; i < 3; i++) watch("s1", "animator", "a" + i);
+  watch("s1", "animator3", "d0");
   for (let i = 0; i < 60; i++) watch("s2", "animator", "b" + i);
   for (let i = 0; i < 40; i++) watch("s2", "animator2", "c" + i);
   watch("s3", "animator2", "refunded");
@@ -354,7 +379,8 @@ async function platinumTests() {
   assert.equal(anim1.pendingKobo + anim2.pendingKobo, 10_980 + s2Pool, "animators get exactly what each member's unused pool allows");
   assert.ok(Math.abs(anim2.pendingKobo - Math.round(s2Pool * 0.4)) <= 1, "a binge is shared in proportion to watches");
   assert.equal(summary.animationPaidKobo, 10_980 + s2Pool);
-  assert.equal(summary.episodeWatches, 103, "refunded and complimentary watches don't count");
+  assert.equal(summary.episodeWatches, 104, "refunded and complimentary watches don't count");
+  assert.equal(h.fake.get("creatorBalances/animator3"), undefined, "an animator without monetisation isn't paid");
   assert.equal(summary.platformKeptKobo, summary.netKobo - 43_920 - summary.animationPaidKobo);
   assert.ok(summary.platformKeptKobo >= Math.ceil(summary.netKobo * 0.4) - 2, "the platform always keeps at least 40% of net");
   assert.ok(h.fake.paths("creatorBalances/animator/ledgerEntries/").some((p) => p.endsWith("platinum_anim_2026-09")));

@@ -1,5 +1,6 @@
 "use client";
 
+import { canPriceChapters } from "@/lib/chapterPricing";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { ImagePlus, Loader2 } from "lucide-react";
@@ -52,7 +53,7 @@ function parseSchedule(text: string): { frequency: string; day: string } {
 }
 
 export default function EditSeriesModal({ open, onClose, work, onSaved }: EditSeriesModalProps) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [pricingMode, setPricingMode] = useState<"creator" | "free" | "fixed">("creator");
   const [fixedPrice, setFixedPrice] = useState(0);
   const [pricingLocked, setPricingLocked] = useState(false);
@@ -322,7 +323,7 @@ export default function EditSeriesModal({ open, onClose, work, onSaved }: EditSe
                   onChange={(e) => setPricingMode(e.target.value as typeof pricingMode)}>
                   <option value="creator">Individual chapter prices</option>
                   <option value="free">Remove all prices</option>
-                  <option value="fixed">Set fixed chapter price</option>
+                  <option value="fixed" disabled={!canPriceChapters(profile) && pricingMode !== "fixed"}>Set fixed chapter price</option>
                 </select>
                 {pricingMode === "fixed" && <input aria-label="Fixed chapter price" className="input-base w-24" type="number" min={0} max={15}
                   value={fixedPrice} onChange={(e) => setFixedPrice(Number(e.target.value))} />}
@@ -332,7 +333,11 @@ export default function EditSeriesModal({ open, onClose, work, onSaved }: EditSe
                 </button>
               </div>
             )}
-            <p className="mt-2 text-xs text-muted">The first five chapters stay free.</p>
+            <p className="mt-2 text-xs text-muted">
+              {canPriceChapters(profile)
+                ? "The first five chapters stay free."
+                : "Your book is free to read until monetisation is on. See the checklist in your Creator Studio."}
+            </p>
           </section>
         )}
         <button type="submit" disabled={saving} className="btn-primary mt-2 w-full">

@@ -19,7 +19,8 @@
  */
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { ANIMATION_EPISODE_CREDITS, CREATOR_SHARE_BPS, PLATINUM_CLOSE_GRACE_MS, PLATINUM_MONTHLY_CREDITS, isValidPeriod, netRevenueKobo, periodBounds, periodLabel } from "@/lib/earningsConfig";
-import { postEntryOnce } from "./creatorLedger";
+import { earnsMoney, postEntryOnce } from "./creatorLedger";
+import { profileWithMonetization } from "./monetization";
 import { HttpError } from "./firebaseAdmin";
 import { addMonthsClamped, allocateAcrossMonths, allocateByWeights, perCreditKobo, shareOfKobo } from "./ledgerMath";
 
@@ -207,6 +208,18 @@ export async function closePlatinumPeriod(db: Firestore, period: string, actorUi
       byCreator.set(w.creatorUid, (byCreator.get(w.creatorUid) ?? 0) + 1);
       watchesBySubscriber.set(w.viewerUid, byCreator);
       episodeWatches++;
+    });
+    // Only monetised animators are paid (lib/monetization.ts); the rest stays in the member's
+    // unused pool, which is the platform's.
+    const animatorIds = new Set<string>();
+    watchesBySubscriber.forEach((byCreator) => byCreator.forEach((_, creator) => animatorIds.add(creator)));
+    const paidAnimators = new Set<string>();
+    for (const uid of Array.from(animatorIds)) {
+      const snap = await db.collection("users").doc(uid).get();
+      if (snap.exists && earnsMoney(await profileWithMonetization(db, uid, snap.data()))) paidAnimators.add(uid);
+    }
+    watchesBySubscriber.forEach((byCreator) => {
+      for (const creator of Array.from(byCreator.keys())) if (!paidAnimators.has(creator)) byCreator.delete(creator);
     });
     const animatorTotals = new Map<string, number>();
     const animatorEpisodes = new Map<string, number>();
