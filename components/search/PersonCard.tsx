@@ -12,6 +12,7 @@ import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import { getCreatorStats } from "@/lib/firestore";
 import { truncate } from "@/lib/utils";
 import type { UserProfile } from "@/types";
+import { FlairName } from "@/components/oba/FlairName";
 
 export interface PersonCardProps {
   person: UserProfile;
@@ -46,7 +47,7 @@ export default function PersonCard({ person }: PersonCardProps) {
 
         <div className="min-w-0 flex-1">
           <Link href={profileHref} className="flex flex-wrap items-center gap-1.5">
-            <span className="font-syne text-sm font-semibold text-text">{person.displayName}</span>
+            <FlairName uid={person.uid} className="font-syne text-sm font-semibold text-text">{person.displayName}</FlairName>
             <VerificationBadge user={person} size={16} />
             {person.foundingCreator && (
               <span className="badge-plat text-[10px]">

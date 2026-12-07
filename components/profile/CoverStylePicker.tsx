@@ -11,6 +11,7 @@ import { getUserProfile, updateUserPrefs } from "@/lib/firestore";
 import { getCoinBalances } from "@/lib/coinBalances";
 import { purchaseCoverStyle } from "@/lib/cosmetics";
 import { COVER_STYLES } from "@/lib/coverStyles";
+import { platinumActiveNow } from "@/lib/earlyAccess";
 import type { CoverStyleId } from "@/types";
 
 // The actual data/helpers live in lib/coverStyles.ts (plain, no "use client") — re-exported here
@@ -37,6 +38,8 @@ export default function CoverStylePicker({ open, onClose }: CoverStylePickerProp
   const hasPhoto = !!profile?.coverPhotoURL;
   // A photo overrides the gradient, so no preset reads as "selected" while one is set.
   const current = hasPhoto ? null : (profile?.coverStyle ?? "default");
+  // Platinum (and Oba) members wear every premium cover while they're members.
+  const membersCovers = platinumActiveNow(profile);
 
   async function refresh() {
     if (!user) return;
@@ -78,7 +81,7 @@ export default function CoverStylePicker({ open, onClose }: CoverStylePickerProp
   async function handleSelect(id: CoverStyleId) {
     if (!user || saving) return;
     const style = COVER_STYLES.find((entry) => entry.id === id);
-    const needsPurchase = typeof style?.price === "number" && !profile?.ownedCoverStyles?.includes(id);
+    const needsPurchase = typeof style?.price === "number" && !membersCovers && !profile?.ownedCoverStyles?.includes(id);
     setSaving(id);
     try {
       if (needsPurchase) {
@@ -144,7 +147,7 @@ export default function CoverStylePicker({ open, onClose }: CoverStylePickerProp
         onCancel={() => setCropFile(null)}
         onConfirm={handlePhotoConfirmed}
       />
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="font-syne text-xs font-semibold uppercase tracking-wide text-muted">Profile cover styles</p><p className="font-noto text-[10px] text-muted">Premium covers stay unlocked after purchase · {getCoinBalances(profile).purchased.toLocaleString()} coins available</p></div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="font-syne text-xs font-semibold uppercase tracking-wide text-muted">Profile cover styles</p><p className="font-noto text-[10px] text-muted">Premium covers stay unlocked after purchase · {membersCovers ? "every premium cover is included with Platinum" : `${getCoinBalances(profile).purchased.toLocaleString()} coins available`}</p></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {COVER_STYLES.map((style) => (
           <button
@@ -161,7 +164,7 @@ export default function CoverStylePicker({ open, onClose }: CoverStylePickerProp
                 <Check className="h-3 w-3 text-gold" />
               </span>
             )}
-            {style.price !== undefined && !profile?.ownedCoverStyles?.includes(style.id) && (
+            {style.price !== undefined && !membersCovers && !profile?.ownedCoverStyles?.includes(style.id) && (
               <span className="absolute right-1.5 top-1.5 rounded-full bg-black/70 px-1.5 py-0.5 font-noto text-[9px] font-semibold text-gold2">
                 {style.price} 🪙
               </span>

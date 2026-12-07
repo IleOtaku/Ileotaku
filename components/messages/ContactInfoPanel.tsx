@@ -42,6 +42,7 @@ import { subscribeToUserStatus, type OnlineStatus } from "@/lib/onlineStatus";
 import type { Conversation, DMMessage, UserProfile } from "@/types";
 import BubbleStylePicker from "./BubbleStylePicker";
 import WallpaperPicker from "./WallpaperPicker";
+import { FlairName } from "@/components/oba/FlairName";
 
 export interface ContactInfoPanelProps {
   open: boolean;
@@ -268,7 +269,7 @@ export default function ContactInfoPanel({
               {/* ---- Header: avatar, name, badges, status, Now Playing, Follow ---- */}
               <div className="relative flex flex-col items-center gap-2 overflow-hidden border-b border-gold/15 bg-[radial-gradient(circle_at_top,rgba(212,168,67,.13),transparent_70%)] px-4 py-8 text-center">
                 <AvatarLightbox uid={otherUid} photoURL={otherProfile?.photoURL} displayName={otherName} size={96} />
-                <p className="max-w-full break-words font-cinzel text-xl leading-snug text-gold [overflow-wrap:anywhere]">{otherName}</p>
+                <p className="max-w-full break-words font-cinzel text-xl leading-snug text-gold [overflow-wrap:anywhere]"><FlairName uid={otherUid} crown={false}>{otherName}</FlairName></p>
                 {otherProfile?.handle && <p className="font-noto text-sm text-muted">@{otherProfile.handle}</p>}
                 <div className="flex items-center gap-1.5">
                   <VerificationBadge user={otherProfile} size={16} />

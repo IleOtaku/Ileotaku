@@ -41,6 +41,7 @@ import { useFeedAudio } from "@/lib/audioContext";
 import { formatPostTimestamp } from "@/lib/utils";
 import ReportButton from "@/components/social/ReportButton";
 import type { CreatorPost, CreatorPostType } from "@/types";
+import { FlairName } from "@/components/oba/FlairName";
 
 const SOUND_SOURCE_LABEL: Record<NonNullable<CreatorPost["soundSource"]>, string> = {
   video_upload: "Original Sound",
@@ -350,7 +351,7 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-syne text-sm font-semibold text-text">{post.displayName}</span>
+              <FlairName uid={post.uid} className="font-syne text-sm font-semibold text-text">{post.displayName}</FlairName>
               <VerificationBadge user={post} size={16} />
               {post.isFoundingCreator && (
                 <span className="badge-plat">

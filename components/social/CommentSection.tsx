@@ -26,6 +26,7 @@ import { formatPostTimestamp } from "@/lib/utils";
 import BlockUserModal from "./BlockUserModal";
 import ReportModal from "./ReportModal";
 import type { SeriesComment } from "@/types";
+import { FlairName } from "@/components/oba/FlairName";
 
 export interface CommentSectionProps {
   /** The creator-published work id. */
@@ -127,7 +128,7 @@ const CommentRow = memo(function CommentRow({
         <Avatar uid={comment.userId} photoURL={comment.userPhotoURL} displayName={comment.userName} size={32} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-syne text-sm font-semibold text-text">{comment.userName}</span>
+            <FlairName uid={comment.userId} className="font-syne text-sm font-semibold text-text">{comment.userName}</FlairName>
             <VerificationBadge user={comment} />
             <PlatinumBadge isPlatinum={comment.isPlatinum} />
             <span className="font-noto text-[11px] text-muted">{formatPostTimestamp(comment.createdAt)}</span>

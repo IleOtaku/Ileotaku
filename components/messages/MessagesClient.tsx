@@ -78,6 +78,7 @@ import KeptMessagesPanel from "./KeptMessagesPanel";
 import MediaPreviewModal, { type MediaPreviewResult } from "./MediaPreviewModal";
 import ForwardMessageModal from "./ForwardMessageModal";
 import type { ViewSettingsChoice } from "./ViewSettingsPicker";
+import { FlairName } from "@/components/oba/FlairName";
 import { downloadMediaDirect } from "@/lib/videoDownload";
 import { playIncomingMessageSound } from "@/lib/notificationSounds";
 import PendingBubble, { type PendingSend } from "./PendingBubble";
@@ -89,6 +90,7 @@ import SwipeToReply from "./SwipeToReply";
 import VoiceNowPlaying from "./VoiceNowPlaying";
 import InboxSwipeRow from "./InboxSwipeRow";
 import { VOICE_MAX_SECONDS_FREE, VOICE_MAX_SECONDS_PLATINUM } from "@/lib/voiceRecorder";
+import { MEMBERSHIP_LIMITS, obaActiveNow } from "@/lib/oba";
 import { useAuth } from "@/hooks/useAuth";
 import { useDMStore } from "@/hooks/useDMStore";
 import { getBlockedUsers, isBlockedBy } from "@/lib/blocking";
@@ -1423,7 +1425,7 @@ export default function MessagesClient() {
   }
 
   const voice = useVoiceNote({
-    maxSeconds: profile?.isPlatinum ? VOICE_MAX_SECONDS_PLATINUM : VOICE_MAX_SECONDS_FREE,
+    maxSeconds: obaActiveNow(profile) ? MEMBERSHIP_LIMITS.oba.voiceSeconds : profile?.isPlatinum ? VOICE_MAX_SECONDS_PLATINUM : VOICE_MAX_SECONDS_FREE,
     onSend: handleVoiceDraftSend,
   });
 
@@ -2259,7 +2261,7 @@ export default function MessagesClient() {
                         className="flex min-w-0 max-w-full items-center gap-1 text-left font-syne text-sm font-semibold text-text"
                         data-testid="dm-header-name"
                       >
-                        <span className="min-w-0 truncate">{displayName}</span>
+                        <FlairName uid={otherUid} className="min-w-0 truncate">{displayName}</FlairName>
                         <span className="flex shrink-0 items-center gap-1">
                           <VerificationBadge user={otherProfile} size={14} />
                           <PlatinumBadge isPlatinum={otherProfile?.isPlatinum} className="h-3.5 w-3.5" />

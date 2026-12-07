@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Eye, Image as ImageIcon, UserRound, X } from "lucide-react";
 import { AvatarStoryViewer, useAvatarStories } from "@/components/stories/AvatarStories";
 import { cn, initials, stringToColor } from "@/lib/utils";
+import { AuraFrame } from "@/components/oba/AuraFrame";
+import { useFlair } from "@/lib/flairClient";
 
 export interface AvatarProps {
   /** Used (over displayName) to seed the fallback color when there's no photo, so the same
@@ -45,6 +47,9 @@ export function Avatar({ uid, photoURL, displayName, size = 36, className, story
   const [showActions, setShowActions] = useState(false);
   const [showPhoto, setShowPhoto] = useState(false);
   const stories = useAvatarStories(uid);
+  // Oba members' avatars wear the aura they picked, everywhere (lib/oba.ts).
+  const flair = useFlair(uid);
+  const wrap = (node: ReactNode) => (flair ? <AuraFrame flair={flair} size={size}>{node}</AuraFrame> : node);
   const active = stories.length > 0;
   const ring = active ? "ring-2 ring-gold ring-offset-2 ring-offset-bg" : "";
   const interactive = storyInteraction === "chooser" && !!uid && (active || !!photoURL);
@@ -92,7 +97,8 @@ export function Avatar({ uid, photoURL, displayName, size = 36, className, story
   if (photoURL && !imgError) {
     return (
       <>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {wrap(
+      // eslint-disable-next-line @next/next/no-img-element
       <img
         src={photoURL}
         alt={displayName || ""}
@@ -107,7 +113,7 @@ export function Avatar({ uid, photoURL, displayName, size = 36, className, story
         onKeyDown={(e) => { if (interactive && (e.key === "Enter" || e.key === " ")) openAvatarMenu(e); }}
         style={{ width: size, height: size }}
         onError={() => setImgError(true)}
-      />
+      />)}
       {viewer}
       {actions}
       </>
@@ -116,7 +122,7 @@ export function Avatar({ uid, photoURL, displayName, size = 36, className, story
 
   return (
     <>
-    <div
+    {wrap(<div
       onClick={openAvatarMenu}
       role={interactive ? "button" : undefined}
       tabIndex={interactive ? 0 : undefined}
@@ -125,7 +131,7 @@ export function Avatar({ uid, photoURL, displayName, size = 36, className, story
       style={{ width: size, height: size, background: color, fontSize: size * 0.35 }}
     >
       {text}
-    </div>
+    </div>)}
     {viewer}
     {actions}
     </>

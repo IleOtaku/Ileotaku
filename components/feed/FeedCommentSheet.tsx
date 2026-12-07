@@ -29,6 +29,7 @@ import {
 } from "@/lib/creatorFeed";
 import { formatPostTimestamp } from "@/lib/utils";
 import type { FeedComment, FeedCommentMedia } from "@/types";
+import { FlairName } from "@/components/oba/FlairName";
 
 // The full emoji set — loaded only when the emoji button is opened.
 const EmojiPicker = dynamic(() => import("@/components/ui/EmojiPicker"), { ssr: false });
@@ -113,7 +114,7 @@ function CommentRow({ postId, postAuthorUid, pinned, comment, isReply, replies, 
         <Avatar uid={comment.uid} photoURL={comment.photoURL} displayName={comment.displayName} size={30} />
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1 font-syne text-xs font-semibold text-white">
-            {comment.displayName}
+            <FlairName uid={comment.uid}>{comment.displayName}</FlairName>
             <VerificationBadge user={comment} size={12} />
             <PlatinumBadge isPlatinum={comment.isPlatinum} className="h-3 w-3" />
             {postAuthorUid && comment.uid === postAuthorUid && (

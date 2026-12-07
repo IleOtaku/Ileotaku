@@ -145,12 +145,17 @@ export default function Navbar() {
               the "already hidden, just verify" the request assumed. Platinum members should see
               no subscription upsells anywhere on the platform (their own badge in the user menu
               below is the only remaining mention of their tier). */}
-          {!isPlatinum && (
+          {!isPlatinum ? (
             <Link href="/pricing" className="btn-plat whitespace-nowrap">
               <Crown className="h-4 w-4" />
               Go Platinum
             </Link>
-          )}
+          ) : user ? (
+            <Link href="/members" className="btn-ghost whitespace-nowrap text-sm" aria-label="Members hub">
+              <Crown className="h-4 w-4 text-gold" />
+              Members
+            </Link>
+          ) : null}
 
           {user ? (
             <div className="relative">
@@ -308,6 +313,11 @@ export default function Navbar() {
                       className="btn-plat mt-2 justify-center"
                     >
                       <Crown className="h-4 w-4" /> Go Platinum
+                    </Link>
+                  )}
+                  {isPlatinum && user && (
+                    <Link href="/members" onClick={() => setMobilePanel(null)} className="flex items-center gap-2 rounded-lg px-3 py-2 font-syne text-sm text-gold hover:bg-bg4">
+                      <Crown className="h-4 w-4" /> Members hub
                     </Link>
                   )}
 

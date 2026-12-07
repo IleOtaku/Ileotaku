@@ -37,6 +37,14 @@ const FAQS = [
     a: "Tap the gold gift button on a post, in the comments, on a creator's profile or work page, or in a chat. Gifts run from 500 coins (a Kola Nut) to 250,000 coins (the Oba's Throne), each with its own animation that everyone watching sees. Small gifts can be sent as combos (×5, ×10, ×99), you can add a note, and you can send as a secret admirer. Only creators with monetisation on can receive gifts. They keep 80% of the gift's value after VAT and payment fees. Every gift you send raises your gifter level, which shows beside your name.",
   },
   {
+    q: "What is Oba?",
+    a: "Oba is the membership above Platinum. You get everything in Platinum, 1,000 chapter credits a month instead of 300, longer stories and voice notes, every premium profile cover, and presence: an animated name, an aura around your picture everywhere it shows, the Oba crown, your own entrance when people open your profile, and an arrival banner when you drop into a post's live comments. Pick your effects in the members hub. Oba is ₦7,500 a month or ₦75,000 a year, or the same in coins.",
+  },
+  {
+    q: "Where do I see my membership and perks?",
+    a: "Platinum and Oba members have a members hub (Members in the top bar). It shows how long your membership runs, your chapter credits left this month, and every perk with a link to use it.",
+  },
+  {
     q: "How do I buy coins?",
     a: "Go to Pricing and choose a coin package under Buy Coins. Coins are used to unlock chapters, send gifts and tips to creators, boost feed posts, and buy profile styles. Bigger packs cost less per coin, and the gifting packs (2,500 to 250,000 coins) are sized for the big gifts.",
   },

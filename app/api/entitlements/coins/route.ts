@@ -1,6 +1,7 @@
 import { getAuth } from "firebase-admin/auth";
 import {
   ADS_FREE_HOUR_PRICE,
+  OBA_COIN_PRICES,
   PLATINUM_COIN_PRICES,
   PLATINUM_PLANS,
   WHITE_VERIFICATION_DAYS,
@@ -10,6 +11,8 @@ import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLed
 import { adminDb } from "@/lib/server/firebaseAdmin";
 import { ngnToKobo } from "@/lib/server/ledgerMath";
 import { platinumWindow, recordPlatinumRevenueInTx } from "@/lib/server/platinumPool";
+import { grantObaInTx, obaWindow } from "@/lib/server/oba";
+import { isObaTier } from "@/lib/oba";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +36,7 @@ export async function POST(request: Request) {
   if (!idToken || (item !== "platinum" && item !== "verification" && item !== "ads_free_hour")) {
     return Response.json({ success: false, message: "Invalid purchase request." }, { status: 400 });
   }
-  if (item === "platinum" && tier !== "monthly" && tier !== "annual") {
+  if (item === "platinum" && tier !== "monthly" && tier !== "annual" && !isObaTier(tier)) {
     return Response.json({ success: false, message: "Unknown Platinum plan." }, { status: 400 });
   }
 
@@ -47,7 +50,7 @@ export async function POST(request: Request) {
   }
 
   const price =
-    item === "platinum" ? PLATINUM_COIN_PRICES[tier as "monthly" | "annual"]
+    item === "platinum" ? (isObaTier(tier) ? OBA_COIN_PRICES[tier] : PLATINUM_COIN_PRICES[tier as "monthly" | "annual"])
       : item === "verification" ? WHITE_VERIFICATION_PRICE_COINS
       : ADS_FREE_HOUR_PRICE;
 
@@ -74,11 +77,16 @@ export async function POST(request: Request) {
       const transactionRef = userRef.collection("transactions").doc();
       if (item === "platinum") {
         const plan = PLATINUM_PLANS.find((p) => p.tier === tier)!;
-        const window = platinumWindow(user, plan.months, now);
-        patch.isPlatinum = true;
-        patch.platinumTier = tier;
-        patch.platinumUntil = window.end.toISOString();
-        description = `Platinum (${plan.label}) — paid with coins`;
+        const oba = isObaTier(tier);
+        const window = oba ? obaWindow(user, plan.months, now) : platinumWindow(user, plan.months, now);
+        if (oba) {
+          Object.assign(patch, grantObaInTx(tx, db, uid, user, plan.tier, window));
+        } else {
+          patch.isPlatinum = true;
+          patch.platinumTier = tier;
+          patch.platinumUntil = window.end.toISOString();
+        }
+        description = `${oba ? "Oba" : "Platinum"} (${plan.label}) — paid with coins`;
         category = "platinum";
         // Only the verified naira behind the coins (net of VAT and fees) funds creators.
         const costBasisKobo = ngnToKobo(walletAfter.costBasisSpentNGN);

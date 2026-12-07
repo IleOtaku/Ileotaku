@@ -17,6 +17,7 @@
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { CREATOR_SHARE_BPS, PLATINUM_MONTHLY_CREDITS, netRevenueKobo } from "@/lib/earningsConfig";
 import { perCreditKobo } from "./ledgerMath";
+import { OBA_MONTHLY_CREDITS, obaActiveNow } from "@/lib/oba";
 import { PLATINUM_REVENUE } from "./platinumPool";
 
 export const PLATINUM_CREDITS = "platinumCredits";
@@ -43,10 +44,17 @@ export interface CreditState {
   paidKobo: number;
 }
 
-export function readCredits(data: Record<string, unknown> | undefined): CreditState {
+/** This member's monthly allowance: Oba members get OBA_MONTHLY_CREDITS. */
+export function monthlyAllowance(profile: Record<string, unknown> | undefined | null, nowMs = Date.now()): number {
+  return obaActiveNow(profile as { obaUntil?: unknown } | null, nowMs) ? OBA_MONTHLY_CREDITS : PLATINUM_MONTHLY_CREDITS;
+}
+
+/** `tierAllowance` lifts a month's stored allowance when a member upgrades to Oba mid-month. */
+export function readCredits(data: Record<string, unknown> | undefined, tierAllowance: number = PLATINUM_MONTHLY_CREDITS): CreditState {
   const n = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : 0);
+  const stored = typeof data?.allowance === "number" && Number.isSafeInteger(data.allowance) && data.allowance > 0 ? data.allowance : 0;
   return {
-    allowance: typeof data?.allowance === "number" && Number.isSafeInteger(data.allowance) && data.allowance > 0 ? data.allowance : PLATINUM_MONTHLY_CREDITS,
+    allowance: Math.max(stored, tierAllowance),
     used: n(data?.used),
     paidKobo: n(data?.paidKobo),
   };
@@ -64,6 +72,13 @@ export async function memberNetKoboInTx(tx: Transaction, db: Firestore, uid: str
     net += sliceNet;
   });
   return net;
+}
+
+/** The most this member's credits can ever pay creators this month: their pool. A cap on every
+ * credit earning, so a mid-month upgrade (which changes the rate) can never pay out more than the
+ * member's own net fee × CREATOR_SHARE_BPS.platinum. */
+export function memberPoolKobo(memberNetKobo: number): number {
+  return Math.floor((Math.max(0, memberNetKobo) * CREATOR_SHARE_BPS.platinum) / 10000);
 }
 
 /** Creator pay per credit for this member this month. */

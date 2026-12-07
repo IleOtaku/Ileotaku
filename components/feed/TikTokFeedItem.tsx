@@ -78,6 +78,7 @@ import { getUserProfile } from "@/lib/firestore";
 import { useCreatorCanEarn } from "@/hooks/useCreatorCanEarn";
 import { usePostDownload } from "@/hooks/usePostDownload";
 import { recordFeedSignal } from "@/lib/feedPreferences";
+import { FlairName } from "@/components/oba/FlairName";
 import { formatPostTimestamp, getUserProfileUrl, stringToColor } from "@/lib/utils";
 import type { CreatorPost } from "@/types";
 import { remixAllowed } from "@/lib/remixPolicy";
@@ -801,7 +802,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
           </p>
         )}
         <Link href={profileHref} onClick={handleVisitProfile} className="flex min-w-0 items-center gap-1 font-syne text-[15px] font-bold text-white drop-shadow">
-          <span className="truncate">{post.handle ? `@${post.handle}` : post.displayName}</span>
+          <FlairName uid={post.uid} className="truncate">{post.handle ? `@${post.handle}` : post.displayName}</FlairName>
           <VerificationBadge user={post} size={14} />
           <PlatinumBadge isPlatinum={post.isPlatinum} className="h-3.5 w-3.5" />
           <BirthdayBadge birthday={post.authorBirthday} size={14} />
