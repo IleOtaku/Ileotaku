@@ -17,6 +17,9 @@ export async function POST(request: Request) {
   const choice = validFlairChoice(body);
   if (!choice) return Response.json({ ok: false, message: "Pick a valid effect." }, { status: 400 });
 
+  // Start Firebase Admin BEFORE verifying: on a fresh server instance getAuth() has no app yet,
+  // and that failure used to come back as "Sign in again." no matter how often you signed in.
+  const db = adminDb();
   let uid: string;
   try {
     uid = (await getAuth().verifyIdToken(idToken)).uid;
@@ -24,7 +27,6 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, message: "Sign in again." }, { status: 401 });
   }
 
-  const db = adminDb();
   const user = (await db.collection("users").doc(uid).get()).data();
   if (!user || !obaActiveNow(user)) {
     return Response.json({ ok: false, message: "Flair is an Oba perk." }, { status: 403 });
