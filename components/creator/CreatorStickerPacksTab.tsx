@@ -1,5 +1,6 @@
 "use client";
 
+import { STICKERS_FREE, stickerPackPrice } from "@/lib/catalog";
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Clock, Loader2, Plus, Upload, X, XCircle } from "lucide-react";
@@ -100,7 +101,7 @@ export default function CreatorStickerPacksTab({ creatorUid, creatorName }: Crea
       await submitStickerPack(creatorUid, creatorName, {
         name: name.trim(),
         description: description.trim(),
-        price: Number(price) || 0,
+        price: STICKERS_FREE ? 0 : Number(price) || 0,
         stickerUrls: uploaded.map((u) => u.secureUrl),
       });
       toast.success("Submitted for review!");
@@ -153,18 +154,24 @@ export default function CreatorStickerPacksTab({ creatorUid, creatorName }: Crea
             rows={2}
             className="input-base resize-none"
           />
-          <div>
-            <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">
-              Price in coins (0 for free)
-            </label>
-            <input
-              type="number"
-              min={0}
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              className="input-base w-32"
-            />
-          </div>
+          {STICKERS_FREE ? (
+            <p className="rounded-xl border border-gold/20 bg-gold/5 p-3 font-noto text-xs text-muted">
+              Sticker packs are free for everyone for now, so your pack will be free to add. Paid sticker types are coming later.
+            </p>
+          ) : (
+            <div>
+              <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">
+                Price in coins (0 for free)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                className="input-base w-32"
+              />
+            </div>
+          )}
 
           <div>
             <div className="mb-2 flex items-center justify-between">
@@ -229,7 +236,7 @@ export default function CreatorStickerPacksTab({ creatorUid, creatorName }: Crea
                 ))}
               </div>
               <p className="font-noto text-xs text-muted">
-                {pack.stickerCount} stickers · {pack.price === 0 ? "Free" : `${pack.price} coins`} · {pack.downloads} downloads
+                {pack.stickerCount} stickers · {stickerPackPrice(pack) === 0 ? "Free" : `${pack.price} coins`} · {pack.downloads} downloads
               </p>
             </div>
           ))}

@@ -1,5 +1,6 @@
 "use client";
 
+import { stickerPackPrice } from "@/lib/catalog";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Check, Loader2, X } from "lucide-react";
@@ -66,7 +67,7 @@ export default function AdminStickerPacksSection() {
               <p className="truncate font-syne text-sm font-semibold text-text">{pack.name}</p>
               <p className="truncate font-noto text-xs text-muted">
                 by {pack.creatorName ?? pack.artist} · {pack.stickerCount} stickers ·{" "}
-                {pack.price === 0 ? "Free" : `${pack.price} coins`}
+                {stickerPackPrice(pack) === 0 ? (pack.price > 0 ? `Free (priced ${pack.price} coins when paid stickers launch)` : "Free") : `${pack.price} coins`}
               </p>
             </div>
             <button

@@ -94,3 +94,13 @@ export const WHITE_VERIFICATION_DAYS = 30;
 /** Five coins per hour of ad-free reading; verified server-side. */
 export const ADS_FREE_HOUR_PRICE = 5;
 
+/** Sticker packs are free for everyone while the sticker library grows. Packs keep their `price`
+ * so paid types can be released later: turn this off (or add a per-pack paid flag) and the coin
+ * purchase path, creator share and store pricing all come back as they were. */
+export const STICKERS_FREE = true;
+
+/** What a pack costs right now, in coins. */
+export function stickerPackPrice(pack: { price?: number }): number {
+  if (STICKERS_FREE) return 0;
+  return typeof pack.price === "number" && pack.price > 0 ? pack.price : 0;
+}
