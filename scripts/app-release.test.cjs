@@ -99,7 +99,18 @@ test('Retiring PWA caching clears only IleOtaku caches and retains browser notif
   let claimed = false;
   const self = { addEventListener: (name, callback) => { handlers[name] = callback; }, skipWaiting: async () => {}, clients: { claim: async () => { claimed = true; } }, registration: { showNotification: async (...args) => { shown.push(args); } } };
   vm.runInNewContext(fs.readFileSync('public/sw.js', 'utf8'), { self, caches: { keys: async () => ['ileotaku-shell-v1', 'ileotaku-static-v1', 'ileotaku-chapters-v1', 'unrelated-cache'], delete: async name => { deleted.push(name); } } });
-  assert.equal(handlers.fetch, undefined); assert.equal(handlers.message, undefined);
+  assert.equal(handlers.message, undefined);
+  // The only fetch handling is the offline fallback: navigations go to the network, and only a
+  // failed navigation gets /offline.html. Nothing else is intercepted or cached.
+  let responded = null;
+  handlers.fetch({ request: { mode: 'cors', url: 'https://www.ileotaku.com/api/x' }, respondWith: (r) => { responded = r; } });
+  assert.equal(responded, null, 'non-navigation requests pass straight through');
+  const offlinePage = { offline: true };
+  const ctx = { fetch: async () => { throw new TypeError('offline'); } };
+  const sw2 = {}; const self2 = { addEventListener: (n, cb) => { sw2[n] = cb; }, skipWaiting: async () => {}, clients: { claim: async () => {} }, registration: {} };
+  vm.runInNewContext(fs.readFileSync('public/sw.js', 'utf8'), { self: self2, fetch: ctx.fetch, Response: { error: () => 'error' }, caches: { keys: async () => [], match: async (url) => url === '/offline.html' ? offlinePage : undefined } });
+  sw2.fetch({ request: { mode: 'navigate' }, respondWith: (r) => { responded = r; } });
+  assert.equal(await responded, offlinePage, 'a failed navigation shows the offline library');
   let job; handlers.activate({ waitUntil: task => { job = task; } }); await job;
   assert.deepEqual(deleted.sort(), ['ileotaku-chapters-v1', 'ileotaku-shell-v1', 'ileotaku-static-v1']); assert.equal(claimed, true);
   handlers.push({ data: { json: () => ({ notification: { title: 'New message', body: 'Hello' }, data: { url: '/messages' } }) }, waitUntil: task => { job = task; } }); await job;
