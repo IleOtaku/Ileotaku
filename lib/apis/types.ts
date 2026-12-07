@@ -46,6 +46,8 @@ export interface MangaChapterSummary {
   createdAt?: string;
   /** That specific chapter's own author-set coin price (0 for a free one). */
   coinPrice?: number;
+  /** Platinum early access end, ISO (lib/earlyAccess.ts). */
+  earlyAccessUntil?: string;
 }
 
 export interface MangaDetailData {

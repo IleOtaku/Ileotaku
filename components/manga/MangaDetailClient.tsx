@@ -1,5 +1,6 @@
 "use client";
 
+import { earlyAccessUntilMs, inEarlyAccess } from "@/lib/earlyAccess";
 import { useEffect, useState } from "react";
 import { useUiText } from "@/lib/uiCopy";
 import Link from "next/link";
@@ -189,6 +190,7 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
                 chapter: c.title?.trim() || `Chapter ${c.chapterNumber}`,
                 createdAt: c.publishedAt,
                 coinPrice: c.coinPrice,
+                ...(inEarlyAccess(c) ? { earlyAccessUntil: new Date(earlyAccessUntilMs(c.earlyAccessUntil)).toISOString() } : {}),
               })),
             }
           : prev

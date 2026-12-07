@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { chapterPrice } from "@/lib/chapterPricing";
+import { earlyAccessUntilMs, inEarlyAccess, platinumActiveNow } from "@/lib/earlyAccess";
 import { countAudience, profileWithMonetization } from "@/lib/server/monetization";
 
 export const dynamic = "force-dynamic";
@@ -81,6 +82,7 @@ export async function GET(request: Request) {
             status: "published", publishedAt: c.publishedAt ?? "",
             wordCount: c.wordCount ?? 0, estimatedReadTime: c.estimatedReadTime ?? 0,
             readCount: c.readCount ?? 0,
+            ...(inEarlyAccess(c) ? { earlyAccessUntil: new Date(earlyAccessUntilMs(c.earlyAccessUntil)).toISOString() } : {}),
             images: [], // Metadata is never allowed to contain the media URLs.
           };
         });
@@ -94,6 +96,18 @@ export async function GET(request: Request) {
     const authorSnap = authorId ? await db.collection("users").doc(authorId).get() : null;
     const author = authorSnap?.exists ? await profileWithMonetization(db, authorId, authorSnap.data()) : null;
     const isFree = chapterIsFree(work, chapter, author);
+    // Platinum early access (lib/earlyAccess.ts): members and the author read it now, everyone
+    // else once the window ends. Checked before the price, so a free early chapter is gated too.
+    if (inEarlyAccess(chapter) && uid !== authorId) {
+      const until = earlyAccessUntilMs(chapter.earlyAccessUntil);
+      const viewer = uid ? (await db.collection("users").doc(uid).get()).data() : undefined;
+      if (!platinumActiveNow(viewer)) {
+        return Response.json({
+          success: false, earlyAccess: true, earlyAccessUntil: new Date(until).toISOString(),
+          message: "Platinum members are reading this chapter early. It opens for everyone on " + new Date(until).toUTCString() + ".",
+        }, { status: 403, headers: { "Cache-Control": "no-store" } });
+      }
+    }
     // Even free chapters get a receipt, if the viewer is signed in.
     // The reward engine counts only distinct server-delivered chapter IDs.
     if (!isFree) {

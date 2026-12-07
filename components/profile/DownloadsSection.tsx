@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { HardDrive, Trash2 } from "lucide-react";
+import { BookOpen, HardDrive, Trash2, WifiOff } from "lucide-react";
 import { EmptyState, Skeleton } from "@/components/ui";
 import {
   deleteAllDownloads,
   deleteDownloadedChapter,
   getDownloadedChapters,
+  enableOfflineFallback,
   getStorageUsed,
 } from "@/lib/offlineReader";
 import { proxyImg } from "@/lib/manga-api";
@@ -46,6 +47,8 @@ export default function DownloadsSection() {
 
   useEffect(() => {
     refresh();
+    // Make sure the offline fallback is installed for anyone who already has downloads.
+    enableOfflineFallback().catch(() => {});
   }, []);
 
   async function handleDelete(chapterId: string) {
@@ -97,7 +100,10 @@ export default function DownloadsSection() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-syne text-sm font-semibold text-text">Downloads</h3>
         {chapters.length > 0 && (
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <a href="/offline.html" className="btn-ghost text-xs text-gold2">
+              <WifiOff className="h-3.5 w-3.5" /> Open offline library
+            </a>
             <span className="flex items-center gap-1.5 font-noto text-xs text-muted">
               <HardDrive className="h-3.5 w-3.5" /> {storageMB.toFixed(1)} MB used
             </span>
@@ -115,7 +121,7 @@ export default function DownloadsSection() {
       {chapters.length === 0 ? (
         <EmptyState
           title="No downloads yet"
-          description="Platinum members can download chapters from the reader for offline reading."
+          description="Platinum members can save comics and novels from the reader and read them with no connection, even on a plane."
         />
       ) : (
         <div className="flex flex-col gap-4">
@@ -135,9 +141,15 @@ export default function DownloadsSection() {
                     <div className="min-w-0">
                       <p className="truncate font-noto text-sm text-text">{ch.chapterLabel}</p>
                       <p className="font-noto text-[11px] text-muted">
-                        {formatBytes(ch.sizeBytes)} · {new Date(ch.downloadedAt).toLocaleDateString()}
+                        {ch.kind === "prose" ? "Text" : `${ch.pageCount} pages`} · {formatBytes(ch.sizeBytes)} · {new Date(ch.downloadedAt).toLocaleDateString()}
                       </p>
                     </div>
+                    <a
+                      href={`/offline.html#c=${encodeURIComponent(ch.chapterId)}`}
+                      className="ml-auto shrink-0 rounded-lg px-2.5 py-1.5 font-noto text-xs text-gold2 hover:bg-bg3"
+                    >
+                      <BookOpen className="mr-1 inline h-3.5 w-3.5" />Read
+                    </a>
                     <button
                       type="button"
                       onClick={() => handleDelete(ch.chapterId)}

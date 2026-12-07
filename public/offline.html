@@ -1,60 +1,202 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>You're offline — ÍléOtaku</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0a07">
+<title>Offline library · ÍléOtaku</title>
+<link rel="icon" href="/icons/icon-192.png">
 <style>
-  :root { color-scheme: dark; }
+  :root { --bg:#0c0a07; --bg2:#16130e; --bg3:#201b14; --line:#2e271d; --text:#f3ead8; --muted:#a3967f; --gold:#d4a843; --plat:#c9d6e8; }
   * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 1rem;
-    padding: 2rem;
-    text-align: center;
-    background: #0c0a07;
-    color: #e8ddd0;
-    font-family: "Noto Sans", system-ui, sans-serif;
-  }
-  .kente {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 6px;
-    background: repeating-linear-gradient(
-      90deg,
-      #c4622d 0 24px,
-      #d4a843 24px 48px,
-      #3d6b4f 48px 72px,
-      #9ecfef 72px 96px
-    );
-  }
-  h1 {
-    font-family: Georgia, serif;
-    color: #d4a843;
-    font-size: 1.75rem;
-    margin: 0.5rem 0 0;
-    letter-spacing: 0.02em;
-  }
-  h2 { font-size: 1.25rem; margin: 0; color: #e8ddd0; }
-  p { max-width: 32rem; color: #7a6a58; font-size: 0.95rem; line-height: 1.5; margin: 0; }
-  .icon { font-size: 2.5rem; }
-  a { color: #d4a843; }
+  html, body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: inherit; }
+  header { position: sticky; top: 0; z-index: 2; display:flex; align-items:center; gap:12px; padding: 12px 16px; padding-top: max(12px, env(safe-area-inset-top)); background: rgba(22,19,14,.92); backdrop-filter: blur(8px); border-bottom:1px solid var(--line); }
+  header h1 { font-size: 15px; margin:0; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pill { font-size: 11px; letter-spacing:.12em; text-transform:uppercase; color: var(--plat); border:1px solid rgba(201,214,232,.3); border-radius: 999px; padding: 4px 10px; white-space:nowrap; }
+  button { font: inherit; color: inherit; background: var(--bg3); border:1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+  button:hover { border-color: var(--gold); }
+  button:disabled { opacity:.4; cursor: default; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+  .status { display:flex; align-items:center; gap:8px; font-size: 13px; color: var(--muted); margin: 4px 0 16px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#c0533a; }
+  .dot.on { background:#5aa36b; }
+  .work { background: var(--bg2); border:1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 14px; }
+  .work-head { display:flex; align-items:center; gap:12px; margin-bottom: 8px; }
+  .cover { width: 40px; height: 56px; border-radius: 8px; background: var(--bg3); display:flex; align-items:center; justify-content:center; font-weight:700; color: var(--gold); overflow:hidden; flex-shrink:0; }
+  .cover img { width:100%; height:100%; object-fit:cover; }
+  .work h2 { font-size: 15px; margin: 0; }
+  .ch { display:flex; justify-content:space-between; align-items:center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--line); text-decoration:none; }
+  .ch:hover .label { color: var(--gold); }
+  .meta { font-size: 11px; color: var(--muted); white-space:nowrap; }
+  .empty { text-align:center; color: var(--muted); padding: 48px 16px; line-height: 1.6; }
+  .pages img { display:block; width:100%; height:auto; margin: 0 auto; }
+  .prose { font-family: Georgia, "Times New Roman", serif; font-size: 19px; line-height: 1.75; white-space: pre-wrap; word-wrap: break-word; }
+  .nav { display:flex; justify-content:space-between; gap: 12px; margin-top: 24px; }
+  .nav button { flex:1; padding: 12px; }
 </style>
 </head>
 <body>
-  <div class="kente"></div>
-  <h1>ÍléOtaku</h1>
-  <h2><span class="icon" style="font-size: 1.25rem;">📴</span> You&rsquo;re Offline</h2>
-  <p>Check your connection.</p>
-  <p>
-    Your downloaded chapters are in your <a href="/profile?tab=library">Library</a>.
-  </p>
+<header>
+  <button id="back" type="button" hidden aria-label="Back to your downloads">←</button>
+  <h1 id="title">Your offline library</h1>
+  <span class="pill">✦ Platinum</span>
+</header>
+<main id="main"><p class="empty">Opening your downloads…</p></main>
+<script>
+(function () {
+  "use strict";
+  // Reads the downloads lib/offlineReader.ts stores in IndexedDB. Works with no connection: the
+  // service worker (public/sw.js) serves this page whenever a page of the app can't load.
+  var DB_NAME = "ileotaku-offline", PAGES = "pages", CHAPTERS = "chapters";
+  var main = document.getElementById("main"), titleEl = document.getElementById("title"), back = document.getElementById("back");
+  var urls = [];
+
+  function openDb() {
+    return new Promise(function (resolve, reject) {
+      if (!("indexedDB" in window)) return reject(new Error("no-idb"));
+      var req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(PAGES)) db.createObjectStore(PAGES);
+        if (!db.objectStoreNames.contains(CHAPTERS)) db.createObjectStore(CHAPTERS, { keyPath: "chapterId" });
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+  function get(db, store, key) {
+    return new Promise(function (resolve, reject) {
+      var r = db.transaction(store, "readonly").objectStore(store).get(key);
+      r.onsuccess = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+    });
+  }
+  function all(db) {
+    return new Promise(function (resolve, reject) {
+      var r = db.transaction(CHAPTERS, "readonly").objectStore(CHAPTERS).getAll();
+      r.onsuccess = function () { resolve(r.result || []); };
+      r.onerror = function () { reject(r.error); };
+    });
+  }
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    for (var k in attrs || {}) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function size(bytes) { return bytes > 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB"; }
+  function chapterNum(label) { var m = /(\d+(?:\.\d+)?)/.exec(label || ""); return m ? parseFloat(m[1]) : 0; }
+  function clearUrls() { urls.forEach(function (u) { URL.revokeObjectURL(u); }); urls = []; }
+  function status() {
+    var p = el("p", { "class": "status" });
+    p.appendChild(el("span", { "class": "dot" + (navigator.onLine ? " on" : "") }));
+    p.appendChild(document.createTextNode(navigator.onLine ? "Online. Everything here also works with no connection." : "You're offline. Your downloads still work."));
+    return p;
+  }
+  function grouped(list) {
+    var by = {};
+    list.forEach(function (c) { (by[c.mangaId] = by[c.mangaId] || []).push(c); });
+    Object.keys(by).forEach(function (k) { by[k].sort(function (a, b) { return chapterNum(a.chapterLabel) - chapterNum(b.chapterLabel); }); });
+    return by;
+  }
+
+  function library(list) {
+    clearUrls();
+    titleEl.textContent = "Your offline library";
+    back.hidden = true;
+    main.textContent = "";
+    main.appendChild(status());
+    if (!list.length) {
+      var empty = el("div", { "class": "empty" });
+      empty.appendChild(el("p", {}, "Nothing downloaded on this device yet."));
+      empty.appendChild(el("p", {}, "In the reader, tap the download button on any chapter to keep it here."));
+      if (navigator.onLine) { var a = el("a", { href: "/" }, "Go to ÍléOtaku"); empty.appendChild(a); }
+      main.appendChild(empty);
+      return;
+    }
+    var by = grouped(list);
+    Object.keys(by).forEach(function (id) {
+      var chapters = by[id], first = chapters[0];
+      var box = el("section", { "class": "work" });
+      var head = el("div", { "class": "work-head" });
+      var cover = el("div", { "class": "cover" }, (first.mangaTitle || "?").trim().charAt(0).toUpperCase());
+      if (navigator.onLine && first.coverURL) {
+        var img = el("img", { alt: "", src: first.coverURL });
+        img.onerror = function () { img.remove(); };
+        img.onload = function () { cover.textContent = ""; cover.appendChild(img); };
+      }
+      head.appendChild(cover);
+      head.appendChild(el("h2", {}, first.mangaTitle || "Untitled"));
+      box.appendChild(head);
+      chapters.forEach(function (c) {
+        var row = el("a", { "class": "ch", href: "#c=" + encodeURIComponent(c.chapterId) });
+        row.appendChild(el("span", { "class": "label" }, c.chapterLabel || "Chapter"));
+        row.appendChild(el("span", { "class": "meta" }, (c.kind === "prose" ? "Text" : c.pageCount + " pages") + " · " + size(c.sizeBytes || 0)));
+        box.appendChild(row);
+      });
+      main.appendChild(box);
+    });
+  }
+
+  function reader(db, list, chapterId) {
+    var c = list.find(function (x) { return x.chapterId === chapterId; });
+    if (!c) { location.hash = ""; return; }
+    clearUrls();
+    titleEl.textContent = (c.mangaTitle ? c.mangaTitle + " · " : "") + (c.chapterLabel || "");
+    back.hidden = false;
+    main.textContent = "";
+    var siblings = grouped(list)[c.mangaId] || [c];
+    var i = siblings.indexOf(c);
+    var body = Promise.resolve();
+    if (c.kind === "prose") {
+      body = get(db, PAGES, "ileotaku-chapter-" + c.chapterId + "::text").then(function (text) {
+        main.appendChild(el("article", { "class": "prose" }, typeof text === "string" ? text : "This chapter's text is missing. Download it again when you're online."));
+      });
+    } else {
+      var wrap = el("div", { "class": "pages" });
+      main.appendChild(wrap);
+      var keys = [];
+      for (var p = 0; p < (c.pageCount || 0); p++) keys.push("ileotaku-chapter-" + c.chapterId + "::" + p);
+      body = Promise.all(keys.map(function (k) { return get(db, PAGES, k); })).then(function (blobs) {
+        blobs.forEach(function (b, n) {
+          if (!(b instanceof Blob)) return;
+          var u = URL.createObjectURL(b); urls.push(u);
+          wrap.appendChild(el("img", { src: u, alt: "Page " + (n + 1), loading: n < 2 ? "eager" : "lazy" }));
+        });
+      });
+    }
+    body.then(function () {
+      var nav = el("div", { "class": "nav" });
+      var prev = el("button", { type: "button" }, "← Previous");
+      var next = el("button", { type: "button" }, "Next →");
+      prev.disabled = i <= 0; next.disabled = i < 0 || i >= siblings.length - 1;
+      prev.onclick = function () { location.hash = "c=" + encodeURIComponent(siblings[i - 1].chapterId); };
+      next.onclick = function () { location.hash = "c=" + encodeURIComponent(siblings[i + 1].chapterId); };
+      nav.appendChild(prev); nav.appendChild(next);
+      main.appendChild(nav);
+      window.scrollTo(0, 0);
+    });
+  }
+
+  function route(db) {
+    all(db).then(function (list) {
+      var m = /^#c=(.+)$/.exec(location.hash);
+      if (m) reader(db, list, decodeURIComponent(m[1])); else library(list.sort(function (a, b) { return (b.downloadedAt || "").localeCompare(a.downloadedAt || ""); }));
+    });
+  }
+
+  back.onclick = function () { location.hash = ""; };
+  openDb().then(function (db) {
+    route(db);
+    window.addEventListener("hashchange", function () { route(db); });
+    window.addEventListener("online", function () { if (!location.hash) route(db); });
+    window.addEventListener("offline", function () { if (!location.hash) route(db); });
+  }).catch(function () {
+    main.textContent = "";
+    main.appendChild(el("p", { "class": "empty" }, "This browser can't open offline downloads (storage is blocked, or you're in a private window)."));
+  });
+})();
+</script>
 </body>
 </html>

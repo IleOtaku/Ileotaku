@@ -742,6 +742,16 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isAdult', false) == true);
     }
 
+    // Platinum early access (lib/earlyAccess.ts): members read through /api/chapters/content;
+    // nobody reads the doc directly until the window ends. Authors may set at most ~a week.
+    function earlyAccessOpen(chapter) {
+      return chapter.get('earlyAccessUntil', null) == null || request.time >= chapter.earlyAccessUntil;
+    }
+    function validEarlyAccess(chapter) {
+      return chapter.get('earlyAccessUntil', null) == null
+        || (chapter.earlyAccessUntil is timestamp && chapter.earlyAccessUntil <= request.time + duration.value(8, 'd'));
+    }
+
     function validChapterPricing(seriesId, chapter) {
       let price = chapter.get('coinPrice', -1);
       let number = chapter.get('chapterNumber', 0);
@@ -874,6 +884,7 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid));
         allow get: if (resource.data.get('status', 'published') != 'draft'
           && chapterAudienceAllowed(seriesId)
+          && earlyAccessOpen(resource.data)
           && (
             (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
               && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.get('pricingMode', 'creator') == 'free')
@@ -904,6 +915,8 @@ service cloud.firestore {
           || (canPublish()
             && (isAdmin()
               || (creatorAccessAllowed(request.auth.uid) && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid))
+            && (validEarlyAccess(request.resource.data)
+              || request.resource.data.get('earlyAccessUntil', null) == resource.data.get('earlyAccessUntil', null))
             && (
               validChapterPricing(seriesId, request.resource.data)
               // A revoked creator can still edit their chapter's text/title while
@@ -913,6 +926,7 @@ service cloud.firestore {
                 && request.resource.data.get('chapterNumber', 0) == resource.data.get('chapterNumber', 0))
             ));
         allow create: if canPublish() && validChapterPricing(seriesId, request.resource.data)
+          && validEarlyAccess(request.resource.data)
           && (isAdmin()
             || get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.authorId == request.auth.uid);
         allow delete: if isSignedIn()

@@ -1,5 +1,6 @@
 "use client";
 
+import EarlyAccessGate from "./EarlyAccessGate";
 import { usePlatinumCredits, type PlatinumCredits } from "@/lib/platinumCredits";
 import { PLATINUM_MONTHLY_CREDITS } from "@/lib/earningsConfig";
 import PlatinumCreditUnlock from "./PlatinumCreditUnlock";
@@ -30,6 +31,8 @@ export interface ImportedContentGateProps {
   /** Only meaningful when source is "creator"/"african" — that specific chapter's own author-set
    * coin price (see ReaderClient, which reads it off the chapter's MangaChapterSummary). */
   creatorChapterCoinPrice?: number;
+  /** The chapter's Platinum early-access end (lib/earlyAccess.ts). */
+  earlyAccessUntil?: unknown;
   userProfile: UserProfile | null;
   mangaTitle: string;
   chapterLabel: string;
@@ -45,7 +48,8 @@ export interface ImportedContentGateProps {
 type GateState =
   | { status: "checking" }
   | { status: "open" }
-  | { status: "coins"; config: LockConfig };
+  | { status: "coins"; config: LockConfig }
+  | { status: "early"; until: number };
 
 /**
  * Gates one chapter of a creator-published work behind its own author-set coin price (see
@@ -60,6 +64,7 @@ export default function ImportedContentGate({
   chapterIndex,
   source,
   creatorChapterCoinPrice,
+  earlyAccessUntil,
   userProfile,
   chapterLabel,
   firstPageUrl,
@@ -79,8 +84,12 @@ export default function ImportedContentGate({
     setState({ status: "checking" });
 
     (async () => {
-      const config = await getLockConfig(mangaId, chapterIndex, source, userProfile, creatorChapterCoinPrice);
+      const config = await getLockConfig(mangaId, chapterIndex, source, userProfile, creatorChapterCoinPrice, earlyAccessUntil);
       if (cancelled) return;
+      if (config.reason === "early") {
+        setState({ status: "early", until: config.earlyAccessUntil ?? 0 });
+        return;
+      }
 
       if (!config.locked) {
         setState({ status: "open" });
@@ -100,7 +109,7 @@ export default function ImportedContentGate({
     return () => {
       cancelled = true;
     };
-  }, [mangaId, chapterId, chapterIndex, source, userProfile, creatorChapterCoinPrice]);
+  }, [mangaId, chapterId, chapterIndex, source, userProfile, creatorChapterCoinPrice, earlyAccessUntil]);
 
   useEffect(() => {
     if (state.status === "open") onOpened?.(chapterId);
@@ -117,6 +126,10 @@ export default function ImportedContentGate({
 
   if (state.status === "open") {
     return <>{children}</>;
+  }
+
+  if (state.status === "early") {
+    return <EarlyAccessGate chapterLabel={chapterLabel} until={state.until} />;
   }
 
   return (

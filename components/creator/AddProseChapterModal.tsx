@@ -1,5 +1,6 @@
 "use client";
 
+import EarlyAccessToggle from "./EarlyAccessToggle";
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Bold, Italic, Loader2 } from "lucide-react";
@@ -38,6 +39,7 @@ export default function AddProseChapterModal({
   const [chapterNumber, setChapterNumber] = useState(suggestedNumber);
   const [title, setTitle] = useState("");
   const [coinPrice, setCoinPrice] = useState(0);
+  const [earlyAccess, setEarlyAccess] = useState(false);
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
@@ -50,6 +52,7 @@ export default function AddProseChapterModal({
     setChapterNumber(suggestedNumber);
     setTitle("");
     setCoinPrice(0);
+    setEarlyAccess(false);
     setContent("");
   }
 
@@ -106,6 +109,7 @@ export default function AddProseChapterModal({
         title: title.trim(),
         content,
         coinPrice: canPriceChapters(profile) && chapterNumber > FREE_CREATOR_CHAPTERS ? Math.min(MAX_CREATOR_CHAPTER_PRICE, Math.max(0, Math.floor(coinPrice))) : 0,
+        earlyAccess,
       });
       toast.success(`Chapter ${chapterNumber} published!`);
       resetForm();
@@ -130,6 +134,7 @@ export default function AddProseChapterModal({
         title: title.trim(),
         content,
         coinPrice: canPriceChapters(profile) && chapterNumber > FREE_CREATOR_CHAPTERS ? Math.min(MAX_CREATOR_CHAPTER_PRICE, Math.max(0, Math.floor(coinPrice))) : 0,
+        earlyAccess,
       });
       toast.success("Draft saved.");
       resetForm();
@@ -177,6 +182,8 @@ export default function AddProseChapterModal({
             ) : <p className="mt-1 text-xs text-muted">0 = free; paid chapters cost 1–15 Purchased Coins.</p>}
           </div>
         </div>
+
+        <EarlyAccessToggle checked={earlyAccess} onChange={setEarlyAccess} />
 
         <div>
           <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">

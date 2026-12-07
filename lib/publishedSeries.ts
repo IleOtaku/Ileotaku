@@ -10,6 +10,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
@@ -20,6 +21,7 @@ import { bumpDailyReads } from "./analytics";
 import { logError } from "./errorLogger";
 import { createNotification, notifySeriesSubscribers } from "./notifications";
 import { getUserByHandle, getUserProfile } from "./firestore";
+import { EARLY_ACCESS_DAYS, EARLY_ACCESS_MS } from "./earlyAccess";
 import { effectiveCreatorChapterPrice } from "./chapterPricing";
 import {
   NotificationType,
@@ -495,6 +497,7 @@ export async function getPublishedSeriesDetail(workId: string): Promise<MangaDet
     chapter: c.title?.trim() || `Chapter ${c.chapterNumber}`,
     createdAt: c.publishedAt,
     coinPrice: c.coinPrice,
+    ...(typeof c.earlyAccessUntil === "string" ? { earlyAccessUntil: c.earlyAccessUntil } : {}),
   }));
 
   return {
@@ -568,6 +571,8 @@ export interface NewChapterInput {
   images?: string[];
   /** Prose chapters — wordCount/estimatedReadTime are derived from this, not passed in. */
   content?: string;
+  /** Release to Platinum members EARLY_ACCESS_DAYS before everyone else (lib/earlyAccess.ts). */
+  earlyAccess?: boolean;
 }
 
 /**
@@ -594,6 +599,7 @@ export async function addChapter(workId: string, chapter: NewChapterInput): Prom
     coinPrice: safeCoinPrice,
     status: "published",
     publishedAt: new Date().toISOString(),
+    ...(chapter.earlyAccess ? { earlyAccessUntil: Timestamp.fromMillis(Date.now() + EARLY_ACCESS_MS) } : {}),
     ...(isProse ? { content: chapter.content, wordCount, estimatedReadTime } : {}),
   });
   await updateDoc(doc(db, PUBLISHED_SERIES, workId), {
@@ -616,7 +622,9 @@ export async function addChapter(workId: string, chapter: NewChapterInput): Prom
             uid,
             NotificationType.NEW_CHAPTER,
             "New chapter!",
-            `${series.title} — ${label} is out now.`,
+            chapter.earlyAccess
+              ? `${series.title} — ${label} is out now for Platinum members, and for everyone in ${EARLY_ACCESS_DAYS} days.`
+              : `${series.title} — ${label} is out now.`,
             `/manga/${workId}`,
             series.coverImage
           ).catch(() => {})
@@ -869,6 +877,7 @@ export async function saveChapterDraft(workId: string, draft: NewChapterInput): 
     title: draft.title,
     images: draft.images ?? [],
     coinPrice: safeCoinPrice,
+    ...(draft.earlyAccess ? { earlyAccess: true } : {}),
     ...(isProse ? { content: draft.content, wordCount, estimatedReadTime } : {}),
     savedAt: new Date().toISOString(),
   });
@@ -908,6 +917,7 @@ export async function publishChapterDraft(workId: string, draft: ChapterDraft): 
     chapterNumber: draft.chapterNumber,
     title: draft.title,
     coinPrice: draft.coinPrice,
+    ...(draft.earlyAccess ? { earlyAccess: true } : {}),
     ...(draft.content !== undefined ? { content: draft.content } : { images: draft.images }),
   });
   await deleteChapterDraft(workId, draft.id);

@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require("@firebase/rules-unit-testing");
-const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, orderBy, writeBatch, increment, arrayUnion, arrayRemove, serverTimestamp } = require("firebase/firestore");
+const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, orderBy, writeBatch, increment, arrayUnion, arrayRemove, serverTimestamp, Timestamp } = require("firebase/firestore");
 
 (async () => {
   const env = await initializeTestEnvironment({
@@ -147,6 +147,30 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(getDoc(doc(reader,"series","work","chapters","paid")));
     await assertSucceeds(getDoc(doc(creator,"series","work","chapters","paid")));
     await assertFails(getDocs(query(collection(reader,"series","work","chapters"),orderBy("chapterNumber"))));
+    // Platinum early access: nobody reads an early chapter directly until the window ends (members
+    // read through the API), and an author can't lock a chapter away for more than about a week.
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"series","work","chapters","early"), {
+        chapterNumber: 2, status: "published", coinPrice: 0, content: "early secret", images: [],
+        earlyAccessUntil: Timestamp.fromMillis(Date.now() + 2 * 86400000),
+      });
+      await setDoc(doc(ctx.firestore(),"series","work","chapters","early-over"), {
+        chapterNumber: 3, status: "published", coinPrice: 0, content: "now public", images: [],
+        earlyAccessUntil: Timestamp.fromMillis(Date.now() - 3600000),
+      });
+    });
+    await assertFails(getDoc(doc(anon,"series","work","chapters","early")));
+    await assertFails(getDoc(doc(reader,"series","work","chapters","early")));
+    await assertSucceeds(getDoc(doc(creator,"series","work","chapters","early")));
+    await assertSucceeds(getDoc(doc(reader,"series","work","chapters","early-over")));
+    await assertSucceeds(setDoc(doc(creator,"series","work","chapters","new-early"), {
+      chapterNumber: 4, status: "published", coinPrice: 0, title: "", images: [],
+      earlyAccessUntil: Timestamp.fromMillis(Date.now() + 3 * 86400000),
+    }));
+    await assertFails(setDoc(doc(creator,"series","work","chapters","forever-early"), {
+      chapterNumber: 4, status: "published", coinPrice: 0, title: "", images: [],
+      earlyAccessUntil: Timestamp.fromMillis(Date.now() + 30 * 86400000),
+    }));
 
     // Anonymous chapter readers may increment daily analytics exactly once per write,
     // but cannot reset or forge the counter/date.

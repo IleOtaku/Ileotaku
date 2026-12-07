@@ -1,5 +1,6 @@
 "use client";
 
+import { getDownloadedChapter } from "@/lib/offlineReader";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useUiText } from "@/lib/uiCopy";
@@ -355,12 +356,22 @@ export default function ReaderClient() {
     }
 
     let cancelled = false;
+    let offlineUrls: string[] = [];
     setPagesLoading(true);
 
-    getChapterPages(currentChapter.id)
-      .then((res) => {
-        if (!cancelled) setPages(res.data.pages ?? []);
-      })
+    (async () => {
+      // A downloaded chapter (Platinum offline reading) loads from this device: instant, no data,
+      // and it still works on a bad connection. Otherwise the server checks access and sends it.
+      const local = await getDownloadedChapter(currentChapter.id).catch(() => [] as string[]);
+      if (cancelled) { local.forEach((u) => URL.revokeObjectURL(u)); return; }
+      if (local.length > 0) {
+        offlineUrls = local;
+        setPages(local);
+        return;
+      }
+      const res = await getChapterPages(currentChapter.id);
+      if (!cancelled) setPages(res.data.pages ?? []);
+    })()
       .catch(() => {
         if (!cancelled) setPages([]);
       })
@@ -370,6 +381,7 @@ export default function ReaderClient() {
 
     return () => {
       cancelled = true;
+      offlineUrls.forEach((u) => URL.revokeObjectURL(u));
     };
   }, [currentChapter, accessStamp]);
 
@@ -495,6 +507,7 @@ export default function ReaderClient() {
               chapterIndex={chapterIndex}
               source={mangaSource}
               creatorChapterCoinPrice={isCreatorSource ? currentChapter.coinPrice : undefined}
+              earlyAccessUntil={currentChapter.earlyAccessUntil}
               userProfile={profile}
               mangaTitle={detail.title}
               chapterLabel={currentChapter.chapter}
