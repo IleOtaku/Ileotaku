@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SectionEyebrow } from "@/components/ui";
-import { CREATOR_SPLITS, EARNINGS_HOLD_DAYS, MIN_PAYOUT_KOBO, PLATINUM_MONTHLY_CREDITS, VAT_BPS, formatKobo } from "@/lib/earningsConfig";
+import { ANIMATION_EPISODE_CREDITS, CREATOR_SPLITS, EARNINGS_HOLD_DAYS, MIN_PAYOUT_KOBO, PLATINUM_MONTHLY_CREDITS, VAT_BPS, formatKobo } from "@/lib/earningsConfig";
+import { STICKERS_FREE } from "@/lib/catalog";
 
 export const metadata: Metadata = {
   title: "Creator Agreement",
@@ -13,6 +14,10 @@ const REVENUE_SPLIT = [
   { source: "Chapter coin unlocks", creator: pct(CREATOR_SPLITS.coinUnlocks), platform: pct(1 - CREATOR_SPLITS.coinUnlocks) },
   { source: "Reader tips", creator: pct(CREATOR_SPLITS.tips), platform: pct(1 - CREATOR_SPLITS.tips) },
   { source: "Platinum credits spent on your chapters (from each subscriber's own fee)", creator: `Up to ${pct(CREATOR_SPLITS.platinum)}`, platform: `${pct(1 - CREATOR_SPLITS.platinum)} or more` },
+  { source: "Platinum members' animation episode watches (from their unused credits)", creator: `${ANIMATION_EPISODE_CREDITS} credits' worth per episode`, platform: "The rest" },
+  ...(STICKERS_FREE
+    ? [{ source: "Sticker packs (free for everyone for now)", creator: "—", platform: "—" }]
+    : [{ source: "Sticker-pack sales", creator: pct(CREATOR_SPLITS.stickerSales), platform: pct(1 - CREATOR_SPLITS.stickerSales) }]),
   { source: "Feed ad & boost revenue (launch period)", creator: "0%", platform: "100%" },
 ];
 
@@ -52,6 +57,14 @@ export default function CreatorAgreementPage() {
             after VAT and fees, times {pct(CREATOR_SPLITS.platinum)}, divided by {PLATINUM_MONTHLY_CREDITS}. Annual
             plans are spread evenly across the months they cover. Credits a member doesn&rsquo;t use stay with
             the platform. Unlocking your own work never counts.
+          </p>
+          <p>
+            <strong>Animation.</strong> Episodes are free to watch. When a paying Platinum member finishes one
+            of your episodes (each episode counts once per member per month), you earn{" "}
+            {ANIMATION_EPISODE_CREDITS} credits&rsquo; worth at that member&rsquo;s credit rate, paid from the part of
+            their subscription their chapter credits didn&rsquo;t use. If a member watches more than that covers,
+            the animators they watched share it in proportion. This is added when the month closes, two days
+            after it ends.
           </p>
           <div className="overflow-hidden rounded-2xl border border-bg4">
             <table className="w-full border-collapse text-left">

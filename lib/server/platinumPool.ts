@@ -12,13 +12,16 @@
  *  2. Each month the member gets PLATINUM_MONTHLY_CREDITS to unlock chapters. Every credit spent
  *     pays the chapter's creator a fixed rate from that member's own net revenue for the month
  *     (lib/server/platinumCredits.ts), posted at unlock time like a coin unlock.
- *  3. After month-end + PLATINUM_CLOSE_GRACE_MS the month is closed: a record of revenue, net,
- *     credit payments and what the platform kept (including unused credits).
+ *  3. Animation episodes are free to watch. After month-end + PLATINUM_CLOSE_GRACE_MS the month is
+ *     closed: each paying member's finished episodes pay their animators ANIMATION_EPISODE_CREDITS
+ *     credits' worth each, out of what that member's credits didn't use (never more), and the
+ *     month's record is written: revenue, net, credit and animation payments, what the platform kept.
  */
 import type { Firestore, Transaction } from "firebase-admin/firestore";
-import { PLATINUM_CLOSE_GRACE_MS, isValidPeriod, netRevenueKobo, periodBounds, periodLabel } from "@/lib/earningsConfig";
+import { ANIMATION_EPISODE_CREDITS, CREATOR_SHARE_BPS, PLATINUM_CLOSE_GRACE_MS, PLATINUM_MONTHLY_CREDITS, isValidPeriod, netRevenueKobo, periodBounds, periodLabel } from "@/lib/earningsConfig";
+import { postEntryOnce } from "./creatorLedger";
 import { HttpError } from "./firebaseAdmin";
-import { addMonthsClamped, allocateAcrossMonths } from "./ledgerMath";
+import { addMonthsClamped, allocateAcrossMonths, allocateByWeights, perCreditKobo, shareOfKobo } from "./ledgerMath";
 
 export const PLATINUM_REVENUE = "platinumRevenue";
 /** Retired: read receipts fed the pre-credits pool. Kept so old records stay readable. */
@@ -92,7 +95,10 @@ export interface PlatinumCloseSummary {
   /** Paid to creators for Platinum credits spent this month (posted as each unlock happened). */
   creditsPaidKobo: number;
   creditsUsed: number;
-  /** What the platform kept: net revenue minus credit payments (includes unused credits). */
+  /** Paid to animators for episodes paying members watched (from their unused creator pool). */
+  animationPaidKobo: number;
+  episodeWatches: number;
+  /** What the platform kept: net revenue minus credit and animation payments. */
   platformKeptKobo: number;
   subscriberCount: number;
   creatorCount: number;
@@ -130,9 +136,10 @@ export async function closePlatinumPeriod(db: Firestore, period: string, actorUi
   if (existing) return existing;
 
   try {
-    const [revenueSnap, creditsSnap] = await Promise.all([
+    const [revenueSnap, creditsSnap, watchSnap] = await Promise.all([
       db.collection(PLATINUM_REVENUE).where("period", "==", period).get(),
       db.collection(PLATINUM_CREDITS).where("period", "==", period).get(),
+      db.collection("animationWatchReceipts").where("period", "==", period).get(),
     ]);
 
     const paystackRefs = Array.from(new Set(revenueSnap.docs
@@ -154,6 +161,7 @@ export async function closePlatinumPeriod(db: Firestore, period: string, actorUi
     let netKobo = 0;
     let excludedRefundKobo = 0;
     const subscribers = new Set<string>();
+    const netBySubscriber = new Map<string, number>();
     revenueSnap.forEach((doc) => {
       const r = doc.data();
       const gross = Number.isSafeInteger(r.amountKobo) && r.amountKobo > 0 ? (r.amountKobo as number) : 0;
@@ -164,20 +172,76 @@ export async function closePlatinumPeriod(db: Firestore, period: string, actorUi
         return;
       }
       subscribers.add(r.uid);
-      netKobo += Number.isSafeInteger(r.netKobo) && r.netKobo >= 0 ? Math.min(r.netKobo as number, gross) : netRevenueKobo(gross);
+      const sliceNet = Number.isSafeInteger(r.netKobo) && r.netKobo >= 0 ? Math.min(r.netKobo as number, gross) : netRevenueKobo(gross);
+      netKobo += sliceNet;
+      netBySubscriber.set(r.uid, (netBySubscriber.get(r.uid) ?? 0) + sliceNet);
     });
 
     let creditsPaidKobo = 0;
     let creditsUsed = 0;
+    const creditsBySubscriber = new Map<string, { paidKobo: number; allowance: number }>();
     creditsSnap.forEach((doc) => {
       const c = doc.data();
-      creditsPaidKobo += Number.isSafeInteger(c.paidKobo) && c.paidKobo > 0 ? (c.paidKobo as number) : 0;
+      const paid = Number.isSafeInteger(c.paidKobo) && c.paidKobo > 0 ? (c.paidKobo as number) : 0;
+      creditsPaidKobo += paid;
       creditsUsed += Number.isSafeInteger(c.used) && c.used > 0 ? (c.used as number) : 0;
+      if (typeof c.uid === "string") {
+        creditsBySubscriber.set(c.uid, {
+          paidKobo: paid,
+          allowance: Number.isSafeInteger(c.allowance) && c.allowance > 0 ? (c.allowance as number) : PLATINUM_MONTHLY_CREDITS,
+        });
+      }
     });
+
+    // Animators: each paying member's finished episodes (one receipt per episode per month, written
+    // by /api/animation/watch) earn their animators ANIMATION_EPISODE_CREDITS credits' worth at the
+    // member's own rate, from what that member's credits left unspent, scaled down to fit it.
+    const watchesBySubscriber = new Map<string, Map<string, number>>();
+    let episodeWatches = 0;
+    watchSnap.forEach((doc) => {
+      const w = doc.data();
+      if (w.serverVerified !== true || w.isPlatinum !== true) return;
+      if (typeof w.viewerUid !== "string" || typeof w.creatorUid !== "string" || w.viewerUid === w.creatorUid) return;
+      if (!netBySubscriber.has(w.viewerUid)) return; // complimentary or refunded: no money behind it
+      const byCreator = watchesBySubscriber.get(w.viewerUid) ?? new Map<string, number>();
+      byCreator.set(w.creatorUid, (byCreator.get(w.creatorUid) ?? 0) + 1);
+      watchesBySubscriber.set(w.viewerUid, byCreator);
+      episodeWatches++;
+    });
+    const animatorTotals = new Map<string, number>();
+    const animatorEpisodes = new Map<string, number>();
+    for (const [viewer, byCreator] of Array.from(watchesBySubscriber.entries()).sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const net = netBySubscriber.get(viewer) ?? 0;
+      const credits = creditsBySubscriber.get(viewer) ?? { paidKobo: 0, allowance: PLATINUM_MONTHLY_CREDITS };
+      const leftover = Math.max(0, shareOfKobo(net, CREATOR_SHARE_BPS.platinum) - credits.paidKobo);
+      const episodeRate = perCreditKobo(net, CREATOR_SHARE_BPS.platinum, credits.allowance) * ANIMATION_EPISODE_CREDITS;
+      const asked = new Map(Array.from(byCreator.entries()).map(([creator, episodes]) => [creator, episodes * episodeRate]));
+      const askedTotal = Array.from(asked.values()).reduce((sum, v) => sum + v, 0);
+      const paid = askedTotal <= leftover ? asked : allocateByWeights(leftover, asked);
+      for (const [creator, kobo] of paid) {
+        if (kobo <= 0) continue;
+        animatorTotals.set(creator, (animatorTotals.get(creator) ?? 0) + kobo);
+        animatorEpisodes.set(creator, (animatorEpisodes.get(creator) ?? 0) + (byCreator.get(creator) ?? 0));
+      }
+    }
+    let animationPaidKobo = 0;
+    for (const [creatorUid, amountKobo] of Array.from(animatorTotals.entries()).sort(([a], [b]) => (a < b ? -1 : 1))) {
+      await postEntryOnce(db, {
+        uid: creatorUid,
+        entryId: `platinum_anim_${period}`,
+        type: "platinum_pool",
+        amountKobo,
+        period,
+        description: `Platinum episode watches — ${periodLabel(period)}`,
+        refs: { episodeWatches: animatorEpisodes.get(creatorUid) ?? 0 },
+        actorUid,
+      });
+      animationPaidKobo += amountKobo;
+    }
     // Informational only: never let a missing index stop the month from closing.
     const creatorCount = await db.collectionGroup("ledgerEntries").where("type", "==", "platinum_credit").where("period", "==", period).get()
-      .then((creators) => new Set(creators.docs.map((d) => d.ref.parent.parent?.id).filter(Boolean)).size)
-      .catch(() => 0);
+      .then((creators) => new Set([...creators.docs.map((d) => d.ref.parent.parent?.id).filter(Boolean), ...animatorTotals.keys()]).size)
+      .catch(() => animatorTotals.size);
 
     const summary: PlatinumCloseSummary = {
       period,
@@ -187,13 +251,15 @@ export async function closePlatinumPeriod(db: Firestore, period: string, actorUi
       excludedRefundKobo,
       creditsPaidKobo,
       creditsUsed,
-      platformKeptKobo: netKobo - creditsPaidKobo,
+      animationPaidKobo,
+      episodeWatches,
+      platformKeptKobo: netKobo - creditsPaidKobo - animationPaidKobo,
       subscriberCount: subscribers.size,
       creatorCount,
       closedAt: new Date().toISOString(),
       closedBy: actorUid,
-      allocatedKobo: creditsPaidKobo,
-      unallocatedKobo: Math.max(0, netKobo - creditsPaidKobo),
+      allocatedKobo: creditsPaidKobo + animationPaidKobo,
+      unallocatedKobo: Math.max(0, netKobo - creditsPaidKobo - animationPaidKobo),
     };
     await closeRef.set(summary);
     return summary;

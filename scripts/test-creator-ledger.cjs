@@ -328,6 +328,16 @@ async function platinumTests() {
   put("ps_ref3_2026-09", { uid: "s3", source: "paystack", sourceRef: "ref3", amountKobo: 200_000, netKobo: 183_000 });
   h.fake.put("paystackCharges/ref3", { uid: "s3", kind: "platinum", refundStatus: "processed" });
   h.fake.put(`platinumCredits/s1_${past}`, { uid: "s1", period: past, allowance: 300, used: 120, paidKobo: 43_920 });
+  // Animation: s1 finished 3 episodes by "animator"; s2 binge-watched 100 episodes by two animators;
+  // the refunded s3 and a complimentary admin also watched (they fund nothing).
+  h.fake.put("users/animator", creatorProfile({ displayName: "Animator" }));
+  h.fake.put("users/animator2", creatorProfile({ displayName: "Animator Two" }));
+  const watch = (viewer, creator, ep) => h.fake.put(`animationWatchReceipts/${viewer}_s_${ep}_${past}`, { viewerUid: viewer, creatorUid: creator, episodeId: ep, period: past, isPlatinum: true, serverVerified: true });
+  for (let i = 0; i < 3; i++) watch("s1", "animator", "a" + i);
+  for (let i = 0; i < 60; i++) watch("s2", "animator", "b" + i);
+  for (let i = 0; i < 40; i++) watch("s2", "animator2", "c" + i);
+  watch("s3", "animator2", "refunded");
+  watch("boss", "animator2", "comp");
   const before = JSON.stringify(h.fake.paths("creatorBalances/"));
   await assert.rejects(h.pool.closePlatinumPeriod(h.fake.db, "2099-11", "acct", Date.now()), /can be closed from/);
   const summary = await h.pool.closePlatinumPeriod(h.fake.db, past, "acct", Date.parse("2026-11-01T00:00:00Z"));
@@ -335,10 +345,23 @@ async function platinumTests() {
   assert.equal(summary.excludedRefundKobo, 200_000, "refunded subscriptions are excluded");
   assert.equal(summary.netKobo, 183_000 + config.netRevenueKobo(200_000), "older slices get an estimated net");
   assert.equal(summary.creditsPaidKobo, 43_920);
-  assert.equal(summary.platformKeptKobo, summary.netKobo - 43_920);
-  assert.equal(JSON.stringify(h.fake.paths("creatorBalances/")), before, "closing posts nothing");
+  // s1: rate floor(109,800 / 300) = 366 → 10 credits per episode = 3,660 × 3 = 10,980 (fits the 65,880 left).
+  const s2Net = config.netRevenueKobo(200_000);
+  const s2Pool = Math.floor(s2Net * 0.6);
+  const anim1 = h.fake.get("creatorBalances/animator");
+  const anim2 = h.fake.get("creatorBalances/animator2");
+  // s2 asked for 100 × 10 credits' worth (more than their whole pool): scaled to the pool, 60:40.
+  assert.equal(anim1.pendingKobo + anim2.pendingKobo, 10_980 + s2Pool, "animators get exactly what each member's unused pool allows");
+  assert.ok(Math.abs(anim2.pendingKobo - Math.round(s2Pool * 0.4)) <= 1, "a binge is shared in proportion to watches");
+  assert.equal(summary.animationPaidKobo, 10_980 + s2Pool);
+  assert.equal(summary.episodeWatches, 103, "refunded and complimentary watches don't count");
+  assert.equal(summary.platformKeptKobo, summary.netKobo - 43_920 - summary.animationPaidKobo);
+  assert.ok(summary.platformKeptKobo >= Math.ceil(summary.netKobo * 0.4) - 2, "the platform always keeps at least 40% of net");
+  assert.ok(h.fake.paths("creatorBalances/animator/ledgerEntries/").some((p) => p.endsWith("platinum_anim_2026-09")));
+  assert.equal(JSON.stringify(h.fake.paths("creatorBalances/").filter((p) => !p.includes("animator"))), JSON.stringify(JSON.parse(before).filter((p) => !p.includes("animator"))), "only animators are paid at close");
   const again = await h.pool.closePlatinumPeriod(h.fake.db, past, "acct", Date.parse("2026-11-01T00:00:00Z"));
   assert.equal(again.status, "closed");
+  assert.equal(h.fake.get("creatorBalances/animator").pendingKobo, anim1.pendingKobo, "closing twice never pays twice");
 
   // Posting the same deterministic entry twice is a no-op.
   assert.equal(await h.ledger.postEntryOnce(h.fake.db, { uid: "creator", entryId: `platinum_${past}`, type: "platinum_pool", amountKobo: 999, period: past, description: "x" }), true);

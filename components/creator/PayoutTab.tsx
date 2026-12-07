@@ -256,7 +256,7 @@ export default function PayoutTab() {
             <p>Platinum: <strong>{formatKobo(earnings.summary.platinumKobo)}</strong></p>
           </div>
           <p className="mt-2 font-noto text-[11px] text-muted">
-            {earnings.platinumCredits ?? 0} Platinum credit{earnings.platinumCredits === 1 ? "" : "s"} spent on your chapters this month.
+            {earnings.platinumCredits ?? 0} Platinum credit{earnings.platinumCredits === 1 ? "" : "s"} spent on your chapters this month. Platinum episode watches are added when the month closes.
             All earnings are shared after VAT and payment fees, and become payable {earnings.holdDays ?? 30} days after they&apos;re earned.
           </p>
           <div className="mt-4">

@@ -51,25 +51,28 @@ const post = (uid, body) => new Request("https://test.local/api", { method: "POS
     "stickerPacks/official": { name: "ÍléOtaku Classics", price: 10, isOfficial: true, downloads: 0 },
   });
 
-  // A creator's sticker pack: 20 coins × ₦4.375 = ₦87.50 paid, of which about ₦80.08 was kept after
-  // VAT and the fee (estimated for these older coins) → 70% = 5605 kobo, pending for 30 days.
+  // Sticker packs are free for now (STICKERS_FREE): priced packs are added without spending coins,
+  // nobody earns from them, and the pack is in the buyer's collection.
   const sale = await h.store.POST(post("buyer", { item: "sticker_pack", packId: "artist-pack" }));
   assert.equal(sale.status, 200, await sale.clone().text());
-  assert.equal(h.fake.get("users/buyer").paidCoins, 80);
-  assert.equal(h.fake.get("creatorBalances/artist").pendingKobo, 5605);
-  assert.equal(h.fake.get("creatorBalances/artist").availableKobo ?? 0, 0);
-  const [entry] = h.fake.paths("creatorBalances/artist/ledgerEntries/").map((p) => h.fake.get(p));
-  assert.equal(entry.type, "sticker_sale");
-  assert.equal(h.fake.get("users/artist").coins, 0, "sellers earn money, never free coins");
+  assert.equal((await sale.json()).free, true);
+  assert.equal(h.fake.get("users/buyer").paidCoins, 100, "free stickers spend no coins");
+  assert.ok(h.fake.get("users/buyer/stickerPacks/artist-pack"), "the pack is added");
+  assert.equal(h.fake.paths("creatorBalances/artist/ledgerEntries/").length, 0, "no sale, no earning");
+  assert.equal(h.fake.get("users/artist").coins, 0, "sellers never get free coins");
+  assert.equal(h.fake.get("stickerPacks/artist-pack").downloads, 1);
+  // Adding it again is a no-op.
+  assert.equal((await (await h.store.POST(post("buyer", { item: "sticker_pack", packId: "artist-pack" }))).json()).alreadyOwned, true);
 
-  // Official pack and cover styles are platform revenue — paid with Purchased Coins, no creator entry.
+  // Official packs are free too; cover styles are still platform revenue paid with Purchased Coins.
   assert.equal((await h.store.POST(post("buyer", { item: "sticker_pack", packId: "official" }))).status, 200);
+  assert.equal(h.fake.get("users/buyer").paidCoins, 100);
   assert.equal((await h.store.POST(post("buyer", { item: "cover_style", styleId: "sakura" }))).status, 200);
-  assert.equal(h.fake.get("users/buyer").paidCoins, 35);
-  assert.equal(h.fake.paths("creatorBalances/artist/ledgerEntries/").length, 1);
+  assert.equal(h.fake.get("users/buyer").paidCoins, 65);
   // Not enough coins → refused, nothing changes.
-  assert.equal((await h.store.POST(post("buyer", { item: "cover_style", styleId: "aurora" }))).status, 402);
-  assert.equal(h.fake.get("users/buyer").paidCoins, 35);
+  h.fake.put("users/short", { displayName: "Short", coins: 5, paidCoins: 5, bonusCoins: 0 });
+  assert.equal((await h.store.POST(post("short", { item: "cover_style", styleId: "aurora" }))).status, 402);
+  assert.equal(h.fake.get("users/short").paidCoins, 5);
   // Legacy promotional balances can't buy anything.
   h.fake.put("users/promo", { displayName: "Promo", coins: 500, paidCoins: 0, bonusCoins: 500 });
   assert.equal((await h.store.POST(post("promo", { item: "cover_style", styleId: "sakura" }))).status, 402, "free coins buy nothing");
@@ -78,7 +81,7 @@ const post = (uid, body) => new Request("https://test.local/api", { method: "POS
   h.fake.put(`users/buyer/chapterReceipts/r1`, { deliveredAt: new Date().toISOString() });
   const streak = await (await h.daily.POST(post("buyer", { action: "streak" }))).json();
   assert.equal(streak.streakCount, 1);
-  assert.equal(h.fake.get("users/buyer").coins, 35, "streaks mint nothing");
+  assert.equal(h.fake.get("users/buyer").coins, 65, "streaks mint nothing");
   assert.equal((await h.daily.POST(post("buyer", { action: "roulette" }))).status, 410);
 
   // Referrals are recorded, never paid in coins.
@@ -98,5 +101,5 @@ const post = (uid, body) => new Request("https://test.local/api", { method: "POS
   assert.equal(planWallet({ coins: 40 }).retired, 40, "untraceable legacy balances are retired");
   assert.equal(planWallet({ coins: 100, paidCoins: 100, bonusCoins: 0 }), null, "purchased coins are never touched");
 
-  console.log("Real-money economy: creator sticker sales pay real earnings, cosmetics need Purchased Coins, streaks/referrals mint nothing, roulette removed, Phantom retirement planner.");
+  console.log("Real-money economy: sticker packs are free (no coins, no earnings), cosmetics need Purchased Coins, streaks/referrals mint nothing, roulette removed, Phantom retirement planner.");
 })().catch((e) => { console.error(e); process.exitCode = 1; });

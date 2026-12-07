@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { getUserProfile } from "@/lib/firestore";
 import { getCoinBalances } from "@/lib/coinBalances";
 import { addFreePackToUser, getStorePacks, getUserOwnedPackIds, purchasePack } from "@/lib/stickers";
+import { STICKERS_FREE, stickerPackPrice } from "@/lib/catalog";
 import type { StickerPack } from "@/types";
 
 function PackCard({ pack, owned, onAdded }: { pack: StickerPack; owned: boolean; onAdded: (packId: string) => void }) {
@@ -19,6 +20,8 @@ function PackCard({ pack, owned, onAdded }: { pack: StickerPack; owned: boolean;
     if (!user || busy || owned) return;
     setBusy(true);
     try {
+      // Packs created free can be added directly; priced packs go through the server, which grants
+      // them free while STICKERS_FREE is on.
       if (pack.price === 0) {
         await addFreePackToUser(user.uid, pack.id);
         toast.success(`Added "${pack.name}"!`);
@@ -63,8 +66,8 @@ function PackCard({ pack, owned, onAdded }: { pack: StickerPack; owned: boolean;
           <>
             <Check className="h-4 w-4" /> Added
           </>
-        ) : pack.price === 0 ? (
-          "Add"
+        ) : stickerPackPrice(pack) === 0 ? (
+          "Add free"
         ) : (
           <>
             <Coins className="h-4 w-4" /> {pack.price}
@@ -112,7 +115,9 @@ export default function StickerStoreClient() {
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-cinzel text-3xl text-text">{ui("Sticker Store")} 🎭</h1>
-          {user && (
+          {STICKERS_FREE ? (
+            <p className="mt-1 font-noto text-xs text-muted">Every sticker pack is free. Add as many as you like.</p>
+          ) : user && (
             <p className="mt-1 font-noto text-xs text-muted">
               Your coins: <strong className="text-text">{getCoinBalances(profile).purchased.toLocaleString()}</strong>
             </p>
@@ -130,7 +135,7 @@ export default function StickerStoreClient() {
       ) : (
         <div className="flex flex-col gap-10">
           <section>
-            <h2 className="mb-4 font-syne text-lg font-semibold text-text">{ui("Free Packs")}</h2>
+            <h2 className="mb-4 font-syne text-lg font-semibold text-text">{STICKERS_FREE ? "All packs" : ui("Free Packs")}</h2>
             {free.length === 0 ? (
               <p className="font-noto text-sm text-muted">{ui("No free packs available right now.")}</p>
             ) : (
@@ -142,7 +147,7 @@ export default function StickerStoreClient() {
             )}
           </section>
 
-          <section>
+          {premium.length > 0 && <section>
             <h2 className="mb-4 font-syne text-lg font-semibold text-text">{ui("Premium Packs")}</h2>
             {premium.length === 0 ? (
               <p className="font-noto text-sm text-muted">{ui("No premium packs yet — check back soon.")}</p>
@@ -153,7 +158,7 @@ export default function StickerStoreClient() {
                 ))}
               </div>
             )}
-          </section>
+          </section>}
         </div>
       )}
     </div>
