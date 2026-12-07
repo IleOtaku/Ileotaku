@@ -14,7 +14,7 @@ type Ledger = Awaited<ReturnType<typeof getCreatorLedger>>;
 
 interface PoolStatus {
   period: string;
-  close: null | { status: string; recognisedKobo?: number; netKobo?: number; creditsPaidKobo?: number; creditsUsed?: number; platformKeptKobo?: number; allocatedKobo?: number; unallocatedKobo?: number; excludedRefundKobo?: number; creatorCount?: number; readCount?: number; subscriberCount?: number; closedAt?: string };
+  close: null | { status: string; recognisedKobo?: number; netKobo?: number; creditsPaidKobo?: number; creditsUsed?: number; animationPaidKobo?: number; episodeWatches?: number; platformKeptKobo?: number; allocatedKobo?: number; unallocatedKobo?: number; excludedRefundKobo?: number; creatorCount?: number; readCount?: number; subscriberCount?: number; closedAt?: string };
   preview: { recognisedKobo: number; subscriberCount: number; creditsUsed?: number; creditsPaidKobo?: number };
   closableAt: string;
 }
@@ -72,6 +72,7 @@ function PlatinumPoolCard() {
           <p>Recognised revenue: <strong>{formatKobo(status.close!.recognisedKobo ?? 0)}</strong></p>
           <p>After VAT and fees: <strong>{formatKobo(status.close!.netKobo ?? status.close!.recognisedKobo ?? 0)}</strong></p>
           <p>Paid to creators (credits): <strong className="text-gold">{formatKobo(status.close!.creditsPaidKobo ?? status.close!.allocatedKobo ?? 0)}</strong> ({status.close!.creatorCount ?? 0} creators)</p>
+          <p>Paid to animators: <strong className="text-gold">{formatKobo(status.close!.animationPaidKobo ?? 0)}</strong> ({status.close!.episodeWatches ?? 0} episode watches)</p>
           <p>Kept by the platform: <strong className="text-green2">{formatKobo(status.close!.platformKeptKobo ?? status.close!.unallocatedKobo ?? 0)}</strong></p>
           <p>Excluded (refunds): <strong>{formatKobo(status.close!.excludedRefundKobo ?? 0)}</strong></p>
           <p>Credits used: <strong>{status.close!.creditsUsed ?? status.close!.readCount ?? 0}</strong> by {status.close!.subscriberCount ?? 0} subscribers</p>

@@ -21,6 +21,7 @@ import {
 import { auth, db } from "./firebase";
 import { logError } from "./errorLogger";
 import type { StickerItem, StickerPack } from "@/types";
+import { stickerPackPrice } from "./catalog";
 
 const PACKS = "stickerPacks";
 const STICKERS = "stickers";
@@ -41,8 +42,8 @@ export async function getStorePacks(): Promise<{ free: StickerPack[]; premium: S
       .map((d) => toPack(d.id, d.data()))
       .filter((p) => p.isOfficial || p.status === "approved");
     return {
-      free: visible.filter((p) => p.price === 0),
-      premium: visible.filter((p) => p.price > 0),
+      free: visible.filter((p) => stickerPackPrice(p) === 0),
+      premium: visible.filter((p) => stickerPackPrice(p) > 0),
     };
   } catch (error) {
     await logError(error, { operation: "stickers.getStorePacks" });

@@ -54,6 +54,13 @@ export const EARNINGS_HOLD_MS = EARNINGS_HOLD_DAYS * 24 * 60 * 60 * 1000;
  * unlock pays ₦2.47–₦3.84). */
 export const PLATINUM_MONTHLY_CREDITS = 300;
 
+/** Animation episodes are free to watch, so animators are paid from Platinum another way: each
+ * episode a paying member finishes in a month (once per episode) earns the animator this many
+ * credits' worth from that member's creator pool, at the member's credit rate. It comes out of
+ * what the member's credits didn't use, never out of the platform's share, and is scaled down
+ * if a member watches more than their remaining pool covers. Paid when the month closes. */
+export const ANIMATION_EPISODE_CREDITS = 10;
+
 /** The VAT inside a VAT-inclusive amount. */
 export function vatInKobo(grossKobo: number): number {
   if (!Number.isSafeInteger(grossKobo) || grossKobo <= 0) return 0;

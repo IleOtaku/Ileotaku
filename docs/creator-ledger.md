@@ -17,7 +17,7 @@ All money is stored as **integer kobo** (₦1 = 100 kobo). Shares are rounded do
 |---|---|---|
 | Chapter coin unlock | 70% | The **net** naira behind the coins the reader spent |
 | Tip | 85% | The net naira behind the coins the tipper sent |
-| Sticker-pack sale | 70% | The net naira behind the coins the buyer spent |
+| Sticker-pack sale | 70% | The net naira behind the coins the buyer spent. **Stickers are free for now** (`STICKERS_FREE` in `lib/catalog.ts`): packs keep their price for when paid types launch, and the store grants them without coins. |
 | Platinum credits | up to 60% | **Each member's own** net monthly fee, paid per credit spent on the creator's chapters |
 | Feed ads and boosts | 0% | During the launch period |
 
@@ -37,6 +37,12 @@ The net revenue comes from `platinumRevenue` slices, which already have VAT and 
 | Annual | ₦20,000 | ₦18,205 (₦1,517/month) | ₦910 | ₦3.03 | |
 
 Credits pay creators at least as well as a coin from the best-value pack does, so Platinum never makes a creator worse off than a coin reader.
+
+**Animation.** Episodes are free to watch, so animators are paid from what each member's credits didn't use:
+- Each paying member's finished episode (one `animationWatchReceipts` per episode per month) earns its animator `ANIMATION_EPISODE_CREDITS` (10) credits' worth at that member's rate: about ₦36.60 on monthly.
+- The total comes out of the member's unused creator pool (`60% × net − credit payments`). If it asks for more than that, it's scaled down in proportion (`allocateByWeights`).
+- Posted when the month closes, as one `platinum_anim_{period}` entry per animator (type `platinum_pool`, held 30 days like every earning).
+- Complimentary (admin) viewers and refunded subscriptions fund nothing.
 
 **Where it lives:**
 - `platinumCredits/{uid}_{YYYY-MM}` holds `{ allowance, used, paidKobo }` (server-written; the member can read their own).
@@ -106,12 +112,13 @@ Earnings are posted inside the same Firestore transaction as the reader's coin s
 
 ## Platinum month close
 
-Creator Balances → Platinum month → *Close {month}*. A month can be closed from two days after it ends, which leaves time for late refunds; preparing a payout run also closes it automatically. Creators were already paid per credit when each unlock happened, so closing posts nothing. It records:
+Creator Balances → Platinum month → *Close {month}*. A month can be closed from two days after it ends, which leaves time for late refunds; preparing a payout run also closes it automatically. Creators were already paid per credit when each unlock happened. Closing posts the animators' entries (idempotent: one per animator per month) and records:
 
 - recognised revenue and its net after VAT and fees;
 - refunded charges, which are excluded;
 - credits used and what they paid creators;
-- what the platform kept (net minus credit payments, which includes unused credits).
+- animation episode watches and what they paid animators (posted by the close);
+- what the platform kept (net minus credit and animation payments).
 
 ## Migrating existing data
 

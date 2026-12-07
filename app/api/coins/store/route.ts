@@ -1,3 +1,4 @@
+import { stickerPackPrice } from "@/lib/catalog";
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
@@ -59,7 +60,13 @@ export async function POST(request: Request) {
         const pack = packSnap.data()!;
         if (!(pack.isOfficial === true || pack.status === "approved")) throw new HttpError(404, "Pack unavailable.");
         if (purchasedSnap?.exists) return { success: true, alreadyOwned: true };
-        cost = pack.price;
+        // Stickers are free for now (lib/catalog.ts STICKERS_FREE): add the pack, charge nothing.
+        if (stickerPackPrice(pack) === 0) {
+          tx.create(purchasedRef, { addedAt: new Date(now).toISOString(), purchasedWithCoins: 0 });
+          tx.update(packRef, { downloads: FieldValue.increment(1) });
+          return { success: true, free: true };
+        }
+        cost = stickerPackPrice(pack);
         if (!Number.isSafeInteger(cost) || cost <= 0 || cost > 100000) throw new HttpError(400, "Invalid pack price.");
         if (pack.creatorUid && !pack.isOfficial && pack.creatorUid !== caller.uid) {
           creatorRef = db.collection("users").doc(pack.creatorUid);
