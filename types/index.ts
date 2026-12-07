@@ -633,6 +633,7 @@ export type TransactionCategory =
   | "coins"
   | "platinum"
   | "tip"
+  | "gift"
   | "chapter_unlock"
   | "roulette"
   | "streak"
@@ -1195,6 +1196,8 @@ export interface DMMessage {
   conversationId: string;
   senderId: string;
   text: string;
+  /** A gift sent in the chat (written only by app/api/gifts/send; `text` is its optional note). */
+  gift?: import("@/lib/gifts").GiftStamp;
   createdAt: string;
   isEdited?: boolean;
   editedAt?: string;
@@ -1460,6 +1463,8 @@ export interface CreatorPost {
    * Bumped server-side, inside the same transaction as the tip itself — see
    * app/api/tip-creator/route.ts. */
   tipCount?: number;
+  /** Total coins of gifts sent on this post (lib/gifts.ts), bumped by app/api/gifts/send. */
+  giftCoins?: number;
 
   /* ------------------------- Missing Features sprint, Part 9: polls ------------------------- */
 
@@ -1533,6 +1538,8 @@ export interface FeedComment {
   createdAt: string;
   isDeleted?: boolean;
   deletedAt?: string;
+  /** A gift sent from the comment sheet (written only by app/api/gifts/send). */
+  gift?: import("@/lib/gifts").GiftStamp;
 }
 
 /* ---------------------------- Sprint 9e: blocking ---------------------------- */
@@ -1792,7 +1799,7 @@ export interface PayoutDetails {
 /* All money is integer kobo (₦1 = 100). See lib/server/creatorLedger.ts and lib/server/payoutRuns.ts. */
 
 export type LedgerEntryType =
-  | "chapter_unlock" | "tip" | "sticker_sale" | "platinum_pool" | "platinum_credit" | "adjustment" | "clawback"
+  | "chapter_unlock" | "tip" | "gift" | "sticker_sale" | "platinum_pool" | "platinum_credit" | "adjustment" | "clawback"
   | "payout" | "payout_returned" | "payout_direct";
 
 export interface CreatorBalanceDoc {

@@ -252,6 +252,7 @@ export default function PayoutTab() {
           <div className="mt-3 grid gap-2 font-noto text-xs text-text sm:grid-cols-2 lg:grid-cols-4">
             <p>Chapter unlocks ({Math.round(CREATOR_SPLITS.coinUnlocks * 100)}%): <strong>{formatKobo(earnings.summary.chapterUnlockKobo)}</strong></p>
             <p>Tips ({Math.round(CREATOR_SPLITS.tips * 100)}%): <strong>{formatKobo(earnings.summary.tipKobo)}</strong></p>
+            <p>Gifts ({Math.round(CREATOR_SPLITS.gifts * 100)}%): <strong>{formatKobo(earnings.summary.giftKobo ?? 0)}</strong></p>
             <p>Sticker sales ({Math.round(CREATOR_SPLITS.stickerSales * 100)}%): <strong>{formatKobo(earnings.summary.stickerKobo ?? 0)}</strong></p>
             <p>Platinum: <strong>{formatKobo(earnings.summary.platinumKobo)}</strong></p>
           </div>

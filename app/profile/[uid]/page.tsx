@@ -7,6 +7,8 @@ import BlockedContentGate from "@/components/social/BlockedContentGate";
 import CurrentlyReadingCard from "@/components/social/CurrentlyReadingCard";
 import FollowButton from "@/components/social/FollowButton";
 import MessageButton from "@/components/social/MessageButton";
+import ProfileGiftButton from "@/components/gifts/ProfileGiftButton";
+import GiftWall from "@/components/gifts/GiftWall";
 import ProfileVisitRecorder from "@/components/social/ProfileVisitRecorder";
 import ReportButton from "@/components/social/ReportButton";
 import NowPlayingCard from "@/components/spotify/NowPlayingCard";
@@ -108,6 +110,7 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
         <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-2 sm:w-auto">
           <FollowButton targetUid={profile.uid} initialFollowerCount={followerCount} hideCount />
           <MessageButton targetUid={profile.uid} />
+          <ProfileGiftButton uid={profile.uid} name={profile.displayName} photoURL={profile.photoURL} />
           <ReportButton targetType="user" targetId={profile.uid} targetUserId={profile.uid} compact />
           <BlockButton targetUid={profile.uid} targetLabel={profile.handle ?? profile.displayName} compact />
         </div>
@@ -158,6 +161,8 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
           <p className="font-noto text-xs text-muted">Joined {joinedLabel}</p>
         </div>
       </div>
+
+      <GiftWall uid={profile.uid} />
 
       <div className="mt-8 flex items-center justify-center gap-2 font-noto text-xs text-muted sm:justify-start">
         <Users2 className="h-4 w-4" />

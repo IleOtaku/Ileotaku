@@ -4,7 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import toast from "react-hot-toast";
 import { AnimatePresence, motion } from "framer-motion";
-import { Heart, Loader2, Send, Smile, Sticker, X } from "lucide-react";
+import { Gift, Heart, Loader2, Send, Smile, Sticker, X } from "lucide-react";
+import GiftSheet from "@/components/gifts/GiftSheet";
+import GiftCommentCard from "@/components/gifts/GiftCommentCard";
+import { useCreatorCanEarn } from "@/hooks/useCreatorCanEarn";
 import VoiceMessageBubble from "@/components/messages/VoiceMessageBubble";
 import { VoiceMicButton, VoicePreviewBar, VoiceRecordingBar } from "@/components/messages/VoiceNoteBars";
 import { useVoiceNote, type VoiceDraft } from "@/hooks/useVoiceNote";
@@ -44,6 +47,9 @@ export interface FeedCommentSheetProps {
   /** Beta feedback: the post's own author can delete anyone's comment on their post, not just
    * their own — passed down so the long-press/⋯ menu can offer Delete for either case. */
   postAuthorUid?: string;
+  /** For the gift button's recipient line. */
+  postAuthorName?: string;
+  postAuthorPhotoURL?: string;
   open: boolean;
   onClose: () => void;
 }
@@ -116,7 +122,8 @@ function CommentRow({ postId, postAuthorUid, pinned, comment, isReply, replies, 
             <span className="ml-0.5 font-noto text-[10px] font-normal text-white/40">{formatPostTimestamp(comment.createdAt)}</span>
           </p>
           {pinned && <p className="mb-0.5 font-noto text-[10px] font-semibold text-gold">📌 Pinned by creator</p>}
-          {comment.text && (
+          {comment.gift && <GiftCommentCard gift={comment.gift} />}
+          {comment.text && !comment.gift && (
             <p className="mt-0.5 break-words font-noto text-sm text-white/90">
               <MentionText text={comment.text} />
             </p>
@@ -188,8 +195,10 @@ function CommentMedia({ media, isOwn }: { media: FeedCommentMedia; isOwn: boolea
  * right-side panel on desktop (md+). Real-time via onSnapshot — a comment posted by anyone shows
  * up immediately for everyone with the sheet open.
  */
-export default function FeedCommentSheet({ postId, postAuthorUid, open, onClose }: FeedCommentSheetProps) {
+export default function FeedCommentSheet({ postId, postAuthorUid, postAuthorName, postAuthorPhotoURL, open, onClose }: FeedCommentSheetProps) {
   const { user, profile } = useAuth();
+  const [giftOpen, setGiftOpen] = useState(false);
+  const authorCanEarn = useCreatorCanEarn(postAuthorUid);
   const [comments, setComments] = useState<FeedComment[]>([]);
   const [text, setText] = useState("");
   const [posting, setPosting] = useState(false);
@@ -450,6 +459,11 @@ export default function FeedCommentSheet({ postId, postAuthorUid, open, onClose 
                   <button type="button" onClick={() => setStickerOpen(true)} aria-label="Add a sticker" disabled={posting} className="shrink-0 text-white/60 hover:text-white">
                     <Sticker className="h-5 w-5" />
                   </button>
+                  {authorCanEarn && postAuthorUid && user.uid !== postAuthorUid && (
+                    <button type="button" onClick={() => setGiftOpen(true)} aria-label="Send a gift" className="shrink-0 text-gold hover:scale-110">
+                      <Gift className="h-5 w-5" />
+                    </button>
+                  )}
                   {text.trim() ? (
                     <button
                       type="button"
@@ -504,6 +518,14 @@ export default function FeedCommentSheet({ postId, postAuthorUid, open, onClose 
           )}
           <GifPicker open={gifOpen} onClose={() => setGifOpen(false)} onSelect={(gif) => void handleGif(gif)} zIndex={PICKER_Z} />
           <StickerPicker open={stickerOpen} onClose={() => setStickerOpen(false)} onSelect={(url) => void handleSticker(url)} zIndex={PICKER_Z} />
+          {postAuthorUid && (
+            <GiftSheet
+              open={giftOpen}
+              onClose={() => setGiftOpen(false)}
+              recipient={{ uid: postAuthorUid, name: postAuthorName ?? "this creator", photoURL: postAuthorPhotoURL }}
+              context={{ type: "post", postId }}
+            />
+          )}
         </>
       )}
     </AnimatePresence>

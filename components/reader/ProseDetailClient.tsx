@@ -9,6 +9,7 @@ import AddToLibraryButton from "@/components/manga/AddToLibraryButton";
 import PublishedWorkCard from "@/components/creator/PublishedWorkCard";
 import LiveStatsStrip from "@/components/manga/LiveStatsStrip";
 import TipCreatorButton from "@/components/monetisation/TipCreatorButton";
+import ProfileGiftButton from "@/components/gifts/ProfileGiftButton";
 import FollowButton from "@/components/social/FollowButton";
 import RatingWidget from "@/components/social/RatingWidget";
 import ReportButton from "@/components/social/ReportButton";
@@ -384,6 +385,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
               )}
               <div className="mt-4 flex flex-wrap gap-2">
                 {!series.isClassic && <FollowButton targetUid={series.authorId} hideCount />}
+                {!series.isClassic && series.authorId && <ProfileGiftButton uid={series.authorId} name={series.authorName ?? "the creator"} context={{ type: "work", workId }} />}
                 {!series.isClassic && <TipCreatorButton creatorId={series.authorId} creatorName={series.authorName} mangaId={workId} />}
               </div>
             </div>

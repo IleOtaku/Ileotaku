@@ -42,12 +42,13 @@ export async function GET(request: Request) {
       .filter((r) => typeof r.updatedAt === "string" && r.updatedAt.startsWith(period) && Number.isSafeInteger(r.amountKobo))
       .reduce((s, r) => s + (r.amountKobo as number), 0);
 
-    const accrued = { chapterUnlockKobo: 0, tipKobo: 0, stickerKobo: 0, platinumKobo: 0, adjustmentKobo: 0, paidOutKobo: 0, returnedKobo: 0 };
+    const accrued = { chapterUnlockKobo: 0, tipKobo: 0, giftKobo: 0, stickerKobo: 0, platinumKobo: 0, adjustmentKobo: 0, paidOutKobo: 0, returnedKobo: 0 };
     entrySnap.forEach((d) => {
       const e = d.data();
       const a = Number.isSafeInteger(e.amountKobo) ? (e.amountKobo as number) : 0;
       if (e.type === "chapter_unlock") accrued.chapterUnlockKobo += a;
       else if (e.type === "tip") accrued.tipKobo += a;
+      else if (e.type === "gift") accrued.giftKobo += a;
       else if (e.type === "sticker_sale") accrued.stickerKobo += a;
       else if (e.type === "platinum_pool" || e.type === "platinum_credit") accrued.platinumKobo += a;
       else if (e.type === "adjustment" || e.type === "clawback") accrued.adjustmentKobo += a;
@@ -94,7 +95,7 @@ export async function GET(request: Request) {
     }
     const platinumRecognisedKobo = platinumThisMonth.docs.reduce((sum, d) => sum + (Number.isSafeInteger(d.data().amountKobo) ? d.data().amountKobo as number : 0), 0);
     const recognisedKobo = coinSpendKobo + platinumRecognisedKobo + cashThis.otherKobo;
-    const creatorEarnedKobo = accrued.chapterUnlockKobo + accrued.tipKobo + accrued.stickerKobo + accrued.platinumKobo + accrued.adjustmentKobo;
+    const creatorEarnedKobo = accrued.chapterUnlockKobo + accrued.tipKobo + accrued.giftKobo + accrued.stickerKobo + accrued.platinumKobo + accrued.adjustmentKobo;
     return NextResponse.json({
       success: true,
       periods: { thisMonth, lastMonth },

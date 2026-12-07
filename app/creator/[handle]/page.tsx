@@ -12,6 +12,8 @@ import { getPostsByCreator } from "@/lib/creatorFeed";
 import { getPublishedSeriesByAuthor } from "@/lib/publishedSeries";
 import CreatorProfileTabs from "@/components/creator/CreatorProfileTabs";
 import TipCreatorButton from "@/components/monetisation/TipCreatorButton";
+import ProfileGiftButton from "@/components/gifts/ProfileGiftButton";
+import GiftWall from "@/components/gifts/GiftWall";
 import BlockButton from "@/components/social/BlockButton";
 import BlockedContentGate from "@/components/social/BlockedContentGate";
 import CurrentlyReadingCard from "@/components/social/CurrentlyReadingCard";
@@ -165,6 +167,7 @@ export default async function CreatorProfilePage({ params }: CreatorProfilePageP
                 🛍 Shop Merch
               </a>
             )}
+            <ProfileGiftButton uid={creator.uid} name={creator.displayName} photoURL={creator.photoURL} />
             <TipCreatorButton
               creatorId={creator.uid}
               creatorName={creator.displayName}
@@ -178,6 +181,7 @@ export default async function CreatorProfilePage({ params }: CreatorProfilePageP
         <div className="mt-6 max-w-md">
           <CurrentlyReadingCard target={creator} />
         </div>
+        <GiftWall uid={creator.uid} />
 
         {creator.spotifyConnected && creator.showNowPlaying !== false && (
           <div className="mt-6 max-w-md">

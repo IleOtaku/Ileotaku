@@ -13,6 +13,7 @@ import LiveChatPreview from "@/components/manga/LiveChatPreview";
 import LiveStatsStrip from "@/components/manga/LiveStatsStrip";
 import MobileCommentFab from "@/components/manga/MobileCommentFab";
 import TipCreatorButton from "@/components/monetisation/TipCreatorButton";
+import ProfileGiftButton from "@/components/gifts/ProfileGiftButton";
 import FollowButton from "@/components/social/FollowButton";
 import RatingWidget from "@/components/social/RatingWidget";
 import ReportButton from "@/components/social/ReportButton";
@@ -378,6 +379,9 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
                 )}
                 <div className="mt-4 flex flex-wrap gap-2">
                   {detail.authorId && <FollowButton targetUid={detail.authorId} hideCount />}
+                  {isCreatorWork && !isOpenLicensed && detail.authorId && (
+                    <ProfileGiftButton uid={detail.authorId} name={detail.author ?? "the creator"} context={{ type: "work", workId: id }} />
+                  )}
                   <TipCreatorButton
                     creatorId={isCreatorWork && !isOpenLicensed && detail.authorId ? detail.authorId : null}
                     creatorName={detail.author}

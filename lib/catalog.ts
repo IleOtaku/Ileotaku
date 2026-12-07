@@ -21,6 +21,8 @@ export interface CoinPack {
   priceUSD: number;
   label: string;
   bestValue?: boolean;
+  /** Big packs for gifting (lib/gifts.ts), at a flat ₦4 a coin. Shown in their own row. */
+  gifting?: boolean;
 }
 
 /** NGN is the real charge currency; USD is an approximate equivalent for display only (~₦1,500/$1). */
@@ -32,6 +34,12 @@ export const COIN_PACKS: CoinPack[] = [
   { id: "pack-130", coins: 130, bonus: 0, priceNGN: 700, priceUSD: 0.47, label: "130 coins" },
   { id: "pack-300", coins: 330, bonus: 0, priceNGN: 1500, priceUSD: 1, label: "330 coins", bestValue: true },
   { id: "pack-800", coins: 880, bonus: 0, priceNGN: 3500, priceUSD: 2.33, label: "880 coins" },
+  // Gifting packs: ₦4 a coin flat (never cheaper per coin than pack-800, so BEST_COIN_COST_NGN and
+  // every coin-parity price stay where they are). Sized to the gift ladder: ₦2,000 → ₦1,000,000.
+  { id: "pack-2500", coins: 2_500, bonus: 0, priceNGN: 10_000, priceUSD: 6.67, label: "2,500 coins", gifting: true },
+  { id: "pack-12500", coins: 12_500, bonus: 0, priceNGN: 50_000, priceUSD: 33.33, label: "12,500 coins", gifting: true },
+  { id: "pack-50000", coins: 50_000, bonus: 0, priceNGN: 200_000, priceUSD: 133.33, label: "50,000 coins", gifting: true },
+  { id: "pack-250000", coins: 250_000, bonus: 0, priceNGN: 1_000_000, priceUSD: 666.67, label: "250,000 coins", gifting: true },
 ];
 
 export interface PlatinumPlan {
