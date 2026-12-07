@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require("@firebase/rules-unit-testing");
-const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, orderBy, writeBatch, increment, arrayUnion, arrayRemove, serverTimestamp, Timestamp } = require("firebase/firestore");
+const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, orderBy, where, writeBatch, increment, arrayUnion, arrayRemove, serverTimestamp, Timestamp } = require("firebase/firestore");
 
 (async () => {
   const env = await initializeTestEnvironment({
@@ -655,6 +655,31 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     // The catalogue itself is server-only.
     await assertFails(setDoc(doc(reader,"animationSeries","fake"), { title:"x", status:"approved" }));
     await assertFails(updateDoc(doc(reader,"animationSeries","open-spring"), { plays: 1e9 }));
+
+    // Flair packs (lib/packs.ts): owning, selling and pricing are all server-side.
+    await env.withSecurityRulesDisabled(async ctx => {
+      const f = ctx.firestore();
+      await setDoc(doc(f,"users","reader","packs","christmas-2026"), { packId:"christmas-2026", edition: 3 });
+      await setDoc(doc(f,"flairPacks","live1"), { creatorUid:"creator", status:"approved", priceCoins:500, name:"Live" });
+      await setDoc(doc(f,"flairPacks","wait1"), { creatorUid:"creator", status:"pending", priceCoins:500, name:"Wait" });
+      await setDoc(doc(f,"packStats","christmas-2026"), { sold: 3 });
+    });
+    await assertSucceeds(getDoc(doc(reader,"users","reader","packs","christmas-2026")));
+    await assertFails(getDoc(doc(creator,"users","reader","packs","christmas-2026")));
+    await assertFails(setDoc(doc(reader,"users","reader","packs","free-pack"), { packId:"free-pack" }), "no self-granted packs");
+    await assertFails(setDoc(doc(admin,"users","reader","packs","free-pack"), { packId:"free-pack" }));
+    await assertSucceeds(getDoc(doc(anon,"flairPacks","live1")));
+    await assertSucceeds(getDocs(query(collection(anon,"flairPacks"), where("status","==","approved"))));
+    await assertFails(getDoc(doc(reader,"flairPacks","wait1")), "pending packs are private");
+    await assertSucceeds(getDoc(doc(creator,"flairPacks","wait1")), "the creator sees their own");
+    await assertSucceeds(getDocs(query(collection(creator,"flairPacks"), where("creatorUid","==","creator"))));
+    await assertSucceeds(getDoc(doc(admin,"flairPacks","wait1")));
+    await assertFails(updateDoc(doc(creator,"flairPacks","live1"), { priceCoins: 9999 }), "creators can't price");
+    await assertFails(updateDoc(doc(admin,"flairPacks","live1"), { priceCoins: 900 }), "price changes go through the server");
+    await assertFails(setDoc(doc(creator,"flairPacks","mine"), { creatorUid:"creator", status:"approved" }));
+    await assertSucceeds(getDoc(doc(anon,"packStats","christmas-2026")));
+    await assertFails(setDoc(doc(reader,"packStats","christmas-2026"), { sold: 0 }));
+    await assertFails(setDoc(doc(reader,"flair","reader"), { uid:"reader", packed:true, packName:{ packId:"christmas-2026", style:"lights", colors:["#fff","#000"], label:"x" } }));
 
     process.stdout.write("Firestore security tests passed.\n");
   } finally {

@@ -11,8 +11,12 @@
  *    query of active members) so names and avatars can render effects with no per-user lookups.
  *    { uid, until, name, aura, entrance, accent }
  *
+ * Pack items (lib/packs.ts) ride on the same record and never expire.
+ *
  * Pure and client-safe.
  */
+
+import type { PackAuraItem, PackEntranceItem, PackNameItem } from "./packs";
 
 export const OBA_MONTHLY_CREDITS = 1000;
 
@@ -59,13 +63,20 @@ export const ACCENTS = ["#d4a843", "#c9d6e8", "#e05a8a", "#3fe0b0", "#ff8a3d", "
 
 export interface FlairRecord {
   uid: string;
-  /** ISO; the flair only renders while this is in the future. */
-  until: string;
+  /** ISO Oba paid-through date: the base effects and crown render while this is in the future.
+   * Absent for members who only wear pack items. */
+  until?: string;
   name: NameEffect;
   aura: AuraEffect;
   entrance: EntranceEffect;
   accent: string;
   displayName?: string;
+  /** Pack items being worn (lib/packs.ts); owned for good, so they render with or without Oba. */
+  packName?: PackNameItem;
+  packAura?: PackAuraItem;
+  packEntrance?: PackEntranceItem;
+  /** True while any pack item is worn, so clients can load these records alongside Oba's. */
+  packed?: boolean;
 }
 
 export const DEFAULT_FLAIR: Pick<FlairRecord, "name" | "aura" | "entrance" | "accent"> = {
@@ -100,7 +111,7 @@ export function obaActiveNow(profile: { obaUntil?: unknown } | null | undefined,
 }
 
 export function flairActive(flair: Pick<FlairRecord, "until"> | null | undefined, now = Date.now()): boolean {
-  const until = flair ? Date.parse(flair.until) : NaN;
+  const until = flair?.until ? Date.parse(flair.until) : NaN;
   return Number.isFinite(until) && until > now;
 }
 

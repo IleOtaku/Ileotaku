@@ -4,11 +4,14 @@ import type { CSSProperties, ReactNode } from "react";
 import { Crown } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useFlair } from "@/lib/flairClient";
+import type { NameEffect } from "@/lib/oba";
+import type { PackNameItem } from "@/lib/packs";
 import { cn } from "@/lib/utils";
 
 /**
- * A display name that glows for Oba members with the effect they picked (lib/oba.ts NAME_EFFECTS),
- * followed by a small crown. Everyone else gets the plain name, styled by `className` as before.
+ * A display name that glows: an Oba member's chosen effect (lib/oba.ts NAME_EFFECTS) or a pack's
+ * name effect (lib/packs.ts), followed by the Oba crown and/or the pack's badge. Everyone else gets
+ * the plain name, styled by `className` as before.
  */
 export function FlairName({ uid, children, className, crown = true }: {
   uid: string | null | undefined;
@@ -17,18 +20,45 @@ export function FlairName({ uid, children, className, crown = true }: {
   crown?: boolean;
 }) {
   const flair = useFlair(uid);
-  if (!flair) return <span className={className}>{children}</span>;
+  if (!flair?.nameOn) return <span className={className}>{children}</span>;
   return (
     <>
-      <span
-        className={cn(className, "oba-name", `oba-name-${flair.name}`)}
-        style={{ "--oba-accent": flair.accent } as CSSProperties}
-        data-text={typeof children === "string" ? children : undefined}
-      >
+      <StyledName look={flair} className={className}>{children}</StyledName>
+      {flair.packName?.badge && <PackBadge item={flair.packName} />}
+      {crown && flair.oba && <ObaCrown />}
+    </>
+  );
+}
+
+/** Just the styled text, for previews and the entrance screen. */
+export function StyledName({ look, className, children }: {
+  look: { name: NameEffect; accent: string; packName?: PackNameItem };
+  className?: string;
+  children: ReactNode;
+}) {
+  const pack = look.packName;
+  if (pack) {
+    const c = pack.colors;
+    const vars = { "--c1": c[0], "--c2": c[1] ?? c[0], "--c3": c[2] ?? c[0], "--c4": c[3] ?? c[1] ?? c[0] } as CSSProperties;
+    return (
+      <span className={cn(className, "pack-name", `pack-name-${pack.style}`)} style={vars} data-text={typeof children === "string" ? children : undefined}>
         {children}
       </span>
-      {crown && <ObaCrown />}
-    </>
+    );
+  }
+  return (
+    <span className={cn(className, "oba-name", `oba-name-${look.name}`)} style={{ "--oba-accent": look.accent } as CSSProperties}
+      data-text={typeof children === "string" ? children : undefined}>
+      {children}
+    </span>
+  );
+}
+
+export function PackBadge({ item }: { item: PackNameItem }) {
+  return (
+    <Tooltip content={`${item.label} · limited edition`}>
+      <span className="pack-badge inline-flex shrink-0 text-[0.85em] leading-none" aria-label={`${item.label} badge`}>{item.badge}</span>
+    </Tooltip>
   );
 }
 

@@ -375,6 +375,13 @@ service cloud.firestore {
         allow delete: if isOwner(uid) || isAdmin();
       }
 
+      // Flair packs `uid` owns (lib/packs.ts). Granted only by the server after the coin payment
+      // (app/api/packs/buy) or an admin's approval (the creator's own copy). Kept for good.
+      match /packs/{packId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+
       // PART 6: which sticker packs `uid` owns (addFreePackToUser/purchasePack), and stickers
       // they've individually saved (long-press "Save Sticker") — both private to the owner.
       match /stickerPacks/{packId} {
@@ -2005,6 +2012,21 @@ service cloud.firestore {
     // Oba flair (lib/oba.ts): public so every client can render names and avatars with effects;
     // written only by the payment handlers and /api/oba/flair.
     match /flair/{uid} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Creator-built flair packs (lib/packs.ts). Written only by the server (submit / admin review).
+    // Anyone may see packs that have been on sale; a creator sees their own; admins see all.
+    match /flairPacks/{packId} {
+      allow read: if resource.data.status in ['approved', 'delisted']
+        || (isSignedIn() && resource.data.creatorUid == request.auth.uid)
+        || isAdmin();
+      allow write: if false;
+    }
+
+    // How many of each pack have sold (edition numbers). Public, server-written.
+    match /packStats/{packId} {
       allow read: if true;
       allow write: if false;
     }

@@ -14,6 +14,7 @@ import {
   Mail,
   Menu,
   ShieldCheck,
+  Sparkles,
   User as UserIcon,
   X,
 } from "lucide-react";
@@ -27,6 +28,7 @@ import { logout } from "@/lib/auth";
 import { subscribeToUnreadDMCount } from "@/lib/dms";
 import { getCoinBalances } from "@/lib/coinBalances";
 import { logoTap } from "@/lib/secrets";
+import { SeasonLights, SeasonLogoMark } from "@/components/season/Season";
 
 // Missing Features sprint, Part 17 — `key` maps to messages/{en,fr}.json's `nav.*`; see NAV_LINKS
 // usage below for the useTranslations("nav") lookup.
@@ -92,13 +94,16 @@ export default function Navbar() {
       <div className="kente-bar" />
       <nav data-tour="discover" className="mx-auto flex max-w-screen-2xl items-center justify-between px-4 py-3 sm:px-6">
         <Link href="/" onClick={() => logoTap()} className="flex shrink-0 items-center gap-2 whitespace-nowrap font-cinzel text-lg font-bold text-gold sm:text-xl">
-          <Image
-            src="/icons/icon-32.png"
-            alt="ÍléOtaku"
-            width={28}
-            height={28}
-            className="h-6 w-6 rounded-md md:h-7 md:w-7"
-          />
+          <span className="relative inline-flex">
+            <Image
+              src="/icons/icon-32.png"
+              alt="ÍléOtaku"
+              width={28}
+              height={28}
+              className="h-6 w-6 rounded-md md:h-7 md:w-7"
+            />
+            <SeasonLogoMark />
+          </span>
           Ílé<span className="text-clay">Otaku</span>
         </Link>
 
@@ -321,6 +326,9 @@ export default function Navbar() {
                       <Crown className="h-4 w-4" /> Members hub
                     </Link>
                   )}
+                  <Link href="/packs" onClick={() => setMobilePanel(null)} className="flex items-center gap-2 rounded-lg px-3 py-2 font-syne text-sm text-text hover:bg-bg4">
+                    <Sparkles className="h-4 w-4 text-gold" /> Flair packs
+                  </Link>
 
                   {user ? (
                     <>
@@ -393,6 +401,7 @@ export default function Navbar() {
           </AnimatePresence>
         </div>
       </nav>
+      <SeasonLights />
     </header>
   );
 }

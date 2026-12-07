@@ -261,6 +261,7 @@ export default function PayoutTab() {
             <p>Tips ({Math.round(CREATOR_SPLITS.tips * 100)}%): <strong>{formatKobo(earnings.summary.tipKobo)}</strong></p>
             <p>Gifts ({Math.round(CREATOR_SPLITS.gifts * 100)}%): <strong>{formatKobo(earnings.summary.giftKobo ?? 0)}</strong></p>
             <p>Sticker sales ({Math.round(CREATOR_SPLITS.stickerSales * 100)}%): <strong>{formatKobo(earnings.summary.stickerKobo ?? 0)}</strong></p>
+            <p>Flair packs ({Math.round(CREATOR_SPLITS.flairPackSales * 100)}%): <strong>{formatKobo(earnings.summary.packKobo ?? 0)}</strong></p>
             <p>Platinum: <strong>{formatKobo(earnings.summary.platinumKobo)}</strong></p>
           </div>
           <p className="mt-2 font-noto text-[11px] text-muted">

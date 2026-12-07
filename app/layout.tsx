@@ -22,6 +22,7 @@ import ObaFxLayer from "@/components/oba/ObaFx";
 import { CriticalAnnouncementModal } from "@/components/announcements/LiveAnnouncements";
 import SecretFxLayer from "@/components/secrets/SecretFx";
 import SecretListener from "@/components/secrets/SecretListener";
+import SeasonLayer from "@/components/season/Season";
 import ShakeReporter from "@/components/feedback/ShakeReporter";
 import { FeedAudioProvider } from "@/lib/audioContext";
 import "./globals.css";
@@ -125,6 +126,7 @@ export default function RootLayout({
               <CriticalAnnouncementModal />
               <SecretFxLayer />
               <SecretListener />
+              <SeasonLayer />
               <ShakeReporter />
               <GlobalSpotifyPlayer />
             </FeedAudioProvider>

@@ -121,6 +121,9 @@ export default function MembersHub() {
           <Perk icon={<Mic />} title={`${duration(limits.voiceSeconds)} voice notes`} href="/messages" cta="Open messages">
             Say it all in one voice note.
           </Perk>
+          <Perk icon={<Gem />} title="Flair packs" href="/packs" cta="Open the pack store">
+            Limited packs like Christmas 2026, and packs made by creators. Yours to wear for good.
+          </Perk>
           {oba && (
             <Perk icon={<Sparkles />} title="Presence" cta="Preview above">
               Your animated name, aura, crown, profile entrance and live-comment arrivals.

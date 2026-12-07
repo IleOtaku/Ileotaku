@@ -35,7 +35,7 @@ export async function GET(request: Request) {
     ]);
     let platinumCredits = 0;
 
-    const summary = { chapterUnlockKobo: 0, tipKobo: 0, giftKobo: 0, stickerKobo: 0, platinumKobo: 0, adjustmentKobo: 0, totalKobo: 0 };
+    const summary = { chapterUnlockKobo: 0, tipKobo: 0, giftKobo: 0, stickerKobo: 0, packKobo: 0, platinumKobo: 0, adjustmentKobo: 0, totalKobo: 0 };
     periodEntries.forEach((d) => {
       const e = d.data();
       const a = Number.isSafeInteger(e.amountKobo) ? (e.amountKobo as number) : 0;
@@ -43,6 +43,7 @@ export async function GET(request: Request) {
       else if (e.type === "tip") summary.tipKobo += a;
       else if (e.type === "gift") summary.giftKobo += a;
       else if (e.type === "sticker_sale") summary.stickerKobo += a;
+      else if (e.type === "flair_pack_sale") summary.packKobo += a;
       else if (e.type === "platinum_pool") summary.platinumKobo += a;
       else if (e.type === "platinum_credit") {
         summary.platinumKobo += a;

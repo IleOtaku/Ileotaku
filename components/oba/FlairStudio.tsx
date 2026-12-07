@@ -9,6 +9,7 @@ import {
   ACCENTS, AURAS, DEFAULT_FLAIR, ENTRANCES, NAME_EFFECTS,
   type AuraEffect, type EntranceEffect, type FlairRecord, type NameEffect,
 } from "@/lib/oba";
+import { resolveFlair } from "@/lib/packs";
 import { AuraFrame } from "./AuraFrame";
 import { previewEntrance } from "./ObaFx";
 
@@ -31,7 +32,11 @@ export default function FlairStudio({ mode }: { mode: "demo" | "own" }) {
 
   async function handleSave() {
     setSaving(true);
-    const result = await saveFlair(current);
+    // Only what changed: a pack item worn in an untouched slot stays on.
+    const changed = mine
+      ? Object.fromEntries((["name", "aura", "entrance", "accent"] as const).filter((k) => current[k] !== mine[k]).map((k) => [k, current[k]]))
+      : current;
+    const result = await saveFlair(changed);
     setSaving(false);
     if (!result.ok) {
       toast.error(result.message);
@@ -62,7 +67,7 @@ export default function FlairStudio({ mode }: { mode: "demo" | "own" }) {
         </p>
         <p className="font-noto text-xs text-muted">This is how your name and picture look everywhere: feed, comments, DMs, search.</p>
         <div className="flex flex-wrap justify-center gap-2">
-          <button type="button" onClick={() => previewEntrance(previewRecord, name, photo)} className="btn-ghost text-sm">
+          <button type="button" onClick={() => { const r = resolveFlair(previewRecord); if (r) previewEntrance(r, name, photo); }} className="btn-ghost text-sm">
             <Play className="h-4 w-4" /> Preview entrance
           </button>
           {mode === "own" && (
