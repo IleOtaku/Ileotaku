@@ -562,6 +562,23 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(setDoc(doc(reader,"platinumCredits","reader_2026-12"), { uid:"reader", used:0, allowance:999999 }));
     await assertFails(updateDoc(doc(reader,"platinumCredits","reader_2026-11"), { used: 0 }));
 
+    // ÍléOtaku Screen: Continue Watching and My List are private, owner-written, shape-checked.
+    const progressDoc = { seriesId:"open-spring", episodeId:"episode-0001", episodeNumber:1, position:120, duration:600, updatedAt:Date.now(), episodes:{ "episode-0001": { p:120, d:600, at:Date.now() } } };
+    await assertSucceeds(setDoc(doc(reader,"users","reader","animationProgress","open-spring"), progressDoc));
+    await assertSucceeds(getDoc(doc(reader,"users","reader","animationProgress","open-spring")));
+    await assertFails(getDoc(doc(creator,"users","reader","animationProgress","open-spring")));
+    await assertFails(setDoc(doc(creator,"users","reader","animationProgress","open-spring"), progressDoc));
+    await assertFails(setDoc(doc(reader,"users","reader","animationProgress","other"), progressDoc), "seriesId must match the doc");
+    await assertFails(setDoc(doc(reader,"users","reader","animationProgress","open-spring"), { ...progressDoc, plays: 9999 }));
+    await assertFails(setDoc(doc(reader,"users","reader","animationProgress","open-spring"), { ...progressDoc, position: -5 }));
+    await assertSucceeds(setDoc(doc(reader,"users","reader","animationList","open-spring"), { addedAt: Date.now() }));
+    await assertFails(setDoc(doc(reader,"users","reader","animationList","open-spring"), { addedAt: Date.now(), note: "x" }));
+    await assertFails(getDoc(doc(creator,"users","reader","animationList","open-spring")));
+    await assertSucceeds(deleteDoc(doc(reader,"users","reader","animationList","open-spring")));
+    // The catalogue itself is server-only.
+    await assertFails(setDoc(doc(reader,"animationSeries","fake"), { title:"x", status:"approved" }));
+    await assertFails(updateDoc(doc(reader,"animationSeries","open-spring"), { plays: 1e9 }));
+
     process.stdout.write("Firestore security tests passed.\n");
   } finally {
     await env.cleanup();

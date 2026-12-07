@@ -1,5 +1,8 @@
+import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, authenticate, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { idIsSafe, validateMediaUrl } from "@/lib/animationCatalog";
+import {
+  cleanIntro, cleanSeconds, cleanSubtitles, episodePlayback, episodeThumbnail, idIsSafe, validateMediaUrl,
+} from "@/lib/animationCatalog";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +23,17 @@ export async function GET(request: Request) {
       approvedOnly = false;
     } else if (series.data()?.status !== "approved") throw new HttpError(404, "Animation not available.");
     const snap = await series.ref.collection("episodes").orderBy("episodeNumber").limit(250).get();
-    return Response.json({ episodes: snap.docs.filter(d => !approvedOnly || d.data().status === "approved")
-      .map(d => ({ ...d.data(), id: d.id, ...(approvedOnly ? { rightsEvidenceUrl: undefined } : {}) })) },
-      { headers: { "Cache-Control": approvedOnly ? "no-store" : "private, no-store" } });
+    const seriesArt = String(series.data()?.bannerUrl || series.data()?.posterUrl || "");
+    const episodes = snap.docs.filter(d => !approvedOnly || d.data().status === "approved").map(d => {
+      const data = d.data();
+      const thumbnailUrl = episodeThumbnail({ videoUrl: data.videoUrl, publicId: data.publicId, posterUrl: data.posterUrl }, seriesArt);
+      if (!approvedOnly) return { ...data, id: d.id, thumbnailUrl, playback: episodePlayback({ videoUrl: data.videoUrl, publicId: data.publicId }) };
+      // Viewers get a stream, not the uploaded file: no original URL, public id or rights evidence.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { videoUrl, publicId, rightsEvidenceUrl, reviewNote, ...rest } = data;
+      return { ...rest, id: d.id, thumbnailUrl, playback: episodePlayback({ videoUrl, publicId }) };
+    });
+    return Response.json({ episodes }, { headers: { "Cache-Control": "private, no-store" } });
   });
 }
 
@@ -74,12 +85,18 @@ export async function POST(request: Request) {
     const existing = await episodes.where("episodeNumber", "==", episodeNumber).limit(1).get();
     if (!existing.empty) throw new HttpError(409, "This episode number is already used.");
     const ep = episodes.doc("episode-" + String(episodeNumber).padStart(5, "0"));
+    const durationSeconds = cleanSeconds(payload.durationSeconds) ?? 0;
+    const intro = cleanIntro(payload.introStart, payload.introEnd);
+    const creditsStart = cleanSeconds(payload.creditsStart);
     const batch = adminDb().batch();
     batch.create(ep, {
       seriesId: series.id, authorId: caller.uid, title, episodeNumber,
       videoUrl: url, publicId, posterUrl: "",
-      durationSeconds: Number.isFinite(payload.durationSeconds) ?
-        Math.max(0, Math.min(7200, Number(payload.durationSeconds))) : 0,
+      durationSeconds,
+      synopsis: typeof payload.synopsis === "string" ? payload.synopsis.trim().slice(0, 1000) : "",
+      ...(intro ?? {}),
+      ...(creditsStart !== undefined && (!durationSeconds || creditsStart < durationSeconds) ? { creditsStart } : {}),
+      subtitles: cleanSubtitles(payload.subtitles),
       status: "pending", coins: 0, // secure signed delivery required before paid episodes
       rightsEvidenceUrl: series.data()?.rightsEvidenceUrl || "",
       attribution: series.data()?.attribution || "",
@@ -93,5 +110,45 @@ export async function POST(request: Request) {
     });
     await batch.commit();
     return Response.json({ success: true, id: ep.id, status: "pending" }, { status: 201 });
+  });
+}
+
+/** The creator fixes an episode's details after upload: title, synopsis, skip-intro markers, end
+ * credits and subtitles. The video itself never changes here. */
+export async function PATCH(request: Request) {
+  return handle(async () => {
+    const caller = await authenticate(request);
+    const payload = await request.json().catch(() => ({})) as Record<string, unknown>;
+    if (!idIsSafe(payload.seriesId) || !idIsSafe(payload.episodeId)) throw new HttpError(400, "Invalid episode.");
+    const seriesRef = adminDb().collection("animationSeries").doc(payload.seriesId);
+    const ref = seriesRef.collection("episodes").doc(payload.episodeId);
+    const [series, ep] = await Promise.all([seriesRef.get(), ref.get()]);
+    if (!series.exists || !ep.exists) throw new HttpError(404, "Episode not found.");
+    if (series.data()?.authorId !== caller.uid && caller.profile.isAdmin !== true) throw new HttpError(403, "Only the creator can edit this episode.");
+    if (ep.data()?.status === "removed") throw new HttpError(403, "Episode is disabled.");
+    const duration = Number(ep.data()?.durationSeconds) || 7200;
+    const patch: Record<string, unknown> = {};
+    if (typeof payload.title === "string") {
+      const title = payload.title.trim().slice(0, 160);
+      if (title.length < 2) throw new HttpError(400, "Give the episode a title.");
+      patch.title = title;
+    }
+    if (typeof payload.synopsis === "string") patch.synopsis = payload.synopsis.trim().slice(0, 1000);
+    if ("introStart" in payload || "introEnd" in payload) {
+      if (payload.introStart === null || payload.introStart === "") { patch.introStart = FieldValue.delete(); patch.introEnd = FieldValue.delete(); }
+      else {
+        const intro = cleanIntro(payload.introStart, payload.introEnd);
+        if (!intro || intro.introEnd > duration) throw new HttpError(400, "The intro must end after it starts, inside the episode, and last under 4 minutes.");
+        Object.assign(patch, intro);
+      }
+    }
+    if ("creditsStart" in payload) {
+      const credits = cleanSeconds(payload.creditsStart);
+      patch.creditsStart = credits !== undefined && credits < duration ? credits : FieldValue.delete();
+    }
+    if ("subtitles" in payload) patch.subtitles = cleanSubtitles(payload.subtitles);
+    if (!Object.keys(patch).length) throw new HttpError(400, "Nothing to update.");
+    await ref.update(patch);
+    return Response.json({ success: true });
   });
 }

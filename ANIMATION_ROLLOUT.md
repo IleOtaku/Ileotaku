@@ -27,3 +27,24 @@ Approved original-animation viewing receipts can contribute to the existing Plat
 - Morevna, Morevna Project, CC BY-SA 4.0: https://morevnaproject.org/anime/episode-3/
 
 Imported Commons film files remain served from Commons on this first rollout. Before broad commercial traffic, mirror permitted files onto your own licensed media CDN with proper attribution and CDN policies, rather than treating volunteer Wikimedia bandwidth as an unlimited streaming origin.
+## ÍléOtaku Screen (the animation section)
+
+`/animation` is its own world: its own top bar, footer and phone tab bar (`components/animation/screen/ScreenShell.tsx`), no site navbar or welcome tour.
+
+- **Home** (`/animation`): rotating hero of featured titles, then rails — Continue Watching, My List, ÍléOtaku Originals, Popular on Screen (distinct plays), Newly added, genre rails (3+ titles), Open films, Official free anime.
+- **Browse** (`/animation/browse`) and **My List** (`/animation/my-list`): search, type, genre and sort filters.
+- **Series page** (`/animation/[id]`): banner, poster, rating/genres/language, Start/Continue button, My List, share, episode grid with stills, durations and watched progress, Details tab with rights and credits, More like this.
+- **Watch page** (`/animation/[id]/watch/[episodeId]`): theatre player with resume ("Resumed from 12:34 · Start over"), Skip intro, up-next card with an 8-second countdown at the end credits, autoplay toggle, quality (Auto/1080p/720p/…), speed, subtitles, scrubber with frame previews, keyboard shortcuts (space/K, J/L ±10s, ←/→ ±5s, ↑/↓ volume, M, F, C, S skip intro, N next, 0–9 jump, `<`/`>` speed), phone double-tap ±10s, lock-screen controls.
+
+Creators add poster (2:3) and banner (16:9) art, genres, age rating and audio language in Creator Studio → Animation, and per episode a synopsis, intro start/end, end-credits time and subtitle files (.vtt or .srt, converted to WebVTT on upload).
+
+Progress and My List live in `users/{uid}/animationProgress` and `users/{uid}/animationList` (owner-only, shape-checked rules), or in the browser for signed-out viewers. **These rules must be deployed** (`deploy-firestore-rules`) for signed-in Continue Watching and My List to save.
+
+### Download protection — what it does and doesn't do
+
+- Creator episodes on our Cloudinary stream as adaptive HLS (`sp_auto` → `.m3u8`) through hls.js into Media Source Extensions: the `<video>` holds a `blob:` URL, never a file. Safari uses its native HLS. If a stream isn't ready, the player falls back to a progressive MP4.
+- The public episodes API no longer returns the uploaded file URL, its public id or rights evidence.
+- No native controls, download button, picture-in-picture, casting, drag or context menu; Ctrl/Cmd+S is ignored on the watch page.
+- Signed-in viewers see a faint watermark of their @handle and account id that drifts every 22 seconds, so screen recordings are traceable.
+- This is **not DRM**. Someone determined can still capture the HLS segments or record their screen. Real DRM (Widevine/FairPlay, as large streaming services use) needs a DRM-capable video provider (for example Mux, Bitmovin or AWS MediaPackage with a licence server) and is the next step before premium or licensed catalogue content.
+- Open-licence films keep their Commons file: their licences allow downloading anyway.

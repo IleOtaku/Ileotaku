@@ -1,3 +1,4 @@
+import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { idIsSafe } from "@/lib/animationCatalog";
 export const dynamic = "force-dynamic";
@@ -72,6 +73,13 @@ export async function POST(request: Request) {
       tx.create(audit, { seriesId, episodeId: kind === "episode" ? episodeId : "",
         kind, action, previousStatus, status, moderatorUid: caller.uid,
         reason: String(payload.reason || "").slice(0, 600), createdAt: now });
+      if (kind === "episode" && parent) {
+        // The browse page reads counts off the series; clear it so the next list recounts.
+        tx.update(parent.ref, {
+          episodeCount: FieldValue.delete(),
+          ...(status === "approved" ? { latestEpisodeAt: now, updatedAt: now } : {}),
+        });
+      }
       if (queueRef) tx.set(queueRef, {
         status, reviewedAt: now, reviewedBy: caller.uid,
       }, { merge: true });

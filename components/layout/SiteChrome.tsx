@@ -26,6 +26,8 @@ const WelcomeTour = dynamic(() => import("./WelcomeTour"), { ssr: false });
  *                    viewport height to feel like iMessage/Telegram instead of a bordered box
  *                    squeezed under the site navbar; it draws its own compact top bar (with its
  *                    own back-to-home link) instead.
+ * - /animation     — ÍléOtaku Screen, the animation section, is its own world with its own top
+ *                    bar, footer and phone tab bar (app/animation/layout.tsx → ScreenShell)
  * - /banned        — the full-page ban notice, which shouldn't offer normal site navigation away
  *                    from itself
  */
@@ -77,6 +79,7 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
     pathname?.startsWith("/banned") ||
     pathname?.startsWith("/feed") ||
     pathname?.startsWith("/messages") ||
+    pathname === "/animation" || pathname?.startsWith("/animation/") ||
     false;
 
   return (
