@@ -26,6 +26,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { logout } from "@/lib/auth";
 import { subscribeToUnreadDMCount } from "@/lib/dms";
 import { getCoinBalances } from "@/lib/coinBalances";
+import { logoTap } from "@/lib/secrets";
 
 // Missing Features sprint, Part 17 — `key` maps to messages/{en,fr}.json's `nav.*`; see NAV_LINKS
 // usage below for the useTranslations("nav") lookup.
@@ -90,7 +91,7 @@ export default function Navbar() {
     <header className="sticky top-0 z-50 border-b border-bg4 bg-bg/90 backdrop-blur">
       <div className="kente-bar" />
       <nav data-tour="discover" className="mx-auto flex max-w-screen-2xl items-center justify-between px-4 py-3 sm:px-6">
-        <Link href="/" className="flex shrink-0 items-center gap-2 whitespace-nowrap font-cinzel text-lg font-bold text-gold sm:text-xl">
+        <Link href="/" onClick={() => logoTap()} className="flex shrink-0 items-center gap-2 whitespace-nowrap font-cinzel text-lg font-bold text-gold sm:text-xl">
           <Image
             src="/icons/icon-32.png"
             alt="ÍléOtaku"

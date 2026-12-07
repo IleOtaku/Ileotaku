@@ -694,7 +694,7 @@ export interface CoinTransaction {
 
 /* ---------------------------- Admin: announcements ---------------------------- */
 
-export type AnnouncementTarget = "everyone" | "platinum" | "creators" | "publishers";
+export type AnnouncementTarget = "everyone" | "platinum" | "oba" | "creators" | "publishers";
 
 export interface Announcement {
   id: string;
@@ -704,6 +704,15 @@ export interface Announcement {
   deliverInApp: boolean;
   deliverHomeBanner: boolean;
   deliverCriticalModal: boolean;
+  /** Device push alongside the in-app notification (respects each user's preference). */
+  deliverPush?: boolean;
+  /** In-app link the notification, banner and modal open. */
+  link?: string | null;
+  /** When the banner/modal stops showing. */
+  expiresAt?: string | null;
+  /** Set when an admin ends a live banner/modal early. */
+  endedAt?: string | null;
+  pushSent?: number;
   sentBy: string;
   sentByName: string;
   recipientCount: number;

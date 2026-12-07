@@ -11,16 +11,28 @@ const COLOR_CLASSES: Record<AchievementColor, string> = {
   green: "border-green/40 bg-green/10 text-green2",
 };
 
-/** 9 achievement cards, unlocked/locked based on real profile data from Firestore. */
+/** Achievement cards, unlocked/locked from real profile data. Secret ones stay "???" until found. */
 export default function AchievementsTab() {
   const { profile } = useAuth();
+  const secrets = ACHIEVEMENTS.filter((a) => a.secret);
+  const found = secrets.filter((a) => isAchievementUnlocked(profile, a.id)).length;
 
   return (
     <div>
       <ReadingGoalsSection />
+      <p className="mb-3 font-noto text-xs text-muted">🤫 {found} of {secrets.length} secrets found. Keep exploring.</p>
       <div className="grid gap-4 sm:grid-cols-3">
       {ACHIEVEMENTS.map((a) => {
         const unlocked = isAchievementUnlocked(profile, a.id);
+        if (a.secret && !unlocked) {
+          return (
+            <div key={a.id} className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-bg4 bg-bg2 p-5 text-center opacity-60">
+              <span className="text-2xl">❔</span>
+              <p className="font-syne text-sm font-semibold text-text">???</p>
+              <p className="font-noto text-xs text-muted">A secret. Some things are only found.</p>
+            </div>
+          );
+        }
         return (
           <div
             key={a.id}

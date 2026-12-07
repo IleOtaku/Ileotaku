@@ -16,6 +16,7 @@ import {
 import { sendGift } from "@/lib/giftsClient";
 import { isSuspended, suspensionMessage } from "@/lib/suspension";
 import { playGift } from "./GiftFx";
+import { unlockSecret } from "@/lib/secrets";
 
 export interface GiftSheetProps {
   open: boolean;
@@ -78,6 +79,7 @@ export default function GiftSheet({ open, onClose, recipient, context, onSent }:
     };
     playGift(stamp, anonymous ? "A secret admirer" : profile?.displayName ?? "You", recipient.name);
     onSent?.(stamp);
+    void unlockSecret("first-gift");
     setNote("");
     setQuantity(1);
     onClose();

@@ -3,33 +3,35 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Loader2, Megaphone } from "lucide-react";
-import { getAnnouncements, sendAnnouncement } from "@/lib/admin";
+import { endAnnouncement, getAnnouncements, sendAnnouncement } from "@/lib/admin";
+import { ANNOUNCEMENT_BODY_MAX, ANNOUNCEMENT_TARGETS, ANNOUNCEMENT_TITLE_MAX, LIVE_DAYS_DEFAULT, LIVE_DAYS_MAX, safeAnnouncementLink } from "@/lib/announcements";
 import { Skeleton } from "@/components/ui";
 import { formatTime } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import type { Announcement, AnnouncementTarget } from "@/types";
 import AdminPopupGiftSection from "./AdminPopupGiftSection";
 
-const TARGET_OPTIONS: { label: string; value: AnnouncementTarget }[] = [
-  { label: "Everyone", value: "everyone" },
-  { label: "Platinum Only", value: "platinum" },
-  { label: "Creators Only", value: "creators" },
-  { label: "Publishers Only", value: "publishers" },
-];
+const TARGET_OPTIONS = ANNOUNCEMENT_TARGETS;
 
-/** Compose + send platform-wide announcements, with a live preview and a history of past sends. */
+/** Compose + send platform-wide announcements (server-side, app/api/admin/announcements): in-app
+ * notifications, device push, a home banner and a critical modal, with a live preview and a
+ * history of past sends where live banners/modals can be ended early. */
 export default function AdminAnnouncementsTab() {
   const { profile } = useAuth();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [link, setLink] = useState("");
   const [target, setTarget] = useState<AnnouncementTarget>("everyone");
   const [deliverInApp, setDeliverInApp] = useState(true);
+  const [deliverPush, setDeliverPush] = useState(true);
   const [deliverHomeBanner, setDeliverHomeBanner] = useState(false);
   const [deliverCriticalModal, setDeliverCriticalModal] = useState(false);
+  const [liveDays, setLiveDays] = useState(LIVE_DAYS_DEFAULT);
   const [sending, setSending] = useState(false);
-  const [progress, setProgress] = useState<{ sent: number; total: number } | null>(null);
+  const [ending, setEnding] = useState<string | null>(null);
   const [past, setPast] = useState<Announcement[]>([]);
   const [pastLoading, setPastLoading] = useState(true);
+  const [nowMs] = useState(() => Date.now());
 
   useEffect(() => {
     getAnnouncements()
@@ -38,48 +40,60 @@ export default function AdminAnnouncementsTab() {
       .finally(() => setPastLoading(false));
   }, []);
 
+  const live = deliverHomeBanner || deliverCriticalModal;
+  const linkOk = !link.trim() || safeAnnouncementLink(link) !== null;
+  const canSend = !!title.trim() && !!body.trim() && linkOk && (deliverInApp || deliverPush || live);
+
   async function handleSend() {
-    if (!title.trim() || !body.trim() || !profile) return;
+    if (!canSend || !profile) return;
+    if (deliverCriticalModal && !window.confirm("A critical modal interrupts everyone in this audience until they dismiss it. Send it?")) return;
     setSending(true);
-    setProgress({ sent: 0, total: 0 });
     try {
-      const recipientCount = await sendAnnouncement(
-        {
-          title: title.trim(),
-          body: body.trim(),
-          target,
-          deliverInApp,
-          deliverHomeBanner,
-          deliverCriticalModal,
-          sentBy: profile.uid,
-          sentByName: profile.displayName,
-        },
-        (sent, total) => setProgress({ sent, total })
-      );
-      toast.success(`Sent to ${recipientCount.toLocaleString()} users.`);
+      const result = await sendAnnouncement({
+        title: title.trim(), body: body.trim(), target,
+        link: link.trim() || null,
+        deliverInApp, deliverPush, deliverHomeBanner, deliverCriticalModal,
+        liveDays,
+      });
+      toast.success(`Sent to ${result.recipientCount.toLocaleString()} ${result.recipientCount === 1 ? "person" : "people"}${deliverPush ? ` · ${result.pushSent.toLocaleString()} device pushes` : ""}.`);
       setPast((prev) => [
         {
-          id: `temp-${Date.now()}`,
+          id: result.id,
           title: title.trim(),
           body: body.trim(),
           target,
-          deliverInApp,
-          deliverHomeBanner,
-          deliverCriticalModal,
+          link: link.trim() || null,
+          deliverInApp, deliverPush, deliverHomeBanner, deliverCriticalModal,
+          expiresAt: result.expiresAt,
+          endedAt: null,
+          pushSent: result.pushSent,
           sentBy: profile.uid,
           sentByName: profile.displayName,
-          recipientCount,
+          recipientCount: result.recipientCount,
           createdAt: new Date().toISOString(),
         },
         ...prev,
       ]);
       setTitle("");
       setBody("");
-    } catch {
-      toast.error("Couldn't send this announcement. Please try again.");
+      setLink("");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't send this announcement. Please try again.");
     } finally {
       setSending(false);
-      setProgress(null);
+    }
+  }
+
+  async function handleEnd(id: string) {
+    setEnding(id);
+    try {
+      await endAnnouncement(id);
+      setPast((prev) => prev.map((a) => (a.id === id ? { ...a, endedAt: new Date().toISOString() } : a)));
+      toast.success("Taken down.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't end it.");
+    } finally {
+      setEnding(null);
     }
   }
 
@@ -92,17 +106,26 @@ export default function AdminAnnouncementsTab() {
           <div className="flex flex-col gap-4">
             <input
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => setTitle(e.target.value.slice(0, ANNOUNCEMENT_TITLE_MAX))}
               placeholder="Title"
               className="input-base"
             />
             <textarea
               value={body}
-              onChange={(e) => setBody(e.target.value)}
+              onChange={(e) => setBody(e.target.value.slice(0, ANNOUNCEMENT_BODY_MAX))}
               rows={4}
               placeholder="What's the announcement?"
               className="input-base resize-none"
             />
+            <div>
+              <input
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                placeholder="Link inside the app (optional), e.g. /pricing#oba"
+                className="input-base w-full"
+              />
+              {!linkOk && <p className="mt-1 font-noto text-[11px] text-clay2">Use a path inside the app that starts with /.</p>}
+            </div>
 
             <div>
               <p className="mb-2 font-syne text-xs font-semibold text-muted">Target audience</p>
@@ -130,6 +153,10 @@ export default function AdminAnnouncementsTab() {
                   In-app notification
                 </label>
                 <label className="flex items-center gap-2 font-noto text-xs text-text">
+                  <input type="checkbox" checked={deliverPush} onChange={(e) => setDeliverPush(e.target.checked)} className="h-3.5 w-3.5 accent-clay" />
+                  Device push
+                </label>
+                <label className="flex items-center gap-2 font-noto text-xs text-text">
                   <input type="checkbox" checked={deliverHomeBanner} onChange={(e) => setDeliverHomeBanner(e.target.checked)} className="h-3.5 w-3.5 accent-clay" />
                   Home banner
                 </label>
@@ -138,20 +165,24 @@ export default function AdminAnnouncementsTab() {
                   Critical modal
                 </label>
               </div>
+              {live && (
+                <label className="mt-3 flex items-center gap-2 font-noto text-xs text-muted">
+                  Show the {deliverHomeBanner && deliverCriticalModal ? "banner and modal" : deliverHomeBanner ? "banner" : "modal"} for
+                  <select value={liveDays} onChange={(e) => setLiveDays(Number(e.target.value))} className="input-base w-auto py-1 text-xs">
+                    {[1, 3, 7, 14, LIVE_DAYS_MAX].map((d) => <option key={d} value={d}>{d} day{d === 1 ? "" : "s"}</option>)}
+                  </select>
+                </label>
+              )}
             </div>
 
             <button
               type="button"
               onClick={handleSend}
-              disabled={sending || !title.trim() || !body.trim()}
+              disabled={sending || !canSend}
               className="btn-primary flex items-center justify-center gap-2 text-sm disabled:opacity-50"
             >
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Megaphone className="h-4 w-4" />}
-              {sending
-                ? progress && progress.total > 0
-                  ? `Sending to ${progress.sent.toLocaleString()} / ${progress.total.toLocaleString()} users...`
-                  : "Sending..."
-                : "Send Announcement"}
+              {sending ? "Sending..." : "Send Announcement"}
             </button>
           </div>
         </div>
@@ -173,7 +204,17 @@ export default function AdminAnnouncementsTab() {
                   <p className="mt-1 font-noto text-xs text-muted">{a.body}</p>
                   <p className="mt-2 font-noto text-[11px] text-muted">
                     {TARGET_OPTIONS.find((t) => t.value === a.target)?.label ?? a.target} · {a.recipientCount.toLocaleString()} recipients
+                    {typeof a.pushSent === "number" && a.deliverPush ? ` · ${a.pushSent.toLocaleString()} pushed` : ""}
+                    {a.deliverHomeBanner ? " · banner" : ""}{a.deliverCriticalModal ? " · modal" : ""}
                   </p>
+                  {a.expiresAt && !a.endedAt && Date.parse(a.expiresAt) > nowMs && (
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <span className="rounded-full bg-green/15 px-2 py-0.5 font-syne text-[10px] font-bold text-green2">LIVE until {formatTime(a.expiresAt)}</span>
+                      <button type="button" onClick={() => handleEnd(a.id)} disabled={ending === a.id} className="font-syne text-[11px] font-semibold text-clay2 hover:underline">
+                        {ending === a.id ? "Ending..." : "End now"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

@@ -4,7 +4,7 @@
  * doc/collection refs, get/set(merge)/update/create (with ALREADY_EXISTS), batches (atomic),
  * serialized transactions (reads before writes, atomic commit), equality/range/`in` queries,
  * orderBy/limit, count(), collectionGroup(), getAll(), and FieldValue sentinels
- * (increment, delete, arrayUnion, serverTimestamp). Not a full emulator — just enough to run the
+ * (increment, delete, arrayUnion, arrayRemove, serverTimestamp). Not a full emulator — just enough to run the
  * real ledger/payout/pool modules and check their money invariants.
  */
 const { randomUUID } = require("node:crypto");
@@ -14,6 +14,7 @@ const FieldValue = {
   increment: (n) => ({ [SENTINEL]: "increment", n }),
   delete: () => ({ [SENTINEL]: "delete" }),
   arrayUnion: (...items) => ({ [SENTINEL]: "arrayUnion", items }),
+  arrayRemove: (...items) => ({ [SENTINEL]: "arrayRemove", items }),
   serverTimestamp: () => ({ [SENTINEL]: "serverTimestamp" }),
 };
 
@@ -30,6 +31,9 @@ function applyFields(prev, data, merge) {
         const arr = Array.isArray(out[key]) ? [...out[key]] : [];
         for (const item of value.items) if (!arr.some((x) => JSON.stringify(x) === JSON.stringify(item))) arr.push(clone(item));
         out[key] = arr;
+      } else if (kind === "arrayRemove") {
+        const drop = new Set(value.items.map((x) => JSON.stringify(x)));
+        out[key] = (Array.isArray(out[key]) ? out[key] : []).filter((x) => !drop.has(JSON.stringify(x)));
       } else if (kind === "serverTimestamp") out[key] = new Date().toISOString();
     } else if (merge && value && typeof value === "object" && !Array.isArray(value)) {
       // Like Firestore, set(..., { merge: true }) merges nested maps field by field.

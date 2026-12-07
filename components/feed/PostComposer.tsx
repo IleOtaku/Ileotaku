@@ -45,6 +45,7 @@ import { getTrendingTags, type TagStats } from "@/lib/tags";
 import { useAuth } from "@/hooks/useAuth";
 import type { CreatorPost, CreatorPostType, EditingApp, Sound } from "@/types";
 import { getSound } from "@/lib/sounds";
+import { isAfterMidnight, unlockSecret } from "@/lib/secrets";
 
 // The full emoji set (search, categories, skin tones) — loaded only when someone opens it.
 const EmojiPicker = dynamic(() => import("@/components/ui/EmojiPicker"), { ssr: false });
@@ -447,6 +448,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
       }
 
       await createPost(input);
+      if (isAfterMidnight()) void unlockSecret("night-creator");
       if (draftId) await deleteDraft(user.uid, draftId);
       toast.success("Posted! 🔥");
       resetComposer();

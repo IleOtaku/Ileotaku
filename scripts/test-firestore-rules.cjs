@@ -371,6 +371,10 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(updateDoc(doc(admin,"users","reader"), { obaUntil: "2999-01-01T00:00:00.000Z" }));
     await assertFails(setDoc(doc(reader,"flair","reader"), { uid: "reader", until: "2999-01-01T00:00:00.000Z", name: "gold" }));
     await assertSucceeds(getDoc(doc(anon,"flair","someone")));
+    // Announcements go through the server route; live banners are public to read.
+    await assertFails(setDoc(doc(admin,"announcements","a1"), { title: "x" }));
+    await assertFails(setDoc(doc(admin,"liveAnnouncements","a1"), { title: "x", banner: true }));
+    await assertSucceeds(getDoc(doc(anon,"liveAnnouncements","a1")));
     await assertFails(updateDoc(doc(reader,"users","reader"), { referralStats: { referred: ["fake"], totalCoins: 30 } }));
     await assertFails(setDoc(doc(reader,"referralClaims","reader"), {
       referrerUid: "reader", amount: 10,

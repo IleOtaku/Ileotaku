@@ -1,6 +1,12 @@
 import toast from "react-hot-toast";
 import {
+  Banknote,
   BookOpen,
+  Cat,
+  Gamepad2,
+  Gift,
+  Moon,
+  Wand2,
   Crown,
   Flame,
   Globe2,
@@ -26,6 +32,8 @@ export interface Achievement {
   color: AchievementColor;
   /** Shown in the unlock toast, alongside the label. */
   emoji: string;
+  /** Hidden ("???") on the Achievements tab until found; unlocked by lib/secrets.ts. */
+  secret?: boolean;
 }
 
 /** Any account created before this date counts as a founding-cohort "Early Adopter". */
@@ -113,6 +121,15 @@ export const ACHIEVEMENTS: Achievement[] = [
     color: "gold",
     emoji: "🚀",
   },
+  // Secrets: never announced, only found.
+  { id: "night-owl", label: "Night Owl", description: "Read a chapter between 1am and 4am.", icon: Moon, color: "plat", emoji: "🦉", secret: true },
+  { id: "konami", label: "Old Code", description: "Entered the code every gamer knows.", icon: Gamepad2, color: "green", emoji: "🎮", secret: true },
+  { id: "curious", label: "Curious Cat", description: "Tapped the logo seven times.", icon: Cat, color: "green", emoji: "🐈", secret: true },
+  { id: "word-wizard", label: "Word Wizard", description: "Said the magic words in a chat.", icon: Wand2, color: "plat", emoji: "🪄", secret: true },
+  { id: "first-gift", label: "Big Heart", description: "Sent your first gift.", icon: Gift, color: "gold", emoji: "🎁", secret: true },
+  { id: "first-naira", label: "First Naira", description: "Earned your first naira as a creator.", icon: Banknote, color: "gold", emoji: "💸", secret: true },
+  { id: "night-creator", label: "Midnight Muse", description: "Posted between midnight and 4am.", icon: Moon, color: "gold", emoji: "🌙", secret: true },
+  { id: "oba-crowned", label: "Crowned", description: "Became Oba.", icon: Crown, color: "gold", emoji: "👑", secret: true },
 ];
 
 /**
@@ -149,6 +166,8 @@ export function isAchievementUnlocked(
       return new Date(profile.createdAt).getTime() < FOUNDING_COHORT_CUTOFF;
     case "creator-fan":
       return (profile.following?.length ?? 0) >= 3;
+    case "oba-crowned":
+      return typeof profile.obaUntil === "string" && profile.obaUntil.length > 0;
     default:
       return false;
   }

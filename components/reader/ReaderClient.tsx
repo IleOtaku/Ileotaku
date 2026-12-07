@@ -53,6 +53,7 @@ import ReaderFab from "./ReaderFab";
 import ReaderPages from "./ReaderPages";
 import ReaderSidebar, { ChatTab, type ReaderSidebarTab } from "./ReaderSidebar";
 import ReaderToolbar from "./ReaderToolbar";
+import { isWitchingHour, unlockSecret } from "@/lib/secrets";
 
 type ReadingMode = "scroll" | "paged";
 
@@ -285,6 +286,7 @@ export default function ReaderClient() {
         await updateUserPrefs(uid, { chaptersRead });
         recordChapterForChallenge(uid).catch(() => {});
         bumpCommunityChallengeProgress(uid, profile?.displayName ?? "Reader").catch(() => {});
+        if (isWitchingHour()) void unlockSecret("night-owl");
         const historyId = await addHistoryEntry(uid, {
           mangaId: detail.id ?? selectedId ?? "",
           title: detail.title,
