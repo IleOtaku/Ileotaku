@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import HomeClient from "@/components/home/HomeClient";
 import { AnnouncementBanner } from "@/components/announcements/LiveAnnouncements";
+import { SeasonBanner } from "@/components/season/Season";
 import Trending from "@/components/landing/Trending";
 import { getAfricanOriginals } from "@/lib/publishedSeries";
 
@@ -25,6 +26,7 @@ export default async function Home() {
   return (
     <>
     <AnnouncementBanner />
+    <SeasonBanner />
     <HomeClient
       trendingSlot={
         <Suspense fallback={<TrendingFallback />}>

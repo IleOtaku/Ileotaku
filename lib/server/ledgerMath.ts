@@ -14,6 +14,8 @@ export type LedgerEntryType =
   | "gift"
   /** + creator share of a Purchased-Coin sticker-pack sale. */
   | "sticker_sale"
+  /** + creator share of a Purchased-Coin flair-pack sale (lib/packs.ts). */
+  | "flair_pack_sale"
   /** + creator share of the closed monthly user-centric Platinum pool (before Platinum credits). */
   | "platinum_pool"
   /** + creator pay for Platinum credits a member spent on one of their chapters. */
@@ -30,7 +32,7 @@ export type LedgerEntryType =
    * (migration script), or a transfer Paystack confirmed AFTER it had been returned to balance. */
   | "payout_direct";
 
-export const EARNING_TYPES: readonly LedgerEntryType[] = ["chapter_unlock", "tip", "gift", "sticker_sale", "platinum_pool", "platinum_credit"];
+export const EARNING_TYPES: readonly LedgerEntryType[] = ["chapter_unlock", "tip", "gift", "sticker_sale", "flair_pack_sale", "platinum_pool", "platinum_credit"];
 
 export interface BalanceDeltas {
   availableKobo: number;
@@ -75,6 +77,7 @@ export function balanceDeltas(type: LedgerEntryType, amountKobo: number, held = 
     case "tip":
     case "gift":
     case "sticker_sale":
+    case "flair_pack_sale":
     case "platinum_pool":
     case "platinum_credit":
       if (amountKobo <= 0) throw new Error("EARNING_MUST_BE_POSITIVE");

@@ -42,6 +42,7 @@ import { getOptimizedImageUrl, uploadImage } from "@/lib/cloudinary";
 import { getUserProfile, propagateProfileChange, upsertUserProfile } from "@/lib/firestore";
 import { initials, stringToColor } from "@/lib/utils";
 import { FlairName } from "@/components/oba/FlairName";
+import { AuraBehind } from "@/components/oba/AuraFrame";
 
 type ProfileTab = "library" | "collections" | "history" | "achievements" | "posts" | "settings";
 
@@ -239,6 +240,8 @@ export default function ProfileClient() {
       <div className="relative z-10 -mt-11 flex min-w-0 flex-col gap-4 px-1 sm:-mt-12 sm:flex-row sm:items-end sm:justify-between sm:px-2">
         <div className="flex min-w-0 items-start gap-3 sm:items-end sm:gap-4">
           <div className="relative h-20 w-20 shrink-0 sm:h-24 sm:w-24">
+            <AuraBehind uid={profile?.uid} size={80} className="sm:hidden" />
+            <AuraBehind uid={profile?.uid} size={96} className="hidden sm:block" />
             {avatarURL ? (
               <button
                 type="button"

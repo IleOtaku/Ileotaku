@@ -12,7 +12,7 @@ interface FinanceOverview {
   periods: { thisMonth: string; lastMonth: string };
   cash: { thisMonth: Cash; lastMonth: Cash };
   refunds: { thisMonthKobo: number; lastMonthKobo: number };
-  accruedThisMonth: { chapterUnlockKobo: number; tipKobo: number; giftKobo?: number; stickerKobo: number; platinumKobo: number; adjustmentKobo: number; paidOutKobo: number; returnedKobo: number; creatorEarnedKobo: number };
+  accruedThisMonth: { chapterUnlockKobo: number; tipKobo: number; giftKobo?: number; stickerKobo: number; packKobo?: number; platinumKobo: number; adjustmentKobo: number; paidOutKobo: number; returnedKobo: number; creatorEarnedKobo: number };
   recognisedThisMonth: { coinSpendKobo: number; platinumKobo: number; otherKobo: number; totalKobo: number };
   platformMarginThisMonthKobo: number;
   owed: { availableKobo: number; reservedKobo: number; pendingKobo?: number; creatorsOwed: number; creatorsPayable: number; belowMinimumKobo: number };
@@ -118,6 +118,7 @@ export default function AccountantOverviewTab() {
           <Bar label="Creator share — tips" kobo={a.tipKobo} max={max} color="bg-green2" />
           <Bar label="Creator share — gifts" kobo={a.giftKobo ?? 0} max={max} color="bg-gold2" />
           <Bar label="Creator share — sticker sales" kobo={a.stickerKobo} max={max} color="bg-green2" />
+          <Bar label="Creator share — flair packs" kobo={a.packKobo ?? 0} max={max} color="bg-gold2" />
           <Bar label="Creator share — Platinum" kobo={a.platinumKobo} max={max} color="bg-plat" note="posted when a month closes" />
         </div>
         <p className="mt-4 font-noto text-[11px] text-muted">

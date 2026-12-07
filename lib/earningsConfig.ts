@@ -18,6 +18,8 @@ export const COIN_TO_NGN = 6;
  *  - chapterUnlock: the net value of the Purchased Coins the reader spent.
  *  - tip: the net value of the Purchased Coins the tipper sent.
  *  - stickerSale: the net value of the Purchased Coins a buyer spent on the creator's sticker pack.
+ *  - flairPackSale: the net value of the Purchased Coins a buyer spent on the creator's flair pack
+ *    (lib/packs.ts). Every creator pack sells at the same price; only admins can raise one.
  *  - gift: the net value of the Purchased Coins behind a gift (lib/gifts.ts). The platform keeps 20%
  *    for running the gift animations, the gifting surfaces and payments.
  *  - platinum: of each subscriber's own net monthly fee, paid out per Platinum credit they spend on
@@ -26,6 +28,7 @@ export const CREATOR_SHARE_BPS = {
   chapterUnlock: 7000,
   tip: 8500,
   stickerSale: 7000,
+  flairPackSale: 7000,
   gift: 8000,
   platinum: 6000,
 } as const;
@@ -35,6 +38,7 @@ export const CREATOR_SPLITS = {
   coinUnlocks: CREATOR_SHARE_BPS.chapterUnlock / 10000,
   tips: CREATOR_SHARE_BPS.tip / 10000,
   stickerSales: CREATOR_SHARE_BPS.stickerSale / 10000,
+  flairPackSales: CREATOR_SHARE_BPS.flairPackSale / 10000,
   gifts: CREATOR_SHARE_BPS.gift / 10000,
   platinum: CREATOR_SHARE_BPS.platinum / 10000,
   /** Feed ads and boosts stay with the platform during the launch period. */

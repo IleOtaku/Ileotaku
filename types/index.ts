@@ -647,6 +647,7 @@ export type TransactionCategory =
   | "ad_reward"
   | "sticker_pack"
   | "sticker_sale"
+  | "flair_pack"
   | "profile_visitor_reveal"
   | "profile_cover_style";
 
@@ -1810,7 +1811,7 @@ export interface PayoutDetails {
 /* All money is integer kobo (₦1 = 100). See lib/server/creatorLedger.ts and lib/server/payoutRuns.ts. */
 
 export type LedgerEntryType =
-  | "chapter_unlock" | "tip" | "gift" | "sticker_sale" | "platinum_pool" | "platinum_credit" | "adjustment" | "clawback"
+  | "chapter_unlock" | "tip" | "gift" | "sticker_sale" | "flair_pack_sale" | "platinum_pool" | "platinum_credit" | "adjustment" | "clawback"
   | "payout" | "payout_returned" | "payout_direct";
 
 export interface CreatorBalanceDoc {

@@ -1,5 +1,7 @@
 import { getAuth } from "firebase-admin/auth";
+import { FieldValue } from "firebase-admin/firestore";
 import { DEFAULT_FLAIR, obaActiveNow, validFlairChoice } from "@/lib/oba";
+import { PACK_SLOTS, SLOT_FIELD } from "@/lib/packs";
 import { adminDb } from "@/lib/server/firebaseAdmin";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +9,8 @@ export const dynamic = "force-dynamic";
 /**
  * An Oba member picks their flair (name effect, aura, entrance, accent). Server-written so only
  * paying members can glow: the flair record's `until` is always copied from the member's own
- * obaUntil, never taken from the request.
+ * obaUntil, never taken from the request. Picking a base effect for a slot takes off any pack item
+ * worn in that slot (lib/packs.ts); other pack items stay on.
  */
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
@@ -44,6 +47,15 @@ export async function POST(request: Request) {
     ...(typeof user.displayName === "string" ? { displayName: user.displayName } : {}),
     updatedAt: new Date().toISOString(),
   };
-  await ref.set(record);
-  return Response.json({ ok: true, flair: record });
+  // Slots this choice fills drop their pack item; the rest keep theirs.
+  const cleared = PACK_SLOTS.filter((slot) => choice[slot] !== undefined && existing[SLOT_FIELD[slot]] !== undefined);
+  const packed = PACK_SLOTS.some((slot) => existing[SLOT_FIELD[slot]] !== undefined && !cleared.includes(slot));
+  await ref.set({
+    ...record,
+    packed,
+    ...Object.fromEntries(cleared.map((slot) => [SLOT_FIELD[slot], FieldValue.delete()])),
+  }, { merge: true });
+  const flair: Record<string, unknown> = { ...existing, ...record, packed };
+  for (const slot of cleared) delete flair[SLOT_FIELD[slot]];
+  return Response.json({ ok: true, flair });
 }

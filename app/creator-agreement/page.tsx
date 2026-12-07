@@ -20,6 +20,7 @@ const REVENUE_SPLIT = [
   ...(STICKERS_FREE
     ? [{ source: "Sticker packs (free for everyone for now)", creator: "—", platform: "—" }]
     : [{ source: "Sticker-pack sales", creator: pct(CREATOR_SPLITS.stickerSales), platform: pct(1 - CREATOR_SPLITS.stickerSales) }]),
+  { source: "Flair-pack sales (every creator pack sells at the same price; only admins can raise one)", creator: pct(CREATOR_SPLITS.flairPackSales), platform: pct(1 - CREATOR_SPLITS.flairPackSales) },
   { source: "Feed ad & boost revenue (launch period)", creator: "0%", platform: "100%" },
 ];
 

@@ -23,7 +23,7 @@ export function useLiveGifts(postId: string, enabled: boolean, viewerUid: string
         if (c.uid === viewerUid) return;
         // An Oba member dropping into the comments is announced (once per member per post).
         const flair = flairOf(c.uid);
-        if (flair && !c.gift) playArrival(flair, c.displayName || "Oba", c.photoURL, `arrive-${postId}-${c.uid}`);
+        if (flair?.entranceOn && !c.gift) playArrival(flair, c.displayName || "Oba", c.photoURL, `arrive-${postId}-${c.uid}`);
         if (!c.gift) return;
         playGift(c.gift, c.displayName || "Someone", undefined, `post-${postId}-${change.doc.id}`);
       });

@@ -47,9 +47,9 @@ export function Avatar({ uid, photoURL, displayName, size = 36, className, story
   const [showActions, setShowActions] = useState(false);
   const [showPhoto, setShowPhoto] = useState(false);
   const stories = useAvatarStories(uid);
-  // Oba members' avatars wear the aura they picked, everywhere (lib/oba.ts).
+  // Oba members' avatars wear the aura they picked, and pack owners their pack aura, everywhere.
   const flair = useFlair(uid);
-  const wrap = (node: ReactNode) => (flair ? <AuraFrame flair={flair} size={size}>{node}</AuraFrame> : node);
+  const wrap = (node: ReactNode) => (flair?.auraOn ? <AuraFrame flair={flair} size={size}>{node}</AuraFrame> : node);
   const active = stories.length > 0;
   const ring = active ? "ring-2 ring-gold ring-offset-2 ring-offset-bg" : "";
   const interactive = storyInteraction === "chooser" && !!uid && (active || !!photoURL);
