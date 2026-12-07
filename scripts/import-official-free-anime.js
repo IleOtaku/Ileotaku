@@ -197,6 +197,12 @@ async function verify(series) {
   });
   // Series without episode numbers (kids' compilations) are numbered in playlist order.
   if (!numberRe) episodes.forEach((ep, i) => { ep.n = i + 1; });
+  // A numbered series has to start at the beginning: listing only, say, E83-E87 (what a
+  // region-limited playlist can look like from the importer's location) would be useless.
+  if (numberRe && episodes.length && episodes[0].n !== 1) {
+    rejected.noFirstEpisode = episodes.length;
+    return { episodes: [], rejected };
+  }
   return { episodes, rejected };
 }
 

@@ -40,6 +40,9 @@ for (const kind of ["anime", "donghua", "african"]) assert.ok(SERIES.some((s) =>
 // The retired imports are gone from the catalogue.
 assert.doesNotMatch(script, /GOD MARS|Tsukumogami|Gutsy Frog|morevna/i);
 
+// A numbered series is only listed when its first episode is playable.
+assert.match(script, /numberRe && episodes\.length && episodes\[0\]\.n !== 1/);
+
 // Filtering: trailers, members-only, compilations never become episodes.
 for (const t of [
   "UNDEAD UNLUCK | English DUB | Official Main Trailer",
