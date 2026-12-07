@@ -159,6 +159,10 @@ function harness(initial) {
   assert.match(rules, /next\.get\('obaUntil', null\) == prev\.get\('obaUntil', null\)/);
   assert.match(rules, /request\.resource\.data\.get\('obaUntil', null\) == resource\.data\.get\('obaUntil', null\)/);
   assert.match(rules, /match \/flair\/\{uid\} \{\s*allow read: if true;\s*allow write: if false;/);
+  // The flair route starts Firebase Admin before verifying the token (a cold instance used to
+  // report every save as "Sign in again.").
+  const flairSrc = read("app/api/oba/flair/route.ts");
+  assert.ok(flairSrc.indexOf("adminDb()") < flairSrc.indexOf("verifyIdToken"), "adminDb() runs before verifyIdToken");
   // Paystack settles Oba through the same grant.
   assert.match(read("lib/server/settlePaystackCharge.ts"), /grantObaInTx/);
   console.log("oba: ok");
