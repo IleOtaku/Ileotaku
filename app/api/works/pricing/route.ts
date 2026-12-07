@@ -1,4 +1,6 @@
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { canPriceChapters } from "@/lib/chapterPricing";
+import { profileWithMonetization } from "@/lib/server/monetization";
 export const dynamic = "force-dynamic";
 type Policy = "creator" | "free" | "fixed";
 const validId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(v);
@@ -26,6 +28,11 @@ export async function POST(request: Request) {
       throw new HttpError(400, "Licensed free/public-domain series cannot be monetized.");
     if (body.locked !== undefined && !isEditorAdmin)
       throw new HttpError(403, "Only administrators can change the pricing lock.");
+    // A creator can always make their book free, but charging needs monetisation (lib/monetization.ts).
+    if (!isEditorAdmin && mode === "fixed" && (body.price as number) > 0) {
+      const me = await profileWithMonetization(db, caller.uid, caller.profile);
+      if (!canPriceChapters(me)) throw new HttpError(403, "Turn on creator monetisation before charging for chapters.");
+    }
     const now = new Date().toISOString();
     const patch = {
       pricingMode: mode,

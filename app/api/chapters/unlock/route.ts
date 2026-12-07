@@ -2,6 +2,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
+import { profileWithMonetization } from "@/lib/server/monetization";
+import { chapterPrice } from "@/lib/chapterPricing";
 import { ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
 import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
 import { PLATINUM_CREDITS, creditRateKobo, creditsDocId, hasPaidPlatinumNow, isComplimentaryPlatinum, memberNetKoboInTx, readCredits } from "@/lib/server/platinumCredits";
@@ -74,19 +76,13 @@ export async function POST(request: Request) {
         };
       }
 
-      const author = authorSnap?.exists ? authorSnap.data()! : null;
-      const canPrice = !!author &&
-        (author.isFounder === true || author.isAdmin === true ||
-          (author.isVerified === true &&
-            (author.verifiedType === "creator" || author.verifiedType === "publisher")));
-      const chapterNumber = chapter.chapterNumber;
-      const price = work.pricingMode === "free" ? 0 :
-        work.pricingMode === "fixed" ? work.fixedChapterPrice : chapter.coinPrice;
-      const validPaidPrice = Number.isInteger(price) && price >= 1 && price <= 15;
-      const isFree = work.isClassic === true || work.source === "public_domain" ||
-        !Number.isInteger(chapterNumber) || chapterNumber <= 5 ||
-        (work.pricingMode !== "fixed" && !canPrice) || work.pricingMode === "free" ||
-        !validPaidPrice || work.authorId === caller.uid;
+      // The author's monetisation comes from the server record (lib/monetization.ts). Everything a
+      // creator publishes is free until monetisation is on, whatever price is stored.
+      const author = authorSnap?.exists
+        ? await profileWithMonetization(db, String(work.authorId), authorSnap.data(), tx)
+        : null;
+      const price = chapterPrice(work, chapter, author);
+      const isFree = price === 0 || work.authorId === caller.uid;
 
       // Complimentary (founder/admin) Platinum reads everything; paying members use credits.
       if (isFree || isComplimentaryPlatinum(reader)) {

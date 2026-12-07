@@ -14,6 +14,7 @@
  */
 import { FieldValue, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { EARNINGS_HOLD_MS } from "@/lib/earningsConfig";
+import { monetizationActive, type MonetizationSubject } from "@/lib/monetization";
 import { balanceDeltas, assertKobo, maturityDeltas, EARNING_TYPES, type LedgerEntryType } from "./ledgerMath";
 
 export const CREATOR_BALANCES = "creatorBalances";
@@ -50,8 +51,10 @@ export interface CreatorBalance {
 
 /** Who can accrue cash earnings. Account holds (bans, revoked creator access) block PAYOUTS,
  * not accrual, so a resolved review never loses a creator's money. */
+/** Can this account earn money right now? Pass the profile through withMonetizationRecord() /
+ * profileWithMonetization() first: creators earn only once monetisation is on (lib/monetization.ts). */
 export function earnsMoney(u: Record<string, unknown> | null | undefined): boolean {
-  return !!u && (u.isFounder === true || u.isAdmin === true || u.isCreator === true || u.isPublisher === true);
+  return monetizationActive(u as MonetizationSubject | null | undefined);
 }
 
 /** Reasons a creator who is owed money must not be paid right now. */

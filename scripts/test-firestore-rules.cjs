@@ -92,6 +92,15 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(updateDoc(doc(admin,"verificationApplications","reader"), {status:"approved"}));
     await assertFails(setDoc(doc(reader,"creatorWorks","reader-not-creator"), {creatorId:"reader",status:"pending",earnings:0,views:0}));
     await assertFails(setDoc(doc(revoked,"creatorAccountAudit","forged"), {action:"restore"}));
+    // Monetisation is granted only by the server: no self-grant, no admin client write, no direct
+    // access to the server record or the audience counter.
+    await assertFails(updateDoc(doc(creator,"users","creator"), {monetized:true}));
+    await assertFails(updateDoc(doc(admin,"users","creator"), {monetized:true}));
+    await assertFails(setDoc(doc(creator,"creatorMonetization","creator"), {status:"active"}));
+    await assertFails(getDoc(doc(creator,"creatorMonetization","creator")));
+    await assertFails(setDoc(doc(reader,"creatorAudience","creator","people","reader"), {via:"chapter"}));
+    await assertFails(setDoc(doc(reader,"creatorAudience","creator"), {count:1000}));
+    await assertSucceeds(updateDoc(doc(creator,"users","creator"), {bio:"Still editable"}));
     // Deleting/recreating the profile cannot evade a UID-level access restriction.
     await env.withSecurityRulesDisabled(async ctx => {
       await setDoc(doc(ctx.firestore(),"users","revoked"), {isCreator:false,isPublisher:false,role:"reader"});

@@ -1,3 +1,4 @@
+import { MONETIZATION_MIN_ACCOUNT_DAYS, MONETIZATION_MIN_AUDIENCE, MONETIZATION_MIN_FOLLOWERS } from "@/lib/monetization";
 import type { Metadata } from "next";
 import { SectionEyebrow } from "@/components/ui";
 import { ANIMATION_EPISODE_CREDITS, CREATOR_SPLITS, EARNINGS_HOLD_DAYS, MIN_PAYOUT_KOBO, PLATINUM_MONTHLY_CREDITS, VAT_BPS, formatKobo } from "@/lib/earningsConfig";
@@ -114,18 +115,34 @@ export default function CreatorAgreementPage() {
           </p>
         </Section>
 
-        <Section title="Chapter Pricing and Verification">
+        <Section title="Monetisation">
           <p>
-            The first five chapters of every series are free. Only approved Creator (blue) or
-            Publisher (purple) verified accounts, founders, and administrators may charge
-            1–15 coins for later chapters. Free creator/publisher verification is reviewed
-            by the admin team in Settings → Verification. Paid white verification does not
-            unlock chapter pricing.
+            Anyone can publish on ÍléOtaku for free. Earning money is a programme you qualify for.
+            Until monetisation is on for your account, everything you publish is free to read, you
+            can&rsquo;t receive tips, and your episodes don&rsquo;t earn from Platinum. You can turn it on
+            in Creator Studio once you have all of these:
           </p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>an approved Creator (blue) or Publisher (purple) badge, which is free and reviewed by the admin team in Settings → Verification. Paid white verification doesn&rsquo;t count;</li>
+            <li>an account at least {MONETIZATION_MIN_ACCOUNT_DAYS} days old;</li>
+            <li>{MONETIZATION_MIN_FOLLOWERS} followers;</li>
+            <li>an audience of {MONETIZATION_MIN_AUDIENCE} people: different readers and viewers who have read one of your chapters, finished one of your episodes or finished one of your videos. We count this on our servers; your own views don&rsquo;t count;</li>
+            <li>an account in good standing.</li>
+          </ul>
           <p>
-            Unverified creators can still publish free chapters and receive tips. Platinum credits are
-            only spent on priced chapters. If creator or publisher verification is revoked,
-            priced chapters become free to read while past reader unlocks remain recorded.
+            We may also turn monetisation on for founding creators and publishers we sign directly.
+            We may pause it for fraud, fake engagement, or breaking these terms or our content rules.
+            When monetisation is paused, your work becomes free to read and tips close. Money you
+            already earned stays yours and is paid as normal, unless it came from the fraud itself.
+          </p>
+        </Section>
+
+        <Section title="Chapter Pricing">
+          <p>
+            The first five chapters of every series are free. With monetisation on, you can charge
+            1–15 coins for each later chapter, or set one price for the whole book. Platinum credits are
+            only spent on priced chapters. If your badge or monetisation is removed, priced chapters
+            become free to read, and readers keep the chapters they already unlocked.
           </p>
         </Section>
 

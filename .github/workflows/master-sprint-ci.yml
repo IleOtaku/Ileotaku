@@ -63,6 +63,7 @@ jobs:
           node scripts/test-coin-provenance.cjs
           node scripts/test-paystack-webhook-behavior.cjs
           node scripts/test-creator-ledger.cjs
+          node scripts/test-creator-monetization.cjs
           node scripts/test-creator-ledger-backfill.cjs
           node scripts/test-rating-rollup.cjs
           node scripts/test-auth-redirect.cjs
@@ -116,7 +117,7 @@ jobs:
       - name: Execute Firestore emulator security tests
         run: npx --yes firebase-tools@14.23.0 emulators:exec --only firestore --project demo-ileotaku "node scripts/test-firestore-rules.cjs"
       - name: Sound identification and feed search against the emulator
-        run: npx --yes firebase-tools@14.23.0 emulators:exec --only firestore --project demo-ileotaku "node scripts/test-sound-identify.cjs && node scripts/test-feed-search-server.cjs"
+        run: npx --yes firebase-tools@14.23.0 emulators:exec --only firestore --project demo-ileotaku "node scripts/test-sound-identify.cjs && node scripts/test-feed-search-server.cjs && node scripts/test-creator-monetization-server.cjs"
 
   classics-spotcheck:
     # External Gutenberg feeds may rate-limit CI IP addresses, so the network

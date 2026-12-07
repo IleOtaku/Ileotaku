@@ -4,6 +4,7 @@ import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
 import { adminDb } from "@/lib/server/firebaseAdmin";
 import { coinWalletPatch, coinWalletControlPatch, spendPurchasedCoinWallet, coinSpendLedgerFields, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
+import { profileWithMonetization } from "@/lib/server/monetization";
 import { ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
 
 export const dynamic = "force-dynamic";
@@ -63,7 +64,8 @@ export async function POST(request: Request) {
       if (!senderSnap.exists) throw new Error("SENDER_NOT_FOUND");
       if (!creatorSnap.exists) throw new Error("CREATOR_NOT_FOUND");
       const sender = senderSnap.data()!;
-      const creator = creatorSnap.data()!;
+      // Creators earn only once monetisation is on (lib/monetization.ts); read the server record.
+      const creator = (await profileWithMonetization(db, toCreatorId, creatorSnap.data(), tx))!;
       if (sender.isBanned === true) throw new Error("SENDER_BLOCKED");
       if (!earnsMoney(creator) || creator.isBanned === true) throw new Error("CREATOR_NOT_ELIGIBLE");
 
@@ -155,8 +157,10 @@ export async function POST(request: Request) {
       ? message
       : message === "INSUFFICIENT_PAID_BALANCE"
         ? "Not enough coins for this tip."
-        : message === "CREATOR_NOT_FOUND" || message === "CREATOR_NOT_ELIGIBLE"
+        : message === "CREATOR_NOT_FOUND"
           ? "This account isn't set up to receive tips."
+          : message === "CREATOR_NOT_ELIGIBLE"
+            ? "This creator can't receive tips yet. Tips open once they join creator monetisation."
           : message === "SENDER_BLOCKED"
             ? "Your account can't send tips right now."
             : "Couldn't complete the tip. Please try again.";

@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
+import { profileWithMonetization } from "@/lib/server/monetization";
 import { ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
 import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
 import { COVER_STYLES } from "@/lib/coverStyles";
@@ -92,6 +93,7 @@ export async function POST(request: Request) {
         category = "profile_cover_style";
       }
       const creatorSnap = creatorRef ? await tx.get(creatorRef) : null;
+      const seller = creatorRef && creatorSnap?.exists ? await profileWithMonetization(db, creatorRef.id, creatorSnap.data(), tx) : null;
       const available = readCoinWallet(walletProfile).paid;
       if (available < cost) throw new HttpError(402, "Not enough coins for this purchase.");
       const walletAfter = spendPurchasedCoinWallet(walletProfile, cost);
@@ -116,7 +118,7 @@ export async function POST(request: Request) {
         });
       }
       const transactionRef = userRef.collection("transactions").doc();
-      const sellerUid = creatorRef && creatorSnap?.exists && earnsMoney(creatorSnap.data()) ? creatorRef.id : "";
+      const sellerUid = creatorRef && earnsMoney(seller) ? creatorRef.id : "";
       const creatorEarningKobo = sellerUid ? shareOfKobo(ngnToKobo(walletAfter.netBasisSpentNGN), CREATOR_SHARE_BPS.stickerSale) : 0;
       tx.create(transactionRef, {
         userId: caller.uid, type: "spend", amount: -cost, balanceAfter: nextBalance,

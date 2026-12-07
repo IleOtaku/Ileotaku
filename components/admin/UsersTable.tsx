@@ -112,7 +112,7 @@ function RoleBadges({ user }: { user: UserProfile }) {
 export default function UsersTable({ users, loading, canManageAdmins = true, onUserUpdated, onUserDeleted }: UsersTableProps) {
   const { user: currentAdmin, profile: adminProfile } = useAuth();
   const isSuperAdmin = adminProfile?.isAdmin === true && (!adminProfile.adminType || adminProfile.adminType === "super");
-  const [creatorTarget, setCreatorTarget] = useState<{ user: UserProfile; action: "revert" | "restore" } | null>(null);
+  const [creatorTarget, setCreatorTarget] = useState<{ user: UserProfile; action: "revert" | "restore" | "grant" | "revoke" } | null>(null);
   const [creatorReason, setCreatorReason] = useState("");
   const [creatorBusy, setCreatorBusy] = useState(false);
   const [search, setSearch] = useState("");
@@ -209,11 +209,16 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
     if (!creatorTarget) return;
     setCreatorBusy(true);
     try {
-      const result = await authenticatedJson<{ patch: Partial<UserProfile>; warning?: string }>("/api/admin/creator-account", {
-        targetUid: creatorTarget.user.uid, action: creatorTarget.action, reason: creatorReason,
-      });
-      onUserUpdated(creatorTarget.user.uid, result.patch);
-      toast.success(creatorTarget.action === "revert" ? "Account switched to reader." : "Creator access restored.");
+      const monetisation = creatorTarget.action === "grant" || creatorTarget.action === "revoke";
+      const result = await authenticatedJson<{ patch?: Partial<UserProfile>; warning?: string }>(
+        monetisation ? "/api/admin/monetization" : "/api/admin/creator-account", {
+          targetUid: creatorTarget.user.uid, action: creatorTarget.action, reason: creatorReason,
+        });
+      onUserUpdated(creatorTarget.user.uid, monetisation ? { monetized: creatorTarget.action === "grant" } : result.patch ?? {});
+      toast.success({
+        revert: "Account switched to reader.", restore: "Creator access restored.",
+        grant: "Monetisation turned on.", revoke: "Monetisation paused.",
+      }[creatorTarget.action]);
       if (result.warning) toast(result.warning, { duration: 8000 });
       setCreatorTarget(null);
       setCreatorReason("");
@@ -421,6 +426,14 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
                     {u.creatorAccessRevoked ? "Restore Creator Access" : "Switch to Normal Account"}
                   </MenuItem>
                 )}
+                {isSuperAdmin && !u.isAdmin && !u.isFounder && (u.isCreator || u.isPublisher) && (
+                  <MenuItem danger={u.monetized === true} onClick={() => {
+                    setCreatorTarget({ user: u, action: u.monetized ? "revoke" : "grant" });
+                    setCreatorReason(""); setOpenMenuUid(null);
+                  }}>
+                    {u.monetized ? "Pause Monetisation" : "Grant Monetisation"}
+                  </MenuItem>
+                )}
                 {u.isCreator && u.verifiedType !== "creator" && (
                   <MenuItem
                     onClick={() =>
@@ -557,8 +570,12 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
         onDone={(uid, adminType) => onUserUpdated(uid, { isAdmin: true, adminType })}
       />
 
-      <Modal open={creatorTarget !== null} onClose={() => { if (!creatorBusy) setCreatorTarget(null); }} title={creatorTarget?.action === "restore" ? "Restore creator access" : "Switch to normal account"}>
-        <p className="mb-4 text-sm text-muted">{creatorTarget?.action === "restore"
+      <Modal open={creatorTarget !== null} onClose={() => { if (!creatorBusy) setCreatorTarget(null); }} title={{ restore: "Restore creator access", revert: "Switch to normal account", grant: "Grant monetisation", revoke: "Pause monetisation" }[creatorTarget?.action ?? "revert"]}>
+        <p className="mb-4 text-sm text-muted">{creatorTarget?.action === "grant"
+          ? `Let ${creatorTarget?.user.displayName} price chapters, receive tips and earn from Platinum now, without meeting the audience thresholds? Use this for founding creators and signed publishers.`
+          : creatorTarget?.action === "revoke"
+          ? `Pause monetisation for ${creatorTarget?.user.displayName}? Their work becomes free to read and tips close. Money they already earned is kept and paid as normal.`
+          : creatorTarget?.action === "restore"
           ? `Restore Creator Studio access for ${creatorTarget?.user.displayName}? Verification can be applied for separately.`
           : `Switch ${creatorTarget?.user.displayName} to a reader account? This removes creator/publisher access and its badge. Published work, earnings, and subscriptions are preserved. Only a super admin can restore creator access.`}</p>
         <label className="mb-2 block text-sm text-text" htmlFor="creator-account-reason">Reason shared with this person</label>

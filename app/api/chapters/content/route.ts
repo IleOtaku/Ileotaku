@@ -2,6 +2,8 @@ import { shouldCheckViewerToken } from "@/lib/chapterIndexAccess";
 import { createHash } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { chapterPrice } from "@/lib/chapterPricing";
+import { countAudience, profileWithMonetization } from "@/lib/server/monetization";
 
 export const dynamic = "force-dynamic";
 
@@ -16,26 +18,19 @@ async function optionalUid(request: Request): Promise<string | null> {
     return (await getAuth().verifyIdToken(token)).uid;
   } catch { throw new HttpError(401, "Sign in again."); }
 }
-function canCharge(author: FirebaseFirestore.DocumentData | undefined): boolean {
-  return !!author && (author.isFounder === true || author.isAdmin === true ||
-    (author.isVerified === true && ["creator", "publisher"].includes(author.verifiedType)));
-}
 /** Founder/admin Platinum is complimentary and unlimited. Paying members unlock chapters with
  * their monthly Platinum credits (app/api/chapters/unlock), which writes the same unlock record a
  * coin unlock does, so they're covered by the `unlocked` check below. */
 function complimentaryAccess(profile: FirebaseFirestore.DocumentData | undefined): boolean {
   return !!profile && (profile.isFounder === true || profile.isAdmin === true);
 }
+/** Free unless the author is monetised and the chapter has a valid price (lib/chapterPricing.ts). */
 function chapterIsFree(
   work: FirebaseFirestore.DocumentData,
   chapter: FirebaseFirestore.DocumentData,
-  author: FirebaseFirestore.DocumentData | undefined,
+  author: FirebaseFirestore.DocumentData | null | undefined,
 ): boolean {
-  return work.isClassic === true || work.source === "public_domain" || work.source === "open_license" ||
-    chapter.chapterNumber <= 5 || work.pricingMode === "free" || (work.pricingMode !== "fixed" && !canCharge(author)) ||
-    !Number.isInteger(work.pricingMode === "fixed" ? work.fixedChapterPrice : chapter.coinPrice) ||
-    (work.pricingMode === "fixed" ? work.fixedChapterPrice : chapter.coinPrice) < 1 ||
-    (work.pricingMode === "fixed" ? work.fixedChapterPrice : chapter.coinPrice) > 15;
+  return chapterPrice(work, chapter, author) === 0;
 }
 
 /** Public chapter index is metadata-only; never send content or raw page URLs. */
@@ -66,21 +61,23 @@ export async function GET(request: Request) {
     }
 
     if (chapterId === null) {
-      const chapters = await db.collection("series").doc(workId).collection("chapters")
-        .orderBy("chapterNumber", "asc").limit(1000).get();
+      const indexAuthorId = typeof work.authorId === "string" ? work.authorId : "";
+      const [chapters, indexAuthorSnap] = await Promise.all([
+        db.collection("series").doc(workId).collection("chapters").orderBy("chapterNumber", "asc").limit(1000).get(),
+        indexAuthorId ? db.collection("users").doc(indexAuthorId).get() : Promise.resolve(null),
+      ]);
+      // Prices shown are prices charged: 0 when the author isn't monetised.
+      const indexAuthor = indexAuthorSnap?.exists
+        ? await profileWithMonetization(db, indexAuthorId, indexAuthorSnap.data()) : null;
       const list = chapters.docs
         .filter(d => d.data().status !== "draft")
         .map(d => {
           const c = d.data();
           return {
             id: d.id, chapterNumber: c.chapterNumber, title: c.title ?? "",
-            // The first five chapters are free under every chapter-pricing
-            // mode, and public-domain/open-license works are always free.
-            coinPrice: c.chapterNumber <= 5 || work.isClassic === true ||
-              work.source === "public_domain" || work.source === "open_license" ||
-              work.pricingMode === "free" ? 0 : work.pricingMode === "fixed"
-              ? work.fixedChapterPrice
-              : (Number.isInteger(c.coinPrice) ? c.coinPrice : 0),
+            // The first five chapters are always free; so is everything by an author who isn't
+            // monetised, and public-domain/open-license works.
+            coinPrice: chapterPrice(work, c, indexAuthor),
             status: "published", publishedAt: c.publishedAt ?? "",
             wordCount: c.wordCount ?? 0, estimatedReadTime: c.estimatedReadTime ?? 0,
             readCount: c.readCount ?? 0,
@@ -95,7 +92,7 @@ export async function GET(request: Request) {
     const chapter = doc.data()!;
     const authorId = typeof work.authorId === "string" ? work.authorId : "";
     const authorSnap = authorId ? await db.collection("users").doc(authorId).get() : null;
-    const author = authorSnap?.exists ? authorSnap.data() : undefined;
+    const author = authorSnap?.exists ? await profileWithMonetization(db, authorId, authorSnap.data()) : null;
     const isFree = chapterIsFree(work, chapter, author);
     // Even free chapters get a receipt, if the viewer is signed in.
     // The reward engine counts only distinct server-delivered chapter IDs.
@@ -120,6 +117,8 @@ export async function GET(request: Request) {
           workId, chapterId, month: now.toISOString().slice(0, 7),
           deliveredAt: now.toISOString(), lastDeliveredAt: now.toISOString(),
         });
+        // A first read by someone else counts toward the author's monetisation audience.
+        if (uid !== authorId) await countAudience(db, authorId, uid, "chapter");
       } catch (error) {
         if ((error as { code?: number }).code === 6) {
           // Keep a single immutable *first* receipt for distinct-chapter

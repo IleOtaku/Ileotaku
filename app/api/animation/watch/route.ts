@@ -1,4 +1,5 @@
 import { FieldValue } from "firebase-admin/firestore";
+import { countAudience } from "@/lib/server/monetization";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { idIsSafe } from "@/lib/animationCatalog";
 export const dynamic = "force-dynamic";
@@ -63,6 +64,8 @@ export async function POST(request: Request) {
       });
       return { success: true, counted: true, platinum };
     });
+    // Finishing an episode counts the viewer once toward the animator's monetisation audience.
+    if ((result as { counted?: boolean }).counted) await countAudience(db, authorId, caller.uid, "episode");
     return Response.json(result);
   });
 }

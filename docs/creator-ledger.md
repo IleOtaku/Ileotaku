@@ -13,6 +13,8 @@ All money is stored as **integer kobo** (₦1 = 100 kobo). Shares are rounded do
 
 **Real money only.** Every coin is bought through Paystack. Nothing mints free coins: there are no promotional ("Phantom") coins, roulette, streak, referral, reading-challenge or "watch an ad" coin rewards, and no ad-unlocked chapters or ad-funded Platinum. Bigger coin packs are a volume discount (330 coins for ₦1,500, 880 for ₦3,500), never bonus coins. The only code path that credits a wallet is verified Paystack settlement, and a test enforces that.
 
+**Who earns: creator monetisation.** Becoming a creator is free and instant, so it isn't also the key to the till. A creator earns only once monetisation is on (`lib/monetization.ts`): an approved creator or publisher badge, an account 30+ days old, 100 followers, and an audience of 100 different people who read one of their chapters, finished one of their episodes or finished one of their videos (counted server-side in `creatorAudience/{uid}`, by `/api/chapters/content`, `/api/animation/watch` and `/api/feed/engage`; the author never counts). The creator turns it on in Creator Studio (`/api/creator/monetization`), or a super admin grants or pauses it (`/api/admin/monetization`, audited in `monetizationAudit`). The record lives in `creatorMonetization/{uid}` (server-only); `users.monetized` is a display copy the rules stop clients from setting. Until it's on, every chapter is free (even under a fixed book price), tips are refused, and the animator share of Platinum stays with the platform. Earnings already posted are never taken back. Founders and admins are never gated.
+
 | Source | Creator share | Of what |
 |---|---|---|
 | Chapter coin unlock | 70% | The **net** naira behind the coins the reader spent |
