@@ -41,7 +41,7 @@ export default function WelcomeTour() {
   const identity = user?.uid ?? "guest";
   const key = `ileotaku:tour:${ONBOARDING_VERSION}:${identity}`;
   const excluded =
-    /^\/(auth|banned|admin)(\/|$)/.test(pathname) ||
+    /^\/(auth|banned|admin|animation)(\/|$)/.test(pathname) ||
     /^\/story\/[^/]+\/read/.test(pathname);
   const steps = [
     {

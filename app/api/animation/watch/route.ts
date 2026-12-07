@@ -1,3 +1,4 @@
+import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { idIsSafe } from "@/lib/animationCatalog";
 export const dynamic = "force-dynamic";
@@ -19,18 +20,28 @@ export async function POST(request: Request) {
     if (!series.exists || !ep.exists || series.data()?.status !== "approved" || ep.data()?.status !== "approved")
       throw new HttpError(404, "Episode not published.");
     const authorId = String(series.data()?.authorId || "");
-    if (series.data()?.source !== "creator" || authorId === caller.uid)
-      return Response.json({ success: true, eligible: false });
+    const creatorSeries = series.data()?.source === "creator";
     const now = Date.now();
     const key = [caller.uid, p.seriesId, p.episodeId].join("_");
     const session = db.collection("animationWatchSessions").doc(key);
     const period = new Date(now).toISOString().slice(0, 7);
     const receipt = db.collection("animationWatchReceipts").doc(key + "_" + period);
     if (p.action === "start") {
-      await session.set({ viewerUid: caller.uid, creatorUid: authorId, seriesId: p.seriesId,
-        episodeId: p.episodeId, startedAt: now, period, expiresAt: now + 2 * 60 * 60 * 1000 });
-      return Response.json({ success: true, started: true });
+      if (authorId === caller.uid) return Response.json({ success: true, eligible: false });
+      // One play per viewer per episode per two-hour session feeds the "Popular" rail; replaying
+      // inside a live session keeps it (and its start time) as it was.
+      const fresh = await db.runTransaction(async tx => {
+        const prior = await tx.get(session);
+        if (prior.exists && prior.data()?.period === period && now < Number(prior.data()?.expiresAt)) return false;
+        tx.set(session, { viewerUid: caller.uid, creatorUid: creatorSeries ? authorId : "", seriesId: p.seriesId,
+          episodeId: p.episodeId, startedAt: now, period, expiresAt: now + 2 * 60 * 60 * 1000 });
+        tx.update(seriesRef, { plays: FieldValue.increment(1) });
+        return true;
+      });
+      return Response.json({ success: true, started: true, counted: fresh });
     }
+    if (!creatorSeries || authorId === caller.uid)
+      return Response.json({ success: true, eligible: false });
     const result = await db.runTransaction(async tx => {
       const [prior, started] = await Promise.all([tx.get(receipt), tx.get(session)]);
       if (prior.exists) return { success: true, alreadyCounted: true };

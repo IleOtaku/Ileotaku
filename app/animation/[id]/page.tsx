@@ -8,9 +8,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   try {
     const snap = await adminDb().collection("animationSeries").doc(id).get();
     if (!snap.exists || snap.data()?.status !== "approved") return { title: "Animation", robots: { index: false } };
-    return { title: `${snap.data()?.title} | Watch Animation`, description: snap.data()?.synopsis,
+    return { title: `${snap.data()?.title} | ÍléOtaku Screen`, description: snap.data()?.synopsis,
       openGraph: { title: String(snap.data()?.title), description: String(snap.data()?.synopsis || ""),
-        images: snap.data()?.posterUrl ? [snap.data()?.posterUrl] : [] } };
+        images: snap.data()?.bannerUrl || snap.data()?.posterUrl ? [snap.data()?.bannerUrl || snap.data()?.posterUrl] : [] } };
   } catch { return { title: "Animation" }; }
 }
 export default async function AnimationPage({ params }: { params: Promise<{ id: string }> }) {

@@ -30,6 +30,7 @@
     "date-fns": "^4.4.0",
     "firebase": "^12.18.0",
     "framer-motion": "^13.2.0",
+    "hls.js": "^1.7.4",
     "livekit-client": "^2.22.3",
     "livekit-server-sdk": "^2.19.1",
     "lucide-react": "^1.41.0",

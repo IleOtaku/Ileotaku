@@ -39,7 +39,7 @@ export default function SiteContextMenu() {
     event.preventDefault();
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (target.closest('[data-ileotaku-menu], [data-ileotaku-dm-area], [data-ileotaku-private-media], [data-ileotaku-feed-video]')) {
+    if (target.closest('[data-ileotaku-menu], [data-ileotaku-dm-area], [data-ileotaku-private-media], [data-ileotaku-feed-video], [data-ileotaku-video-player]')) {
       setMenu(null);
       return;
     }

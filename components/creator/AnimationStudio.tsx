@@ -1,12 +1,58 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- artwork and stills come from Cloudinary/Commons already sized by URL transforms; re-optimising them through next/image would double the image bill. */
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { uploadVideo } from "@/lib/cloudinary";
-import type { AnimationSeries, AnimationEpisode } from "@/lib/animationCatalog";
+import { uploadAnyFile, uploadImage, uploadVideo } from "@/lib/cloudinary";
+import {
+  ANIMATION_GENRES, CONTENT_RATINGS, SUBTITLE_LANGUAGES,
+  type AnimationEpisode, type AnimationSeries, type ContentRating, type SubtitleTrack,
+} from "@/lib/animationCatalog";
 
-type Draft = { title: string; synopsis: string; rightsBasis: string; rightsEvidenceUrl: string; attribution: string; license: string; licenseUrl: string };
-const EMPTY: Draft = { title: "", synopsis: "", rightsBasis: "original", rightsEvidenceUrl: "", attribution: "", license: "", licenseUrl: "" };
+type Draft = {
+  title: string; synopsis: string; rightsBasis: string; rightsEvidenceUrl: string; attribution: string; license: string; licenseUrl: string;
+  genres: string[]; contentRating: ContentRating; audioLanguage: string;
+};
+const EMPTY: Draft = {
+  title: "", synopsis: "", rightsBasis: "original", rightsEvidenceUrl: "", attribution: "", license: "", licenseUrl: "",
+  genres: [], contentRating: "all", audioLanguage: "",
+};
+const RATING_LABEL: Record<ContentRating, string> = { all: "All ages", "13+": "13+", "16+": "16+", "18+": "18+ (mature)" };
+
+/** "1:30" / "90" / "1:02:03" → seconds; "" → null. */
+export function parseClock(value: string): number | null {
+  const v = value.trim();
+  if (!v) return null;
+  if (!/^\d+(:\d{1,2}){0,2}(\.\d+)?$/.test(v)) return NaN;
+  return v.split(":").reduce((acc, part) => acc * 60 + Number(part), 0);
+}
+function formatClock(seconds?: number): string {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds)) return "";
+  const s = Math.round(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+/** SubRip → WebVTT, so creators can bring either. */
+export function srtToVtt(text: string): string {
+  const body = text.replace(/\r/g, "").replace(/^﻿/, "").trim();
+  if (body.startsWith("WEBVTT")) return body + "\n";
+  return "WEBVTT\n\n" + body.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2") + "\n";
+}
+
+function GenrePicker({ value, onChange }: { value: string[]; onChange: (g: string[]) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {ANIMATION_GENRES.map((g) => {
+        const on = value.includes(g);
+        return (
+          <button key={g} type="button" onClick={() => onChange(on ? value.filter((x) => x !== g) : value.length >= 4 ? value : [...value, g])}
+            className={`rounded-full px-3 py-1 font-noto text-xs ${on ? "bg-gold text-bg" : "bg-bg3 text-muted hover:text-text"}`}>
+            {g}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function AnimationStudio() {
   const { user } = useAuth();
@@ -16,11 +62,17 @@ export default function AnimationStudio() {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [rightsAccepted, setRightsAccepted] = useState(false);
   const [episodeTitle, setEpisodeTitle] = useState("");
+  const [episodeSynopsis, setEpisodeSynopsis] = useState("");
   const [episodeNumber, setEpisodeNumber] = useState(1);
+  const [introStart, setIntroStart] = useState("");
+  const [introEnd, setIntroEnd] = useState("");
+  const [creditsStart, setCreditsStart] = useState("");
+  const [subs, setSubs] = useState<SubtitleTrack[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [duration, setDuration] = useState(0);
   const [progress, setProgress] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
 
   async function api<T>(path: string, init?: RequestInit): Promise<T> {
     if (!user) throw new Error("Sign in to use Creator Studio.");
@@ -41,15 +93,26 @@ export default function AnimationStudio() {
       setSeries(data.series);
     } catch (error) { toast.error(String(error)); }
   }
+  async function loadEpisodes(seriesId: string) {
+    const data = await api<{ episodes: AnimationEpisode[] }>("/api/animation/episodes?seriesId=" + encodeURIComponent(seriesId) + "&mine=1");
+    setEpisodes(data.episodes);
+    setEpisodeNumber(Math.max(0, ...data.episodes.map((e) => e.episodeNumber)) + 1);
+  }
   useEffect(() => { if (user) void refresh(); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!selected || !user) return;
     let active = true;
     api<{ episodes: AnimationEpisode[] }>("/api/animation/episodes?seriesId=" + encodeURIComponent(selected) + "&mine=1")
-      .then(data => { if (active) setEpisodes(data.episodes); })
+      .then(data => {
+        if (!active) return;
+        setEpisodes(data.episodes);
+        setEpisodeNumber(Math.max(0, ...data.episodes.map((e) => e.episodeNumber)) + 1);
+      })
       .catch(error => { if (active) toast.error(String(error)); });
     return () => { active = false; };
   }, [selected, user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const current = series.find((s) => s.id === selected);
 
   async function createSeries(e: React.FormEvent) {
     e.preventDefault();
@@ -59,46 +122,85 @@ export default function AnimationStudio() {
       const result = await api<{ id: string }>("/api/animation", {
         method: "POST", body: JSON.stringify({ ...draft, rightsAccepted }),
       });
-      toast.success("Animation submitted for admin review.");
+      toast.success("Animation submitted for admin review. Add artwork while you wait.");
       setDraft(EMPTY); setRightsAccepted(false); setSelected(result.id); await refresh();
     } catch (error) { toast.error(String(error)); }
     finally { setBusy(false); }
   }
+
+  async function patchSeries(patch: Record<string, unknown>, ok: string) {
+    if (!current) return;
+    try {
+      await api("/api/animation", { method: "PATCH", body: JSON.stringify({ id: current.id, ...patch }) });
+      toast.success(ok);
+      await refresh();
+    } catch (error) { toast.error(String(error)); }
+  }
+  async function uploadArt(kind: "posterUrl" | "bannerUrl", art: File | undefined) {
+    if (!art || !current || !user) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(art.type) || art.size > 10 * 1024 * 1024) return toast.error("Use a JPG, PNG or WebP under 10 MB.");
+    setBusy(true);
+    try {
+      const up = await uploadImage(art, `animations/${user.uid}/${current.id}/art`);
+      await patchSeries({ [kind]: up.secureUrl }, kind === "posterUrl" ? "Poster updated" : "Banner updated");
+    } catch (error) { toast.error(String(error)); }
+    finally { setBusy(false); }
+  }
+
+  async function uploadSubtitle(lang: string, sub: File | undefined): Promise<SubtitleTrack | null> {
+    if (!sub || !user || !selected) return null;
+    if (!/\.(vtt|srt)$/i.test(sub.name) || sub.size > 2 * 1024 * 1024) { toast.error("Use a .vtt or .srt file under 2 MB."); return null; }
+    const vtt = srtToVtt(await sub.text());
+    const named = new File([vtt], `${lang}-${Date.now()}.vtt`, { type: "text/vtt" });
+    const up = await uploadAnyFile(named, `animations/${user.uid}/${selected}/subtitles`);
+    return { lang, label: SUBTITLE_LANGUAGES[lang] ?? lang, url: up.secureUrl };
+  }
+
   async function submitEpisode(e: React.FormEvent) {
     e.preventDefault();
     if (!file || !selected || !rightsAccepted) return toast.error("Select a video and confirm ownership.");
     if (!["video/mp4", "video/webm", "video/quicktime"].includes(file.type) || file.size > 500 * 1024 * 1024)
       return toast.error("Use an MP4, WebM or MOV under 500 MB.");
+    const iStart = parseClock(introStart);
+    const iEnd = parseClock(introEnd);
+    const credits = parseClock(creditsStart);
+    if ([iStart, iEnd, credits].some((n) => Number.isNaN(n))) return toast.error("Write times like 1:30.");
+    if ((iStart === null) !== (iEnd === null) || (iStart !== null && iEnd !== null && iEnd <= iStart))
+      return toast.error("Give the intro a start and an end after it.");
     setBusy(true);
     try {
       const uploaded = await uploadVideo(file, `animations/${user?.uid}/${selected}`, setProgress);
       await api("/api/animation/episodes", {
         method: "POST", body: JSON.stringify({
-          seriesId: selected, title: episodeTitle, episodeNumber,
+          seriesId: selected, title: episodeTitle, episodeNumber, synopsis: episodeSynopsis,
           videoUrl: uploaded.secureUrl, publicId: uploaded.publicId,
           durationSeconds: duration, rightsAccepted,
+          introStart: iStart, introEnd: iEnd, creditsStart: credits, subtitles: subs,
         }),
       });
       toast.success("Episode sent to admin review. It is not public yet.");
-      setEpisodeTitle(""); setFile(null); setProgress(0); setRightsAccepted(false);
-      const data = await api<{ episodes: AnimationEpisode[] }>("/api/animation/episodes?seriesId=" + selected + "&mine=1");
-      setEpisodes(data.episodes);
+      setEpisodeTitle(""); setEpisodeSynopsis(""); setFile(null); setProgress(0); setRightsAccepted(false);
+      setIntroStart(""); setIntroEnd(""); setCreditsStart(""); setSubs([]);
+      await loadEpisodes(selected);
     } catch (error) { toast.error(String(error)); }
     finally { setBusy(false); }
   }
-  const field = (label: string, value: keyof Draft, required = false) => (
+
+  const field = (label: string, value: "title" | "rightsEvidenceUrl" | "attribution" | "license" | "licenseUrl" | "audioLanguage", required = false, placeholder = "") => (
     <label className="flex flex-col gap-1.5 font-noto text-xs text-muted" key={value}>
       {label}
-      <input className="input-base" value={draft[value]} required={required} maxLength={value === "synopsis" ? 3000 : 1000}
+      <input className="input-base" value={draft[value]} required={required} maxLength={1000} placeholder={placeholder}
         onChange={e => setDraft(d => ({ ...d, [value]: e.target.value }))} />
     </label>
   );
+
   return (
     <div className="space-y-8">
       <section className="rounded-2xl border border-gold/25 bg-bg2 p-5">
         <h2 className="font-cinzel text-xl text-text">Animation Studio</h2>
-        <p className="mt-2 font-noto text-sm text-muted">Publish your own animated films or episode series. Every series and episode is reviewed before appearing in the Animation Library. No copyrighted third-party anime without documented distribution rights.</p>
+        <p className="mt-2 font-noto text-sm text-muted">Publish your own animated films or series on ÍléOtaku Screen. Every series and episode is reviewed before it appears. Viewers stream your episodes — they can&apos;t download them — and signed-in viewers see a watermark of their handle. No third-party anime without documented distribution rights.</p>
       </section>
+
       <form onSubmit={createSeries} className="space-y-3 rounded-2xl border border-bg4 bg-bg2 p-5">
         <h3 className="font-syne font-semibold text-text">Submit a new animation series</h3>
         {field("Series title", "title", true)}
@@ -106,6 +208,18 @@ export default function AnimationStudio() {
           <textarea className="input-base mt-1.5 min-h-24 w-full" minLength={20} maxLength={3000}
             value={draft.synopsis} onChange={e => setDraft(d => ({ ...d, synopsis: e.target.value }))} required />
         </label>
+        <div className="space-y-1.5">
+          <p className="font-noto text-xs text-muted">Genres (up to 4)</p>
+          <GenrePicker value={draft.genres} onChange={(genres) => setDraft(d => ({ ...d, genres }))} />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block font-noto text-xs text-muted">Age rating
+            <select className="input-base mt-1.5 w-full" value={draft.contentRating} onChange={e => setDraft(d => ({ ...d, contentRating: e.target.value as ContentRating }))}>
+              {CONTENT_RATINGS.map((r) => <option key={r} value={r}>{RATING_LABEL[r]}</option>)}
+            </select>
+          </label>
+          {field("Audio language", "audioLanguage", false, "e.g. Yorùbá, English")}
+        </div>
         <label className="block font-noto text-xs text-muted">Your distribution rights
           <select className="input-base mt-1.5 w-full" value={draft.rightsBasis}
             onChange={e => setDraft(d => ({ ...d, rightsBasis: e.target.value }))}>
@@ -126,20 +240,66 @@ export default function AnimationStudio() {
         </label>
         <button className="btn-primary" disabled={busy || !rightsAccepted}>{busy ? "Submitting…" : "Submit series for review"}</button>
       </form>
+
       <section className="space-y-4 rounded-2xl border border-bg4 bg-bg2 p-5">
         <h3 className="font-syne font-semibold text-text">My animation series</h3>
-        <select className="input-base w-full" value={selected} onChange={e => { setSelected(e.target.value); setEpisodes([]); }}>
-          <option value="">Select a series to upload episodes</option>
+        <select className="input-base w-full" value={selected} onChange={e => { setSelected(e.target.value); setEpisodes([]); setEditing(null); }}>
+          <option value="">Select a series to dress it and upload episodes</option>
           {series.map(s => <option key={s.id} value={s.id}>{s.title} ({s.status})</option>)}
         </select>
+
+        {current && (
+          <div className="space-y-4 rounded-xl bg-bg3/60 p-4" data-testid="studio-artwork">
+            <h4 className="font-syne text-sm font-semibold text-text">Artwork &amp; details</h4>
+            <div className="grid gap-4 sm:grid-cols-[120px_minmax(0,1fr)]">
+              <div>
+                <div className="aspect-[2/3] overflow-hidden rounded-lg bg-bg4">
+                  {current.posterUrl && <img src={current.posterUrl} alt="" className="h-full w-full object-cover" />}
+                </div>
+                <label className="mt-2 block cursor-pointer text-center font-noto text-xs text-gold hover:underline">
+                  {current.posterUrl ? "Change poster" : "Upload poster"}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={busy} onChange={(e) => void uploadArt("posterUrl", e.target.files?.[0])} />
+                </label>
+                <p className="mt-1 text-center font-noto text-[10px] text-muted">Portrait, 2:3</p>
+              </div>
+              <div>
+                <div className="aspect-video overflow-hidden rounded-lg bg-bg4">
+                  {current.bannerUrl && <img src={current.bannerUrl} alt="" className="h-full w-full object-cover" />}
+                </div>
+                <label className="mt-2 block cursor-pointer font-noto text-xs text-gold hover:underline">
+                  {current.bannerUrl ? "Change banner" : "Upload banner"}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={busy} onChange={(e) => void uploadArt("bannerUrl", e.target.files?.[0])} />
+                </label>
+                <p className="mt-1 font-noto text-[10px] text-muted">Wide 16:9 key art for the Screen home hero and your series page. Keep the left third calm: the title sits there.</p>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <p className="font-noto text-xs text-muted">Genres</p>
+              <GenrePicker value={current.genres ?? []} onChange={(genres) => void patchSeries({ genres }, "Genres saved")} />
+            </div>
+            <label className="block max-w-xs font-noto text-xs text-muted">Age rating
+              <select className="input-base mt-1.5 w-full" value={current.contentRating ?? "all"} onChange={(e) => void patchSeries({ contentRating: e.target.value }, "Rating saved")}>
+                {CONTENT_RATINGS.map((r) => <option key={r} value={r}>{RATING_LABEL[r]}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
+
         {selected && <>
           <p className="font-noto text-xs text-muted">Upload videos for review. Episodes remain private until approved. The upload verifier requires Cloudinary API credentials on Vercel.</p>
           <form onSubmit={submitEpisode} className="space-y-3">
-            <input className="input-base w-full" value={episodeTitle} minLength={2} maxLength={160} placeholder="Episode title" required
-              onChange={e => setEpisodeTitle(e.target.value)} />
-            <label className="block font-noto text-xs text-muted">Episode number
-              <input type="number" className="input-base mt-1.5 w-full" min={1} max={10000} value={episodeNumber}
-                onChange={e => setEpisodeNumber(Number(e.target.value))} required />
+            <div className="grid gap-3 sm:grid-cols-[120px_minmax(0,1fr)]">
+              <label className="block font-noto text-xs text-muted">Episode no.
+                <input type="number" className="input-base mt-1.5 w-full" min={1} max={10000} value={episodeNumber}
+                  onChange={e => setEpisodeNumber(Number(e.target.value))} required />
+              </label>
+              <label className="block font-noto text-xs text-muted">Episode title
+                <input className="input-base mt-1.5 w-full" value={episodeTitle} minLength={2} maxLength={160} required
+                  onChange={e => setEpisodeTitle(e.target.value)} />
+              </label>
+            </div>
+            <label className="block font-noto text-xs text-muted">Episode synopsis (optional)
+              <textarea className="input-base mt-1.5 min-h-16 w-full" maxLength={1000} value={episodeSynopsis} onChange={e => setEpisodeSynopsis(e.target.value)} />
             </label>
             <input type="file" accept="video/mp4,video/webm,video/quicktime" className="block w-full font-noto text-xs text-muted"
               onChange={e => {
@@ -152,6 +312,20 @@ export default function AnimationStudio() {
                   v.onerror = () => URL.revokeObjectURL(local); v.src = local;
                 }
               }} required />
+            <fieldset className="grid gap-3 rounded-xl border border-bg4 p-3 sm:grid-cols-3">
+              <legend className="px-1 font-noto text-xs text-muted">Player markers (optional, like 1:30)</legend>
+              <label className="block font-noto text-xs text-muted">Intro starts
+                <input className="input-base mt-1.5 w-full" value={introStart} onChange={e => setIntroStart(e.target.value)} placeholder="0:05" inputMode="numeric" />
+              </label>
+              <label className="block font-noto text-xs text-muted">Intro ends
+                <input className="input-base mt-1.5 w-full" value={introEnd} onChange={e => setIntroEnd(e.target.value)} placeholder="1:35" inputMode="numeric" />
+              </label>
+              <label className="block font-noto text-xs text-muted">End credits start
+                <input className="input-base mt-1.5 w-full" value={creditsStart} onChange={e => setCreditsStart(e.target.value)} placeholder="22:40" inputMode="numeric" />
+              </label>
+              <p className="font-noto text-[11px] text-muted sm:col-span-3">Viewers get a “Skip intro” button during the intro, and the next episode is offered when the credits start.</p>
+            </fieldset>
+            <SubtitleEditor tracks={subs} onChange={setSubs} upload={uploadSubtitle} />
             {busy && <p className="font-noto text-xs text-gold">Uploading… {progress}%</p>}
             <label className="flex gap-2 font-noto text-xs text-muted">
               <input type="checkbox" checked={rightsAccepted} onChange={e => setRightsAccepted(e.target.checked)}/>
@@ -160,15 +334,117 @@ export default function AnimationStudio() {
             <button className="btn-primary" disabled={!rightsAccepted || busy || !file}>{busy ? "Verifying…" : "Submit episode for review"}</button>
           </form>
           <div className="space-y-2">
-            {episodes.map(e => <div key={e.id} className="flex flex-wrap justify-between gap-2 rounded-lg bg-bg3 p-3 font-noto text-sm text-text">
-              <span>Ep {e.episodeNumber}: {e.title}</span>
-              <span className="text-gold">{e.status}</span>
-              {e.reviewNote && <p className="w-full text-xs text-muted">Admin: {e.reviewNote}</p>}
-            </div>)}
+            {episodes.map(e => (
+              <div key={e.id} className="rounded-lg bg-bg3 p-3 font-noto text-sm text-text">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>Ep {e.episodeNumber}: {e.title}</span>
+                  <span className="flex items-center gap-3">
+                    <span className="text-gold">{e.status}</span>
+                    {e.status !== "removed" && (
+                      <button type="button" className="text-xs text-muted hover:text-gold" onClick={() => setEditing(editing === e.id ? null : e.id)}>
+                        {editing === e.id ? "Close" : "Edit details"}
+                      </button>
+                    )}
+                  </span>
+                </div>
+                {e.reviewNote && <p className="mt-1 w-full text-xs text-muted">Admin: {e.reviewNote}</p>}
+                {editing === e.id && (
+                  <EpisodeEditor
+                    episode={e}
+                    upload={uploadSubtitle}
+                    save={async (patch) => {
+                      await api("/api/animation/episodes", { method: "PATCH", body: JSON.stringify({ seriesId: selected, episodeId: e.id, ...patch }) });
+                      toast.success("Episode updated");
+                      setEditing(null);
+                      await loadEpisodes(selected);
+                    }}
+                  />
+                )}
+              </div>
+            ))}
           </div>
         </>}
       </section>
-      <p className="font-noto text-xs text-muted">Initial animation viewing is free. Paid episodes and creator revenue integration require authenticated signed video delivery and a rights-verified monetization ledger, not a fake paywall over public media URLs.</p>
+      <p className="font-noto text-xs text-muted">Viewing is free for everyone. Platinum members&apos; watch time pays animators each month from the Platinum pool.</p>
+    </div>
+  );
+}
+
+function SubtitleEditor({ tracks, onChange, upload }: {
+  tracks: SubtitleTrack[];
+  onChange: (t: SubtitleTrack[]) => void;
+  upload: (lang: string, file: File | undefined) => Promise<SubtitleTrack | null>;
+}) {
+  const [lang, setLang] = useState("en");
+  const [uploading, setUploading] = useState(false);
+  const free = Object.keys(SUBTITLE_LANGUAGES).filter((l) => !tracks.some((t) => t.lang === l));
+  return (
+    <div className="space-y-2 rounded-xl border border-bg4 p-3">
+      <p className="font-noto text-xs text-muted">Subtitles (optional, .vtt or .srt)</p>
+      {tracks.map((t) => (
+        <div key={t.lang} className="flex items-center justify-between rounded-md bg-bg3 px-3 py-1.5 font-noto text-xs text-text">
+          {t.label}
+          <button type="button" className="text-muted hover:text-clay2" onClick={() => onChange(tracks.filter((x) => x.lang !== t.lang))}>Remove</button>
+        </div>
+      ))}
+      {free.length > 0 && tracks.length < 8 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <select className="input-base" value={free.includes(lang) ? lang : free[0]} onChange={(e) => setLang(e.target.value)} aria-label="Subtitle language">
+            {free.map((l) => <option key={l} value={l}>{SUBTITLE_LANGUAGES[l]}</option>)}
+          </select>
+          <label className={`cursor-pointer rounded-full border border-gold/40 px-3 py-1.5 font-noto text-xs text-gold hover:bg-gold/10 ${uploading ? "opacity-50" : ""}`}>
+            {uploading ? "Uploading…" : "Add subtitle file"}
+            <input type="file" accept=".vtt,.srt,text/vtt" className="hidden" disabled={uploading} onChange={async (e) => {
+              const chosen = free.includes(lang) ? lang : free[0];
+              setUploading(true);
+              try {
+                const track = await upload(chosen, e.target.files?.[0]);
+                if (track) onChange([...tracks, track]);
+              } catch (error) { toast.error(String(error)); }
+              finally { setUploading(false); e.target.value = ""; }
+            }} />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EpisodeEditor({ episode, upload, save }: {
+  episode: AnimationEpisode;
+  upload: (lang: string, file: File | undefined) => Promise<SubtitleTrack | null>;
+  save: (patch: Record<string, unknown>) => Promise<void>;
+}) {
+  const [title, setTitle] = useState(episode.title);
+  const [synopsis, setSynopsis] = useState(episode.synopsis ?? "");
+  const [introStart, setIntroStart] = useState(formatClock(episode.introStart));
+  const [introEnd, setIntroEnd] = useState(formatClock(episode.introEnd));
+  const [credits, setCredits] = useState(formatClock(episode.creditsStart));
+  const [subs, setSubs] = useState<SubtitleTrack[]>(episode.subtitles ?? []);
+  const [saving, setSaving] = useState(false);
+  async function submit() {
+    const a = parseClock(introStart);
+    const b = parseClock(introEnd);
+    const c = parseClock(credits);
+    if ([a, b, c].some((n) => Number.isNaN(n))) return toast.error("Write times like 1:30.");
+    if ((a === null) !== (b === null)) return toast.error("Give the intro both a start and an end, or clear both.");
+    setSaving(true);
+    try {
+      await save({ title, synopsis, introStart: a, introEnd: b, creditsStart: c, subtitles: subs });
+    } catch (error) { toast.error(String(error)); }
+    finally { setSaving(false); }
+  }
+  return (
+    <div className="mt-3 space-y-3 border-t border-bg4 pt-3">
+      <input className="input-base w-full" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Episode title" />
+      <textarea className="input-base min-h-16 w-full" value={synopsis} onChange={(e) => setSynopsis(e.target.value)} placeholder="Episode synopsis" maxLength={1000} />
+      <div className="grid gap-2 sm:grid-cols-3">
+        <input className="input-base" value={introStart} onChange={(e) => setIntroStart(e.target.value)} placeholder="Intro starts" aria-label="Intro starts" />
+        <input className="input-base" value={introEnd} onChange={(e) => setIntroEnd(e.target.value)} placeholder="Intro ends" aria-label="Intro ends" />
+        <input className="input-base" value={credits} onChange={(e) => setCredits(e.target.value)} placeholder="Credits start" aria-label="Credits start" />
+      </div>
+      <SubtitleEditor tracks={subs} onChange={setSubs} upload={upload} />
+      <button type="button" className="btn-primary" disabled={saving} onClick={() => void submit()}>{saving ? "Saving…" : "Save episode"}</button>
     </div>
   );
 }
