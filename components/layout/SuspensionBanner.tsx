@@ -3,6 +3,7 @@
 import { AlertTriangle } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { isSuspended, suspensionMessage } from "@/lib/suspension";
+import { HOLD_MESSAGE, onCheatHold } from "@/lib/antiCheat";
 
 /**
  * Sticky banner shown on every page (reader/prose included — reading stays allowed while
@@ -12,7 +13,16 @@ import { isSuspended, suspensionMessage } from "@/lib/suspension";
  */
 export default function SuspensionBanner() {
   const { profile, loading } = useAuth();
-  if (loading || !isSuspended(profile)) return null;
+  if (loading) return null;
+  if (onCheatHold(profile)) {
+    return (
+      <div data-testid="suspension-banner" className="sticky top-0 z-[90] flex items-center justify-center gap-2 bg-clay px-4 py-2 text-center font-noto text-xs font-semibold text-ivory">
+        <AlertTriangle className="h-4 w-4 shrink-0" />
+        <span>{HOLD_MESSAGE} You can still read in the meantime.</span>
+      </div>
+    );
+  }
+  if (!isSuspended(profile)) return null;
 
   return (
     <div

@@ -1,3 +1,5 @@
+import { onCheatHold } from "@/lib/antiCheat";
+import { antiCheatGate, flagForgedBody, recordSignal } from "@/lib/server/antiCheat";
 import { getAuth } from "firebase-admin/auth";
 import { NotificationType } from "@/types";
 import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
@@ -45,9 +47,13 @@ export async function POST(request: Request) {
     return Response.json({ success: false, message: "Your session has expired — please sign in again." }, { status: 401 });
   }
   if (fromUserId === toCreatorId) {
+    await recordSignal(fromUserId, "economy_exploit", { route: "tip-creator", detail: "tip to self" }, db);
     return Response.json({ success: false, message: "You can't tip yourself." }, { status: 400 });
   }
 
+  const gate = await antiCheatGate(fromUserId, "tip", "tip-creator");
+  if (gate) return gate;
+  await flagForgedBody(fromUserId, body, "tip-creator", ["coins"]);
   const senderRef = db.collection("users").doc(fromUserId);
   const walletControlRef = db.collection("coinWalletControls").doc(fromUserId);
   const creatorRef = db.collection("users").doc(toCreatorId);
@@ -66,7 +72,7 @@ export async function POST(request: Request) {
       const sender = senderSnap.data()!;
       // Creators earn only once monetisation is on (lib/monetization.ts); read the server record.
       const creator = (await profileWithMonetization(db, toCreatorId, creatorSnap.data(), tx))!;
-      if (sender.isBanned === true) throw new Error("SENDER_BLOCKED");
+      if (sender.isBanned === true || onCheatHold(sender)) throw new Error("SENDER_BLOCKED");
       if (!earnsMoney(creator) || creator.isBanned === true) throw new Error("CREATOR_NOT_ELIGIBLE");
 
       const senderWallet = spendPurchasedCoinWallet(

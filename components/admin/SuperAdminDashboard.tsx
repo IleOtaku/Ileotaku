@@ -1,5 +1,8 @@
 "use client";
 
+import AdminAntiCheatTab from "./AdminAntiCheatTab";
+import { collection, limit, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { Shield } from "lucide-react";
@@ -46,7 +49,8 @@ type SuperAdminTab =
   | "recovery"
   | "feedback"
   | "appeals"
-  | "verification";
+  | "verification"
+  | "anticheat";
 
 export interface SuperAdminDashboardProps {
   adminName: string;
@@ -67,6 +71,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
   const [pendingAppeals, setPendingAppeals] = useState(0);
   const [pendingApplications, setPendingApplications] = useState(0);
   const [pendingGroupReports, setPendingGroupReports] = useState(0);
+  const [openCheatCases, setOpenCheatCases] = useState(0);
 
   useEffect(() => {
     getAllUsers()
@@ -90,6 +95,15 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
     return subscribeToPendingAppealCount(setPendingAppeals);
   }, [isSuperAdmin]);
 
+  // Open anti-cheat cases (the tab's badge), and /admin?tab=anticheat from the admin alert.
+  useEffect(() => onSnapshot(query(collection(db, "cheatCases"), where("status", "==", "open"), limit(200)),
+    (s) => setOpenCheatCases(s.size), () => setOpenCheatCases(0)), []);
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("tab");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the URL after mount
+    if (wanted === "anticheat") setTab("anticheat");
+  }, []);
+
   useEffect(
     () =>
       subscribeToGroupReports((reports) =>
@@ -111,6 +125,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
     { label: "Animation", value: "animation" },
     { label: "Feed", value: "feed" },
     { label: "Reports", value: "reports" },
+    { label: openCheatCases > 0 ? `Anti-cheat (${openCheatCases})` : "Anti-cheat", value: "anticheat" },
     { label: pendingGroupReports > 0 ? `Group Reports (${pendingGroupReports})` : "Group Reports", value: "groupReports" },
     { label: "Announcements", value: "announcements" },
     { label: "Challenges", value: "challenges" },
@@ -208,6 +223,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
           {tab === "feedback" && <AdminFeedbackTab />}
 
           {isSuperAdmin && tab === "appeals" && <AdminAppealsTab />}
+          {tab === "anticheat" && <AdminAntiCheatTab />}
 
           {isSuperAdmin && tab === "verification" && <AdminVerificationTab />}
         </div>

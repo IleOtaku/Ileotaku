@@ -133,6 +133,9 @@ export interface UserProfile {
   strikeCount?: number;
   /** ISO date the account is suspended until, if a moderator has taken that action. */
   suspendedUntil?: string;
+  /** Anti-cheat hold (lib/antiCheat.ts): set by the server, lifted only by an admin review. */
+  antiCheatHold?: { caseId: string; since: string; reason: string; prevSuspendedUntil?: string };
+  antiCheatWarnedAt?: string;
   /** Set by a Permanent Ban moderation action. A banned account is not deleted, just locked out. */
   isBanned?: boolean;
   /** When/why a Permanent Ban was applied — set alongside isBanned, kept even if it's later

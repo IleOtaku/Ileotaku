@@ -62,6 +62,8 @@ export function payoutHoldReason(u: Record<string, unknown> | null | undefined):
   if (!u) return "Account not found";
   if (u.isBanned === true) return "Account is suspended";
   if (u.creatorAccessRevoked === true) return "Creator access is under review";
+  const hold = u.antiCheatHold as { caseId?: unknown } | null | undefined;
+  if (hold && typeof hold.caseId === "string" && hold.caseId) return "Account is on hold for review";
   return null;
 }
 

@@ -1,3 +1,5 @@
+import { HOLD_MESSAGE, onCheatHold } from "@/lib/antiCheat";
+import { antiCheatGate, flagForgedBody, recordSignal, signalFromToken } from "@/lib/server/antiCheat";
 import { obaActiveNow } from "@/lib/oba";
 import { createHash } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
@@ -68,6 +70,9 @@ export async function POST(request: Request) {
   if (!idToken || !toUid || !gift || !clientId || quantity < 1 || quantity > maxQuantity(gift)
     || !["post", "dm", "profile", "work"].includes(ctxType as string)
     || (ctxType === "post" && !postId) || (ctxType === "dm" && !conversationId) || (ctxType === "work" && !workId)) {
+    // The real app only offers whole quantities within the gift's limit: anything else is forged.
+    if (gift && typeof body.quantity === "number" && (!Number.isInteger(body.quantity) || body.quantity < 1 || body.quantity > maxQuantity(gift)))
+      await signalFromToken(idToken, "tampered_request", { route: "gifts/send", detail: `quantity ${String(body.quantity).slice(0, 20)}` });
     return Response.json({ success: false, message: "Invalid gift." }, { status: 400 });
   }
 
@@ -79,7 +84,14 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ success: false, message: "Your session has expired. Please sign in again." }, { status: 401 });
   }
-  if (fromUid === toUid) return Response.json({ success: false, message: "You can't send a gift to yourself." }, { status: 400 });
+  if (fromUid === toUid) {
+    // The app never offers gifting yourself (it would turn coins into creator earnings).
+    await recordSignal(fromUid, "economy_exploit", { route: "gifts/send", detail: "gift to self" }, db);
+    return Response.json({ success: false, message: "You can't send a gift to yourself." }, { status: 400 });
+  }
+  const gate = await antiCheatGate(fromUid, "gift", "gifts/send");
+  if (gate) return gate;
+  await flagForgedBody(fromUid, body, "gifts/send");
 
   const totalCoins = gift.coins * quantity;
   const senderRef = db.collection("users").doc(fromUid);
@@ -111,6 +123,7 @@ export async function POST(request: Request) {
       const sender = senderSnap.data()!;
       if (sender.isBanned === true || (typeof sender.suspendedUntil === "string" && Date.parse(sender.suspendedUntil) > Date.now()))
         throw new GiftError(403, "Your account can't send gifts right now.");
+      if (onCheatHold(sender)) throw new GiftError(423, HOLD_MESSAGE);
       if (totalCoins >= BIG_GIFT_COINS) {
         const created = typeof sender.createdAt === "string" ? Date.parse(sender.createdAt) : NaN;
         if (!Number.isFinite(created) || Date.now() - created < BIG_GIFT_MIN_ACCOUNT_DAYS * DAY)

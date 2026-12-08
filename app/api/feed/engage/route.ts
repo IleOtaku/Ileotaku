@@ -1,3 +1,4 @@
+import { guardRate } from "@/lib/server/antiCheat";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
@@ -19,6 +20,7 @@ const MAX_REPLAYS_PER_VIEWER = 3;
 export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request, "user");
+    await guardRate(caller.uid, "engage", "feed/engage");
     const body = (await request.json().catch(() => ({}))) as { postId?: unknown; kind?: unknown; seconds?: unknown };
     if (typeof body.postId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(body.postId)) throw new HttpError(400, "Unknown post.");
     if (!KINDS.includes(body.kind as Kind)) throw new HttpError(400, "Unknown engagement.");

@@ -69,6 +69,7 @@ jobs:
           node scripts/test-oba.cjs
           node scripts/test-founder-oba.cjs
           node scripts/test-packs.cjs
+          node scripts/test-anticheat.cjs
           node scripts/test-announcements.cjs
           node scripts/test-hidden-features.cjs
           node scripts/test-creator-ledger-backfill.cjs

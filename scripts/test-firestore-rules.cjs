@@ -704,6 +704,29 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(setDoc(doc(reader,"packStats","christmas-2026"), { sold: 0 }));
     await assertFails(setDoc(doc(reader,"flair","reader"), { uid:"reader", packed:true, packName:{ packId:"christmas-2026", style:"lights", colors:["#fff","#000"], label:"x" } }));
 
+    // Anti-cheat: cases and scores are server-only and admin-readable; holds can't be lifted by
+    // any client, admin included, and a held account's suspension can't be lifted around them.
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"cheatCases","case1"), { uid:"held", status:"open" });
+      await setDoc(doc(ctx.firestore(),"cheatScores","held"), { uid:"held", score:120 });
+      await setDoc(doc(ctx.firestore(),"users","held"), {
+        displayName:"Held", isBanned:false, coins:0, role:"reader", tier:"free",
+        suspendedUntil:"2099-01-01T00:00:00.000Z", antiCheatHold:{ caseId:"case1", since:"2026-12-08T00:00:00Z", reason:"x" },
+      });
+    });
+    const held = env.authenticatedContext("held").firestore();
+    await assertSucceeds(getDoc(doc(admin,"cheatCases","case1")));
+    await assertSucceeds(getDoc(doc(admin,"cheatScores","held")));
+    await assertFails(getDoc(doc(held,"cheatCases","case1")));
+    await assertFails(getDoc(doc(held,"cheatScores","held")));
+    await assertFails(setDoc(doc(admin,"cheatCases","case1"), { status:"cleared" }), "cases close through the review route");
+    await assertFails(updateDoc(doc(held,"users","held"), { antiCheatHold: null }));
+    await assertFails(updateDoc(doc(admin,"users","held"), { antiCheatHold: null }), "admins clear holds through the review route");
+    await assertFails(updateDoc(doc(admin,"users","held"), { suspendedUntil: null }), "no lifting the hold's suspension around it");
+    await assertSucceeds(updateDoc(doc(held,"users","held"), { bio: "still me" }), "ordinary edits still work");
+    await assertFails(updateDoc(doc(reader,"users","reader"), { antiCheatHold: { caseId:"fake", since:"x", reason:"x" } }));
+    await assertFails(updateDoc(doc(reader,"users","reader"), { antiCheatWarnedAt: "2026-12-08T00:00:00Z" }));
+
     process.stdout.write("Firestore security tests passed.\n");
   } finally {
     await env.cleanup();

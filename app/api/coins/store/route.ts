@@ -1,3 +1,4 @@
+import { assertNotOnHold, guardRate } from "@/lib/server/antiCheat";
 import { stickerPackPrice } from "@/lib/catalog";
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
@@ -17,6 +18,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request, "user");
+    assertNotOnHold(caller.profile);
+    await guardRate(caller.uid, "buy", "coins/store");
     const body = (await request.json().catch(() => ({}))) as {
       item?: "sticker_pack" | "visitor_reveal" | "cover_style"; packId?: string; styleId?: string;
     };

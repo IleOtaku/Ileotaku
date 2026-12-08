@@ -5,6 +5,7 @@ import { deriveLegacyRunStatus, notifyUser } from "@/lib/server/payoutHelpers";
 import { formatKobo, formatNGN, periodLabel } from "@/lib/earningsConfig";
 import { applyTransferOutcome } from "@/lib/server/payoutRuns";
 import { settlePaystackReference, SettlementError } from "@/lib/server/settlePaystackCharge";
+import { recordSignal } from "@/lib/server/antiCheat";
 import { handlePaystackRefundEvent } from "@/lib/server/handlePaystackRefund";
 import type { LegacyPayoutRun } from "@/types";
 
@@ -74,8 +75,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, retry: true }, { status: 503 });
     }
 
+    let uid = event.data?.metadata?.uid;
     try {
-      let uid = event.data?.metadata?.uid;
       // Webhook payloads can omit metadata. Recover the account from Paystack's
       // authenticated verify endpoint rather than acknowledging and dropping a
       // successful charge. The settlement helper verifies the transaction and
@@ -114,6 +115,8 @@ export async function POST(request: Request) {
       // has not caught up yet and remains retryable.
       if (error instanceof SettlementError && [400, 403].includes(error.status)) {
         console.warn("[paystack webhook] Invalid charge ignored", { reference, message: error.message });
+        if (error.cheat === "underpaid" && typeof uid === "string" && uid)
+          await recordSignal(uid, "payment_fraud", { route: "paystack/webhook", detail: `underpaid ${reference.slice(0, 60)}` });
         return NextResponse.json({ ok: true, ignored: true });
       }
       console.error("[paystack webhook] Settlement deferred", { reference, error });
