@@ -17,6 +17,8 @@ function routeFixture() {
     },
     '@/lib/server/paystackServer': { toKobo: value => Math.round(value * 100), paystack: async (path, init) => { const body = JSON.parse(init.body); calls.push({ path, body }); return { data: { reference: body.reference, authorization_url: 'https://checkout.paystack.com/session' } }; } },
     '@/lib/nativeCommerce': commerce,
+    '@/lib/oba': load('lib/oba.ts'),
+    '@/lib/antiCheat': load('lib/antiCheat.ts'),
   }, { Response, Request, AbortSignal });
   const post = body => route.POST(new Request('https://www.ileotaku.com/api/payments/native', { method: 'POST', headers: { Authorization: 'Bearer valid', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
   return { route, calls, post, profile: next => { profile = next; }, email: next => { email = next; } };
@@ -28,6 +30,22 @@ test('Native catalog quotes the same current plans, coin packs and white badge p
   assert.equal(data.plans[1].coins, catalog.PLATINUM_COIN_PRICES.annual);
   assert.deepEqual(plain(data.packs), plain(catalog.COIN_PACKS));
   assert.equal(data.verification.priceNGN, catalog.WHITE_VERIFICATION_PRICE_NGN);
+  assert.deepEqual(plain(data.obaPlans.map(x => x.tier)), ['oba_monthly', 'oba_annual']);
+  assert.equal(data.obaPlans[0].coins, catalog.OBA_COIN_PRICES.oba_monthly);
+});
+test('Native checkout sells Oba at the catalogue price, and never Platinum on top of an active Oba', async () => {
+  const f = routeFixture();
+  let response = await f.post({ item: 'platinum', tier: 'oba_monthly' });
+  assert.equal(response.status, 200);
+  assert.equal(f.calls[0].body.amount, catalog.PLATINUM_PLANS.find(p => p.tier === 'oba_monthly').priceNGN * 100);
+  assert.equal(f.calls[0].body.metadata.tier, 'oba_monthly');
+  f.profile({ obaUntil: '9999-12-31T23:59:59.999Z' });
+  response = await f.post({ item: 'platinum', tier: 'monthly' });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).message, /already includes/);
+  f.profile({ antiCheatHold: { caseId: 'c1' } });
+  response = await f.post({ item: 'coins', packId: catalog.COIN_PACKS[0].id });
+  assert.equal(response.status, 423, 'held accounts cannot start a checkout');
 });
 test('Native checkout ignores forged amount, UID and email, and charges the server catalog in kobo', async () => {
   const f = routeFixture(); const response = await f.post({ item: 'platinum', tier: 'monthly', amount: 1, uid: 'victim', email: 'victim@example.com' });
