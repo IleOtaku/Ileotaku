@@ -20,9 +20,11 @@ const PARTICLES: Record<AuraEffect, { glyph: string[]; count: number; motion: "o
  * ring only. Pure CSS (app/globals.css .oba-aura* / .pack-aura*), so a list of a hundred avatars
  * stays cheap, and it stops moving for people who ask for reduced motion.
  */
-export function AuraFrame({ flair, size, children }: {
+export function AuraFrame({ flair, size, storyRing = false, children }: {
   flair: { aura: AuraEffect; accent: string; packAura?: PackAuraItem };
   size: number;
+  /** Draw the gold "has a story" ring just outside the aura. */
+  storyRing?: boolean;
   children: ReactNode;
 }) {
   const pack = flair.packAura;
@@ -33,7 +35,7 @@ export function AuraFrame({ flair, size, children }: {
   const accent = pack ? pack.ring[0] : flair.accent;
   return (
     <span
-      className={pack ? `oba-aura pack-aura pack-aura-${pack.motion}` : `oba-aura oba-aura-${flair.aura}`}
+      className={`${pack ? `oba-aura pack-aura pack-aura-${pack.motion}` : `oba-aura oba-aura-${flair.aura}`}${storyRing ? " oba-aura-story" : ""}`}
       style={{
         "--oba-accent": accent, "--oba-size": `${size}px`, width: size, height: size,
         ...(pack ? { "--r1": pack.ring[0], "--r2": pack.ring[1] ?? pack.ring[0] } : {}),

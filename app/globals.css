@@ -618,7 +618,11 @@ body {
 }
 @keyframes oba-bob { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-2px) rotate(6deg); } }
 
-.oba-aura { position: relative; display: inline-flex; flex-shrink: 0; border-radius: 9999px; isolation: isolate; }
+/* vertical-align: top keeps the frame exactly the avatar's size inside a plain block; on the text
+   baseline it grew a few pixels taller, so any ring drawn around its container sat off-centre. */
+.oba-aura { position: relative; display: inline-flex; flex-shrink: 0; border-radius: 9999px; isolation: isolate; vertical-align: top; }
+/* "Has a story", drawn clear of the aura's own ring instead of on top of it. */
+.oba-aura-story { outline: 2px solid #d4a843; outline-offset: calc(var(--oba-size) * 0.07 + 3.5px); }
 .oba-aura > img, .oba-aura > div { position: relative; z-index: 1; }
 .oba-aura::before {
   content: ""; position: absolute; inset: calc(var(--oba-size) * -0.07 - 1.5px); border-radius: 9999px; z-index: 0;

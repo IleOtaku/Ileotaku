@@ -130,7 +130,6 @@ import {
 import { getUserProfile, searchUsers } from "@/lib/firestore";
 import { getNowPlayingOnce } from "@/lib/nowPlaying";
 import { subscribeToUserStatus, type OnlineStatus } from "@/lib/onlineStatus";
-import { subscribeToStories } from "@/lib/stories";
 import type { TenorGif } from "@/lib/tenor";
 import SpotifyMiniPlayer from "@/components/spotify/SpotifyMiniPlayer";
 import { contrastTextColor, formatExactTime, formatInboxTimestamp, formatTime, initials, stringToColor, truncate } from "@/lib/utils";
@@ -348,13 +347,6 @@ export default function MessagesClient() {
   // real-time listener) — a conversation list can show many contacts at once, and this only
   // needs to be roughly fresh, not instant.
   const [playingByUid, setPlayingByUid] = useState<Record<string, boolean>>({});
-  // uids with an active (unexpired) story — draws a small ring around their sidebar avatar. One
-  // shared subscription for the whole list rather than per-contact, since Story docs are cheap
-  // to listen to as one collection query.
-  const [uidsWithStories, setUidsWithStories] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    return subscribeToStories((grouped) => setUidsWithStories(new Set(grouped.keys())));
-  }, []);
   // uids I've blocked — checked before starting a new conversation and to show the
   // "You've blocked this user" banner on an existing one.
   const [blockedUids, setBlockedUids] = useState<Set<string>>(new Set());
@@ -2029,11 +2021,8 @@ export default function MessagesClient() {
                     selectedId === c.id ? "border-gold/25 bg-gradient-to-r from-clay/20 via-gold/10 to-bg2/30 shadow-[inset_3px_0_0_#c4622d,0_5px_20px_rgba(0,0,0,.14)]" : ""
                   }`}
                 >
-                  <div
-                    className={`relative shrink-0 rounded-full ${
-                      !isGroup && uidsWithStories.has(other) ? "ring-2 ring-gold ring-offset-2 ring-offset-bg2" : ""
-                    }`}
-                  >
+                  {/* The avatar draws its own story ring (outside any aura), so this wrapper doesn't. */}
+                  <div className="relative flex shrink-0 rounded-full">
                     {isGroup ? (
                       photo ? (
                         // eslint-disable-next-line @next/next/no-img-element
