@@ -12,7 +12,7 @@ import { adminDb } from "@/lib/server/firebaseAdmin";
 import { ngnToKobo } from "@/lib/server/ledgerMath";
 import { platinumWindow, recordPlatinumRevenueInTx } from "@/lib/server/platinumPool";
 import { grantObaInTx, obaWindow } from "@/lib/server/oba";
-import { isObaTier } from "@/lib/oba";
+import { isObaTier, obaActiveNow } from "@/lib/oba";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +62,8 @@ export async function POST(request: Request) {
       const [snap, walletControlSnap] = await Promise.all([tx.get(userRef), tx.get(walletControlRef)]);
       if (!snap.exists) throw new Error("NO_PROFILE");
       const user = snap.data()!;
+      // Oba includes Platinum: nobody holds both, and an Oba member never pays for Platinum.
+      if (item === "platinum" && !isObaTier(tier) && obaActiveNow(user)) throw new Error("ALREADY_OBA");
       const walletProfile = mergeCoinWalletProfile(user, walletControlSnap.exists ? walletControlSnap.data() ?? {} : {});
 
       const purchasedBalance = readCoinWallet(user).paid;
@@ -111,8 +113,8 @@ export async function POST(request: Request) {
           ? new Date(user.adsFreeUntil).getTime() : 0;
         const currentPlatinumExpiry = typeof user.platinumUntil === "string"
           ? new Date(user.platinumUntil).getTime() : 0;
-        if (user.isPlatinum === true && (user.isAdmin === true || user.isFounder === true ||
-          currentPlatinumExpiry > now.getTime())) {
+        if (obaActiveNow(user) || (user.isPlatinum === true && (user.isAdmin === true || user.isFounder === true ||
+          currentPlatinumExpiry > now.getTime()))) {
           throw new Error("ALREADY_ADS_FREE");
         }
         const start = Number.isFinite(expiry) ? Math.max(now.getTime(), expiry) : now.getTime();
@@ -144,6 +146,8 @@ export async function POST(request: Request) {
       ? message
       : message === "INSUFFICIENT_PAID_COINS"
         ? "Not enough coins for this purchase."
+        : message === "ALREADY_OBA"
+          ? "You're Oba, which already includes everything in Platinum."
         : message === "ALREADY_ADS_FREE"
           ? "Your Platinum membership already removes ads."
         : message === "NO_PROFILE"

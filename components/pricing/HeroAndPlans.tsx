@@ -1,5 +1,6 @@
 "use client";
 
+import { obaActiveNow } from "@/lib/oba";
 import { PLATINUM_MONTHLY_CREDITS } from "@/lib/earningsConfig";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -220,7 +221,7 @@ export default function HeroAndPlans() {
           {alreadyPlatinum ? (
             <div className="mt-6 flex flex-col gap-2 rounded-2xl border border-green-500/25 bg-green-500/10 p-4 text-center">
               <p className="flex items-center justify-center gap-2 font-syne text-sm font-semibold text-green-400"><Check className="h-4 w-4" /> {tPricing("active")}</p>
-              <p className="font-noto text-xs text-muted">{tPricing("activeDescription")}</p>
+              <p className="font-noto text-xs text-muted">{obaActiveNow(profile) ? "Included with your Oba membership. Oba has everything in Platinum, and more." : tPricing("activeDescription")}</p>
               <Link href="/profile?tab=settings" className="mt-1 text-xs text-gold hover:underline">{tPricing("manage")}</Link>
             </div>
           ) : (<>

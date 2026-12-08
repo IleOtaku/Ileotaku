@@ -1,3 +1,4 @@
+import { obaActiveNow } from "@/lib/oba";
 import { createHash } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue } from "firebase-admin/firestore";
@@ -28,7 +29,7 @@ function senderBadges(sender: FirebaseFirestore.DocumentData) {
     displayName: typeof sender.displayName === "string" ? sender.displayName : "Someone",
     ...(typeof sender.photoURL === "string" ? { photoURL: sender.photoURL } : {}),
     isVerified: sender.isVerified === true,
-    isPlatinum: sender.isPlatinum === true,
+    isPlatinum: sender.isPlatinum === true || obaActiveNow(sender),
     ...(sender.verifiedType === "creator" || sender.verifiedType === "publisher" ? { verifiedType: sender.verifiedType } : {}),
     ...(sender.isFounder === true ? { isFounder: true } : {}),
     ...(sender.isAdmin === true ? { isAdmin: true } : {}),

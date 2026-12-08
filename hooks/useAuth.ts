@@ -4,6 +4,7 @@ import { auth } from "@/lib/firebase";
 import { subscribeToUserProfile } from "@/lib/firestore";
 import { setOffline, setOnline } from "@/lib/onlineStatus";
 import { enforcePlatinumExpiry, enforceVerificationExpiry } from "@/lib/verification";
+import { withObaPlatinum } from "@/lib/oba";
 import type { UserProfile } from "@/types";
 
 interface AuthState {
@@ -21,7 +22,9 @@ export const useAuth = create<AuthState>((set) => ({
   profile: null,
   loading: true,
   setUser: (user) => set({ user }),
-  setProfile: (profile) => set({ profile }),
+  // Oba includes Platinum: every Platinum gate reads this copy, so an active Oba member always
+  // has isPlatinum on here (lib/oba.ts withObaPlatinum), whatever the stored flag says.
+  setProfile: (profile) => set({ profile: profile ? withObaPlatinum(profile) : profile }),
   setLoading: (loading) => set({ loading }),
 }));
 

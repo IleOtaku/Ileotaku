@@ -1,3 +1,4 @@
+import { withObaPlatinum } from "./oba";
 /**
  * Platinum early access: a creator can release a chapter (or episode) to Platinum members first.
  * Members read it the moment it's published; everyone else EARLY_ACCESS_DAYS later.
@@ -25,11 +26,13 @@ export function inEarlyAccess(chapter: { earlyAccessUntil?: unknown } | null | u
 
 /** Platinum that's active right now: paying (platinumUntil in the future) or complimentary staff. */
 export function platinumActiveNow(
-  profile: { isPlatinum?: unknown; platinumUntil?: unknown; isFounder?: unknown; isAdmin?: unknown } | null | undefined,
+  profile: { isPlatinum?: unknown; platinumUntil?: unknown; isFounder?: unknown; isAdmin?: unknown; obaUntil?: unknown } | null | undefined,
   now = Date.now(),
 ): boolean {
   if (!profile) return false;
   if (profile.isFounder === true || profile.isAdmin === true) return true;
+  // Oba includes Platinum.
+  profile = withObaPlatinum(profile, now);
   if (profile.isPlatinum !== true) return false;
   const until = typeof profile.platinumUntil === "string" ? Date.parse(profile.platinumUntil) : NaN;
   return Number.isFinite(until) && until > now;

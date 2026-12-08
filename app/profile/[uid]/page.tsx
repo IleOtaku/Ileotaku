@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { hasPlatinumPerks, obaActiveNow } from "@/lib/oba";
+import MembershipBadge from "@/components/oba/MembershipBadge";
 import { SITE_URL } from "@/lib/server/publicSeo";
 import { notFound } from "next/navigation";
 import { Calendar, Sparkles, Users2 } from "lucide-react";
@@ -94,13 +96,13 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
           <div className="flex min-w-0 flex-wrap items-center justify-center gap-2 sm:justify-start">
             <h1 className="min-w-0 break-words font-cinzel text-xl leading-tight text-text sm:text-2xl"><FlairName uid={profile.uid} crown={false}>{profile.displayName}</FlairName></h1>
             <VerificationBadge user={profile} size={20} />
-            <PlatinumBadge isPlatinum={profile.isPlatinum} className="h-5 w-5" />
+            <PlatinumBadge isPlatinum={profile.isPlatinum && !obaActiveNow(profile)} className="h-5 w-5" />
             <ObaPresence uid={profile.uid} name={profile.displayName} photoURL={profile.photoURL} />
-            {profile.isPlatinum && <span className="badge-plat">Platinum</span>}
+            <MembershipBadge profile={profile} />
             <BirthdayBadge birthday={profile.birthday} size={20} />
           </div>
           {profile.handle && <p className="font-noto text-sm text-muted">@{profile.handle}</p>}
-          {profile.isPlatinum && profile.platinumTagline && (
+          {hasPlatinumPerks(profile) && profile.platinumTagline && (
             <p className="mt-0.5 font-noto text-xs font-semibold text-plat2">{profile.platinumTagline}</p>
           )}
           {profile.foundingCreator && (

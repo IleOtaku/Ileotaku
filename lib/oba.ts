@@ -110,6 +110,40 @@ export function obaActiveNow(profile: { obaUntil?: unknown } | null | undefined,
   return Number.isFinite(until) && until > now;
 }
 
+export type Membership = "oba" | "platinum";
+
+/**
+ * The one membership to show for an account: Oba outranks Platinum, and nobody is shown as both.
+ * Oba includes everything Platinum has, so an active Oba counts as Platinum for every perk even if
+ * the stored isPlatinum flag was switched off.
+ */
+export function membershipOf(
+  profile: { obaUntil?: unknown; isPlatinum?: unknown } | null | undefined,
+  now = Date.now(),
+): Membership | null {
+  if (obaActiveNow(profile, now)) return "oba";
+  return profile?.isPlatinum === true ? "platinum" : null;
+}
+
+/** Platinum perks: a Platinum member, or Oba (which includes Platinum). */
+export function hasPlatinumPerks(profile: { obaUntil?: unknown; isPlatinum?: unknown } | null | undefined, now = Date.now()): boolean {
+  return membershipOf(profile, now) !== null;
+}
+
+/**
+ * The signed-in profile as the app should see it: an active Oba member always has Platinum on
+ * (isPlatinum, and a platinumUntil at least as late as obaUntil), so every Platinum gate in the
+ * app lets Oba through. Only used for the in-memory copy, never written back.
+ */
+export function withObaPlatinum<T extends { obaUntil?: unknown; isPlatinum?: unknown; platinumUntil?: unknown }>(profile: T, now = Date.now()): T {
+  if (!obaActiveNow(profile, now)) return profile;
+  const oba = profile.obaUntil as string;
+  const plat = typeof profile.platinumUntil === "string" ? Date.parse(profile.platinumUntil) : NaN;
+  const platinumUntil = Number.isFinite(plat) && plat >= Date.parse(oba) ? profile.platinumUntil : oba;
+  if (profile.isPlatinum === true && platinumUntil === profile.platinumUntil) return profile;
+  return { ...profile, isPlatinum: true, platinumUntil };
+}
+
 export function flairActive(flair: Pick<FlairRecord, "until"> | null | undefined, now = Date.now()): boolean {
   const until = flair?.until ? Date.parse(flair.until) : NaN;
   return Number.isFinite(until) && until > now;

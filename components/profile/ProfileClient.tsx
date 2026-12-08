@@ -1,5 +1,7 @@
 "use client";
 
+import { obaActiveNow } from "@/lib/oba";
+import MembershipBadge from "@/components/oba/MembershipBadge";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -287,9 +289,9 @@ export default function ProfileClient() {
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
               <h1 className="min-w-0 break-words font-cinzel text-lg leading-snug text-text sm:text-2xl"><FlairName uid={profile?.uid} crown={false}>{displayName}</FlairName></h1>
               <VerificationBadge user={profile} size={20} />
-              <PlatinumBadge isPlatinum={isPlatinum} className="h-5 w-5" />
+              <PlatinumBadge isPlatinum={isPlatinum && !obaActiveNow(profile)} className="h-5 w-5" />
               {isPlatinum ? (
-                <span className="badge-plat">Platinum</span>
+                <MembershipBadge profile={profile} />
               ) : (
                 <span className="badge-free">{ui("Free")}</span>
               )}

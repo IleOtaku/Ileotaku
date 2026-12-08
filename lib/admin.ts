@@ -7,6 +7,7 @@ import { verificationRequest } from "./verification";
  * all share the same "admin-only, writes users/works/reports/etc." shape and are only ever
  * imported from components/admin/*.
  */
+import { membershipOf } from "./oba";
 import {
   addDoc,
   collection,
@@ -730,6 +731,7 @@ async function getVerifiedRevenueReport(): Promise<ServerRevenueReport> {
 export interface AdminOverviewStats {
   totalUsers: number;
   platinumUsers: number;
+  obaUsers: number;
   activeCreators: number;
   publishers: number;
   pendingReviews: number;
@@ -758,7 +760,8 @@ export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
 
   return {
     totalUsers: users.length,
-    platinumUsers: users.filter((u) => u.isPlatinum).length,
+    platinumUsers: users.filter((u) => membershipOf(u) === "platinum").length,
+    obaUsers: users.filter((u) => membershipOf(u) === "oba").length,
     activeCreators: users.filter((u) => u.isCreator).length,
     publishers: users.filter((u) => u.isPublisher).length,
     pendingReviews: pendingWorks.length,

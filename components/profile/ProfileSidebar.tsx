@@ -1,5 +1,7 @@
 "use client";
 
+import { obaActiveNow } from "@/lib/oba";
+import MembershipBadge from "@/components/oba/MembershipBadge";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -22,6 +24,10 @@ export default function ProfileSidebar({ profile }: ProfileSidebarProps) {
   const { credits } = usePlatinumCredits(user && profile?.uid === user.uid ? profile : null);
   const [referralCode, setReferralCode] = useState(profile?.referralCode);
   const isPlatinum = profile?.isPlatinum === true;
+  const oba = obaActiveNow(profile);
+  const untilRaw = oba ? profile?.obaUntil : profile?.platinumUntil;
+  // Permanent grants (the founder's) are stored far in the future: no end date to show.
+  const untilLabel = untilRaw && untilRaw < "9000" ? new Date(untilRaw).toLocaleDateString() : "";
   const streakDays = profile?.streakDays ?? [];
   const streak = streakDays.length;
   const referred = profile?.referralCount ?? profile?.referralStats?.referred.length ?? 0;
@@ -68,10 +74,8 @@ export default function ProfileSidebar({ profile }: ProfileSidebarProps) {
         {isPlatinum ? (
           <>
             <p className="mt-2 font-noto text-xs text-muted">
-              You&apos;re Platinum
-              {profile?.platinumUntil
-                ? ` until ${new Date(profile.platinumUntil).toLocaleDateString()}`
-                : ""}
+              {oba ? "You're Oba, which includes everything in Platinum" : "You're Platinum"}
+              {untilLabel ? ` until ${untilLabel}` : ""}
               .
             </p>
             {credits && (
@@ -86,7 +90,7 @@ export default function ProfileSidebar({ profile }: ProfileSidebarProps) {
                 <p className="mt-1 font-noto text-[10px] text-muted">Resets on the 1st. Chapters you unlock stay yours.</p>
               </div>
             )}
-            <span className="badge-plat mt-3 inline-flex">Platinum</span>
+            <MembershipBadge profile={profile} className="mt-3" />
           </>
         ) : (
           <>

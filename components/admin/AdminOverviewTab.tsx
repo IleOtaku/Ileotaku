@@ -13,6 +13,7 @@ import {
   UserPlus,
   Users as UsersIcon,
   Wrench,
+  Crown,
   type LucideIcon,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -106,7 +107,7 @@ export default function AdminOverviewTab({
     if (s.status === "fulfilled") setStats(s.value);
     else {
       setStats(prev => prev ?? {
-        totalUsers: 0, platinumUsers: 0, activeCreators: 0, publishers: 0,
+        totalUsers: 0, platinumUsers: 0, obaUsers: 0, activeCreators: 0, publishers: 0,
         pendingReviews: 0, openReports: 0, revenueThisMonthNGN: 0, todaySignups: 0,
       });
       toast.error("Admin overview stats could not load. Use Refresh to retry.");
@@ -143,6 +144,7 @@ export default function AdminOverviewTab({
       <section className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <StatCard icon={UsersIcon} label="Total Users" value={stats.totalUsers.toLocaleString()} />
         <StatCard icon={BadgeCheck} label="Platinum Users" value={stats.platinumUsers.toLocaleString()} />
+        <StatCard icon={Crown} label="Oba Members" value={(stats.obaUsers ?? 0).toLocaleString()} />
         <StatCard icon={Sparkles} label="Active Creators" value={stats.activeCreators.toLocaleString()} />
         <StatCard icon={ShieldPlus} label="Publishers" value={stats.publishers.toLocaleString()} />
         <StatCard icon={FileClock} label="Pending Reviews" value={(livePendingCount ?? stats.pendingReviews).toLocaleString()} />
