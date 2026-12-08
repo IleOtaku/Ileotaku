@@ -21,6 +21,9 @@ export interface AvatarProps {
   /** Navbar/menu avatars must never hijack their parent click. Elsewhere,
    * offer a clear story/photo/profile choice instead of opening a story. */
   storyInteraction?: "chooser" | "none";
+  /** Set false where the parent already draws its own story ring (the stories bar), so the
+   * avatar doesn't add a second one inside it. */
+  storyRing?: boolean;
 }
 
 /** The one avatar this app renders anywhere a user/creator's picture shows up — a real photo
@@ -41,7 +44,7 @@ export interface AvatarProps {
  * A broken/404ing photoURL falls back to the initials circle (via `imgError` below) rather than
  * just hiding the <img> on error and leaving a blank circle-shaped hole — the same visual outcome
  * as never having had a photoURL at all, which is what a viewer actually wants to see. */
-export function Avatar({ uid, photoURL, displayName, size = 36, className, storyInteraction = "chooser" }: AvatarProps) {
+export function Avatar({ uid, photoURL, displayName, size = 36, className, storyInteraction = "chooser", storyRing = true }: AvatarProps) {
   const [imgError, setImgError] = useState(false);
   const [showStory, setShowStory] = useState(false);
   const [showActions, setShowActions] = useState(false);
@@ -49,9 +52,12 @@ export function Avatar({ uid, photoURL, displayName, size = 36, className, story
   const stories = useAvatarStories(uid);
   // Oba members' avatars wear the aura they picked, and pack owners their pack aura, everywhere.
   const flair = useFlair(uid);
-  const wrap = (node: ReactNode) => (flair?.auraOn ? <AuraFrame flair={flair} size={size}>{node}</AuraFrame> : node);
   const active = stories.length > 0;
-  const ring = active ? "ring-2 ring-gold ring-offset-2 ring-offset-bg" : "";
+  const aura = !!flair?.auraOn;
+  // With an aura, the story ring goes outside the aura's own ring (on the frame) rather than on the
+  // picture, where the two would sit on top of each other.
+  const wrap = (node: ReactNode) => (aura && flair ? <AuraFrame flair={flair} size={size} storyRing={active && storyRing}>{node}</AuraFrame> : node);
+  const ring = active && storyRing && !aura ? "ring-2 ring-gold ring-offset-2 ring-offset-bg" : "";
   const interactive = storyInteraction === "chooser" && !!uid && (active || !!photoURL);
   function openAvatarMenu(e: { preventDefault(): void; stopPropagation(): void }) {
     if (!interactive) return;
