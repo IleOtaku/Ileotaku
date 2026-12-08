@@ -54,7 +54,7 @@ assert.match(read("lib/server/feedRanker.ts"),/interestTags/);
 assert.match(picker,/sourceTooSmall/);
 assert.match(picker,/premium && !isPlatinum/);
 assert.match(rules,/request\.resource\.data\.get\('videoResolution', ''\) in \['2k', '4k'\]/);
-assert.match(rules,/\.data\.get\('isPlatinum', false\) == true/);
+assert.match(rules,/platinumPerks\(get\(\/databases\/\$\(database\)\/documents\/users\/\$\(request\.auth\.uid\)\)\.data\)/);
 assert.match(composer,/SoundClipEditor/);
 assert.match(composer,/videoSourceShortEdge/);
 assert.match(sound,/trimLocalAudio/);

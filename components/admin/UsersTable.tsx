@@ -1,5 +1,7 @@
 "use client";
 
+import MembershipBadge from "@/components/oba/MembershipBadge";
+import { obaActiveNow } from "@/lib/oba";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
@@ -79,7 +81,7 @@ type PendingAction =
 function RoleBadges({ user }: { user: UserProfile }) {
   return (
     <div className="flex flex-wrap gap-1">
-      {user.isPlatinum && <span className="badge-plat text-[10px]">Platinum</span>}
+      <MembershipBadge profile={user} className="text-[10px]" />
       {user.isCreator && (
         <span className="flex items-center gap-1 rounded-full bg-green/15 px-2 py-0.5 font-noto text-[10px] font-semibold text-green2">
           <BadgeCheck className="h-3 w-3" /> Creator
@@ -404,7 +406,11 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
                 </MenuItem>
                 <MenuItem onClick={() => runAction(u, "sync-badges", () => propagateVerificationBadge(u.uid), {})}>Refresh badge displays</MenuItem>
                 <div className="my-1 border-t border-bg4" />
-                {u.isPlatinum ? (
+                {obaActiveNow(u) ? (
+                  <p className="px-3 py-1.5 font-noto text-[11px] text-gold2">
+                    Oba{u.obaUntil && u.obaUntil < "9000" ? ` until ${new Date(u.obaUntil).toLocaleDateString()}` : " (permanent)"} · includes Platinum
+                  </p>
+                ) : u.isPlatinum ? (
                   <MenuItem onClick={() => runAction(u, "revoke-platinum", () => revokePlatinum(u.uid), { isPlatinum: false })}>
                     Revoke Platinum
                   </MenuItem>

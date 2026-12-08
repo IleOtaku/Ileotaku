@@ -1,5 +1,6 @@
 "use client";
 
+import MembershipBadge from "@/components/oba/MembershipBadge";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -192,7 +193,7 @@ export default function Navbar() {
                     writes Firestore). profile.displayName (subscribeToUserProfile, live) is the one
                     that's actually current. */}
                 <span className="max-w-[8rem] truncate font-syne text-sm text-text">{profile?.displayName ?? user.displayName ?? "Reader"}</span>
-                {isPlatinum && <span className="badge-plat">Platinum</span>}
+                <MembershipBadge profile={profile} />
                 <ChevronDown className="h-4 w-4 text-muted" />
               </button>
 
@@ -202,7 +203,7 @@ export default function Navbar() {
                     initial={{ opacity: 0, y: -8 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -8 }}
-                    className="glass absolute right-0 mt-2 w-56 overflow-hidden rounded-xl p-1.5"
+                    className="glass menu-solid absolute right-0 mt-2 w-56 overflow-hidden rounded-xl p-1.5"
                   >
                     <Link
                       href="/profile"
@@ -295,7 +296,7 @@ export default function Navbar() {
                 initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
-                className="glass absolute right-0 top-full z-50 mt-2 max-h-[min(80dvh,650px)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-xl p-1.5 2xl:hidden"
+                className="glass menu-solid absolute right-0 top-full z-50 mt-2 max-h-[min(80dvh,650px)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-xl p-1.5 2xl:hidden"
               >
                 <div className="flex flex-col gap-1">
                   <Link href="/download-app" onClick={() => setMobilePanel(null)} className="flex items-center gap-2 rounded-lg px-3 py-2 font-syne text-sm text-gold hover:bg-bg4">

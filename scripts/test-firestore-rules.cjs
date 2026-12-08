@@ -221,6 +221,29 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(updateDoc(doc(reader,"creatorFeed","reader-standard"), { videoResolution:"4k" }));
     await assertSucceeds(updateDoc(doc(platinum,"creatorFeed","platinum-4k"), { videoResolution:"2k" }));
 
+    // Oba includes Platinum: an active Oba member gets Platinum perks even with isPlatinum off;
+    // a lapsed Oba does not.
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"users","oba-member"), {
+        isPlatinum:false,obaUntil:"9999-12-31T23:59:59.999Z",isBanned:false,coins:0,role:"reader",tier:"free"
+      });
+      await setDoc(doc(ctx.firestore(),"users","oba-lapsed"), {
+        isPlatinum:false,obaUntil:"2020-01-01T00:00:00.000Z",isBanned:false,coins:0,role:"reader",tier:"free"
+      });
+      await setDoc(doc(ctx.firestore(),"users","oba-soon"), {
+        isPlatinum:false,obaUntil:new Date(Date.now()+3600_000).toISOString(),isBanned:false,coins:0,role:"reader",tier:"free"
+      });
+    });
+    await assertSucceeds(setDoc(doc(env.authenticatedContext("oba-member").firestore(),"creatorFeed","oba-4k"), {
+      uid:"oba-member",forYouEligible:true,boostLevel:0,boostExpiresAt:null,videoResolution:"4k"
+    }));
+    await assertSucceeds(setDoc(doc(env.authenticatedContext("oba-soon").firestore(),"creatorFeed","oba-soon-4k"), {
+      uid:"oba-soon",forYouEligible:true,boostLevel:0,boostExpiresAt:null,imageResolution:"4k"
+    }));
+    await assertFails(setDoc(doc(env.authenticatedContext("oba-lapsed").firestore(),"creatorFeed","oba-lapsed-4k"), {
+      uid:"oba-lapsed",forYouEligible:true,boostLevel:0,boostExpiresAt:null,videoResolution:"4k"
+    }));
+
     // Feed ranking inputs can't be forged (lib/server/feedRanker.ts reads them).
     const base = { forYouEligible:true, boostLevel:0, boostExpiresAt:null, likes:[], commentCount:0, viewCount:0, watchTime:0, forYouScore:0 };
     await assertFails(setDoc(doc(reader,"creatorFeed","fake-founder"), { ...base, uid:"reader", isFounder:true }));

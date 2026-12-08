@@ -17,6 +17,7 @@
  *     credits' worth each, out of what that member's credits didn't use (never more), and the
  *     month's record is written: revenue, net, credit and animation payments, what the platform kept.
  */
+import { withObaPlatinum } from "@/lib/oba";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { ANIMATION_EPISODE_CREDITS, CREATOR_SHARE_BPS, PLATINUM_CLOSE_GRACE_MS, PLATINUM_MONTHLY_CREDITS, isValidPeriod, netRevenueKobo, periodBounds, periodLabel } from "@/lib/earningsConfig";
 import { earnsMoney, postEntryOnce } from "./creatorLedger";
@@ -34,6 +35,7 @@ export const PLATINUM_POOL_CLOSES = "platinumPoolCloses";
 /** A profile's paid Platinum is active right now. Founder/admin complimentary Platinum carries no
  * revenue, so it never needs a receipt. */
 export function hasPaidPlatinum(profile: Record<string, unknown>, nowMs = Date.now()): boolean {
+  profile = withObaPlatinum(profile, nowMs); // Oba includes Platinum
   if (profile.isPlatinum !== true) return false;
   const until = typeof profile.platinumUntil === "string" ? Date.parse(profile.platinumUntil) : NaN;
   return Number.isFinite(until) && until > nowMs;

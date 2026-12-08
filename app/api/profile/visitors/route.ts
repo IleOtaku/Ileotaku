@@ -1,3 +1,4 @@
+import { platinumActiveNow } from "@/lib/earlyAccess";
 import { Timestamp } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
@@ -52,10 +53,7 @@ export async function POST(request: Request) {
     const target = await db.collection("users").doc(body.profileUid).get();
     if (!target.exists) throw new HttpError(404, "Profile not found.");
     const hide = caller.profile.hideProfileVisits === true;
-    const expiry = typeof caller.profile.platinumUntil === "string"
-      ? new Date(caller.profile.platinumUntil).getTime() : 0;
-    const isAnonymous = hide && caller.profile.isPlatinum === true &&
-      (caller.profile.isAdmin === true || caller.profile.isFounder === true || expiry > Date.now());
+    const isAnonymous = hide && platinumActiveNow(caller.profile);
     const ref = db.collection("profileVisits").doc(body.profileUid).collection("visitors").doc(caller.uid);
     const previous = await ref.get();
     const recent = previous.exists ? new Date(iso(previous.data()?.visitedAt)).getTime() : 0;

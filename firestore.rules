@@ -11,6 +11,22 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    // Platinum perks: a Platinum member, or Oba (which includes everything in Platinum).
+    // obaUntil is an ISO-8601 UTC string ("2026-12-31T23:59:59.999Z"), so it compares in time
+    // order against now written the same way (rules can't stringify a timestamp directly).
+    function pad2(n) {
+      return n < 10 ? '0' + string(n) : string(n);
+    }
+    function isoNow() {
+      let t = request.time;
+      return string(t.year()) + '-' + pad2(t.month()) + '-' + pad2(t.day())
+        + 'T' + pad2(t.hours()) + ':' + pad2(t.minutes()) + ':' + pad2(t.seconds());
+    }
+    function platinumPerks(u) {
+      return u.get('isPlatinum', false) == true
+        || (u.get('obaUntil', null) is string && u.obaUntil > isoNow());
+    }
+
     function isAdmin() {
       return isSignedIn() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
@@ -1076,7 +1092,7 @@ service cloud.firestore {
             && request.resource.data.pinnedMessages.size() <= 3
             && (resource.data.get("type", "") != "group" || resource.data.get("adminUids", []).hasAny([request.auth.uid])))
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["disappearingMessages"])
-          || (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isPlatinum == true
+          || (platinumPerks(get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
             && (
               request.resource.data.diff(resource.data).affectedKeys().hasOnly(
                 ["wallpaperUrl", "wallpaperType", "wallpaperBlur", "wallpaperSetBy"])
@@ -1460,7 +1476,7 @@ service cloud.firestore {
           !(request.resource.data.get('imageResolution', '') in ['2k', '4k'])
           && !(request.resource.data.get('videoResolution', '') in ['2k', '4k'])
           || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
-              && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isPlatinum', false) == true)
+              && platinumPerks(get(/databases/$(database)/documents/users/$(request.auth.uid)).data))
         )
         && (request.resource.data.get('type', '') != 'poll'
             || cleanInitialPollOptions(request.resource.data.get('options', [])));
@@ -1473,7 +1489,7 @@ service cloud.firestore {
           || (!(request.resource.data.get('videoResolution', '') in ['2k', '4k'])
               && !(request.resource.data.get('imageResolution', '') in ['2k', '4k']))
           || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
-              && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isPlatinum', false) == true)
+              && platinumPerks(get(/databases/$(database)/documents/users/$(request.auth.uid)).data))
         )
         // A malformed non-poll draft with fabricated options cannot be converted into a poll later.
         && (request.resource.data.get('type', '') != 'poll'

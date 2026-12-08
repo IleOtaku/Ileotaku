@@ -17,7 +17,7 @@
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { CREATOR_SHARE_BPS, PLATINUM_MONTHLY_CREDITS, netRevenueKobo } from "@/lib/earningsConfig";
 import { perCreditKobo } from "./ledgerMath";
-import { OBA_MONTHLY_CREDITS, obaActiveNow } from "@/lib/oba";
+import { OBA_MONTHLY_CREDITS, obaActiveNow, withObaPlatinum } from "@/lib/oba";
 import { PLATINUM_REVENUE } from "./platinumPool";
 
 export const PLATINUM_CREDITS = "platinumCredits";
@@ -33,7 +33,9 @@ export function isComplimentaryPlatinum(profile: Record<string, unknown> | undef
 
 /** A paying member whose Platinum is active right now. */
 export function hasPaidPlatinumNow(profile: Record<string, unknown> | undefined | null, nowMs = Date.now()): boolean {
-  if (!profile || profile.isPlatinum !== true || isComplimentaryPlatinum(profile)) return false;
+  if (!profile || isComplimentaryPlatinum(profile)) return false;
+  profile = withObaPlatinum(profile, nowMs); // Oba includes Platinum
+  if (profile.isPlatinum !== true) return false;
   const until = typeof profile.platinumUntil === "string" ? Date.parse(profile.platinumUntil) : NaN;
   return Number.isFinite(until) && until > nowMs;
 }

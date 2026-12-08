@@ -1,3 +1,4 @@
+import { platinumActiveNow } from "@/lib/earlyAccess";
 import { FieldValue } from "firebase-admin/firestore";
 import { countAudience } from "@/lib/server/monetization";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
@@ -52,11 +53,7 @@ export async function POST(request: Request) {
           start?.episodeId !== p.episodeId || start?.period !== period ||
           now - Number(start.startedAt) < 20_000 || now > Number(start.expiresAt))
         throw new HttpError(400, "Watch enough of this episode before it can count.");
-      const profile = caller.profile;
-      const planUntil = typeof profile.platinumUntil === "string"
-        ? Date.parse(profile.platinumUntil) : 0;
-      const platinum = profile.isPlatinum === true &&
-        (profile.isFounder === true || profile.isAdmin === true || planUntil > now);
+      const platinum = platinumActiveNow(caller.profile, now);
       tx.create(receipt, {
         viewerUid: caller.uid, creatorUid: authorId, seriesId: p.seriesId,
         episodeId: p.episodeId, period, isPlatinum: platinum,

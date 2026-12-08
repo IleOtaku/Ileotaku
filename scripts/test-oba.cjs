@@ -165,5 +165,24 @@ function harness(initial) {
   assert.ok(flairSrc.indexOf("adminDb()") < flairSrc.indexOf("verifyIdToken"), "adminDb() runs before verifyIdToken");
   // Paystack settles Oba through the same grant.
   assert.match(read("lib/server/settlePaystackCharge.ts"), /grantObaInTx/);
+  // Oba includes Platinum, and nobody is shown as both.
+  const t0 = Date.parse("2026-12-08T00:00:00Z");
+  const obaOnly = { isPlatinum: false, obaUntil: "9999-12-31T23:59:59.999Z" };
+  assert.equal(oba.membershipOf(obaOnly, t0), "oba");
+  assert.equal(oba.membershipOf({ isPlatinum: true, obaUntil: "9999-12-31T23:59:59.999Z" }, t0), "oba");
+  assert.equal(oba.membershipOf({ isPlatinum: true, obaUntil: "2020-01-01T00:00:00Z" }, t0), "platinum");
+  assert.equal(oba.membershipOf({ obaUntil: "2020-01-01T00:00:00Z" }, t0), null);
+  assert.equal(oba.hasPlatinumPerks(obaOnly, t0), true);
+  const lifted = oba.withObaPlatinum({ ...obaOnly, platinumUntil: "2026-01-01T00:00:00Z" }, t0);
+  assert.equal(lifted.isPlatinum, true);
+  assert.equal(lifted.platinumUntil, obaOnly.obaUntil);
+  const lapsed = { isPlatinum: false, obaUntil: "2020-01-01T00:00:00Z" };
+  assert.equal(oba.withObaPlatinum(lapsed, t0), lapsed, "a lapsed Oba gets nothing");
+  const early = loadTs("lib/earlyAccess.ts");
+  assert.equal(early.platinumActiveNow({ ...obaOnly }, t0), true, "server Platinum checks let Oba through");
+  // Coins can't buy Platinum on top of an active Oba.
+  assert.match(read("app/api/entitlements/coins/route.ts"), /ALREADY_OBA/);
+  assert.match(read("hooks/useAuth.ts"), /withObaPlatinum/);
+  assert.match(read("firestore.rules"), /function platinumPerks/);
   console.log("oba: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

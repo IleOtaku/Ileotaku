@@ -32,6 +32,7 @@ export function inAudience(profile: Record<string, unknown> | null | undefined, 
   if (profile && (profile.isBanned === true || profile.isDeleted === true)) return false;
   if (target === "everyone") return true;
   if (!profile) return false;
+  if (target === "platinum" && future(profile.obaUntil, now)) return true; // Oba includes Platinum
   if (target === "platinum") return profile.isPlatinum === true && (profile.isFounder === true || profile.isAdmin === true || future(profile.platinumUntil, now));
   if (target === "oba") return future(profile.obaUntil, now);
   if (target === "creators") return profile.isCreator === true;
