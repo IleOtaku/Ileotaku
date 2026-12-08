@@ -43,6 +43,7 @@ const context = vm.createContext({
         return settlementOutcome;
       },
     };
+    if (id === "@/lib/server/antiCheat") return { async recordSignal() { return "none"; } };
     throw new Error("Unexpected dependency: " + id);
   },
   process: { env: { PAYSTACK_SECRET_KEY: "paystack-webhook-test-key" } },

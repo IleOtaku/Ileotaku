@@ -149,6 +149,8 @@ service cloud.firestore {
         && p.get('referralStats', {}).get('totalCoins', 0) == 0
         && p.get('strikeCount', 0) == 0
         && p.get('suspendedUntil', null) == null
+        && p.get('antiCheatHold', null) == null
+        && p.get('antiCheatWarnedAt', null) == null
         && p.get('isBanned', false) == false
         && p.get('bannedAt', null) == null
         && p.get('bannedReason', null) == null;
@@ -261,6 +263,17 @@ service cloud.firestore {
     // server component, which has no Firebase Auth session at all, so gating reads behind
     // isSignedIn() breaks that page (and any other server-rendered or logged-out view) with
     // a hard "Missing or insufficient permissions" crash. Only writes are locked to the owner.
+    // Anti-cheat (lib/antiCheat.ts): cases and scores are written only by the server; admins read
+    // them to review.
+    match /cheatCases/{caseId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /cheatScores/{uid} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /users/{uid} {
       allow read: if true;
       // Same handle-reservation guard as `update` below applies here too — upsertUserProfile()
@@ -317,6 +330,13 @@ service cloud.firestore {
         && request.resource.data.get('monetized', false) == resource.data.get('monetized', false)
         // Oba is only ever bought (lib/server/oba.ts); no client, admin included, can grant it.
         && request.resource.data.get('obaUntil', null) == resource.data.get('obaUntil', null)
+        // Anti-cheat holds are server-owned (lib/server/antiCheat.ts) and lifted only by the
+        // admin review route, so no client (admin included) can clear one, or lift the hold's
+        // suspension from under it.
+        && request.resource.data.get('antiCheatHold', null) == resource.data.get('antiCheatHold', null)
+        && request.resource.data.get('antiCheatWarnedAt', null) == resource.data.get('antiCheatWarnedAt', null)
+        && (resource.data.get('antiCheatHold', null) == null
+          || request.resource.data.get('suspendedUntil', null) == resource.data.get('suspendedUntil', null))
         && request.resource.data.get('monetizedAt', null) == resource.data.get('monetizedAt', null)
         // Only the audited server route can revoke or restore creator access.
         && request.resource.data.get('creatorAccessRevoked', false) == resource.data.get('creatorAccessRevoked', false)

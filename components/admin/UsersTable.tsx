@@ -2,6 +2,8 @@
 
 import MembershipBadge from "@/components/oba/MembershipBadge";
 import { obaActiveNow } from "@/lib/oba";
+import { onCheatHold } from "@/lib/antiCheat";
+import { flagForCheating } from "@/lib/antiCheatClient";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
@@ -520,7 +522,24 @@ export default function UsersTable({ users, loading, canManageAdmins = true, onU
                     Unban @{u.handle ?? u.displayName}
                   </MenuItem>
                 )}
-                {!u.isBanned && u.suspendedUntil && new Date(u.suspendedUntil) > new Date() && (
+                {onCheatHold(u) ? (
+                  <p className="px-3 py-1.5 font-noto text-[11px] text-red-300">On anti-cheat hold: review it in the Anti-cheat tab.</p>
+                ) : !u.isBanned && (
+                  <MenuItem
+                    danger
+                    onClick={async () => {
+                      setOpenMenuUid(null);
+                      const note = window.prompt(`Flag ${u.displayName} for cheating? Their account goes on hold until it's reviewed in the Anti-cheat tab. Say why:`, "");
+                      if (!note?.trim()) return;
+                      const result = await flagForCheating(u.uid, note.trim());
+                      if (result.ok) toast.success(result.decision === "hold" ? "On hold. The case is in the Anti-cheat tab." : "Case opened in the Anti-cheat tab.");
+                      else toast.error(result.message);
+                    }}
+                  >
+                    Flag for cheating
+                  </MenuItem>
+                )}
+                {!u.isBanned && !onCheatHold(u) && u.suspendedUntil && new Date(u.suspendedUntil) > new Date() && (
                   <MenuItem
                     onClick={() =>
                       runAction(u, "lift-suspension", () => liftSuspension(u.uid), { suspendedUntil: undefined })

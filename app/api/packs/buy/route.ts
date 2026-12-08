@@ -1,3 +1,4 @@
+import { assertNotOnHold, flagForgedBody, guardRate } from "@/lib/server/antiCheat";
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
@@ -21,6 +22,9 @@ export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request, "user");
     const body = (await request.json().catch(() => ({}))) as { packId?: unknown };
+    assertNotOnHold(caller.profile);
+    await guardRate(caller.uid, "buy", "packs/buy");
+    await flagForgedBody(caller.uid, body, "packs/buy");
     const packId = typeof body.packId === "string" ? body.packId : "";
     if (!PACK_ID.test(packId)) throw new HttpError(400, "Invalid pack.");
 

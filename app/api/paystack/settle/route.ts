@@ -1,6 +1,7 @@
 import { getAuth } from "firebase-admin/auth";
 import { adminDb } from "@/lib/server/firebaseAdmin";
 import { settlePaystackReference, SettlementError } from "@/lib/server/settlePaystackCharge";
+import { recordSignal } from "@/lib/server/antiCheat";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,11 @@ export async function POST(request: Request) {
     const result = await settlePaystackReference(uid, body.reference);
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
+    if (e instanceof SettlementError && e.cheat) {
+      await recordSignal(uid, e.cheat === "unknown_product" ? "tampered_request" : "payment_fraud", {
+        route: "paystack/settle", detail: `${e.cheat} ${body.reference.slice(0, 60)}`,
+      });
+    }
     if (e instanceof SettlementError)
       return Response.json({ success: false, message: e.message }, { status: e.status });
     console.error("[paystack settle]", e);

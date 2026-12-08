@@ -1,3 +1,4 @@
+import { assertNotOnHold, guardRate } from "@/lib/server/antiCheat";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { earnsMoney } from "@/lib/server/creatorLedger";
 import { profileWithMonetization } from "@/lib/server/monetization";
@@ -14,6 +15,8 @@ export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request, "user");
     const body = await request.json().catch(() => ({}));
+    assertNotOnHold(caller.profile);
+    await guardRate(caller.uid, "submit", "packs/submit");
     const checked = validCreatorPackDraft(body);
     if (!checked.ok) throw new HttpError(400, checked.message);
     const profile = caller.profile;

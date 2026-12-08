@@ -1,3 +1,4 @@
+import { assertNotOnHold, guardRate } from "@/lib/server/antiCheat";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
@@ -13,6 +14,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request, "user");
+    assertNotOnHold(caller.profile);
+    await guardRate(caller.uid, "repost", "feed/repost");
     const body = (await request.json().catch(() => ({}))) as { postId?: unknown; repost?: unknown };
     if (typeof body.postId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(body.postId)) throw new HttpError(400, "Unknown post.");
     if (typeof body.repost !== "boolean") throw new HttpError(400, "Say whether to repost or undo.");

@@ -1,3 +1,4 @@
+import { assertNotOnHold, guardRate } from "@/lib/server/antiCheat";
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
@@ -25,6 +26,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request);
+    assertNotOnHold(caller.profile);
+    await guardRate(caller.uid, "unlock", "chapters/unlock");
     const { workId, chapterId, method } = (await request.json().catch(() => ({}))) as {
       workId?: string; chapterId?: string; method?: string;
     };

@@ -1,3 +1,4 @@
+import { guardRate } from "@/lib/server/antiCheat";
 import "server-only";
 import { adminDb, authenticate, handle, HttpError } from "@/lib/server/firebaseAdmin";
 
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request);
+    await guardRate(caller.uid, "vote", "feed/vote");
     const body = await request.json().catch(() => ({})) as { postId?: unknown; optionIndex?: unknown };
     const optionIndex = body.optionIndex;
     if (typeof body.postId !== "string" || !/^[\w-]{1,160}$/.test(body.postId)

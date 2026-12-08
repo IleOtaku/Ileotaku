@@ -1,3 +1,4 @@
+import { guardRate } from "@/lib/server/antiCheat";
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { loadPack, PACK_ID } from "@/lib/server/packs";
@@ -16,6 +17,7 @@ export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request, "user");
     const body = (await request.json().catch(() => ({}))) as { packId?: unknown; slot?: unknown };
+    await guardRate(caller.uid, "flair", "packs/equip");
     const slots: PackSlot[] = body.slot === "all" ? [...PACK_SLOTS] : PACK_SLOTS.includes(body.slot as PackSlot) ? [body.slot as PackSlot] : [];
     if (!slots.length) throw new HttpError(400, "Pick name, aura, entrance or all.");
     const packId = body.packId === null ? null : typeof body.packId === "string" && PACK_ID.test(body.packId) ? body.packId : undefined;

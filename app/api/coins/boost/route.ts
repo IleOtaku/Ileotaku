@@ -1,3 +1,4 @@
+import { assertNotOnHold, flagForgedBody, guardRate } from "@/lib/server/antiCheat";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { BOOST_TIERS } from "@/lib/boostConfig";
 import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
@@ -8,6 +9,9 @@ export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request);
     const body = (await request.json().catch(() => ({}))) as { postId?: string; level?: number };
+    assertNotOnHold(caller.profile);
+    await guardRate(caller.uid, "buy", "coins/boost");
+    await flagForgedBody(caller.uid, body, "coins/boost");
     if (!body.postId || !/^[A-Za-z0-9_-]{1,150}$/.test(body.postId) ||
       body.level !== 1 && body.level !== 2 && body.level !== 3) {
       throw new HttpError(400, "Invalid boost request.");

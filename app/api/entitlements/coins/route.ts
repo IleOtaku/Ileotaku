@@ -1,3 +1,5 @@
+import { antiCheatGate } from "@/lib/server/antiCheat";
+import { HOLD_MESSAGE, onCheatHold } from "@/lib/antiCheat";
 import { getAuth } from "firebase-admin/auth";
 import {
   ADS_FREE_HOUR_PRICE,
@@ -48,6 +50,8 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ success: false, message: "Your session has expired — please sign in again." }, { status: 401 });
   }
+  const gate = await antiCheatGate(uid, "buy", "entitlements/coins");
+  if (gate) return gate;
 
   const price =
     item === "platinum" ? (isObaTier(tier) ? OBA_COIN_PRICES[tier] : PLATINUM_COIN_PRICES[tier as "monthly" | "annual"])
@@ -62,6 +66,7 @@ export async function POST(request: Request) {
       const [snap, walletControlSnap] = await Promise.all([tx.get(userRef), tx.get(walletControlRef)]);
       if (!snap.exists) throw new Error("NO_PROFILE");
       const user = snap.data()!;
+      if (onCheatHold(user)) throw new Error("ON_HOLD");
       // Oba includes Platinum: nobody holds both, and an Oba member never pays for Platinum.
       if (item === "platinum" && !isObaTier(tier) && obaActiveNow(user)) throw new Error("ALREADY_OBA");
       const walletProfile = mergeCoinWalletProfile(user, walletControlSnap.exists ? walletControlSnap.data() ?? {} : {});
@@ -146,6 +151,8 @@ export async function POST(request: Request) {
       ? message
       : message === "INSUFFICIENT_PAID_COINS"
         ? "Not enough coins for this purchase."
+        : message === "ON_HOLD"
+          ? HOLD_MESSAGE
         : message === "ALREADY_OBA"
           ? "You're Oba, which already includes everything in Platinum."
         : message === "ALREADY_ADS_FREE"
@@ -153,6 +160,6 @@ export async function POST(request: Request) {
         : message === "NO_PROFILE"
           ? "Couldn't find your account."
           : "Couldn't complete that purchase. Please try again.";
-    return Response.json({ success: false, message: friendly }, { status: locked ? 423 : 400 });
+    return Response.json({ success: false, message: friendly }, { status: locked || message === "ON_HOLD" ? 423 : 400 });
   }
 }

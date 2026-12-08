@@ -66,8 +66,11 @@ function resolveEntitlement(metadata: Record<string, unknown>): Entitlement | nu
 }
 
 
+/** `cheat` marks a refusal only a tampered checkout can cause (lib/antiCheat.ts). */
+export type SettlementCheat = "foreign_reference" | "underpaid" | "unknown_product";
+
 export class SettlementError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public cheat?: SettlementCheat) { super(message); }
 }
 
 /** Both browser checkout and HMAC-signed charge.success settle through this
@@ -95,10 +98,10 @@ export async function settlePaystackReference(uid: string, reference: string): P
     throw new SettlementError(502, "Paystack verification temporarily unavailable.");
   }
   const metadata = verified.metadata ?? {};
-  if (metadata.uid !== uid) throw new SettlementError(403, "Payment belongs to another account.");
+  if (metadata.uid !== uid) throw new SettlementError(403, "Payment belongs to another account.", "foreign_reference");
   if (verified.currency !== "NGN") throw new SettlementError(400, "Invalid payment currency.");
   const entitlement = resolveEntitlement(metadata);
-  if (!entitlement) throw new SettlementError(400, "Unknown paid product.");
+  if (!entitlement) throw new SettlementError(400, "Unknown paid product.", "unknown_product");
   // Paystack can pass processing fees to the customer. In that case:
   // requested_amount is the product price, fees is the extra processing fee,
   // and amount is the customer's total debit. Never compare the total debit
@@ -116,12 +119,15 @@ export async function settlePaystackReference(uid: string, reference: string): P
       !Number.isSafeInteger(verified.amount) ||
       verified.amount !== requestedAmount + fees
     ) {
-      throw new SettlementError(400, "Payment amount does not match product.");
+      // Paying less than the catalogue price only happens with an edited checkout.
+      const underpaid = Number.isSafeInteger(requestedAmount) && requestedAmount < expectedKobo;
+      throw new SettlementError(400, "Payment amount does not match product.", underpaid ? "underpaid" : undefined);
     }
   } else if (verified.amount !== expectedKobo) {
     // Older/alternate Paystack responses may omit requested_amount. Preserve
     // the original strict check rather than guessing how fees were applied.
-    throw new SettlementError(400, "Payment amount does not match product.");
+    const underpaid = typeof verified.amount === "number" && verified.amount < expectedKobo;
+    throw new SettlementError(400, "Payment amount does not match product.", underpaid ? "underpaid" : undefined);
   }
 
   // What the platform keeps: the price minus VAT minus the Paystack fee WE paid. When Paystack

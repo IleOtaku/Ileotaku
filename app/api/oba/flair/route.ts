@@ -1,3 +1,4 @@
+import { antiCheatGate, flagForgedBody } from "@/lib/server/antiCheat";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue } from "firebase-admin/firestore";
 import { DEFAULT_FLAIR, obaActiveNow, validFlairChoice } from "@/lib/oba";
@@ -30,6 +31,10 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, message: "Sign in again." }, { status: 401 });
   }
 
+  const gate = await antiCheatGate(uid, "flair", "oba/flair");
+  if (gate) return gate;
+  // The flair window always comes from obaUntil; a request that sets its own is forged.
+  await flagForgedBody(uid, body, "oba/flair");
   const user = (await db.collection("users").doc(uid).get()).data();
   if (!user || !obaActiveNow(user)) {
     return Response.json({ ok: false, message: "Flair is an Oba perk." }, { status: 403 });
