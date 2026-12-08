@@ -3,6 +3,8 @@ import { getAuth } from 'firebase-admin/auth';
 import { authenticate, handle, HttpError } from '@/lib/server/firebaseAdmin';
 import { paystack, toKobo } from '@/lib/server/paystackServer';
 import { nativeCatalog, nativeCheckoutItem } from '@/lib/nativeCommerce';
+import { obaActiveNow } from '@/lib/oba';
+import { HOLD_MESSAGE, onCheatHold } from '@/lib/antiCheat';
 export const dynamic = 'force-dynamic';
 export async function GET() { return Response.json(nativeCatalog(), { headers: { 'Cache-Control': 'no-store' } }); }
 export async function POST(request: Request) {
@@ -12,6 +14,9 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     const item = nativeCheckoutItem(body);
     if (!item) throw new HttpError(400, 'Choose a current plan or coin pack.');
+    // Oba includes Platinum: an Oba member never pays for Platinum on top.
+    if (body.item === 'platinum' && (body.tier === 'monthly' || body.tier === 'annual') && obaActiveNow(caller.profile)) throw new HttpError(400, "You're Oba, which already includes everything in Platinum.");
+    if (onCheatHold(caller.profile)) throw new HttpError(423, HOLD_MESSAGE);
     if (body.item === 'verification' && ['creator', 'publisher'].includes(String(caller.profile.verifiedType))) throw new HttpError(400, 'Creator and publisher verification is already permanent.');
     const user = await getAuth().getUser(caller.uid);
     if (!user.email) throw new HttpError(400, 'Add an email address to your account before paying.');
