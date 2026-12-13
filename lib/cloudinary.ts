@@ -10,7 +10,7 @@
  * mode and whatever folder/transformation restrictions the account owner wants to enforce
  * server-side-equivalent. Deletion, by contrast, requires a SIGNED request (an HMAC of the
  * request params using the API secret), so it can never happen from the client — see
- * deleteFile() below, which calls this app's own /api/cloudinary/delete route instead.
+ * deleteSoundFile() below, which calls this app's own /api/cloudinary/delete route instead (signed in, owner or admin only).
  */
 
 const CLOUD_NAME = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
@@ -202,25 +202,13 @@ export async function uploadAudio(file: File, folder: string): Promise<Cloudinar
   return { secureUrl: data.secure_url, publicId: data.public_id };
 }
 
-/** Deletes a Cloudinary asset by its public_id — always goes through this app's own
- * /api/cloudinary/delete route, which signs the request with the API secret server-side. The
- * secret must never reach the browser, so there is no client-side equivalent of this call.
- * `resourceType` must match whichever upload function created the asset (uploadImage → "image",
- * the default; uploadVideo → "video"; uploadAudio → "raw") — Cloudinary's destroy endpoint is
- * scoped by resource type in its URL and silently no-ops against the wrong one. */
-export async function deleteFile(
-  publicId: string,
-  resourceType: "image" | "video" | "raw" = "image"
-): Promise<void> {
-  const res = await fetch("/api/cloudinary/delete", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ publicId, resourceType }),
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => null);
-    throw new Error((data as { error?: string } | null)?.error ?? "Couldn't delete this file.");
-  }
+/** Deletes the Cloudinary file behind one of the signed-in creator's own sounds. The server looks
+ * the file up from the sound record and checks ownership, so a client can never name an arbitrary
+ * file. Call it BEFORE deleting the sound record. Admins can also remove any file by public_id
+ * through the same route (moderation), which this helper doesn't expose. */
+export async function deleteSoundFile(soundId: string): Promise<void> {
+  const { authenticatedJson } = await import("./apiClient");
+  await authenticatedJson<{ success: boolean }>("/api/cloudinary/delete", { soundId });
 }
 
 /**

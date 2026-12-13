@@ -13,7 +13,7 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { deleteFile, uploadAudio } from "./cloudinary";
+import { deleteSoundFile, uploadAudio } from "./cloudinary";
 import { logError } from "./errorLogger";
 import { db } from "./firebase";
 import type { CreatorPost, Sound } from "@/types";
@@ -189,14 +189,15 @@ export async function saveSoundFromVideo(
  * came from. */
 export async function deleteCreatorSound(sound: Sound): Promise<void> {
   try {
-    await deleteDoc(doc(db, SOUNDS, sound.id));
     if (sound.publicId) {
       try {
-        await deleteFile(sound.publicId, "raw");
+        // Before the record goes: the server finds the file and checks ownership from it.
+        await deleteSoundFile(sound.id);
       } catch {
         // Non-fatal — an orphaned Cloudinary file isn't worth failing the whole delete over.
       }
     }
+    await deleteDoc(doc(db, SOUNDS, sound.id));
   } catch (error) {
     await logError(error, { operation: "sounds.deleteCreatorSound", soundId: sound.id });
     throw error;

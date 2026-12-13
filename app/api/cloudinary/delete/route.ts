@@ -1,70 +1,64 @@
 import { createHash } from "node:crypto";
-import { NextResponse, type NextRequest } from "next/server";
+import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 
 /**
- * Deletes a Cloudinary asset by public_id. This has to live server-side: Cloudinary's destroy
- * API requires a SIGNED request (an HMAC-SHA1 of the request's params, using the account's API
- * secret), and that secret must never reach the browser — see lib/cloudinary.ts's deleteFile(),
- * the only caller, which never talks to Cloudinary directly for this reason (unlike the unsigned
- * uploads, which are safe to fire straight from the client with just an upload-preset name).
+ * Deletes a Cloudinary asset. Cloudinary's destroy API needs a SIGNED request (a SHA1 of the
+ * sorted params with the account's API secret appended), and that secret must never reach the
+ * browser, so deletion lives here.
  *
- * Cloudinary's own signing scheme is a plain SHA1 (not HMAC) of `param1=value1&param2=value2...
- * {api_secret}` — every param except `file`/`api_key`/`signature`/`resource_type`, sorted
- * alphabetically, joined with `&`, with the secret appended directly (not used as an HMAC key).
- * Here that's just `public_id` and `timestamp`.
+ * This route used to accept any public_id from anyone, signed in or not: since public_ids are
+ * visible in every media URL, anyone could erase any image, video or sound on the platform. Now:
+ *  - the caller must be signed in;
+ *  - a creator may delete only the file behind their OWN sound ({ soundId }), looked up from the
+ *    sound record server-side (never a client-supplied public_id);
+ *  - an admin may delete any asset by { publicId, resourceType } for moderation.
  */
 export const dynamic = "force-dynamic";
 
-export async function POST(request: NextRequest) {
+const PUBLIC_ID = /^[\w\-./]{1,255}$/;
+const TYPES = new Set(["image", "video", "raw"]);
+
+async function destroy(publicId: string, resourceType: string) {
   const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
   const apiKey = process.env.CLOUDINARY_API_KEY;
   const apiSecret = process.env.CLOUDINARY_API_SECRET;
-
-  if (!cloudName || !apiKey || !apiSecret) {
-    return NextResponse.json({ error: "Cloudinary isn't configured on the server." }, { status: 500 });
-  }
-
-  let publicId: string | undefined;
-  let resourceType: "image" | "video" | "raw" = "image";
-  try {
-    const body = (await request.json()) as { publicId?: string; resourceType?: "image" | "video" | "raw" };
-    publicId = body.publicId;
-    if (body.resourceType) resourceType = body.resourceType;
-  } catch {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
-  }
-  if (!publicId) {
-    return NextResponse.json({ error: "Missing publicId." }, { status: 400 });
-  }
-
+  if (!cloudName || !apiKey || !apiSecret) throw new HttpError(500, "Cloudinary isn't configured on the server.");
   const timestamp = Math.round(Date.now() / 1000);
-  const signature = createHash("sha1")
-    .update(`public_id=${publicId}&timestamp=${timestamp}${apiSecret}`)
-    .digest("hex");
-
+  const signature = createHash("sha1").update(`public_id=${publicId}&timestamp=${timestamp}${apiSecret}`).digest("hex");
   const form = new FormData();
   form.append("public_id", publicId);
   form.append("timestamp", String(timestamp));
   form.append("api_key", apiKey);
   form.append("signature", signature);
+  // The destroy endpoint is scoped by resource type: it must match the upload endpoint used.
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/destroy`, { method: "POST", body: form });
+  const data = (await res.json().catch(() => ({}))) as { result?: string };
+  // "not found" means it's already gone, which is what the caller wanted.
+  if (!res.ok || (data.result !== "ok" && data.result !== "not found")) throw new HttpError(502, data.result ?? "Delete failed.");
+}
 
-  try {
-    // Cloudinary's destroy endpoint is scoped by resource type in the URL path itself — hitting
-    // /image/destroy for a video or raw (audio) public_id reports "not found" rather than
-    // deleting anything, so this has to match whichever /{type}/upload endpoint the asset was
-    // originally uploaded through (see lib/cloudinary.ts's uploadImage/uploadVideo/uploadAudio).
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/destroy`, {
-      method: "POST",
-      body: form,
-    });
-    const data = (await res.json()) as { result?: string };
-    // Cloudinary reports "ok" on success and "not found" when the asset is already gone — both
-    // are a successful outcome from this route's point of view (the caller wanted it gone).
-    if (res.ok && (data.result === "ok" || data.result === "not found")) {
-      return NextResponse.json({ success: true });
+export async function POST(request: Request) {
+  return handle(async () => {
+    const caller = await authenticate(request);
+    const body = (await request.json().catch(() => ({}))) as { soundId?: unknown; publicId?: unknown; resourceType?: unknown };
+    const isAdmin = caller.profile.isAdmin === true;
+
+    if (typeof body.soundId === "string") {
+      if (!/^[\w-]{1,128}$/.test(body.soundId)) throw new HttpError(400, "Invalid sound.");
+      const sound = await adminDb().collection("sounds").doc(body.soundId).get();
+      if (!sound.exists) return Response.json({ success: true });
+      const data = sound.data() ?? {};
+      if (data.uploadedBy !== caller.uid && !isAdmin) throw new HttpError(403, "You can only delete your own sounds.");
+      const publicId = typeof data.publicId === "string" ? data.publicId : "";
+      if (publicId && PUBLIC_ID.test(publicId)) await destroy(publicId, "raw");
+      return Response.json({ success: true });
     }
-    return NextResponse.json({ error: data.result ?? "Delete failed." }, { status: 502 });
-  } catch {
-    return NextResponse.json({ error: "Delete request failed." }, { status: 502 });
-  }
+
+    if (!isAdmin) throw new HttpError(403, "Only an admin can delete media directly.");
+    const publicId = typeof body.publicId === "string" ? body.publicId : "";
+    const resourceType = typeof body.resourceType === "string" ? body.resourceType : "image";
+    if (!PUBLIC_ID.test(publicId) || !TYPES.has(resourceType)) throw new HttpError(400, "Invalid file.");
+    await destroy(publicId, resourceType);
+    return Response.json({ success: true });
+  });
 }
