@@ -15,7 +15,7 @@ import { logError } from "./errorLogger";
 import { auth, db } from "./firebase";
 import { getUserProfile } from "./firestore";
 import { getPublishedSeries } from "./publishedSeries";
-import { chapterPrice, effectiveCreatorChapterPrice, isLicensedWork } from "./chapterPricing";
+import { chapterPrice, isLicensedWork } from "./chapterPricing";
 import { earlyAccessUntilMs, inEarlyAccess, platinumActiveNow } from "./earlyAccess";
 import type { UserProfile } from "@/types";
 
@@ -163,7 +163,8 @@ export async function getLockConfig(
       return { locked: true, reason: "early", earlyAccessUntil: earlyAccessUntilMs(earlyAccessUntil) };
     const author = await getUserProfile(series.authorId);
     if (chapterIndex < 5) return { locked: false, reason: "creator" };
-    const price = effectiveCreatorChapterPrice(chapterIndex + 1, creatorChapterCoinPrice ?? 0, author);
+    // The series' pricing mode (free / one fixed price / per chapter) decides, as on the server.
+    const price = chapterPrice(series, { chapterNumber: chapterIndex + 1, coinPrice: creatorChapterCoinPrice ?? 0 }, author);
     return price > 0 ? { locked: true, reason: "coins", coinPrice: price } : { locked: false, reason: "creator" };
   }
   // Every catalogue title is creator-published now; anything else (classics, open-licence

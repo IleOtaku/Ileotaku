@@ -27,7 +27,8 @@ import { isAdultReader } from "@/lib/ageGate";
 import { useAuth } from "@/hooks/useAuth";
 import { subscribeToCommentsCount, subscribeToRatings } from "@/lib/firestore";
 import { getMangaDetail, getMangaList, proxyImg, type MangaDetailResponse } from "@/lib/manga-api";
-import { subscribeToSeriesChapters } from "@/lib/publishedSeries";
+import { chapterPricer, getPublishedSeries, subscribeToSeriesChapters } from "@/lib/publishedSeries";
+import type { PublishedChapter } from "@/types";
 import ExpandableText from "@/components/ui/ExpandableText";
 
 /** Small live star-and-average row shown right under the title — the same average RatingWidget
@@ -181,7 +182,12 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
   // the creator's Manage Chapters panel appears on this public page immediately — no refresh.
   useEffect(() => {
     if (!detail || detail.source !== "creator") return;
-    const unsub = subscribeToSeriesChapters(id, (chapters) => {
+    // Prices come from the series (its pricing mode, the admin price for licensed comics, the
+    // author's monetisation), exactly as the server charges them; never a chapter's stored price.
+    let priceOf: (c: PublishedChapter) => number = () => 0;
+    let latest: PublishedChapter[] | null = null;
+    let active = true;
+    const apply = (chapters: PublishedChapter[]) =>
       setDetail((prev) =>
         prev
           ? {
@@ -190,14 +196,28 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
                 id: `creator:${id}:${c.id}`,
                 chapter: c.title?.trim() || `Chapter ${c.chapterNumber}`,
                 createdAt: c.publishedAt,
-                coinPrice: c.coinPrice,
+                coinPrice: priceOf(c),
                 ...(inEarlyAccess(c) ? { earlyAccessUntil: new Date(earlyAccessUntilMs(c.earlyAccessUntil)).toISOString() } : {}),
               })),
             }
           : prev
       );
+    getPublishedSeries(id)
+      .then((series) => (series ? chapterPricer(series) : null))
+      .then((pricer) => {
+        if (!active || !pricer) return;
+        priceOf = pricer;
+        if (latest) apply(latest);
+      })
+      .catch(() => {});
+    const unsub = subscribeToSeriesChapters(id, (chapters) => {
+      latest = chapters;
+      apply(chapters);
     });
-    return unsub;
+    return () => {
+      active = false;
+      unsub();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail?.source, id]);
 
