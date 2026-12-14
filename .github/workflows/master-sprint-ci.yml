@@ -72,6 +72,7 @@ jobs:
           node scripts/test-paystack-refund-guardrails.cjs
           node scripts/test-coin-provenance.cjs
           node scripts/test-reset-coin-balances.cjs
+          node scripts/test-clear-refunded-earnings.cjs
           node scripts/test-paystack-webhook-behavior.cjs
           node scripts/test-creator-ledger.cjs
           node scripts/test-creator-monetization.cjs

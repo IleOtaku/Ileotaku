@@ -137,6 +137,14 @@ Add `--apply` to post. Entry IDs are deterministic, so running it again never do
 
 `scripts/retire-phantom-coins.cjs` (workflow operations `retire-phantom-coins-dry-run` / `-apply`) removes any coin balance without a Paystack purchase behind it. Purchased Coins and their cost basis are never touched, and every removal is recorded in that user's coin ledger as `phantom_retired`.
 
+## Clearing earnings paid from refunded coins
+
+Every coin purchase before the relaunch was refunded and the coins were zeroed (`scripts/reset-coin-balances.cjs`), but the creator earnings those coins had paid for were still in the ledger. `scripts/clear-refunded-earnings.cjs` (workflow operations `clear-refunded-earnings-dry-run` / `-apply` / `-apply-including-platinum`) takes them back out:
+
+- It clears coin-funded earnings (unlocks, tips, gifts, sticker and flair-pack sales) posted before the latest coin reset finished, or before `--before <ISO time>`. `--include-platinum` clears Platinum earnings before then too.
+- One `clawback` entry per work removes the money; the cleared earnings are marked `clearedAt` / `clearedBy` and stop being pending, so they never mature. The ledger invariant holds.
+- Each creator's old balance and the cleared entry ids are copied to `refundedEarningsClears/{runId}/creators` first. A creator whose balance would go below zero (money reserved or paid out) is skipped and listed. Running it again does nothing.
+
 ## Release checklist (before setting `CREATOR_PAYOUTS_ENABLED=true`)
 
 - [ ] Deploy indexes and rules: GitHub → Actions → *Firebase release operations* → `deploy-firestore-indexes`, then `deploy-firestore-rules` (both need the `CONFIRM-ILEOTAKU-PRODUCTION` confirmation). Wait for the indexes to show *Enabled* in the Firebase console. Until then, the finance overview and the creator Payout tab can error.
