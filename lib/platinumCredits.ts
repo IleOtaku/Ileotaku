@@ -8,8 +8,9 @@ import type { UserProfile } from "@/types";
 import { OBA_MONTHLY_CREDITS, obaActiveNow } from "./oba";
 
 /** A paying Platinum member right now (founders/admins have complimentary, unlimited Platinum). */
-export function hasPaidPlatinum(profile: Pick<UserProfile, "isPlatinum" | "platinumUntil" | "isFounder" | "isAdmin"> | null | undefined): boolean {
-  if (!profile?.isPlatinum || profile.isFounder || profile.isAdmin) return false;
+export function hasPaidPlatinum(profile: Pick<UserProfile, "isPlatinum" | "platinumUntil" | "isFounder" | "isAdmin" | "platinumViaPass"> | null | undefined): boolean {
+  // A referral-roulette pass is Platinum features only: no credits.
+  if (!profile?.isPlatinum || profile.isFounder || profile.isAdmin || profile.platinumViaPass) return false;
   const until = profile.platinumUntil ? Date.parse(profile.platinumUntil) : NaN;
   return Number.isFinite(until) && until > Date.now();
 }
@@ -35,7 +36,7 @@ export async function getPlatinumCredits(uid: string, allowance: number = PLATIN
 }
 
 /** Credits for the signed-in paying member (null for everyone else), with a refresh after unlocks. */
-export function usePlatinumCredits(profile: (Pick<UserProfile, "uid" | "isPlatinum" | "platinumUntil" | "isFounder" | "isAdmin" | "obaUntil">) | null | undefined) {
+export function usePlatinumCredits(profile: (Pick<UserProfile, "uid" | "isPlatinum" | "platinumUntil" | "isFounder" | "isAdmin" | "obaUntil" | "platinumViaPass">) | null | undefined) {
   const paid = hasPaidPlatinum(profile);
   const uid = profile?.uid;
   const obaUntil = profile?.obaUntil;

@@ -39,6 +39,7 @@ import { deleteMyAccount, friendlyError, hasPasswordProvider, resetPassword } fr
 import { subscribeToBlockedUsers, unblockUser } from "@/lib/blocking";
 import { getHistory, getUserProfile, updateUserPrefs } from "@/lib/firestore";
 import { ensureReferralCode, referralLink } from "@/lib/referrals";
+import ReferralRoulette from "@/components/referrals/ReferralRoulette";
 import { getMyBugReports } from "@/lib/admin";
 import { LANGUAGE_OPTIONS, setStoredLocale, type AppLocale } from "@/lib/i18n";
 import { useLocale, useTranslations } from "next-intl";
@@ -1139,7 +1140,7 @@ export default function SettingsTab() {
         </h3>
         <div className="flex flex-col gap-4 rounded-2xl border border-bg4 bg-bg2 p-5">
           <p className="font-noto text-xs text-muted">
-            Share your invite link — friends who sign up with it are counted as your referrals.
+            Share your invite link. Friends who sign up with it count as your referrals, and each one who goes Platinum or Oba earns you a spin.
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -1162,11 +1163,8 @@ export default function SettingsTab() {
               <p className="font-cinzel text-lg text-gold">{profile?.referralCount ?? profile?.referralStats?.referred.length ?? 0}</p>
               <p className="font-noto text-xs text-muted">{ui("Referrals")}</p>
             </div>
-            <div>
-              <p className="font-cinzel text-lg text-gold2">{profile?.referralCoins ?? profile?.referralStats?.totalCoins ?? 0}</p>
-              <p className="font-noto text-xs text-muted">{ui("Coins earned")}</p>
-            </div>
           </div>
+          <ReferralRoulette />
         </div>
       </section>
 

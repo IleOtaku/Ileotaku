@@ -125,9 +125,11 @@ export function membershipOf(
   return profile?.isPlatinum === true ? "platinum" : null;
 }
 
-/** Platinum perks: a Platinum member, or Oba (which includes Platinum). */
-export function hasPlatinumPerks(profile: { obaUntil?: unknown; isPlatinum?: unknown } | null | undefined, now = Date.now()): boolean {
-  return membershipOf(profile, now) !== null;
+/** Platinum perks: a Platinum member, Oba (which includes Platinum), or a referral-roulette pass. */
+export function hasPlatinumPerks(profile: { obaUntil?: unknown; isPlatinum?: unknown; platinumPassUntil?: unknown } | null | undefined, now = Date.now()): boolean {
+  if (membershipOf(profile, now) !== null) return true;
+  const pass = typeof profile?.platinumPassUntil === "string" ? Date.parse(profile.platinumPassUntil) : NaN;
+  return Number.isFinite(pass) && pass > now;
 }
 
 /**

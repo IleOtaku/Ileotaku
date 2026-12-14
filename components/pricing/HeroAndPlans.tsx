@@ -39,7 +39,8 @@ export default function HeroAndPlans() {
   const [subscribing, setSubscribing] = useState(false);
   const [payingWithCoins, setPayingWithCoins] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const alreadyPlatinum = profile?.isPlatinum === true;
+  // A referral-roulette pass turns Platinum features on but isn't a subscription: still sell it.
+  const alreadyPlatinum = profile?.isPlatinum === true && !profile.platinumViaPass;
 
   useEffect(() => {
     loadPaystackScript().catch(() => {
@@ -225,6 +226,11 @@ export default function HeroAndPlans() {
               <Link href="/profile?tab=settings" className="mt-1 text-xs text-gold hover:underline">{tPricing("manage")}</Link>
             </div>
           ) : (<>
+          {profile?.platinumViaPass && profile.platinumUntil && (
+            <p className="mt-6 rounded-2xl border border-gold/25 bg-gold/10 p-3 text-center font-noto text-xs text-muted">
+              Your referral pass gives you Platinum features until {new Date(profile.platinumUntil).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Subscribe to add monthly credits.
+            </p>
+          )}
           <button
             type="button"
             onClick={() => user ? setReviewOpen(true) : router.push("/auth/signup")}

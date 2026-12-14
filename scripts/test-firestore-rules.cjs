@@ -282,6 +282,30 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
       uid:"oba-lapsed",forYouEligible:true,boostLevel:0,boostExpiresAt:null,videoResolution:"4k"
     }));
 
+    // A referral-roulette pass (platinumPassUntil) turns Platinum perks on until it ends.
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"users","pass-holder"), {
+        isPlatinum:false,platinumPassUntil:new Date(Date.now()+3600_000).toISOString(),isBanned:false,coins:0,role:"reader",tier:"free"
+      });
+      await setDoc(doc(ctx.firestore(),"users","pass-lapsed"), {
+        isPlatinum:false,platinumPassUntil:"2020-01-01T00:00:00.000Z",isBanned:false,coins:0,role:"reader",tier:"free"
+      });
+    });
+    await assertSucceeds(setDoc(doc(env.authenticatedContext("pass-holder").firestore(),"creatorFeed","pass-4k"), {
+      uid:"pass-holder",forYouEligible:true,boostLevel:0,boostExpiresAt:null,videoResolution:"4k"
+    }));
+    await assertFails(setDoc(doc(env.authenticatedContext("pass-lapsed").firestore(),"creatorFeed","pass-lapsed-4k"), {
+      uid:"pass-lapsed",forYouEligible:true,boostLevel:0,boostExpiresAt:null,videoResolution:"4k"
+    }));
+    // ...and only the server grants one: no browser, admins included, and not at signup.
+    await assertFails(updateDoc(doc(env.authenticatedContext("pass-lapsed").firestore(),"users","pass-lapsed"), { platinumPassUntil:"2999-01-01T00:00:00.000Z" }));
+    await assertFails(updateDoc(doc(admin,"users","reader"), { platinumPassUntil:"2999-01-01T00:00:00.000Z" }));
+    await assertFails(setDoc(doc(env.authenticatedContext("fresh-pass").firestore(),"users","fresh-pass"), {
+      uid:"fresh-pass", role:"reader", tier:"free", coins:0, platinumPassUntil:"2999-01-01T00:00:00.000Z",
+    }));
+    await assertFails(getDoc(doc(env.authenticatedContext("pass-holder").firestore(),"referralSpins","pass-holder")));
+    await assertFails(setDoc(doc(env.authenticatedContext("pass-holder").firestore(),"referralSpins","x"), { referrerUid:"pass-holder", status:"ready" }));
+
     // Feed ranking inputs can't be forged (lib/server/feedRanker.ts reads them).
     const base = { forYouEligible:true, boostLevel:0, boostExpiresAt:null, likes:[], commentCount:0, viewCount:0, watchTime:0, forYouScore:0 };
     await assertFails(setDoc(doc(reader,"creatorFeed","fake-founder"), { ...base, uid:"reader", isFounder:true }));
