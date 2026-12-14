@@ -65,7 +65,7 @@ function createFakeFirestore(initial = {}) {
   function snapshot(path) {
     const data = store.get(path);
     const id = path.split("/").pop();
-    return { id, ref: docRef(path), exists: data !== undefined, data: () => clone(data) };
+    return { id, ref: docRef(path), exists: data !== undefined, data: () => clone(data), get: (field) => clone(data?.[field]) };
   }
 
   function applyWrite(w) {
@@ -121,6 +121,7 @@ function createFakeFirestore(initial = {}) {
         case "<": return v < value;
         case "<=": return v <= value;
         case "in": return value.includes(v);
+        case "array-contains": return Array.isArray(v) && v.includes(value);
         default: throw new Error("Unsupported op " + op);
       }
     });
@@ -147,6 +148,9 @@ function createFakeFirestore(initial = {}) {
       limit: (n) => query(selector, filters, order, n),
       get: async () => run(),
       count: () => ({ get: async () => { const r = run(); return { data: () => ({ count: r.size }) }; } }),
+      // Field masks aren't modelled: select() returns whole documents, which is a superset.
+      select: () => query(selector, filters, order, max),
+      stream: () => ({ async *[Symbol.asyncIterator]() { for (const d of run().docs) yield d; } }),
       _run: run,
     };
   }
@@ -167,6 +171,10 @@ function createFakeFirestore(initial = {}) {
     collection: (name) => collectionRef(name),
     collectionGroup: (name) => query((p) => { const parts = p.split("/"); return parts.length >= 2 && parts[parts.length - 2] === name; }),
     getAll: async (...refs) => refs.map((r) => snapshot(r.path)),
+    /** Deletes a document (or collection) and everything nested under it. */
+    recursiveDelete: async (ref) => {
+      for (const p of [...store.keys()]) if (p === ref.path || p.startsWith(ref.path + "/")) store.delete(p);
+    },
     batch() {
       const writes = [];
       return {

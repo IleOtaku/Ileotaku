@@ -9,7 +9,7 @@ videos are hotlinked from the source, as Pepper&Carrot already is.
 | Operation (dry run → write) | What it adds | Source and rule |
 | --- | --- | --- |
 | `world-classics-dry-run` → `import-world-classics` | Prose: African and diaspora folktales and memoirs, Japanese and Korean tales, popular adventure, fantasy and horror (`WORLD_SHELF` in `scripts/classics-catalog.cjs`) | Project Gutenberg. Each title is matched by title **and** author in Gutenberg's own catalog. Every author must have died before 1956 (life + 70). Text must be clean and the book must have a cover. |
-| `pd-comics-dry-run` → `import-pd-comics` | Comics and early manga: Little Nemo, Dream of the Rarebit Fiend, Little Sammy Sneeze, Krazy Kat (to 1930), Hokusai Manga, Chōjū-giga, Kitazawa Rakuten, Okamoto Ippei (`CATALOG` in `scripts/import-public-domain-comics.cjs`) | Wikimedia Commons. Only pages Commons marks **public domain or CC0**, at least 900 px, dated within the work's years. Photos, murals and merchandise are excluded. Creators are past life + 70. |
+| `pd-comics-dry-run` → `import-pd-comics` | Comics and early manga: Little Nemo, Dream of the Rarebit Fiend, Little Sammy Sneeze, Krazy Kat (to 1930), Chōjū-giga, Kitazawa Rakuten, Okamoto Ippei (`CATALOG` in `scripts/import-public-domain-comics.cjs`) | Wikimedia Commons. Only pages Commons marks **public domain or CC0**, at least 900 px, dated within the work's years. Photos, murals and merchandise are excluded. Creators are past life + 70. |
 | `ai-shorts-dry-run` → `import-ai-shorts` | AI Shorts feed posts by the curator account **IleOtaku Picks** (`@ileotakupicks`), **only the ones an admin picks** | Wikimedia Commons "AI-generated videos". Only public domain, CC0, CC BY or CC BY-SA; 2–180 seconds. Excluded: deepfakes, real people, politics, propaganda, religion, weapons and crime, judged by title and by the file's Commons categories. Each caption names the maker, the license and the source. |
 
 All imports are create-only: re-running skips works and posts that already exist.
@@ -46,3 +46,8 @@ Some early-1900s comics contain racial caricatures typical of their time.
 Little Nemo is one: the character Impie. Affected works carry a
 `contentNote` that is shown in their description. Admins can hide a work at
 any time with the usual series tools.
+
+## Removing an imported comic
+
+`remove-pd-comic-dry-run` → `remove-pd-comic` (with `pd_work`, e.g. `pd-hokusai-manga`) runs `scripts/remove-pd-comic.cjs`. It only accepts ids listed in that script's `REMOVABLE` set **and** in the importer's `REMOVED_WORKS`, so a removed work can't be imported again, and it refuses any `publishedSeries` document that the public-domain importer didn't write. It deletes the series, its chapters, ratings, comments, bookmarks and analytics, readers' progress, subscriptions and history entries for it, and the id in their library and favourites. Hokusai Manga was removed this way in December 2026.
+

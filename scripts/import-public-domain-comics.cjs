@@ -71,12 +71,6 @@ const CATALOG = [
     description: "George Herriman's poetic, absurd strip about Krazy, Ignatz the mouse and Offissa Pupp. Strips published up to 1930; public domain.",
   },
   {
-    id: "pd-hokusai-manga", title: "Hokusai Manga", creator: "Katsushika Hokusai", creatorDied: 1849,
-    categories: ["Category:Hokusai Manga", "Category:Hokusai manga", "Category:Hokusai Manga (book)"], depth: 2, years: null,
-    genres: ["Classics", "Slice of Life"], language: "Japanese",
-    description: "The sketchbooks that gave manga its name: thousands of drawings of people, animals, spirits and everyday Edo life by Katsushika Hokusai (1814–1878). Public domain.",
-  },
-  {
     id: "pd-choju-giga", title: "Chōjū-giga: Scrolls of Frolicking Animals", creator: "Attributed to Toba Sōjō", creatorDied: 1140,
     categories: ["Category:Chōjū-jimbutsu-giga", "Category:Chōjū-jinbutsu-giga", "Category:Chōjū-giga"], depth: 1, years: null,
     genres: ["Classics", "Comedy"], language: "Wordless",
@@ -95,6 +89,13 @@ const CATALOG = [
     description: "Comic drawings by Okamoto Ippei, who popularised the manga-manga (comic story) form in 1910s–20s Japan. Public domain.",
   },
 ];
+
+/**
+ * Works taken off the site on purpose. They must never come back through this
+ * importer; scripts/remove-pd-comic.cjs deletes what was already imported.
+ */
+const REMOVED_WORKS = ["pd-hokusai-manga"];
+if (CATALOG.some((w) => REMOVED_WORKS.includes(w.id))) throw new Error("A removed work is back in CATALOG.");
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function formatDate(iso) {
@@ -225,6 +226,7 @@ async function writeWork(db, work, chapters) {
 async function main() {
   const nowYear = new Date().getUTCFullYear();
   const works = CATALOG.filter((w) => !ONLY || w.id === ONLY);
+  if (ONLY && REMOVED_WORKS.includes(ONLY)) throw new Error(ONLY + " was removed from the site and can't be imported again.");
   if (!works.length) throw new Error("No catalog work matches --work=" + ONLY);
   const ready = [];
   for (const work of works) {
@@ -265,4 +267,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
-module.exports = { CATALOG, rejectReason, planChapters, onePerDate, formatDate, writeWork, NOT_A_PAGE, NOT_A_PAGE_CATEGORY };
+module.exports = { CATALOG, REMOVED_WORKS, rejectReason, planChapters, onePerDate, formatDate, writeWork, NOT_A_PAGE, NOT_A_PAGE_CATEGORY };
