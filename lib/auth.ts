@@ -19,16 +19,16 @@ import { getUserProfile, updateLastActive, updateUserPrefs, upsertUserProfile } 
 import { setOffline } from "./onlineStatus";
 import { checkHandleAvailability, claimHandle, HandleTakenError, isValidHandleFormat } from "./handles";
 import { ensureReferralCode, redeemPendingReferral } from "./referrals";
+import { confirmBirthDate } from "./ageClient";
 
 /** Creates an email/password account, sets the Auth display name, and seeds the Firestore profile.
- * `birthYear` (Missing Features sprint, Part 18's age gate) is optional only so every OTHER
- * existing caller of this function keeps compiling unchanged — SignupForm, the one real signup
- * surface, always passes it. */
+ * `birthDate` ("YYYY-MM-DD") is recorded by the server once the account exists (lib/agePolicy.ts);
+ * if that call fails, the one-time date-of-birth prompt (components/layout/AgeGate.tsx) asks again. */
 export async function signUpEmail(
   name: string,
   email: string,
   password: string,
-  birthYear?: number,
+  birthDate?: string,
   username?: string
 ): Promise<UserCredential> {
   const desiredHandle = username?.trim().replace(/^@/, "") ?? "";
@@ -53,7 +53,6 @@ export async function signUpEmail(
   }
   const cred = await createUserWithEmailAndPassword(auth, email, password);
   await updateProfile(cred.user, { displayName: name });
-  const isAdult = birthYear !== undefined ? new Date().getFullYear() - birthYear >= 18 : undefined;
   await upsertUserProfile(cred.user.uid, {
     uid: cred.user.uid,
     displayName: name,
@@ -68,9 +67,9 @@ export async function signUpEmail(
     isCreator: false,
     isAdmin: false,
     isPlatinum: false,
-    ...(birthYear !== undefined ? { birthYear, isAdult } : {}),
     referralStats: { referred: [], totalCoins: 0 },
   });
+  if (birthDate) await confirmBirthDate(birthDate).catch((error) => console.error("[signup] Date of birth not saved", error));
   if (desiredHandle) {
     // The account already exists at this point; if somebody claimed this handle in the
     // signup race, preserve their new account and let the next-signin prompt finish it.

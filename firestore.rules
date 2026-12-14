@@ -153,7 +153,20 @@ service cloud.firestore {
         && p.get('antiCheatWarnedAt', null) == null
         && p.get('isBanned', false) == false
         && p.get('bannedAt', null) == null
-        && p.get('bannedReason', null) == null;
+        && p.get('bannedReason', null) == null
+        // Age protection (lib/agePolicy.ts): only /api/account/age and /api/admin/age set these.
+        && p.get('ageConfirmedAt', null) == null
+        && p.get('adultFrom', null) == null
+        && p.get('ageBlocked', false) == false
+        && p.get('adultVerifiedAt', null) == null
+        && p.get('adultVerification', null) == null;
+    }
+
+    // Age protection fields are server-only for everyone, admins included: the audited routes
+    // write them, so a typed-in birthday or a console write can never unlock explicit content.
+    function ageFieldsUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['ageConfirmedAt', 'adultFrom', 'ageBlocked', 'adultVerifiedAt', 'adultVerification']);
     }
 
     function noSelfGrantedEntitlements() {
@@ -265,6 +278,16 @@ service cloud.firestore {
     // a hard "Missing or insufficient permissions" crash. Only writes are locked to the owner.
     // Anti-cheat (lib/antiCheat.ts): cases and scores are written only by the server; admins read
     // them to review.
+    // Age protection: dates of birth and the ID-review queue. Admins can read (the review tab);
+    // only the server writes. ageUploadQuotas is server-only (covered by the catch-all below).
+    match /ageRecords/{uid} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /ageAudit/{entryId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
     match /cheatCases/{caseId} {
       allow read: if isAdmin();
       allow write: if false;
@@ -330,6 +353,7 @@ service cloud.firestore {
         && request.resource.data.get('monetized', false) == resource.data.get('monetized', false)
         // Oba is only ever bought (lib/server/oba.ts); no client, admin included, can grant it.
         && request.resource.data.get('obaUntil', null) == resource.data.get('obaUntil', null)
+        && ageFieldsUnchanged()
         // Anti-cheat holds are server-owned (lib/server/antiCheat.ts) and lifted only by the
         // admin review route, so no client (admin included) can clear one, or lift the hold's
         // suspension from under it.
@@ -781,12 +805,15 @@ service cloud.firestore {
 
     // Restrict direct client reads as well as the chapter API. A reader
     // cannot bypass an R-rated work's age gate through raw Firestore URLs.
+    // Explicit (R) needs an admin-checked ID AND the reader's own opt-in (lib/agePolicy.ts
+    // canSeeExplicit). The old self-declared `isAdult` flag is not trusted any more.
     function chapterAudienceAllowed(seriesId) {
       let work = get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data;
       return work.get('ageRating', 'G') != 'R' ||
         (isSignedIn()
           && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isAdult', false) == true);
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('adultVerifiedAt', null) != null
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('showExplicit', false) == true);
     }
 
     // Platinum early access (lib/earlyAccess.ts): members read through /api/chapters/content;

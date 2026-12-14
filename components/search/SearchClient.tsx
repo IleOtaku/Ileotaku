@@ -227,7 +227,7 @@ export default function SearchClient() {
       clearTimeout(handle);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, filters, worksFormat, profile?.isAdult]);
+  }, [query, filters, worksFormat, profile?.adultVerifiedAt, profile?.showExplicit]);
 
   useEffect(() => {
     const trimmed = query.trim().replace(/^@/, "");

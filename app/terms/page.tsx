@@ -43,6 +43,11 @@ export default function TermsPage() {
             and keep it up to date. Accounts are for individual use — one account per person. You&rsquo;re
             responsible for keeping your credentials secure and for all activity under your account.
           </p>
+          <p>
+            You must give your real date of birth. Once saved it can only be changed by our support
+            team. Works rated explicit (18+) are only available to adults whose ID an admin has
+            checked; giving a false date of birth or someone else&rsquo;s ID is grounds for a ban.
+          </p>
         </Section>
 
         <Section title="Acceptable Use">

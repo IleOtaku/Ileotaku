@@ -32,7 +32,7 @@
     "forgotPassword": "Mot de passe oublié",
     "firstName": "Prénom",
     "lastName": "Nom",
-    "yearOfBirth": "Année de naissance"
+    "dateOfBirth": "Date de naissance"
   },
   "common": {
     "loading": "Chargement",

@@ -58,18 +58,22 @@ function makeClip() {
   return r.status === 0 ? "/dev-seed/clip.mp4" : null;
 }
 
-async function user(uid, email, displayName, extra = {}) {
+async function user(uid, email, displayName, { noAge = false, ...extra } = {}) {
   await auth.deleteUser(uid).catch(() => {});
   await auth.createUser({ uid, email, password: PASSWORD, displayName, emailVerified: true });
   await db.doc(`users/${uid}`).set({
     uid, displayName, displayNameLower: displayName.toLowerCase(), email, photoURL: "",
     role: "reader", tier: "free", coins: 0, paidCoins: 0, bonusCoins: 0,
     favorites: [], following: [], followers: [], isCreator: false, isAdmin: false, isPlatinum: false,
-    referralStats: { referred: [], totalCoins: 0 }, birthYear: 1995, isAdult: true,
+    referralStats: { referred: [], totalCoins: 0 },
+    // Age protection: everyone but the brand-new account has a (locked) adult date of birth on
+    // record; nobody is ID-verified, so explicit works stay hidden until an admin approves one.
+    ...(noAge ? {} : { ageConfirmedAt: iso(30), adultFrom: "2013-01-01T00:00:00.000Z" }),
     createdAt: iso(60), updatedAt: iso(), lastActiveAt: iso(),
     hasSeenWelcomeTour: true, onboardingComplete: true, onboardingVersion: 1,
     ...extra,
   });
+  if (!noAge) await db.doc(`ageRecords/${uid}`).set({ uid, birthDate: "1995-01-01", setAt: iso(30), setBy: uid, source: "self" });
 }
 
 const LOREM = [
@@ -100,7 +104,7 @@ async function series(id, data, chapters) {
   await user("platinum", "platinum@test.dev", "Kemi Platinum", {
     handle: "kemiplat", following: ["reader"], isPlatinum: true, platinumTier: "monthly", platinumUntil: new Date(now.getTime() + 20 * 86400000).toISOString(),
   });
-  await user("newbie", "newbie@test.dev", "Brand New Reader", { handle: "newbie", hasSeenWelcomeTour: false, onboardingComplete: false, onboardingVersion: 0 });
+  await user("newbie", "newbie@test.dev", "Brand New Reader", { handle: "newbie", hasSeenWelcomeTour: false, onboardingComplete: false, onboardingVersion: 0, noAge: true });
   await user("creator", "creator@test.dev", "Adaeze Okafor", {
     handle: "adaeze", isCreator: true, role: "creator", isVerified: true, verifiedType: "creator", followers: ["reader", "platinum"],
     bio: "Lagos-born storyteller. Afrofuturist noir.",

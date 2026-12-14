@@ -41,6 +41,16 @@ export default function PrivacyPage() {
             address, handle, and profile photo when you create an account.
           </p>
           <p>
+            <strong className="text-text">Date of birth</strong> — asked once, to keep adult content
+            away from younger readers. It&rsquo;s stored privately (only our admins can see it) and
+            can only be changed by contacting support.
+          </p>
+          <p>
+            <strong className="text-text">ID photo (optional)</strong> — only if you ask to see
+            explicit (18+) works. It&rsquo;s stored privately with no public link, an admin checks it
+            matches your account and date of birth, and it&rsquo;s deleted as soon as they decide.
+          </p>
+          <p>
             <strong className="text-text">Reading history</strong> — the titles and chapters you
             read, your progress, ratings, and library.
           </p>
@@ -116,8 +126,9 @@ export default function PrivacyPage() {
         <Section title="Children's Privacy">
           <p>
             ÍléOtaku is not intended for anyone under 13, and we don&rsquo;t knowingly collect
-            information from children under 13. Some content on the platform is intended for
-            mature audiences and requires you to be 18 or older to view it.
+            information from children under 13. If a date of birth shows someone is under 13, the
+            account is blocked until our team reviews it. Explicit content is only shown to adults
+            whose ID an admin has checked and who have switched it on themselves.
           </p>
         </Section>
 

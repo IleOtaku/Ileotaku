@@ -1,4 +1,5 @@
 import { shouldCheckViewerToken } from "@/lib/chapterIndexAccess";
+import { canSeeExplicit } from "@/lib/agePolicy";
 import { createHash } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
@@ -57,8 +58,9 @@ export async function GET(request: Request) {
     // explicit adult gate before returning either metadata or full text.
     if (work.ageRating === "R") {
       const viewer = uid ? await db.collection("users").doc(uid).get() : null;
-      if (!viewer?.exists || viewer.data()?.isAdult !== true)
-        throw new HttpError(403, "This work is restricted to age-verified adults.");
+      // Admin-checked ID plus the reader's own opt-in (lib/agePolicy.ts), same as firestore.rules.
+      if (!viewer?.exists || !canSeeExplicit(viewer.data()))
+        throw new HttpError(403, "This work is for ID-verified adults who have turned on explicit content.");
     }
 
     if (chapterId === null) {

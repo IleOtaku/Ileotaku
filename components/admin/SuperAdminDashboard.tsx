@@ -1,6 +1,7 @@
 "use client";
 
 import AdminAntiCheatTab from "./AdminAntiCheatTab";
+import AdminAgeTab from "./AdminAgeTab";
 import { collection, limit, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useEffect, useState } from "react";
@@ -50,7 +51,8 @@ type SuperAdminTab =
   | "feedback"
   | "appeals"
   | "verification"
-  | "anticheat";
+  | "anticheat"
+  | "age";
 
 export interface SuperAdminDashboardProps {
   adminName: string;
@@ -72,6 +74,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
   const [pendingApplications, setPendingApplications] = useState(0);
   const [pendingGroupReports, setPendingGroupReports] = useState(0);
   const [openCheatCases, setOpenCheatCases] = useState(0);
+  const [pendingAgeChecks, setPendingAgeChecks] = useState(0);
 
   useEffect(() => {
     getAllUsers()
@@ -98,10 +101,12 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
   // Open anti-cheat cases (the tab's badge), and /admin?tab=anticheat from the admin alert.
   useEffect(() => onSnapshot(query(collection(db, "cheatCases"), where("status", "==", "open"), limit(200)),
     (s) => setOpenCheatCases(s.size), () => setOpenCheatCases(0)), []);
+  useEffect(() => onSnapshot(query(collection(db, "ageRecords"), where("verification.status", "==", "pending"), limit(200)),
+    (s) => setPendingAgeChecks(s.size), () => setPendingAgeChecks(0)), []);
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("tab");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the URL after mount
-    if (wanted === "anticheat") setTab("anticheat");
+    if (wanted === "anticheat" || wanted === "age") setTab(wanted);
   }, []);
 
   useEffect(
@@ -126,6 +131,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
     { label: "Feed", value: "feed" },
     { label: "Reports", value: "reports" },
     { label: openCheatCases > 0 ? `Anti-cheat (${openCheatCases})` : "Anti-cheat", value: "anticheat" },
+    { label: pendingAgeChecks > 0 ? `Age checks (${pendingAgeChecks})` : "Age checks", value: "age" },
     { label: pendingGroupReports > 0 ? `Group Reports (${pendingGroupReports})` : "Group Reports", value: "groupReports" },
     { label: "Announcements", value: "announcements" },
     { label: "Challenges", value: "challenges" },
@@ -224,6 +230,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
 
           {isSuperAdmin && tab === "appeals" && <AdminAppealsTab />}
           {tab === "anticheat" && <AdminAntiCheatTab />}
+          {tab === "age" && <AdminAgeTab users={users} />}
 
           {isSuperAdmin && tab === "verification" && <AdminVerificationTab />}
         </div>

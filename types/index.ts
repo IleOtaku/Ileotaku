@@ -66,13 +66,22 @@ export interface UserProfile {
    * (untranslated) language. Persisted to Firestore for a signed-in reader; a logged-out visitor's
    * choice lives in localStorage only (see lib/i18n.ts). */
   language?: "en" | "fr" | "yo" | "sw" | "ha";
-  /** Missing Features sprint, Part 18 — the age gate. `birthYear` alone (not a full birthdate) is
-   * what's actually collected at signup, kept for "Update age" in Settings; `isAdult` is the
-   * derived boolean every R-rated-content filter actually reads. Both absent on any account that
-   * signed up before the age gate existed — treated as non-adult (the safer default) until they
-   * update it once from Settings. */
+  /** LEGACY, untrusted: written by older signups (and the 0.12 Android app) straight from the
+   * browser, so nothing reads them any more. Age protection uses the server-only fields below. */
   birthYear?: number;
   isAdult?: boolean;
+  /** Age protection (lib/agePolicy.ts). All written by the server only; firestore.rules lock
+   * them. The date of birth itself lives in ageRecords/{uid}, which no browser can read. */
+  ageConfirmedAt?: string;
+  /** Midnight UTC on the 18th birthday. */
+  adultFrom?: string;
+  /** Recorded date of birth is under 13: the account can't be used until an admin deals with it. */
+  ageBlocked?: boolean;
+  /** An admin checked an ID photo and confirmed 18+. */
+  adultVerifiedAt?: string;
+  adultVerification?: { status: "pending" | "rejected"; submittedAt: string; reason?: string };
+  /** The person's own opt-in to explicit (R) works; only counts once adultVerifiedAt is set. */
+  showExplicit?: boolean;
   /** Missing Features sprint, Part 19 — an external storefront link (Printful, Shopify, Selar,
    * ...), shown as a "🛍 Shop Merch" button on the creator's public profile. */
   merchUrl?: string;
@@ -900,6 +909,8 @@ export enum NotificationType {
   APPEAL_APPROVED = "APPEAL_APPROVED",
   APPEAL_DENIED = "APPEAL_DENIED",
   RESTRICTION_LIFTED = "RESTRICTION_LIFTED",
+  /** Age protection (lib/agePolicy.ts): the result of an admin's adult ID check. */
+  AGE_VERIFICATION = "AGE_VERIFICATION",
   PROFILE_VISIT = "PROFILE_VISIT",
   /** Beta feedback: a birthday feature — see lib/birthday.ts. Sent both to the birthday person
    * themselves and to their followers, on the day their `birthday` (MM-DD) matches. */
