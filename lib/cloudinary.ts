@@ -11,6 +11,10 @@
  */
 
 const CLOUD_NAME = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+/** Only used if the server reports signing isn't configured (HTTP 503), so a deploy without the
+ * API key/secret doesn't break every upload. Once the preset is switched to Signed in Cloudinary,
+ * this path stops working and signing is the only way in. */
+const LEGACY_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
 
 function assertConfigured(): void {
   if (!CLOUD_NAME) {
@@ -37,6 +41,8 @@ type ResourceType = "image" | "video" | "raw";
 interface UploadGrant {
   cloud: string; apiKey: string; timestamp: string; signature: string; folder: string;
   uploadPreset?: string; allowedFormats?: string;
+  /** Set only on the not-configured fallback: send the preset unsigned. */
+  unsigned?: true;
 }
 
 /** Cloudinary accepts a signature for an hour; reuse one for at most 10 minutes. */
@@ -47,11 +53,27 @@ function uploadGrant(folder: string, resourceType: ResourceType): Promise<Upload
   const key = resourceType + "|" + folder;
   const cached = grants.get(key);
   if (cached && Date.now() - cached.at < GRANT_TTL_MS) return cached.grant;
-  const grant = import("./apiClient").then(({ authenticatedJson }) =>
-    authenticatedJson<UploadGrant>("/api/cloudinary/sign", { folder, resourceType }));
+  const grant = requestGrant(folder, resourceType);
   grants.set(key, { at: Date.now(), grant });
   grant.catch(() => grants.delete(key));
   return grant;
+}
+
+async function requestGrant(folder: string, resourceType: ResourceType): Promise<UploadGrant> {
+  const { auth } = await import("./firebase");
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please sign in to upload.");
+  const response = await fetch("/api/cloudinary/sign", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await user.getIdToken()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ folder, resourceType }),
+    cache: "no-store",
+  });
+  const data = (await response.json().catch(() => ({}))) as Partial<UploadGrant> & { message?: string };
+  if (response.status === 503 && LEGACY_PRESET && CLOUD_NAME)
+    return { cloud: CLOUD_NAME, apiKey: "", timestamp: "", signature: "", folder, uploadPreset: LEGACY_PRESET, unsigned: true };
+  if (!response.ok) throw new Error(data.message ?? "Upload permission was denied. Please try again.");
+  return data as UploadGrant;
 }
 
 /**
@@ -74,9 +96,11 @@ async function uploadToCloudinary(
     const form = new FormData();
     if (filename) form.append("file", file, filename);
     else form.append("file", file);
-    form.append("api_key", grant.apiKey);
-    form.append("timestamp", grant.timestamp);
-    form.append("signature", grant.signature);
+    if (!grant.unsigned) {
+      form.append("api_key", grant.apiKey);
+      form.append("timestamp", grant.timestamp);
+      form.append("signature", grant.signature);
+    }
     form.append("folder", grant.folder);
     if (grant.uploadPreset) form.append("upload_preset", grant.uploadPreset);
     if (grant.allowedFormats) form.append("allowed_formats", grant.allowedFormats);

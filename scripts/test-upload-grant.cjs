@@ -111,6 +111,10 @@ const grant = loadTs("lib/server/uploadGrant.ts", { ...mocks, "./protectedVideo"
   assert.match(client, /\/api\/cloudinary\/sign/);
   assert.match(client, /form\.append\("signature", grant\.signature\)/);
   assert.doesNotMatch(client, /form\.append\("upload_preset", UPLOAD_PRESET/);
+  // The only unsigned path is the not-configured (503) fallback, and it can't skip sign-in.
+  assert.match(client, /response\.status === 503 && LEGACY_PRESET/);
+  assert.equal((client.match(/unsigned: true/g) || []).length, 1);
+  assert.ok(client.indexOf("if (!user) throw") < client.indexOf("response.status === 503"), "sign-in comes first");
   assert.equal((client.match(/api\.cloudinary\.com\/v1_1/g) || []).length, 1, "one upload path, the signed one");
   assert.match(fs.readFileSync("lib/antiCheat.ts", "utf8"), /upload: \[60, 60\]/);
   console.log("Signed upload grant tests passed.");
