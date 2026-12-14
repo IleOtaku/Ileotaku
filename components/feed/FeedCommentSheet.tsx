@@ -53,6 +53,8 @@ export interface FeedCommentSheetProps {
   postAuthorPhotoURL?: string;
   open: boolean;
   onClose: () => void;
+  /** Called after the viewer posts a comment (the For You interest model counts it). */
+  onCommented?: () => void;
 }
 
 interface RowProps {
@@ -196,7 +198,7 @@ function CommentMedia({ media, isOwn }: { media: FeedCommentMedia; isOwn: boolea
  * right-side panel on desktop (md+). Real-time via onSnapshot — a comment posted by anyone shows
  * up immediately for everyone with the sheet open.
  */
-export default function FeedCommentSheet({ postId, postAuthorUid, postAuthorName, postAuthorPhotoURL, open, onClose }: FeedCommentSheetProps) {
+export default function FeedCommentSheet({ postId, postAuthorUid, postAuthorName, postAuthorPhotoURL, open, onClose, onCommented }: FeedCommentSheetProps) {
   const { user, profile } = useAuth();
   const [giftOpen, setGiftOpen] = useState(false);
   const authorCanEarn = useCreatorCanEarn(postAuthorUid);
@@ -277,6 +279,7 @@ export default function FeedCommentSheet({ postId, postAuthorUid, postAuthorName
         parentId: replyTo?.id ?? null,
       });
       setReplyTo(null);
+      onCommented?.();
       return true;
     } catch {
       toast.error("Couldn't post your comment.");

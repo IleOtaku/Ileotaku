@@ -92,6 +92,7 @@ jobs:
           node scripts/test-auth-redirect.cjs
           node scripts/test-inbox-timestamp.cjs
           node scripts/test-feed-ranker.cjs
+          node scripts/test-feed-preferences.cjs
           node scripts/test-format-count.cjs
           node scripts/test-post-stickers.cjs
           node scripts/test-gif-route.cjs

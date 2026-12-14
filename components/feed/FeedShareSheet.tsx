@@ -11,6 +11,7 @@ import { getConversations, sendDM, startConversation } from "@/lib/dms";
 import { searchUsers } from "@/lib/firestore";
 import { createStory } from "@/lib/stories";
 import { hasReposted, setRepost, trackShare } from "@/lib/creatorFeed";
+import { recordFeedSignal } from "@/lib/feedPreferences";
 import { getWatermarkedVideoUrl } from "@/lib/videoDownload";
 import type { Conversation, CreatorPost, UserProfile } from "@/types";
 
@@ -108,7 +109,7 @@ export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetPr
     try {
       const convoId = await startConversation(user.uid, targetUid);
       await sendDM(convoId, user.uid, `Check out this post: ${shareUrl}`);
-      await trackShare(post.id);
+      await trackShare(post.id); recordFeedSignal(user?.uid, post, "share");
       toast.success("Sent!");
       onClose();
     } catch {
@@ -123,7 +124,7 @@ export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetPr
     setSendingToGroup(groupId);
     try {
       await sendDM(groupId, user.uid, `Check out this post: ${shareUrl}`);
-      await trackShare(post.id);
+      await trackShare(post.id); recordFeedSignal(user?.uid, post, "share");
       toast.success("Sent!");
       onClose();
     } catch {
@@ -142,7 +143,7 @@ export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetPr
         textContent: `${post.displayName}: ${post.content.slice(0, 120)}\n\n${shareUrl}`,
         backgroundColor: "#1a1510",
       });
-      await trackShare(post.id);
+      await trackShare(post.id); recordFeedSignal(user?.uid, post, "share");
       toast.success("Shared to your story!");
       onClose();
     } catch {
@@ -156,7 +157,7 @@ export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetPr
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
-      await trackShare(post.id);
+      await trackShare(post.id); recordFeedSignal(user?.uid, post, "share");
       toast.success("Link copied!");
     } catch {
       toast.error("Couldn't copy the link.");
@@ -180,7 +181,7 @@ export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetPr
       await navigator.clipboard.writeText(text).catch(() => {});
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] });
-        await trackShare(post.id);
+        await trackShare(post.id); recordFeedSignal(user?.uid, post, "share");
         toast.success("Select WhatsApp → My Status. The post link was copied for your editable caption.");
       } else {
         const objectUrl = URL.createObjectURL(file);
@@ -199,7 +200,7 @@ export default function FeedShareSheet({ post, open, onClose }: FeedShareSheetPr
     if (!navigator.share) return;
     try {
       await navigator.share({ title: `${post.displayName} on ÍléOtaku`, text: post.content, url: shareUrl });
-      await trackShare(post.id);
+      await trackShare(post.id); recordFeedSignal(user?.uid, post, "share");
     } catch {
       // User cancelled the share sheet — not an error.
     }

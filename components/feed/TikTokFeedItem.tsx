@@ -80,7 +80,7 @@ import {
 import { getUserProfile } from "@/lib/firestore";
 import { useCreatorCanEarn } from "@/hooks/useCreatorCanEarn";
 import { usePostDownload } from "@/hooks/usePostDownload";
-import { recordFeedSignal } from "@/lib/feedPreferences";
+import { recordDwell, recordFeedSignal } from "@/lib/feedPreferences";
 import { FlairName } from "@/components/oba/FlairName";
 import { formatPostTimestamp, getUserProfileUrl, stringToColor } from "@/lib/utils";
 import type { CreatorPost } from "@/types";
@@ -208,6 +208,11 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   const watchTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const burstKeyRef = useRef(0);
   const lastVideoTimeRef = useRef(0);
+  // For You interest model (lib/feedPreferences.ts): when this slide came on screen, how far the
+  // video got, and whether a rewatch was already counted.
+  const shownAtRef = useRef(0);
+  const furthestRef = useRef(0);
+  const replaySignalledRef = useRef(false);
   const soundErrorShownRef = useRef(false);
 
   const liked = !!user && likes.includes(user.uid);
@@ -232,13 +237,19 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
       ([entry]) => {
         setInView(entry.isIntersecting);
         if (entry.isIntersecting) {
+          if (!shownAtRef.current) shownAtRef.current = Date.now();
           if (isVideo) playVideo(post.id);
           if (!isOwnPost && !viewCountedRef.current) {
             viewCountedRef.current = true;
             incrementViewCount(post.id, user?.uid);
           }
-        } else if (isVideo) {
-          pauseVideo(post.id);
+        } else {
+          if (isVideo) pauseVideo(post.id);
+          // How long they stayed, and how much they watched, is the strongest interest signal.
+          if (shownAtRef.current && !isOwnPost) {
+            recordDwell(user?.uid, post, Date.now() - shownAtRef.current, { video: isVideo, fraction: furthestRef.current });
+          }
+          shownAtRef.current = 0;
         }
       },
       { threshold: 0.75 }
@@ -335,8 +346,9 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   function handleTimeUpdate() {
     const v = videoRef.current;
     if (!v || !v.duration) return;
-    if (lastVideoTimeRef.current > v.duration * 0.65 && v.currentTime < 0.25 && completedRef.current) trackVideoReplay(post.id);
+    if (lastVideoTimeRef.current > v.duration * 0.65 && v.currentTime < 0.25 && completedRef.current) { trackVideoReplay(post.id); signalReplay(); }
     lastVideoTimeRef.current = v.currentTime;
+    furthestRef.current = Math.max(furthestRef.current, Math.min(1, v.currentTime / v.duration));
     if (!completedRef.current && v.currentTime / v.duration >= 0.8) {
       completedRef.current = true;
       trackVideoCompleted(post.id);
@@ -358,7 +370,13 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
       containerRef.current?.closest("[data-feed-scroll]")?.scrollBy({ top: containerRef.current.clientHeight, behavior: "smooth" });
     }
     // A loop is a "replay" once the viewer has already watched it through once this session.
-    if (completedRef.current) trackVideoReplay(post.id);
+    if (completedRef.current) { trackVideoReplay(post.id); signalReplay(); }
+  }
+
+  function signalReplay() {
+    if (replaySignalledRef.current || isOwnPost) return;
+    replaySignalledRef.current = true;
+    recordFeedSignal(user?.uid, post, "replay");
   }
 
   async function handleLike() {
@@ -477,6 +495,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
     if (dx < -70 && Math.abs(dy) < 45 && photoCount <= 1) {
       suppressClickRef.current = true;
       trackProfileVisit(post.id);
+      recordFeedSignal(user?.uid, post, "profileVisit");
       router.push(profileHref);
     }
   }
@@ -495,6 +514,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
     setFollowPending(true);
     try {
       await followUser(user.uid, post.uid);
+      recordFeedSignal(user.uid, post, "follow");
       const fresh = await getUserProfile(user.uid);
       useAuth.getState().setProfile(fresh);
     } catch {
@@ -1037,7 +1057,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
       )}
       {/* Presses inside these sheets must not reach the slide (pause, press-and-hold, swipe). */}
       <div className="contents" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
-      <FeedCommentSheet postId={post.id} postAuthorUid={post.uid} postAuthorName={post.displayName} postAuthorPhotoURL={post.photoURL} open={commentsOpen} onClose={() => setCommentsOpen(false)} />
+      <FeedCommentSheet postId={post.id} postAuthorUid={post.uid} postAuthorName={post.displayName} postAuthorPhotoURL={post.photoURL} open={commentsOpen} onClose={() => setCommentsOpen(false)} onCommented={() => recordFeedSignal(user?.uid, post, "comment")} />
       <FeedShareSheet post={post} open={shareOpen} onClose={() => setShareOpen(false)} />
       <GiftSheet
         open={giftOpen}

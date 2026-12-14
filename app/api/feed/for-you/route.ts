@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { loadAiPool, loadPool, loadViewer } from "@/lib/server/feedPool";
 import { rankForYou } from "@/lib/server/feedRanker";
+import { FEATURE_CAP, isFeatureKey } from "@/lib/feedFeatures";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +13,11 @@ function ids(value: unknown, max: number): string[] {
   return value.filter((v): v is string => typeof v === "string" && ID.test(v)).slice(-max);
 }
 
-function scores(value: unknown, max: number, keyOk: (k: string) => boolean, normalise: (k: string) => string): Record<string, number> {
+function scores(value: unknown, max: number, keyOk: (k: string) => boolean, normalise: (k: string) => string, cap = 30): Record<string, number> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(value as Record<string, unknown>).slice(0, max)) {
-    if (keyOk(k) && typeof v === "number" && Number.isFinite(v)) out[normalise(k)] = Math.max(-30, Math.min(30, v));
+    if (keyOk(k) && typeof v === "number" && Number.isFinite(v)) out[normalise(k)] = Math.max(-cap, Math.min(cap, v));
   }
   return out;
 }
@@ -24,7 +25,8 @@ function scores(value: unknown, max: number, keyOk: (k: string) => boolean, norm
 /**
  * POST → the next page of this viewer's For You feed, ranked on the server (lib/server/feedRanker.ts).
  * Works signed out. Body (all optional): exclude (ids already on screen), seen, hiddenPosts,
- * hiddenCreators, interests { tags, creators } from the device, pageSize (1–20), and
+ * hiddenCreators, interests { tags, creators, features, recent } from the device (lib/feedPreferences.ts),
+ * pageSize (1–20), and
  * feed: "ai" for the AI Shorts tab (the same ranking over AI videos only, lib/aiShorts.ts).
  */
 export async function POST(request: Request) {
@@ -42,6 +44,8 @@ export async function POST(request: Request) {
         hiddenCreators: ids(body.hiddenCreators, 300),
         interestTags: scores(interests.tags, 120, (k) => k.length > 0 && k.length <= 64, (k) => k.toLowerCase()),
         interestCreators: scores(interests.creators, 80, (k) => ID.test(k), (k) => k),
+        features: scores(interests.features, 400, isFeatureKey, (k) => k, FEATURE_CAP),
+        recent: ids(interests.recent, 50),
       }),
     ]).catch((error) => {
       if (error instanceof HttpError) throw error;
