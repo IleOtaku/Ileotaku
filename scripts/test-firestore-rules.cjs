@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require("@firebase/rules-unit-testing");
-const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, orderBy, where, writeBatch, increment, arrayUnion, arrayRemove, serverTimestamp, Timestamp } = require("firebase/firestore");
+const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, orderBy, where, writeBatch, increment, arrayUnion, arrayRemove, serverTimestamp, Timestamp, deleteField } = require("firebase/firestore");
 
 (async () => {
   const env = await initializeTestEnvironment({
@@ -143,6 +143,44 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertSucceeds(getDoc(doc(anon,"series","work","chapters","first")));
     await assertFails(getDoc(doc(anon,"series","mature","chapters","first")));
     await assertFails(getDoc(doc(reader,"series","mature","chapters","first")));
+
+    // Age protection: the old self-declared flag unlocks nothing; the server-only age fields can't
+    // be written by anyone from a browser (admins included); explicit chapters need an
+    // admin-checked ID plus the reader's own opt-in.
+    await assertSucceeds(updateDoc(doc(reader,"users","reader"), {isAdult:true, birthYear:1990}));
+    await assertFails(getDoc(doc(reader,"series","mature","chapters","first")));
+    for (const forged of [
+      {adultVerifiedAt:"2026-01-01T00:00:00Z"}, {ageConfirmedAt:"2026-01-01T00:00:00Z"},
+      {adultFrom:"2000-01-01T00:00:00Z"}, {ageBlocked:false, adultVerification:{status:"pending",submittedAt:"x"}},
+    ]) {
+      await assertFails(updateDoc(doc(reader,"users","reader"), forged));
+      await assertFails(updateDoc(doc(admin,"users","reader"), forged));
+    }
+    await assertFails(setDoc(doc(env.authenticatedContext("fresh-age").firestore(),"users","fresh-age"), {
+      uid:"fresh-age", role:"reader", tier:"free", coins:0, adultVerifiedAt:"2026-01-01T00:00:00Z",
+    }));
+    await assertSucceeds(updateDoc(doc(reader,"users","reader"), {showExplicit:true}));
+    await assertFails(getDoc(doc(reader,"series","mature","chapters","first")), "opt-in alone isn't enough");
+    await env.withSecurityRulesDisabled(async ctx => {
+      await updateDoc(doc(ctx.firestore(),"users","reader"), {adultVerifiedAt:"2026-12-01T00:00:00Z", ageConfirmedAt:"2026-11-01T00:00:00Z"});
+      await setDoc(doc(ctx.firestore(),"ageRecords","reader"), {birthDate:"1990-05-05"});
+      await setDoc(doc(ctx.firestore(),"ageAudit","a1"), {uid:"reader",action:"approve"});
+    });
+    await assertSucceeds(getDoc(doc(reader,"series","mature","chapters","first")));
+    await assertSucceeds(updateDoc(doc(reader,"users","reader"), {showExplicit:false}));
+    await assertFails(getDoc(doc(reader,"series","mature","chapters","first")), "switched off again");
+    await assertSucceeds(updateDoc(doc(reader,"users","reader"), {bio:"age fields untouched"}));
+    await assertFails(updateDoc(doc(reader,"users","reader"), {adultVerifiedAt:null}), "can't clear it either");
+    await assertFails(getDoc(doc(reader,"ageRecords","reader")), "your own date of birth record is server-only");
+    await assertFails(setDoc(doc(reader,"ageRecords","reader"), {birthDate:"1980-01-01"}));
+    await assertSucceeds(getDoc(doc(admin,"ageRecords","reader")));
+    await assertFails(setDoc(doc(admin,"ageRecords","reader"), {birthDate:"1980-01-01"}));
+    await assertFails(getDoc(doc(reader,"ageAudit","a1")));
+    await assertSucceeds(getDoc(doc(admin,"ageAudit","a1")));
+    await assertFails(getDoc(doc(reader,"ageUploadQuotas","reader_2026-12-13")));
+    await env.withSecurityRulesDisabled(async ctx => {
+      await updateDoc(doc(ctx.firestore(),"users","reader"), {adultVerifiedAt:deleteField(), ageConfirmedAt:deleteField(), showExplicit:deleteField(), isAdult:deleteField(), birthYear:deleteField(), bio:deleteField()});
+    });
     await assertFails(getDoc(doc(anon,"series","work","chapters","paid")));
     await assertFails(getDoc(doc(reader,"series","work","chapters","paid")));
     await assertSucceeds(getDoc(doc(creator,"series","work","chapters","paid")));

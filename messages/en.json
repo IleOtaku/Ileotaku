@@ -32,7 +32,7 @@
     "forgotPassword": "Forgot Password",
     "firstName": "First name",
     "lastName": "Last name",
-    "yearOfBirth": "Year of birth"
+    "dateOfBirth": "Date of birth"
   },
   "common": {
     "loading": "Loading",

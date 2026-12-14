@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import BirthDateFields from "./BirthDateFields";
+import { ageOn, birthDateProblem, MIN_AGE, parseBirthDate } from "@/lib/agePolicy";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -14,8 +16,6 @@ import { redeemPendingReferral, ensureReferralCode } from "@/lib/referrals";
 import SocialButtons from "./SocialButtons";
 import { nextPathFromLocation } from "@/lib/authRedirect";
 
-const CURRENT_YEAR = new Date().getFullYear();
-const BIRTH_YEARS = Array.from({ length: 100 }, (_, i) => CURRENT_YEAR - 13 - i);
 
 function scorePassword(password: string): number {
   let score = 0;
@@ -45,7 +45,7 @@ export default function SignupForm() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [birthYear, setBirthYear] = useState("");
+  const [birthDate, setBirthDate] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -55,8 +55,18 @@ export default function SignupForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!firstName.trim() || !username.trim() || !email.trim() || !password || !birthYear) {
+    if (!firstName.trim() || !username.trim() || !email.trim() || !password || !birthDate) {
       toast.error("Please fill in every field.");
+      return;
+    }
+    const birth = parseBirthDate(birthDate);
+    const birthProblem = birthDateProblem(birth);
+    if (!birth || birthProblem) {
+      toast.error(birthProblem === "future" ? "Your date of birth is in the future." : "Check your date of birth.");
+      return;
+    }
+    if (ageOn(birth) < MIN_AGE) {
+      toast.error(`You need to be at least ${MIN_AGE} to join ÍléOtaku.`);
       return;
     }
     if (!isValidHandleFormat(username)) {
@@ -69,7 +79,7 @@ export default function SignupForm() {
     }
     setSubmitting(true);
     try {
-      const cred = await signUpEmail(`${firstName.trim()} ${lastName.trim()}`.trim(), email.trim(), password, Number(birthYear), username.trim());
+      const cred = await signUpEmail(`${firstName.trim()} ${lastName.trim()}`.trim(), email.trim(), password, birthDate, username.trim());
       const savedProfile = await getUserProfile(cred.user.uid).catch(() => null);
       if (!savedProfile?.handle) toast.error("Account created, but your username could not be reserved. Choose another when prompted.");
 
@@ -191,18 +201,9 @@ export default function SignupForm() {
         </div>
 
         <div>
-          <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">{t("yearOfBirth")}</label>
-          <select className="input-base" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} required>
-            <option value="" disabled>
-              Select year
-            </option>
-            {BIRTH_YEARS.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-          <p className="mt-1 font-noto text-[11px] text-muted">Used only to hide mature content from readers under 18.</p>
+          <label className="mb-1.5 block font-syne text-xs font-semibold text-muted">{t("dateOfBirth")}</label>
+          <BirthDateFields onChange={setBirthDate} disabled={submitting} />
+          <p className="mt-1 font-noto text-[11px] text-muted">Private. Used to keep adult content away from under-18s, and it can&apos;t be changed later without contacting support.</p>
         </div>
 
         <div>

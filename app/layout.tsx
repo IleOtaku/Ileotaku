@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Toaster } from "react-hot-toast";
 import AuthProvider from "@/components/layout/AuthProvider";
 import GlobalSpotifyPlayer from "@/components/spotify/GlobalSpotifyPlayer";
+import AgeGate from "@/components/layout/AgeGate";
 import BannedGate from "@/components/layout/BannedGate";
 import ErrorBoundary from "@/components/layout/ErrorBoundary";
 import I18nProvider from "@/components/layout/I18nProvider";
@@ -113,7 +114,9 @@ export default function RootLayout({
               <MaintenanceGate>
                 <BannedGate>
                   <SuspensionBanner />
-                  <SiteChrome>{children}</SiteChrome>
+                  <AgeGate>
+                    <SiteChrome>{children}</SiteChrome>
+                  </AgeGate>
                 </BannedGate>
               </MaintenanceGate>
               <NotificationPrompt />
