@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { loadPool, loadViewer } from "@/lib/server/feedPool";
+import { loadAiPool, loadPool, loadViewer } from "@/lib/server/feedPool";
 import { rankForYou } from "@/lib/server/feedRanker";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,8 @@ function scores(value: unknown, max: number, keyOk: (k: string) => boolean, norm
 /**
  * POST → the next page of this viewer's For You feed, ranked on the server (lib/server/feedRanker.ts).
  * Works signed out. Body (all optional): exclude (ids already on screen), seen, hiddenPosts,
- * hiddenCreators, interests { tags, creators } from the device, pageSize (1–20).
+ * hiddenCreators, interests { tags, creators } from the device, pageSize (1–20), and
+ * feed: "ai" for the AI Shorts tab (the same ranking over AI videos only, lib/aiShorts.ts).
  */
 export async function POST(request: Request) {
   return handle(async () => {
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     const interests = (body.interests && typeof body.interests === "object" ? body.interests : {}) as Record<string, unknown>;
     const db = adminDb();
     const [pool, viewer] = await Promise.all([
-      loadPool(db),
+      body.feed === "ai" ? loadAiPool(db) : loadPool(db),
       loadViewer(db, uid, {
         seen: ids(body.seen, 500),
         hiddenPosts: ids(body.hiddenPosts, 500),

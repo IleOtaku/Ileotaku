@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import BoostModal from "./BoostModal";
 import EditingAppBadge from "./EditingAppBadge";
+import AiLabel from "./AiLabel";
 import PollCard from "./PollCard";
 import { Avatar } from "@/components/ui/Avatar";
 import { PlatinumBadge } from "@/components/ui/Badges";
@@ -365,6 +366,7 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
               <span className="rounded-full bg-bg3 px-2 py-0.5 text-[11px] font-semibold text-clay2">
                 {TYPE_LABEL[post.type]}
               </span>
+              <AiLabel aiGenerated={post.aiGenerated} />
               <span>· {formatPostTimestamp(post.createdAt)}</span>
               {post.viewCount > 0 && (
                 <span className="flex items-center gap-0.5">

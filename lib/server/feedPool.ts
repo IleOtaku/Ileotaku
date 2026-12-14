@@ -2,6 +2,7 @@
 import type { Firestore } from "firebase-admin/firestore";
 import type { CreatorPost } from "@/types";
 import type { ViewerContext } from "./feedRanker";
+import { isAiShort } from "@/lib/aiShorts";
 
 const FEED = "creatorFeed";
 const POOL_SIZE = 400;
@@ -23,17 +24,9 @@ function toPost(id: string, d: Record<string, unknown>): CreatorPost {
   };
 }
 
-/** The newest posts plus anything with an active boost, shared by every viewer for a few seconds. */
-export async function loadPool(db: Firestore, now = Date.now()): Promise<CreatorPost[]> {
-  if (cached && now - cached.at < POOL_TTL_MS) return cached.posts;
-  const [recent, boosted] = await Promise.all([
-    db.collection(FEED).orderBy("createdAt", "desc").limit(POOL_SIZE).get(),
-    db.collection(FEED).where("boostExpiresAt", ">", new Date(now).toISOString()).limit(100).get(),
-  ]);
-  const byId = new Map<string, CreatorPost>();
-  for (const d of [...recent.docs, ...boosted.docs]) byId.set(d.id, toPost(d.id, d.data()));
-  // Reach badges come from the author's account as it is now (verification can be granted or revoked
-  // after posting), and banned or suspended authors drop out straight away.
+/** Reach badges come from the author's account as it is now (verification can be granted or
+ * revoked after posting), and banned or suspended authors drop out straight away. */
+async function withAuthors(db: Firestore, byId: Map<string, CreatorPost>, now: number): Promise<CreatorPost[]> {
   const uids = [...new Set([...byId.values()].map((p) => p.uid).filter((u) => typeof u === "string" && u.length > 0))];
   const authors = new Map<string, Record<string, unknown>>();
   for (let i = 0; i < uids.length; i += 100) {
@@ -55,13 +48,48 @@ export async function loadPool(db: Firestore, now = Date.now()): Promise<Creator
       isPublisher: a.isPublisher === true,
     });
   }
-  cached = { at: now, posts };
+  return posts;
+}
+
+/** The newest posts plus anything with an active boost, shared by every viewer for a few seconds. */
+export async function loadPool(db: Firestore, now = Date.now()): Promise<CreatorPost[]> {
+  if (cached && now - cached.at < POOL_TTL_MS) return cached.posts;
+  const [recent, boosted] = await Promise.all([
+    db.collection(FEED).orderBy("createdAt", "desc").limit(POOL_SIZE).get(),
+    db.collection(FEED).where("boostExpiresAt", ">", new Date(now).toISOString()).limit(100).get(),
+  ]);
+  const byId = new Map<string, CreatorPost>();
+  for (const d of [...recent.docs, ...boosted.docs]) byId.set(d.id, toPost(d.id, d.data()));
+  cached = { at: now, posts: await withAuthors(db, byId, now) };
   return cached.posts;
+}
+
+let aiCached: { at: number; posts: CreatorPost[] } | null = null;
+
+/**
+ * The AI Shorts tab's candidates (lib/aiShorts.ts): the newest AI videos. Uses the
+ * (aiGenerated, createdAt) index; until that index exists, falls back to the AI videos in the
+ * main pool so the tab still works.
+ */
+export async function loadAiPool(db: Firestore, now = Date.now()): Promise<CreatorPost[]> {
+  if (aiCached && now - aiCached.at < POOL_TTL_MS) return aiCached.posts;
+  const byId = new Map<string, CreatorPost>();
+  try {
+    const snap = await db.collection(FEED).where("aiGenerated", "==", true).orderBy("createdAt", "desc").limit(POOL_SIZE).get();
+    for (const d of snap.docs) byId.set(d.id, toPost(d.id, d.data()));
+  } catch {
+    // Missing index (FAILED_PRECONDITION) or a transient error: use what the main pool has.
+  }
+  for (const post of await loadPool(db, now)) if (!byId.has(post.id) && post.aiGenerated === true) byId.set(post.id, post);
+  for (const [id, post] of Array.from(byId)) if (!isAiShort(post)) byId.delete(id);
+  aiCached = { at: now, posts: await withAuthors(db, byId, now) };
+  return aiCached.posts;
 }
 
 /** For tests. */
 export function clearPoolCache(): void {
   cached = null;
+  aiCached = null;
 }
 
 export interface ViewerInput {

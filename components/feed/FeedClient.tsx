@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowUp, Plus, Search, Sparkles, UsersRound } from "lucide-react";
+import { ArrowLeft, ArrowUp, Bot, Plus, Search, Sparkles, UsersRound } from "lucide-react";
+import { isAiShort } from "@/lib/aiShorts";
 import FeedSearch from "./FeedSearch";
 import { useUiText } from "@/lib/uiCopy";
 import TikTokFeedItem from "./TikTokFeedItem";
@@ -29,7 +30,7 @@ import type { CreatorPost } from "@/types";
 import type { DocumentData, QueryDocumentSnapshot } from "firebase/firestore";
 import { SLIDE_WINDOW, useActiveSlide } from "@/hooks/useActiveSlide";
 
-type FeedTab = "forYou" | "following";
+type FeedTab = "forYou" | "following" | "ai";
 type FeedFilter = "all" | "hasSound" | "hasVideo" | "africanBeats" | "noSound";
 type Cursor = QueryDocumentSnapshot<DocumentData> | null;
 
@@ -48,7 +49,7 @@ export default function FeedClient() {
   const ui = useUiText();
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<FeedTab>(() =>
-    searchParams.get("tab") === "following" ? "following" : "forYou"
+    searchParams.get("tab") === "following" ? "following" : searchParams.get("tab") === "ai" ? "ai" : "forYou"
   );
   const [posts, setPosts] = useState<CreatorPost[]>([]);
   const [cursor, setCursor] = useState<Cursor>(null);
@@ -63,6 +64,8 @@ export default function FeedClient() {
   const [followedTags, setFollowedTags] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [composerOpen, setComposerOpen] = useState(false);
+  // Opened from the AI Shorts tab: a video with "Made with AI" already on.
+  const [aiCompose, setAiCompose] = useState(false);
   const [initialMediaKind, setInitialMediaKind] = useState<"video" | undefined>();
   const [searchOpen, setSearchOpen] = useState(false);
   const [feedActive, setFeedActive] = useState(true);
@@ -198,7 +201,7 @@ export default function FeedClient() {
           const merged = [...own.posts, ...reposts.filter((r) => !seen.has(r.id))].sort((a, b) => (at(a) < at(b) ? 1 : -1));
           page = { ...own, posts: merged, exhausted: own.posts.length < PAGE_SIZE };
         } else {
-          page = await getForYouFeed(PAGE_SIZE, null, { viewerUid: user?.uid, blockedUids: [...blockedUids] });
+          page = await getForYouFeed(PAGE_SIZE, null, { viewerUid: user?.uid, blockedUids: [...blockedUids], ...(activeTab === "ai" ? { feed: "ai" as const } : {}) });
         }
         setPosts(page.posts);
         setCursor(page.lastDoc);
@@ -231,6 +234,7 @@ export default function FeedClient() {
             if (blockedUids.has(p.uid)) return false;
             // Only offer what For You would certainly show: the viewer's own posts and people they follow.
             if (tab === "following") return followingIds.includes(p.uid);
+            if (tab === "ai") return isAiShort(p) && (p.uid === user?.uid || followingIds.includes(p.uid));
             return p.forYouEligible !== false && (p.uid === user?.uid || followingIds.includes(p.uid));
           });
           if (fresh.length === 0) return prevPending;
@@ -269,7 +273,7 @@ export default function FeedClient() {
         // More pages exist while followed accounts' own posts fill a page; reposts ride along.
         page = { ...own, posts: [...own.posts, ...reposts].sort((a, b) => (at(a) < at(b) ? 1 : -1)), exhausted: own.posts.length < PAGE_SIZE };
       } else {
-        page = await getForYouFeed(PAGE_SIZE, null, { viewerUid: user?.uid, blockedUids: [...blockedUids], excludeIds: posts.map((p) => p.id) });
+        page = await getForYouFeed(PAGE_SIZE, null, { viewerUid: user?.uid, blockedUids: [...blockedUids], excludeIds: posts.map((p) => p.id), ...(tab === "ai" ? { feed: "ai" as const } : {}) });
       }
       setPosts((prev) => {
         const knownIds = new Set(prev.map((p) => p.id));
@@ -352,6 +356,13 @@ export default function FeedClient() {
           >
             {ui("Following")}
           </button>
+          <button
+            type="button"
+            onClick={() => setTab("ai")}
+            className={`flex items-center gap-2 rounded-xl border px-3.5 py-3 text-left font-syne text-sm font-semibold transition-all ${tab === "ai" ? "border-clay/30 bg-clay/15 text-ivory shadow-[inset_3px_0_0_#c4622d]" : "border-transparent text-white/55 hover:border-white/10 hover:bg-white/5 hover:text-white"}`}
+          >
+            <Bot className="h-4 w-4" /> AI Shorts
+          </button>
         </div>
 
         <div>
@@ -424,16 +435,23 @@ export default function FeedClient() {
           <button
             type="button"
             onClick={() => setTab("forYou")}
-            className={`rounded-full px-3 py-1 font-syne text-xs font-semibold ${tab === "forYou" ? "bg-white text-black" : "text-white/70"}`}
+            className={`whitespace-nowrap rounded-full px-3 py-1 font-syne text-xs font-semibold ${tab === "forYou" ? "bg-white text-black" : "text-white/70"}`}
           >
             {ui("For You")}
           </button>
           <button
             type="button"
             onClick={() => setTab("following")}
-            className={`rounded-full px-3 py-1 font-syne text-xs font-semibold ${tab === "following" ? "bg-white text-black" : "text-white/70"}`}
+            className={`whitespace-nowrap rounded-full px-3 py-1 font-syne text-xs font-semibold ${tab === "following" ? "bg-white text-black" : "text-white/70"}`}
           >
             {ui("Following")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("ai")}
+            className={`whitespace-nowrap rounded-full px-3 py-1 font-syne text-xs font-semibold ${tab === "ai" ? "bg-white text-black" : "text-white/70"}`}
+          >
+            AI Shorts
           </button>
         </div>
 
@@ -483,6 +501,17 @@ export default function FeedClient() {
             <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-white">
               {feedFilter !== "all" && posts.length > 0 ? (
                 <><Sparkles className="h-8 w-8 text-white/50" /><p className="font-cinzel text-lg">{ui("No matching posts")}</p><p className="font-noto text-sm text-white/60">Your current filter hides these posts.</p><button type="button" className="btn-primary" onClick={() => setFeedFilter("all")}>Clear filter</button></>
+              ) : tab === "ai" ? (
+                <>
+                  <Bot className="h-8 w-8 text-white/50" />
+                  <p className="font-cinzel text-lg">No AI shorts yet</p>
+                  <p className="font-noto text-sm text-white/60">Made something with AI? Post it here. It&apos;s free to watch, and fans can send you gifts.</p>
+                  {user && (
+                    <button type="button" onClick={() => { setInitialMediaKind("video"); setAiCompose(true); setComposerOpen(true); }} className="btn-primary">
+                      Post an AI short
+                    </button>
+                  )}
+                </>
               ) : tab === "following" ? (
                 <>
                   <UsersRound className="h-8 w-8 text-white/50" />
@@ -531,9 +560,10 @@ export default function FeedClient() {
 
       <PostComposer
         open={composerOpen}
-        onOpenChange={setComposerOpen}
+        onOpenChange={(next) => { setComposerOpen(next); if (!next) setAiCompose(false); }}
         initialFanArtSeries={fanArtSeries}
         initialMediaKind={initialMediaKind}
+        initialAiGenerated={aiCompose || tab === "ai"}
         initialSoundId={searchParams.get("create") === "1" ? searchParams.get("sound") ?? undefined : undefined}
         onPosted={() => {
           setComposerOpen(false);
