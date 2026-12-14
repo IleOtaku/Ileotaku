@@ -30,6 +30,9 @@ import ResolutionPicker from "./ResolutionPicker";
 import SoundPicker from "./SoundPicker";
 import SoundClipEditor from "./SoundClipEditor";
 import VideoUploader from "./VideoUploader";
+import SeriesPicker, { NO_SERIES, type SeriesChoice } from "./SeriesPicker";
+import { addPostToSeries, createSeries } from "@/lib/seriesClient";
+import { cleanSeriesTitle } from "@/lib/shortSeries";
 import { isSuspended, suspensionMessage } from "@/lib/suspension";
 import {
   createPost,
@@ -144,6 +147,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   // null = follow how the composer was opened (on from the AI Shorts tab); otherwise the creator's choice.
   const [aiChoice, setAiChoice] = useState<boolean | null>(null);
   const aiGenerated = aiChoice ?? initialAiGenerated === true;
+  const [seriesChoice, setSeriesChoice] = useState<SeriesChoice>(NO_SERIES);
   const [sound, setSound] = useState<Sound | null>(null);
   const [soundStartSec, setSoundStartSec] = useState(0);
   const [soundEndSec, setSoundEndSec] = useState<number | undefined>(undefined);
@@ -272,6 +276,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   function resetComposer() {
     setDiscardConfirm(false);
     setAiChoice(null);
+    setSeriesChoice(NO_SERIES);
     setPreviewMode(false);
     setContent("");
     setType("update");
@@ -454,8 +459,15 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         setPosting(false);
         return;
       }
+      const newSeriesName = cleanSeriesTitle(seriesChoice.newTitle);
+      if (mediaKind === "video" && seriesChoice.seriesId === "new" && !newSeriesName.ok) {
+        toast.error(newSeriesName.error);
+        setPosting(false);
+        return;
+      }
 
-      await createPost(input);
+      const postId = await createPost(input);
+      if (mediaKind === "video" && seriesChoice.seriesId) await attachToSeries(postId);
       if (isAfterMidnight()) void unlockSecret("night-creator");
       if (draftId) await deleteDraft(user.uid, draftId);
       toast.success("Posted! 🔥");
@@ -468,6 +480,21 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
       toast.error(error instanceof Error ? error.message : "Couldn't publish your post. Please try again.");
     } finally {
       setPosting(false);
+    }
+  }
+
+  /** The post is already live at this point, so a series failure is reported but never undoes it. */
+  async function attachToSeries(postId: string) {
+    try {
+      let seriesId = seriesChoice.seriesId;
+      if (seriesId === "new") {
+        const created = await createSeries({ title: seriesChoice.newTitle.trim(), aiGenerated });
+        seriesId = created.id;
+      }
+      const part = await addPostToSeries(seriesId, postId);
+      toast.success(`Added as Part ${part} of your series`);
+    } catch (error) {
+      toast.error(`Posted, but couldn't add it to the series: ${error instanceof Error ? error.message : "try again from the post"}`);
     }
   }
 
@@ -896,6 +923,10 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                     </span>
                   </span>
                 </label>
+
+                {mediaKind === "video" && user && (
+                  <SeriesPicker uid={user.uid} value={seriesChoice} onChange={setSeriesChoice} />
+                )}
 
                 {emojiOpen && (
                   <div className="mt-3 rounded-xl border border-bg4">

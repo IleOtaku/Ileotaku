@@ -50,6 +50,7 @@ import PollCard from "./PollCard";
 import ReportButton from "@/components/social/ReportButton";
 import GiftSheet from "@/components/gifts/GiftSheet";
 import AiLabel from "./AiLabel";
+import { SeriesPill } from "./SeriesSheet";
 import { useLiveGifts } from "@/components/gifts/useLiveGifts";
 import { Avatar } from "@/components/ui/Avatar";
 import { PlatinumBadge } from "@/components/ui/Badges";
@@ -112,6 +113,10 @@ export interface TikTokFeedItemProps {
   onDeleted: (postId: string) => void;
   feedActive?: boolean;
   onNotInterested?: () => void;
+  /** Series player: called when the video reaches its end (instead of looping), to move on to the next part. */
+  onPlaybackEnded?: () => void;
+  /** Series player: the series' total, so the pill reads "Part 3 of 7". */
+  seriesPartCount?: number;
 }
 
 /**
@@ -141,7 +146,7 @@ function remember(postId: string, patch: { likes?: string[]; saved?: boolean; ti
   sessionState.set(postId, { ...sessionState.get(postId), ...patch });
 }
 
-function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInterested }: TikTokFeedItemProps) {
+function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInterested, onPlaybackEnded, seriesPartCount }: TikTokFeedItemProps) {
   const { user, profile } = useAuth();
   const { download: downloadPost, downloading: downloadingPost, canDownload } = usePostDownload(post);
   const { effectiveMuted, soundReady, volume, currentVideoId, playVideo, pauseVideo } = useFeedAudio();
@@ -346,6 +351,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   }
 
   function handleVideoLooped() {
+    if (onPlaybackEnded) { onPlaybackEnded(); return; }
     if (autoScroll) {
       containerRef.current?.closest("[data-feed-scroll]")?.scrollBy({ top: containerRef.current.clientHeight, behavior: "smooth" });
     }
@@ -648,7 +654,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
           poster={getPostVideoPoster(post)}
           className="absolute inset-0 h-full w-full object-contain"
           muted={effectiveMuted || externalSound}
-          loop={!autoScroll}
+          loop={!autoScroll && !onPlaybackEnded}
           playsInline
           preload={nearView || inView ? "auto" : "metadata"}
           onTimeUpdate={handleTimeUpdate}
@@ -792,6 +798,10 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         onPointerDown={(e) => e.stopPropagation()}
       >
         <AiLabel aiGenerated={post.aiGenerated} className="mb-1.5 mr-1.5" />
+        {post.seriesId && (
+          <SeriesPill seriesId={post.seriesId} seriesTitle={post.seriesTitle}
+            part={post.seriesPart} partCount={seriesPartCount} className="mb-1.5 mr-1.5" />
+        )}
         {post.remixOf && (
           <Link href={`/feed/${post.remixOf.postId}`} className="mb-1.5 mr-1.5 inline-flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 font-noto text-[11px] font-semibold text-white backdrop-blur">
             {post.remixOf.type === "duet" ? <Columns2 className="h-3 w-3" /> : <Scissors className="h-3 w-3" />}
