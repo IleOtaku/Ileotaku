@@ -128,6 +128,8 @@ export interface ViewerInput {
   hiddenCreators: string[];
   interestTags: Record<string, number>;
   interestCreators: Record<string, number>;
+  features?: Record<string, number>;
+  recent?: string[];
 }
 
 export async function loadViewer(db: Firestore, uid: string | undefined, input: ViewerInput): Promise<ViewerContext> {
@@ -150,6 +152,8 @@ export async function loadViewer(db: Firestore, uid: string | undefined, input: 
     followedTags: new Set(followedTags),
     interestTags: input.interestTags,
     interestCreators: input.interestCreators,
+    features: input.features ?? {},
+    recent: new Set(input.recent ?? []),
     seen: new Set(input.seen),
     hiddenPosts: new Set(input.hiddenPosts),
     hiddenCreators: new Set(input.hiddenCreators),

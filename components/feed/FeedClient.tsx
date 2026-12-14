@@ -13,6 +13,7 @@ import OnboardingReplayButton from "@/components/onboarding/OnboardingReplayButt
 import PostComposer from "./PostComposer";
 import FeedSoundToggle from "./FeedSoundToggle";
 import ContinueWatching from "./ContinueWatching";
+import YourInterests from "./YourInterests";
 import { useAuth } from "@/hooks/useAuth";
 import { getBlockedUsers } from "@/lib/blocking";
 import { getFeedInterests, recordFeedSignal } from "@/lib/feedPreferences";
@@ -365,6 +366,7 @@ export default function FeedClient() {
         </div>
 
         {tab === "ai" && <ContinueWatching uid={user?.uid} variant="sidebar" />}
+        {tab === "forYou" && <YourInterests uid={user?.uid} onReset={() => loadFirstPage("forYou")} />}
 
         <div>
           <p className="mb-3 pl-1 font-syne text-[10px] font-bold uppercase tracking-[0.22em] text-gold/75">{ui("Filter")}</p>

@@ -8,7 +8,8 @@ const assert = require("node:assert/strict");
 const { loadTs } = require("./ts-loader.cjs");
 const { createFakeFirestore, FieldValue } = require("./fake-firestore.cjs");
 
-const R = loadTs("lib/server/feedRanker.ts", {}, {});
+const FF = loadTs("lib/feedFeatures.ts", {}, {});
+const R = loadTs("lib/server/feedRanker.ts", { "@/lib/feedFeatures": FF }, {});
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const hoursAgo = (h) => new Date(NOW - h * 3_600_000).toISOString();
 let seq = 0;
@@ -22,6 +23,7 @@ const viewer = (o = {}) => ({
   uid: o.uid ?? "v1", following: new Set(o.following ?? []), followedTags: new Set(o.followedTags ?? []),
   interestTags: o.interestTags ?? {}, interestCreators: o.interestCreators ?? {}, seen: new Set(o.seen ?? []),
   hiddenPosts: new Set(o.hiddenPosts ?? []), hiddenCreators: new Set(o.hiddenCreators ?? []),
+  features: o.features ?? {}, recent: new Set(o.recent ?? []),
 });
 const rank = (pool, v = viewer(), o = {}) => R.rankForYou(pool, v, { now: NOW, pageSize: o.pageSize ?? 10, exclude: new Set(o.exclude ?? []) });
 const score = (pool, id, v = viewer()) => R.scorePosts(pool, v, NOW).find((s) => s.post.id === id)?.score ?? 0;
@@ -147,6 +149,55 @@ const score = (pool, id, v = viewer()) => R.scorePosts(pool, v, NOW).find((s) =>
   assert.deepEqual(rank(pool).posts.map((p) => p.id), p1.posts.map((p) => p.id), "same viewer, same day, same order");
 }
 
+// 11. TikTok-style taste: a viewer who keeps watching anime gets anime, even over somewhat better posts.
+{
+  const anime = post({ id: "anime", uid: "alice", hashtags: ["anime"], viewCount: 100, likes: likers(15) });
+  const other = post({ id: "other", uid: "bob", hashtags: ["cooking"], viewCount: 100, likes: likers(25), createdAt: anime.createdAt });
+  const fan = viewer({ features: { "t:anime": 30, "c:alice": 25, "t:manga": 20 } });
+  assert.ok(score([anime, other], "other") > score([anime, other], "anime"), "with no taste known, quality wins");
+  assert.ok(score([anime, other], "anime", fan) > score([anime, other], "other", fan) * 1.5, "with a known taste, what they're into wins");
+  const skipper = viewer({ features: { "t:cooking": -25, "c:bob": -20, "t:anime": 10 } });
+  assert.ok(score([anime, other], "other", skipper) < score([anime, other], "other") * 0.4, "what they keep skipping sinks");
+  // A brand-new viewer's one or two signals don't swing the feed.
+  const newcomer = viewer({ features: { "t:anime": 4 } });
+  assert.ok(score([anime, other], "anime", newcomer) < score([anime, other], "anime") * 1.25, "low confidence, small tilt");
+  // Sounds and stories count too, not only hashtags and creators.
+  const soundy = post({ id: "soundy", soundId: "snd1", viewCount: 100, likes: likers(15) });
+  assert.ok(score([soundy], "soundy", viewer({ features: { "s:snd1": 30, "c:zed": 40 } })) > score([soundy], "soundy") * 1.3, "sounds they love");
+  const fanart = post({ id: "fanart", taggedSeriesId: "work9", viewCount: 100, likes: likers(15) });
+  assert.ok(score([fanart], "fanart", viewer({ features: { "w:work9": 30, "c:zed": 40 } })) > score([fanart], "fanart") * 1.3, "stories they read");
+}
+
+// 12. "People who liked what you liked also liked this" (co-engagement over the pool's likes).
+{
+  const crowd = ["u1", "u2", "u3", "u4", "u5"];
+  const seed = post({ id: "seed", uid: "s", likes: ["v1", ...crowd], viewCount: 50 });
+  const sameCrowd = post({ id: "same", uid: "c1", likes: crowd, viewCount: 50 });
+  const otherCrowd = post({ id: "diff", uid: "c2", likes: ["z1", "z2", "z3", "z4", "z5"], viewCount: 50, createdAt: sameCrowd.createdAt });
+  const pool = [seed, sameCrowd, otherCrowd];
+  const co = R.coEngagement(pool, viewer());
+  assert.ok((co.get("same") ?? 0) > 0.5 && !co.has("diff"), "similarity comes from shared likers");
+  assert.ok(score(pool, "same") > score(pool, "diff") * 1.5, "liked-by-your-crowd rises");
+  // Signed out works the same from the device's recent engagement.
+  const anon = viewer({ uid: undefined, recent: ["seed"] });
+  assert.ok(R.coEngagement(pool, anon).get("same") > 0.5, "recent engagement seeds it for guests");
+  assert.equal(R.coEngagement(pool, viewer({ uid: "nobody" })).size, 0, "no seeds, no effect");
+}
+
+// 13. Discovery: a strong taste doesn't become a bubble; about one slot in five is something new.
+{
+  const anime = Array.from({ length: 30 }, (_, i) => post({ id: `a${i}`, uid: `animator${i}`, hashtags: ["anime"], viewCount: 100, likes: likers(20) }));
+  const fresh = Array.from({ length: 30 }, (_, i) => post({ id: `n${i}`, uid: `maker${i}`, hashtags: ["poetry"], viewCount: 100, likes: likers(30) }));
+  const fan = viewer({ features: { "t:anime": 35, "c:animator1": 20, "c:animator2": 20 } });
+  const page = rank([...anime, ...fresh], fan, { pageSize: 10 }).posts;
+  const outside = page.filter((p) => p.id.startsWith("n")).length;
+  assert.ok(outside >= 2 && outside <= 4, `mostly their taste, with room to discover (${outside}/10 new)`);
+  assert.equal(page[4].id.startsWith("n"), true, "slot 5 is a discovery slot");
+  // Before the device knows anything, there are no forced slots: ranking is quality and exploration.
+  const cold = R.diversify(R.scorePosts([...anime, ...fresh], viewer(), NOW), 10, { discover: false });
+  assert.equal(cold.length, 10);
+}
+
 /* --------------------------------------------- server routes */
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -222,5 +273,14 @@ const req = (uid, body) => new Request("https://test.local/api", {
   assert.deepEqual(fan.posts, []);
   assert.equal(fan.exhausted, true);
 
-  console.log("Feed ranker: rates over totals, capped counters, cold-start testing, tiers as priors, read-time decay, personalisation, boosts, variety, paging; engagement counted once per viewer; badges from real accounts.");
+  // The device's interest model rides along with the request; junk keys are ignored.
+  const g = harness({
+    "users/alice": {}, "users/bob": {},
+    "creatorFeed/pa": { uid: "alice", createdAt: hoursAgo(1), likes: [], hashtags: ["cooking"] },
+    "creatorFeed/pb": { uid: "bob", createdAt: hoursAgo(1), likes: [], hashtags: ["anime"] },
+  });
+  const tasteful = await (await g.forYou.POST(req(null, { interests: { features: { "c:bob": 40, "t:anime": 40, "c:alice": -40, "nonsense key": 99 }, recent: ["pb", "../x"] } }))).json();
+  assert.deepEqual(tasteful.posts.map((x) => x.id), ["pb", "pa"], "the viewer's taste orders the page");
+
+  console.log("Feed ranker: taste from the device (creators, tags, sounds, stories), confidence-scaled, co-engagement, discovery slots; rates over totals, capped counters, cold-start testing, tiers as priors, read-time decay, personalisation, boosts, variety, paging; engagement counted once per viewer; badges from real accounts.");
 })().catch((e) => { console.error(e); process.exitCode = 1; });

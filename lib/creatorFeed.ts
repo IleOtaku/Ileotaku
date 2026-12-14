@@ -478,7 +478,7 @@ export async function getForYouFeed(
         seen: getSeenPostIds(viewerUid),
         hiddenPosts: interests.hiddenPostIds,
         hiddenCreators: [...interests.hiddenCreators, ...(userContext?.blockedUids ?? [])].slice(-300),
-        interests: { tags: interests.tags, creators: interests.creators },
+        interests: { tags: interests.tags, creators: interests.creators, features: interests.features, recent: interests.recent },
         ...(userContext?.feed ? { feed: userContext.feed } : {}),
       }),
     });
