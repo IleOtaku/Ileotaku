@@ -72,8 +72,10 @@ export interface CallDoc {
   callerUid: string;
   calleeUid: string;
   status: CallStatus;
-  /** Absent on calls placed before video shipped: treat as "voice". */
+  /** Absent on calls placed before video shipped: treat as "voice". Read through callKindOf(). */
   kind?: CallKind;
+  /** The Android app's older name for the same thing ("audio" | "video"). */
+  mode?: "audio" | "video";
   offer?: RTCSessionDescriptionInit;
   answer?: RTCSessionDescriptionInit;
   /** ICE restart after a network change: the caller writes a new offer with an increasing `n`, the
@@ -86,6 +88,11 @@ export interface CallDoc {
   endedAt?: string;
   /** Seconds. */
   duration?: number;
+}
+
+/** A call's media type, whichever app placed it: the website writes `kind`, older app builds `mode`. */
+export function callKindOf(call: Pick<CallDoc, "kind" | "mode"> | null | undefined): CallKind {
+  return call?.kind === "video" || call?.mode === "video" ? "video" : "voice";
 }
 
 /** What each side tells the other over the control channel. */
@@ -188,6 +195,9 @@ export class WebRTCCall {
   private disposed = false;
   private remoteStream = new MediaStream();
   private remoteState: PeerMediaState = { camera: false, muted: false };
+  /** Whether the other side has ever sent its state. App builds without the control channel never
+   * do; their camera is then inferred from whether their video track is delivering frames. */
+  private remoteStateSeen = false;
 
   /** True once getUserMedia has resolved and the mic track is on the peer connection. */
   micReady = false;
@@ -218,6 +228,7 @@ export class WebRTCCall {
       try {
         const data = JSON.parse(String(event.data)) as { t?: string } & Partial<PeerMediaState>;
         if (data.t === "state") {
+          this.remoteStateSeen = true;
           this.remoteState = { camera: !!data.camera, muted: !!data.muted };
           this.listeners.remoteState?.(this.remoteState);
         }
@@ -245,6 +256,16 @@ export class WebRTCCall {
 
     this.pc.ontrack = (event) => {
       const track = event.track;
+      if (track.kind === "video") {
+        const infer = () => {
+          if (this.remoteStateSeen || this.remoteState.camera === !track.muted) return;
+          this.remoteState = { ...this.remoteState, camera: !track.muted };
+          this.listeners.remoteState?.(this.remoteState);
+        };
+        track.addEventListener("mute", infer);
+        track.addEventListener("unmute", infer);
+        infer();
+      }
       if (!this.remoteStream.getTracks().some((t) => t.id === track.id)) this.remoteStream.addTrack(track);
       // A fresh MediaStream object makes React and <video> notice the change.
       this.remoteStream = new MediaStream(this.remoteStream.getTracks());
@@ -670,7 +691,7 @@ export class WebRTCCall {
       const snap = await getDoc(this.callDocRef);
       const data = snap.data() as CallDoc | undefined;
       if (!data?.offer || data.status !== "ringing") throw new Error("This call is no longer available.");
-      this.kind = data.kind ?? "voice";
+      this.kind = callKindOf(data);
 
       await this.openMic();
       this.sendCandidatesTo("calleeCandidates");

@@ -43,4 +43,17 @@ const W = loadTs("lib/webrtc.ts", {
   assert.equal(W.gradeQuality({ jitterMs: 120, rttMs: 50 }), "poor");
 }
 
+// Calls placed from the Android app: older builds label video calls `mode: "video"`.
+{
+  assert.equal(W.callKindOf({ kind: "video" }), "video");
+  assert.equal(W.callKindOf({ mode: "video" }), "video", "an app video call rings as video on the web");
+  assert.equal(W.callKindOf({ mode: "audio" }), "voice");
+  assert.equal(W.callKindOf({}), "voice");
+  assert.equal(W.callKindOf(undefined), "voice");
+  const fs = require("node:fs");
+  assert.match(fs.readFileSync("components/messages/IncomingCallListener.tsx", "utf8"), /callKindOf\(data\)/);
+  // A peer that never sends camera state (older app builds) has its camera inferred from its video track.
+  assert.match(fs.readFileSync("lib/webrtc.ts", "utf8"), /remoteStateSeen \|\| this\.remoteState\.camera === !track\.muted/);
+}
+
 console.log("Call engine tests passed.");
