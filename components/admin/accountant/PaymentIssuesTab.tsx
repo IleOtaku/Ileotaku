@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Loader2, RefreshCw, Search } from "lucide-react";
 import { authenticatedJson } from "@/lib/apiClient";
 import { formatKobo } from "@/lib/earningsConfig";
 
@@ -33,6 +33,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefin
 export default function PaymentIssuesTab({ canReconcile = false }: { canReconcile?: boolean }) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -46,6 +47,21 @@ export default function PaymentIssuesTab({ canReconcile = false }: { canReconcil
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- loads once from the server on mount
   useEffect(() => { void load(); }, [load]);
+
+  // The webhook is the normal path; this catches a refund whose webhook never arrived.
+  async function checkPaystack() {
+    setChecking(true);
+    try {
+      const r = await authenticatedJson<{ checked: number; unmatched: number }>("/api/admin/payment-issues", { action: "sync" });
+      toast.success(r.checked === 0 ? "Paystack has no refunds on record." : `Checked ${r.checked} refund${r.checked === 1 ? "" : "s"} on Paystack.${r.unmatched ? ` ${r.unmatched} couldn't be matched to a payment.` : ""}`);
+      setIssues(null);
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't check Paystack.");
+    } finally {
+      setChecking(false);
+    }
+  }
 
   async function reconcile(i: Issue) {
     const note = window.prompt(`Mark ${i.kind === "dispute" ? "this lost dispute" : "this refund"} (${formatKobo(i.amountKobo)}, ${i.reference}) as reconciled? Say what you did, e.g. "Removed 300 unspent coins; clawed back ₦420 from @creator (adjustment 12)".`, "");
@@ -65,6 +81,7 @@ export default function PaymentIssuesTab({ canReconcile = false }: { canReconcil
 
   const open = issues?.filter((i) => i.kind === "dispute" && i.state === "open") ?? [];
   const toReconcile = issues?.filter((i) => i.needsReconciling) ?? [];
+  const inProgress = issues?.filter((i) => i.kind === "refund" && !i.needsReconciling) ?? [];
 
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-bg4 bg-bg2 p-5" data-testid="payment-issues">
@@ -77,13 +94,18 @@ export default function PaymentIssuesTab({ canReconcile = false }: { canReconcil
             claw back creator earnings with a ledger adjustment while they&apos;re still on hold, revoke a disputed membership), then mark it reconciled.
           </p>
         </div>
-        <button type="button" className="btn-ghost text-xs" onClick={() => { setIssues(null); void load(); }}><RefreshCw className="h-3.5 w-3.5" /> Refresh</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-ghost text-xs" onClick={() => { setIssues(null); void load(); }}><RefreshCw className="h-3.5 w-3.5" /> Refresh</button>
+          <button type="button" className="btn-ghost text-xs" disabled={checking} onClick={checkPaystack} title="Pull refunds from Paystack in case a webhook was missed">
+            {checking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />} Check Paystack
+          </button>
+        </div>
       </div>
 
       {issues === null ? (
         <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted" /></div>
       ) : issues.length === 0 ? (
-        <p className="flex items-center gap-2 font-noto text-sm text-muted"><CheckCircle2 className="h-4 w-4 text-green2" /> No open disputes or refunds to reconcile.</p>
+        <p className="flex items-center gap-2 font-noto text-sm text-muted"><CheckCircle2 className="h-4 w-4 text-green2" /> No open disputes or refunds to reconcile. If you refunded someone and it isn&apos;t here, tap Check Paystack.</p>
       ) : (
         <>
           {open.length > 0 && (
@@ -96,6 +118,22 @@ export default function PaymentIssuesTab({ canReconcile = false }: { canReconcil
                       <span className="font-semibold text-text">{formatKobo(i.amountKobo)} · {i.chargeKind ?? "payment"} · {i.reference}</span>
                       {i.dueAt && <span className="font-semibold text-red-300">Reply by {when(i.dueAt)}</span>}
                     </div>
+                    <Buyer issue={i} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {inProgress.length > 0 && (
+            <div>
+              <p className="mb-2 font-syne text-xs font-semibold text-muted">Refunds in progress at Paystack ({inProgress.length})</p>
+              <ul className="flex flex-col gap-2">
+                {inProgress.map((i) => (
+                  <li key={`${i.kind}:${i.id}`} className="rounded-xl bg-bg3 p-3 font-noto text-xs">
+                    <p className="flex items-center gap-1.5 font-semibold text-text">
+                      <Clock className="h-3.5 w-3.5 text-muted" /> Refund {i.state} · {formatKobo(i.amountKobo)} · {i.chargeKind ?? "payment"} · {i.reference}
+                    </p>
+                    <p className="text-muted">{when(i.at)} · The buyer&apos;s coins stay frozen. It moves to &quot;To reconcile&quot; once Paystack processes it.</p>
                     <Buyer issue={i} />
                   </li>
                 ))}
