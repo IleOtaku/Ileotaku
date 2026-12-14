@@ -14,7 +14,20 @@ const records = new Map([
   ["coinWalletControls/buyer-two", { pricedPaidCoins: 50, paidCoinCostBasisNGN: 300 }],
 ]);
 function doc(path) { return { path }; }
-function collection(path) { return { doc: id => doc(path + "/" + id) }; }
+function query(path, filters = []) {
+  return {
+    where: (field, op, value) => query(path, [...filters, [field, op, value]]),
+    limit: () => query(path, filters),
+    async get() {
+      const docs = [...records.entries()]
+        .filter(([key, value]) => key.startsWith(path + "/") && key.split("/").length === 2
+          && filters.every(([field, , want]) => value[field] === want))
+        .map(([key, value]) => ({ id: key.split("/")[1], data: () => structuredClone(value) }));
+      return { docs };
+    },
+  };
+}
+function collection(path) { return { doc: id => doc(path + "/" + id), ...query(path) }; }
 const db = {
   collection,
   async runTransaction(work) {
@@ -123,6 +136,23 @@ async function main() {
   assert.equal(records.get("coinWalletControls/buyer-two").coinRefundHold, true,
     "failure without a stable refund ID must not release a potentially shared partial-refund hold");
   assert.equal(records.get("coinWalletControls/buyer-two").coinRefundReviewRequired, true);
+
+  // One refund seen twice with different identity fields (Paystack refund list has the id,
+  // the webhook only the refund reference) must stay one record and one hold.
+  records.set("paystackCharges/payment-ref-0003", { uid: "buyer-three", kind: "coins", amountNGN: 300 });
+  await handlePaystackRefundEvent({ id: 9100, transaction_reference: "payment-ref-0003", amount: 30457, currency: "NGN", status: "processed" });
+  const repeat = await handlePaystackRefundEvent({ refund_reference: "RF-3", transaction_reference: "payment-ref-0003", amount: "30457", currency: "NGN", status: "processed" });
+  assert.equal(repeat.recorded, false, "same refund via the webhook is recognised as already processed");
+  const third = [...records.entries()].filter(([key, value]) => key.startsWith("paystackRefunds/") && value.transactionReference === "payment-ref-0003");
+  assert.equal(third.length, 1, "no duplicate refund record");
+  assert.equal(third[0][1].reconciliationRequired, true);
+  assert.equal(records.get("coinWalletControls/buyer-three").coinRefundHoldCount, 1, "no double hold");
+
+  // A processed refund on a charge we never recorded still needs a person to look at it.
+  await handlePaystackRefundEvent({ id: 9200, transaction_reference: "unknown-ref-0009", amount: 1000, currency: "NGN", status: "processed" });
+  const orphan = [...records.values()].find((value) => value.transactionReference === "unknown-ref-0009");
+  assert.equal(orphan.reconciliationRequired, true, "unmatched processed refunds are queued for review");
+  assert.equal(orphan.matched, false);
 
   const invalid = await handlePaystackRefundEvent({ ...event, currency: "USD" });
   assert.equal(invalid.recorded, false, "non-NGN refund event must not mutate wallet state");

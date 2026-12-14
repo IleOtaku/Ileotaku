@@ -46,7 +46,13 @@ export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Pro
   const refundId = createHash("sha256").update(`${reference}:${identity}`).digest("hex");
   const db = adminDb();
   const chargeRef = db.collection("paystackCharges").doc(reference);
-  const refundRef = db.collection("paystackRefunds").doc(refundId);
+
+  // The same refund can reach us twice with different identity fields: the webhook payload
+  // often has only a refund reference, while Paystack's refund list (admin "Check Paystack")
+  // has the refund id. Reuse an existing record for the same charge and amount whose ids don't
+  // contradict this one, so one refund never becomes two holds or two items to reconcile.
+  const recordId = await existingRecordId(db, reference, amount, refundId, event);
+  const refundRef = db.collection("paystackRefunds").doc(recordId);
 
   return db.runTransaction(async (tx) => {
     const [chargeSnap, refundSnap] = await Promise.all([tx.get(chargeRef), tx.get(refundRef)]);
@@ -113,9 +119,10 @@ export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Pro
     }
 
     tx.set(refundRef, {
-      refundId,
+      refundId: recordId,
       transactionReference: reference,
-      refundReference: event.refund_reference ?? null,
+      refundReference: event.refund_reference ?? prior.refundReference ?? null,
+      paystackRefundId: event.id != null ? String(event.id) : prior.paystackRefundId ?? null,
       status,
       amountKobo: amount,
       currency,
@@ -125,9 +132,36 @@ export async function handlePaystackRefundEvent(event: PaystackRefundEvent): Pro
       identityAmbiguous: !hasStableIdentity,
       ...(isCoinPurchase ? { uid: charge.uid } : {}),
       updatedAt: new Date().toISOString(),
-      ...(status === "processed" ? { reconciliationRequired: chargeSnap.exists } : {}),
+      // Always reviewed: a refund on a charge we have no record of still moved money.
+      ...(status === "processed" ? { reconciliationRequired: true } : {}),
     }, { merge: true });
 
     return { recorded: true, matched: isCoinPurchase, reviewRequired };
   });
+}
+
+type RefundDb = ReturnType<typeof adminDb>;
+
+async function existingRecordId(
+  db: RefundDb,
+  reference: string,
+  amount: number,
+  refundId: string,
+  event: PaystackRefundEvent,
+): Promise<string> {
+  const snap = await db.collection("paystackRefunds").where("transactionReference", "==", reference).limit(50).get();
+  if (snap.docs.some((d) => d.id === refundId)) return refundId;
+  const incomingId = event.id != null ? String(event.id) : null;
+  const incomingRef = typeof event.refund_reference === "string" && event.refund_reference ? event.refund_reference : null;
+  const match = snap.docs.find((d) => {
+    const x = d.data() ?? {};
+    if (Number(x.amountKobo) !== amount) return false;
+    const knownId = typeof x.paystackRefundId === "string" ? x.paystackRefundId : null;
+    const knownRef = typeof x.refundReference === "string" && x.refundReference ? x.refundReference : null;
+    if (incomingId && knownId && incomingId !== knownId) return false;
+    if (incomingRef && knownRef && incomingRef !== knownRef) return false;
+    // Two ambiguous same-amount refunds (no ids at all) stay separate, as before.
+    return !!(incomingId || incomingRef || knownId || knownRef);
+  });
+  return match ? match.id : refundId;
 }

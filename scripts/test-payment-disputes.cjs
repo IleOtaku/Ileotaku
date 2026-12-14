@@ -44,7 +44,7 @@ assert.match(read("lib/server/platinumPool.ts"), /dispute === "open" \|\| disput
 
 /* ------------------------------------------------------ dispute handler */
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
-function harness(initial) {
+function harness(initial, extraGlobals = {}) {
   const fake = createFakeFirestore(initial);
   const firebaseAdmin = {
     HttpError,
@@ -71,7 +71,7 @@ function harness(initial) {
     "firebase-admin/firestore": { FieldValue },
     "@/types": { NotificationType: { PAYMENT_ISSUE: "PAYMENT_ISSUE" } },
   };
-  const globals = { Response, Request };
+  const globals = { Response, Request, ...extraGlobals };
   const disputes = loadTs("lib/server/handlePaystackDispute.ts", mocks, globals);
   const issues = loadTs("app/api/admin/payment-issues/route.ts", mocks, globals);
   const call = async (method, body, auth) => {
@@ -185,6 +185,53 @@ function harness(initial) {
   r = await h.call("POST", { action: "reconcile", kind: "refund", id: "rf1", note: "Removed the refunded coins" }, "boss");
   assert.equal(r.body.coinsUnfrozen, true);
   assert.equal(h.fake.get("paystackRefunds/rf1").reconciliationRequired, false);
+
+  // Refunds still in progress at Paystack are listed for information, not to reconcile.
+  h.fake.put("paystackRefunds/rf2", { transactionReference: "coins_ref_2", status: "pending", amountKobo: 30000, uid: "buyer", holdApplied: true, chargeKind: "coins" });
+  q = await h.call("GET", null, "acct");
+  assert.equal(q.body.issues.length, 1);
+  assert.equal(q.body.issues[0].needsReconciling, false, "pending refund is shown but not reconcilable yet");
+
+  // "Check Paystack": a refund whose webhook never arrived is pulled from Paystack's refund list.
+  const paystackCalls = [];
+  const fakeFetch = async (url, init) => {
+    paystackCalls.push({ url: String(url), auth: init?.headers?.Authorization });
+    const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    if (String(url).startsWith("https://api.paystack.co/refund?")) {
+      return json({ status: true, data: [
+        { id: 9001, status: "processed", amount: 30457, currency: "NGN", transaction: 555, refund_reference: null },
+        { id: 9002, status: "processed", amount: 500, currency: "NGN", transaction: { id: 556, reference: "never_seen_ref" } },
+      ] });
+    }
+    if (String(url) === "https://api.paystack.co/transaction/555") return json({ status: true, data: { reference: "coins_ref_3" } });
+    return new Response("{}", { status: 404 });
+  };
+  const s = harness({
+    "users/buyer": { displayName: "Buyer", handle: "buyer" },
+    "users/acct": { displayName: "Acct", isAdmin: true, adminType: "accountant" },
+    "users/sub": { displayName: "Sub", isAdmin: true, adminType: "sub" },
+    "paystackCharges/coins_ref_3": { kind: "coins", uid: "buyer", amountKobo: 30457 },
+  }, { fetch: fakeFetch, process: { env: { PAYSTACK_SECRET_KEY: "sk_test_x" } } });
+  assert.equal((await s.call("POST", { action: "sync" }, "sub")).status, 403, "sync needs finance access");
+  r = await s.call("POST", { action: "sync" }, "acct");
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.checked, 2);
+  assert.equal(r.body.unmatched, 0);
+  assert.ok(paystackCalls.every((c) => c.auth === "Bearer sk_test_x"));
+  q = await s.call("GET", null, "acct");
+  assert.equal(q.body.issues.length, 2, "both processed refunds are queued, including one with no charge on record");
+  const synced = q.body.issues.find((i) => i.reference === "coins_ref_3");
+  assert.equal(synced.needsReconciling, true);
+  assert.equal(synced.uid, "buyer");
+  assert.equal(synced.buyer.coinsFrozen, true, "buyer's coins are frozen until reconciled");
+  assert.equal(q.body.issues.find((i) => i.reference === "never_seen_ref").uid, null);
+  // Running it again (or the late webhook arriving) never duplicates a refund.
+  await s.call("POST", { action: "sync" }, "acct");
+  assert.equal(s.fake.paths("paystackRefunds/").length, 2);
+  assert.equal(s.fake.get("coinWalletControls/buyer").coinRefundHoldCount, 1);
+
+  const noKey = harness({ "users/acct": { displayName: "Acct", isAdmin: true, adminType: "accountant" } }, { fetch: fakeFetch });
+  assert.equal((await noKey.call("POST", { action: "sync" }, "acct")).status, 503);
 
   console.log("Payment disputes, reconciliation, 31-day hold and earnings breakdown tests passed.");
 })().catch((error) => {

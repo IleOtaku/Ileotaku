@@ -1,4 +1,5 @@
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { syncPaystackRefunds } from "@/lib/server/syncPaystackRefunds";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,9 @@ type Issue = {
  * automation):
  *   GET   (accountant or super admin) → open disputes (answer them in Paystack before the
  *         deadline) and lost disputes / processed refunds waiting to be reconciled
+ *         plus refunds still in progress at Paystack (shown for information)
+ *   POST  { action: "sync" } (accountant or super admin) → "Check Paystack": pulls Paystack's own
+ *         refund list and records anything the webhook missed (same handler, idempotent)
  *   POST  { action: "reconcile", kind, id, note } (super admin) → after you've dealt with it
  *         (removed unspent coins, clawed back creator earnings with a ledger adjustment, revoked a
  *         disputed membership), mark it done. That releases its coin freeze; the buyer's coins
@@ -32,10 +36,11 @@ export async function GET(request: Request) {
   return handle(async () => {
     await authenticate(request, "accountant");
     const db = adminDb();
-    const [openDisputes, reviewDisputes, refunds] = await Promise.all([
+    const [openDisputes, reviewDisputes, refunds, activeRefunds] = await Promise.all([
       db.collection("paystackDisputes").where("state", "==", "open").limit(200).get(),
       db.collection("paystackDisputes").where("reviewRequired", "==", true).limit(200).get(),
       db.collection("paystackRefunds").where("reconciliationRequired", "==", true).limit(200).get(),
+      db.collection("paystackRefunds").where("status", "in", ["pending", "processing", "needs-attention"]).limit(200).get(),
     ]);
     const issues = new Map<string, Issue>();
     for (const d of [...openDisputes.docs, ...reviewDisputes.docs]) {
@@ -47,12 +52,12 @@ export async function GET(request: Request) {
         needsReconciling: x.reviewRequired === true,
       });
     }
-    for (const d of refunds.docs) {
+    for (const d of [...activeRefunds.docs, ...refunds.docs]) {
       const x = d.data();
       issues.set(`refund:${d.id}`, {
         kind: "refund", id: d.id, reference: String(x.transactionReference ?? ""), amountKobo: Number(x.amountKobo) || 0,
         state: String(x.status ?? ""), uid: typeof x.uid === "string" ? x.uid : null, chargeKind: x.chargeKind ?? null,
-        dueAt: null, at: x.updatedAt ?? null, needsReconciling: true,
+        dueAt: null, at: x.updatedAt ?? null, needsReconciling: x.reconciliationRequired === true,
       });
     }
     const uids = Array.from(new Set(Array.from(issues.values()).map((i) => i.uid).filter((u): u is string => !!u)));
@@ -81,8 +86,19 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return handle(async () => {
-    const caller = await authenticate(request, "super");
     const body = (await request.json().catch(() => ({}))) as { action?: unknown; kind?: unknown; id?: unknown; note?: unknown };
+    if (body.action === "sync") {
+      await authenticate(request, "accountant");
+      const secret = process.env.PAYSTACK_SECRET_KEY;
+      if (!secret) throw new HttpError(503, "Paystack isn't configured on the server.");
+      try {
+        const result = await syncPaystackRefunds({ secret });
+        return Response.json({ success: true, ...result });
+      } catch (error) {
+        throw new HttpError(502, error instanceof Error ? error.message : "Couldn't reach Paystack.");
+      }
+    }
+    const caller = await authenticate(request, "super");
     if (body.action !== "reconcile") throw new HttpError(400, "Unknown action.");
     if (body.kind !== "dispute" && body.kind !== "refund") throw new HttpError(400, "Unknown issue type.");
     const id = typeof body.id === "string" && ID.test(body.id) ? body.id : "";
