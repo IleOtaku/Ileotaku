@@ -151,11 +151,14 @@ export async function unlockPart(db: Firestore, viewer: Viewer, postIdRaw: unkno
     if (!postSnap.exists || post.paidMedia !== true || post.isDraft === true) throw new HttpError(404, "This part isn't available.");
     const seriesId = typeof post.seriesId === "string" && ID.test(post.seriesId) ? post.seriesId : "";
     const creatorUid = String(post.uid ?? "");
-    const [seriesSnap, authorSnap] = await Promise.all([
+    const [seriesSnap, authorSnap, mediaSnap] = await Promise.all([
       seriesId ? tx.get(db.collection(SERIES).doc(seriesId)) : Promise.resolve(null),
       creatorUid ? tx.get(db.collection("users").doc(creatorUid)) : Promise.resolve(null),
+      tx.get(db.collection(PAID).doc(postId)),
     ]);
     if (!seriesSnap?.exists || seriesSnap.data()?.ownerUid !== creatorUid) throw new HttpError(404, "This part isn't in a series.");
+    // Only a part the server actually protected can be sold (its private video is on record).
+    if (!mediaSnap.exists || mediaSnap.data()?.uid !== creatorUid) throw new HttpError(404, "This part's video is unavailable.");
     const author = authorSnap?.exists ? await profileWithMonetization(db, creatorUid, authorSnap.data(), tx) : null;
     const price = priceOfShortPart(post, author);
     return unlockInTx(tx, db, viewer, {

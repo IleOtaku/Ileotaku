@@ -349,6 +349,15 @@ assert.equal(video.signParams({ b: "2", a: "1" }, "x"), createHash("sha1").updat
   assert.equal(new URL(partLink.url).searchParams.get("public_id"), "feed/ada/p2");
   assert.equal((await detail("fan")).posts.find((p) => p.id === "p2").paidAccess, "unlocked");
 
+  // A part flagged paid by hand (no server protection) can never be sold.
+  sfake.put("creatorFeed/forged", { uid: "ada", mediaType: "video", seriesId: "ss", seriesPart: 3, createdAt: "2026-12-04T00:00:00.000Z",
+    paidMedia: true, paidCoins: 9 });
+  await json(await call("fan", "ss", { action: "unlock", postId: "forged", method: "coins" }), 404);
+  assert.equal(sfake.get("users/fan").coins, 996, "nothing charged for an unprotected part");
+  sfake.put("creatorFeed/forged2", { uid: "ada", mediaType: "video", seriesId: "ss", seriesPart: 3, createdAt: "2026-12-04T00:00:00.000Z",
+    paidMedia: true, paidCoins: 9, videoUrl: "https://res.cloudinary.com/demo/video/upload/v1/feed/ada/f2.mp4" });
+  assert.equal((await detail("fan")).posts.find((p) => p.id === "forged2").paidPrice, 0, "a part with a public link reads free");
+
   // Paid parts never enter For You, AI Shorts or search.
   const ranker = loadTs("lib/server/feedRanker.ts", {}, {});
   assert.equal(ranker.isRankable({ ...sfake.get("creatorFeed/p2"), isDraft: false, createdAt: new Date().toISOString() }, Date.now()), false);
