@@ -3,6 +3,18 @@
 /** Removing an imported public-domain comic deletes it and every reference, and never touches creator works. */
 const assert = require("node:assert/strict");
 const { createFakeFirestore } = require("./fake-firestore.cjs");
+const { execFileSync } = require("node:child_process");
+
+// The release workflow runs the remover with --apply; loading the importer must not trip the
+// importer's own --apply guard. (Stops at the missing service account, before any write.)
+try {
+  execFileSync(process.execPath, ["scripts/remove-pd-comic.cjs", "--work=pd-hokusai-manga", "--apply", "--confirm-pd-comic-remove"],
+    { env: { PATH: process.env.PATH }, stdio: "pipe" });
+} catch (error) {
+  const out = String(error.stderr) + String(error.stdout);
+  assert.match(out, /FIREBASE_SERVICE_ACCOUNT is missing/, "remover should reach the credential check: " + out);
+  assert.doesNotMatch(out, /confirm-pd-comics-import/);
+}
 const { CATALOG, REMOVED_WORKS } = require("./import-public-domain-comics.cjs");
 const { removeWork, isImportedPublicDomain, assertRemovable } = require("./remove-pd-comic.cjs");
 
