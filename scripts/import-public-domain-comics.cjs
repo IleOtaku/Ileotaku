@@ -27,7 +27,8 @@ const MAX_PAGES = MAX_ARG ? Math.min(400, Math.max(1, Number(MAX_ARG.slice(12)) 
 const PAGES_PER_CHAPTER = 10;
 const MIN_PAGES = 6;
 const PROJECT_ID = "ileotaku-17a2d";
-if (APPLY && !CONFIRM) throw new Error("Explicit --confirm-pd-comics-import required to write Firestore.");
+// Only when run directly: scripts/remove-pd-comic.cjs requires this file with its own --apply.
+if (require.main === module && APPLY && !CONFIRM) throw new Error("Explicit --confirm-pd-comics-import required to write Firestore.");
 
 /** Things in a comic's category that are not pages of the comic itself. */
 const NOT_A_PAGE = /postcard|\bcover\b|cropped|\bcrop\b|\bpanels?\b|detail|\bdet\b|mural|statue|sculpture|photograph|\bphoto\b|exhibit|poster|stamp|logo|book ?cover|dvd|\bfilm\b|movie|theat|animation|signature|portrait|grave|plaque|advert|\bad\b|shoe|toy|figurine|doll|merchandise|\.(pdf|djvu|ogv|webm|ogg|svg)$/i;
