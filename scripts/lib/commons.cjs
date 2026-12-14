@@ -164,14 +164,29 @@ async function collectFiles(category, { depth = 1, excludeSubcat = null, max = 1
 }
 
 /**
+ * Up to 50 titles per request, but fewer when long (e.g. Japanese) names would
+ * make the URL too long for the API (HTTP 414).
+ */
+function titleBatches(titles, maxEncoded = 5000) {
+  const batches = [];
+  let batch = [], size = 0;
+  for (const t of titles) {
+    const len = encodeURIComponent(t).length + 3;
+    if (batch.length && (batch.length >= 50 || size + len > maxEncoded)) { batches.push(batch); batch = []; size = 0; }
+    batch.push(t); size += len;
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
+
+/**
  * imageinfo (or videoinfo, which adds transcoded derivatives) for up to 50
  * titles per request, plus each file's visible categories as `info.categories`
  * (used to keep film stills, politics and real people out).
  */
 async function fileDetails(titles, { video = false, width = 1600 } = {}) {
   const out = new Map();
-  for (let i = 0; i < titles.length; i += 50) {
-    const batch = titles.slice(i, i + 50);
+  for (const batch of titleBatches(titles)) {
     const params = video
       ? { action: "query", titles: batch.join("|"), prop: "videoinfo|categories",
           viprop: "url|size|mime|extmetadata|derivatives", viurlwidth: String(width) }
@@ -202,5 +217,5 @@ async function fileDetails(titles, { video = false, width = 1600 } = {}) {
 
 module.exports = {
   API, USER_AGENT, plainText, classifyLicense, fileDate, pickVideoSource,
-  apiGet, categoryMembers, collectFiles, fileDetails, searchCategories, cleanUploadUrl, retryDelayMs,
+  apiGet, categoryMembers, collectFiles, fileDetails, searchCategories, cleanUploadUrl, retryDelayMs, titleBatches,
 };
