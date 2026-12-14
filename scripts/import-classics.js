@@ -6,11 +6,14 @@
  */
 const { initializeApp, applicationDefault, cert } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
-const { CSV_SOURCE, parseGutenbergCatalog, gutenbergTextUrls } = require("./classics-catalog.cjs");
+const { CSV_SOURCE, parseGutenbergCatalog, gutenbergTextUrls, matchShelf } = require("./classics-catalog.cjs");
 const APPLY = process.argv.includes("--apply");
 const CATALOG_ONLY = process.argv.includes("--source=catalog");
+// --shelf=world imports the curated WORLD_SHELF (African and diaspora writing,
+// folktales, Japanese/Korean tales, popular adventure) instead of the top-50 list.
+const WORLD = process.argv.includes("--shelf=world");
 const requested = process.argv.find((arg) => arg.startsWith("--limit="));
-const TARGET = requested ? Math.min(50, Math.max(1, Number(requested.split("=")[1]) || 50)) : 50;
+let TARGET = requested ? Math.min(50, Math.max(1, Number(requested.split("=")[1]) || 50)) : 50;
 const GUTENDEX_ORIGIN = (process.env.GUTENDEX_API_ORIGIN || "https://gutendex.com").replace(/\/$/, "");
 const GUTENDEX_URL = new URL(GUTENDEX_ORIGIN);
 if (!["https:", "http:"].includes(GUTENDEX_URL.protocol) ||
@@ -118,7 +121,17 @@ async function officialCatalogCandidates() {
   console.log("Official catalog candidates:", rows.length);
   return rows;
 }
+async function worldShelfCandidates() {
+  console.log("Fetching official Project Gutenberg catalog for the world shelf:", CSV_SOURCE);
+  const response = await fetch(CSV_SOURCE, { signal: AbortSignal.timeout(60000) });
+  if (!response.ok) throw new Error("Gutenberg catalog HTTP " + response.status);
+  const { books, missing } = matchShelf(parseGutenbergCatalog(await response.text(), Infinity));
+  for (const title of missing) console.warn("NOT ELIGIBLE OR NOT IN CATALOG:", title);
+  console.log("World shelf matches:", books.length);
+  return books;
+}
 async function getCandidatesWithFallback() {
+  if (WORLD) return worldShelfCandidates();
   try {
     const books = await getCandidates();
     if (!books.length) throw new Error("No eligible Gutendex titles");
@@ -161,7 +174,7 @@ async function upload(db,b,chapters){
     await series.create({
       title:b.title,description:"Public domain text by "+b.authors.map(a=>a.name).join(", "),
       authorId:"",authorName:b.authors.map(a=>a.name).join(", "),coverImage:b.formats["image/jpeg"],
-      genres:["Classics"],subjects:Array.isArray(b.subjects)?b.subjects.slice(0,20):[],source:"public_domain",format:"prose",
+      genres:Array.isArray(b.shelfGenres)?b.shelfGenres:["Classics"],...(b.shelfGenres?{shelf:"world"}:{}),subjects:Array.isArray(b.subjects)?b.subjects.slice(0,20):[],source:"public_domain",format:"prose",
       language:b.languages[0]==="fr"?"French":"English",contentRating:"General",ageRating:"G",
       updateSchedule:"Complete",totalReads:0,totalBookmarks:0,averageRating:0,
       chapterCount:chapters.length,totalWordCount:chapters.reduce((n,s)=>n+words(s.content).length,0),
@@ -176,6 +189,7 @@ async function upload(db,b,chapters){
 }
 (async()=>{
   const candidates = await getCandidatesWithFallback();
+  if (WORLD) TARGET = Math.min(TARGET, candidates.length);
   console.log("Eligible candidates:",candidates.length,"mode",APPLY?"APPLY":"DRY RUN");
   const credential = process.env.FIREBASE_SERVICE_ACCOUNT ? cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) : applicationDefault();
   const app=APPLY?initializeApp({credential}):null;
@@ -196,7 +210,11 @@ async function upload(db,b,chapters){
   }
   console.log("Five-title spot check:",JSON.stringify(audited.slice(0,5),null,2));
   console.log("Passed",audited.length,"of",TARGET,"books",APPLY?"(writes attempted)":"(dry run)");
-  if (audited.length < TARGET) {
+  if (WORLD) {
+    // The shelf is best-effort: a title failing its checks is skipped, not fatal.
+    console.log("World shelf:", audited.filter(a=>a.imported).length, "imported,", audited.filter(a=>!a.imported).length, APPLY ? "already present" : "checked");
+    if (!audited.length) { console.error("No world-shelf title passed validation."); process.exitCode = 1; }
+  } else if (audited.length < TARGET) {
     console.error("Only",audited.length,"of",TARGET,"eligible books passed validation. Import incomplete.");
     process.exitCode = 1;
   }

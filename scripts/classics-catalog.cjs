@@ -17,6 +17,68 @@ const PRIORITY_IDS = [
 ];
 const CSV_SOURCE = "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv";
 
+/** A second shelf, picked for our readers: African and diaspora writing and
+ * folktales, Japanese and Korean tales, and popular adventure/fantasy. Each
+ * entry is matched by title AND author against Gutenberg's own catalog at run
+ * time (no guessed ebook numbers), and still has to pass the usual checks:
+ * every listed author dead before 1956, clean text, a real cover.
+ */
+const WORLD_SHELF = [
+  // African and diaspora folktales and writing
+  { title: /^Folk Stories from Southern Nigeria/i, author: /Dayrell/i, genres: ["Folklore", "Classics"] },
+  { title: /^Ikom Folk Stories/i, author: /Dayrell/i, genres: ["Folklore", "Classics"] },
+  { title: /^Where Animals Talk/i, author: /Nassau/i, genres: ["Folklore", "Classics"] },
+  { title: /^West African Folk-?Tales/i, author: /Barker/i, genres: ["Folklore", "Classics"] },
+  { title: /^South-?African Folk-?Tales/i, author: /Honey/i, genres: ["Folklore", "Classics"] },
+  { title: /^Hausa Folk-?Lore/i, author: /Tremearne/i, genres: ["Folklore", "Classics"] },
+  { title: /^Myths and Legends of the Bantu/i, author: /Werner/i, genres: ["Mythology", "Folklore"] },
+  { title: /^The Interesting Narrative of the Life of Olaudah Equiano/i, author: /Equiano/i, genres: ["Historical", "Classics"] },
+  { title: /^Native Life in South Africa/i, author: /Plaatje/i, genres: ["Historical", "Classics"] },
+  { title: /^Ethiopia Unbound/i, author: /Hayford/i, genres: ["Drama", "Classics"] },
+  { title: /^Up from Slavery/i, author: /Washington, Booker/i, genres: ["Historical", "Classics"] },
+  { title: /^Narrative of the Life of Frederick Douglass/i, author: /Douglass/i, genres: ["Historical", "Classics"] },
+  { title: /^Incidents in the Life of a Slave Girl/i, author: /Jacobs/i, genres: ["Historical", "Classics"] },
+  { title: /^Uncle Remus,? His Songs/i, author: /Harris, Joel Chandler/i, genres: ["Folklore", "Classics"] },
+  { title: /^King Solomon's Mines/i, author: /Haggard/i, genres: ["Adventure", "Classics"] },
+  // Japan, Korea and China
+  { title: /^Kwaidan/i, author: /Hearn/i, genres: ["Horror", "Supernatural", "Folklore"] },
+  { title: /^In Ghostly Japan/i, author: /Hearn/i, genres: ["Supernatural", "Folklore"] },
+  { title: /^Japanese Fairy Tales/i, author: /Ozaki/i, genres: ["Folklore", "Fantasy"] },
+  { title: /^Tales of Old Japan/i, author: /Mitford/i, genres: ["Folklore", "Action"] },
+  { title: /^Botchan/i, author: /Natsume/i, genres: ["Slice of Life", "Classics"] },
+  { title: /^Korean Tales/i, author: /Allen, Horace/i, genres: ["Folklore", "Classics"] },
+  { title: /^Korean Folk Tales/i, author: /Gale|Im, Bang/i, genres: ["Folklore", "Supernatural"] },
+  { title: /^Strange Stories from a Chinese Studio/i, author: /P'?u,? Sung|Pu Songling|Giles/i, genres: ["Supernatural", "Folklore"] },
+  // Popular adventure, fantasy and horror
+  { title: /^The Phantom of the Opera/i, author: /Leroux/i, genres: ["Horror", "Romance"] },
+  { title: /^A Princess of Mars/i, author: /Burroughs, Edgar Rice/i, genres: ["Sci-Fi", "Adventure"] },
+  { title: /^Tarzan of the Apes/i, author: /Burroughs, Edgar Rice/i, genres: ["Adventure", "Action"] },
+  { title: /^The Lost World/i, author: /Doyle/i, genres: ["Adventure", "Sci-Fi"] },
+  { title: /^The Wonderful Wizard of Oz/i, author: /Baum/i, genres: ["Fantasy", "Adventure"] },
+  { title: /^Peter Pan|^Peter and Wendy/i, author: /Barrie/i, genres: ["Fantasy", "Adventure"] },
+  { title: /^The Jungle Book/i, author: /Kipling/i, genres: ["Adventure", "Classics"] },
+  { title: /^Carmilla/i, author: /Le Fanu/i, genres: ["Horror", "Supernatural"] },
+  { title: /^The Legend of Sleepy Hollow/i, author: /Irving/i, genres: ["Horror", "Supernatural"] },
+  { title: /^The King in Yellow/i, author: /Chambers/i, genres: ["Horror", "Supernatural"] },
+  { title: /^The Scarlet Pimpernel/i, author: /Orczy/i, genres: ["Action", "Romance"] },
+  { title: /^The Prisoner of Zenda/i, author: /Hope, Anthony/i, genres: ["Adventure", "Romance"] },
+  { title: /^The Hound of the Baskervilles/i, author: /Doyle/i, genres: ["Mystery", "Classics"] },
+];
+
+/** For each WORLD_SHELF entry, the catalog book it names (lowest ebook number wins). */
+function matchShelf(books, shelf = WORLD_SHELF) {
+  const matches = [], missing = [];
+  for (const entry of shelf) {
+    const hit = books
+      .filter((b) => entry.title.test(b.title) && b.authors.some((a) => entry.author.test(a.name)))
+      .sort((a, b) => a.id - b.id)[0];
+    if (hit) matches.push({ ...hit, shelfGenres: entry.genres });
+    else missing.push(entry.title.source);
+  }
+  const seen = new Set();
+  return { books: matches.filter((b) => !seen.has(b.id) && seen.add(b.id)), missing };
+}
+
 /** RFC 4180-ish parser. Gutenberg titles/subjects include quoted commas and
  * sometimes embedded CRLF; splitting the file on newlines corrupts those rows.
  */
@@ -96,4 +158,4 @@ function gutenbergTextUrls(book) {
   );
   return [...new Set(urls)];
 }
-module.exports = { CSV_SOURCE, parseCsvRows, parseGutenbergCatalog, gutenbergTextUrls };
+module.exports = { CSV_SOURCE, WORLD_SHELF, parseCsvRows, parseGutenbergCatalog, gutenbergTextUrls, matchShelf };
