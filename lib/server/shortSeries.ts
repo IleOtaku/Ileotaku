@@ -1,4 +1,5 @@
 import type { Firestore } from "firebase-admin/firestore";
+import { visibleToViewer, type Maturity } from "@/lib/contentRatings";
 import { FieldValue } from "firebase-admin/firestore";
 import { HttpError } from "./firebaseAdmin";
 import { toPost } from "./feedPool";
@@ -191,7 +192,7 @@ async function viewerState(db: Firestore, seriesId: string, viewerUid: string | 
 }
 
 /** A series with its parts in order (full posts for the player) and this viewer's progress. */
-export async function loadSeries(db: Firestore, seriesId: string, viewerUid?: string): Promise<{
+export async function loadSeries(db: Firestore, seriesId: string, viewerUid?: string, viewerLevel: Maturity = "general"): Promise<{
   series: ShortSeries; parts: SeriesPartSummary[]; posts: CreatorPost[]; viewer: SeriesViewerState;
 }> {
   const series = await getSeries(db, seriesId);
@@ -205,7 +206,8 @@ export async function loadSeries(db: Firestore, seriesId: string, viewerUid?: st
   const raw = snap.docs
     .map((d) => toPost(d.id, d.data()))
     .filter((p) => p.uid === series.ownerUid && !p.isDraft && p.mediaType === "video" && typeof p.videoUrl === "string");
-  const ordered = orderParts(raw);
+  // Parts above the viewer's age level, removed or awaiting approval are left out.
+  const ordered = orderParts(visibleToViewer(raw, viewerLevel, viewerUid));
   const posts = ordered.map(({ part, ...p }) => ({
     ...(p as CreatorPost), seriesPart: part, seriesTitle: series.title,
     isVerified: ownerData.isVerified === true, isAdmin: ownerData.isAdmin === true, isFounder: ownerData.isFounder === true,

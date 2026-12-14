@@ -27,6 +27,7 @@ const REASON_LABEL: Record<Report["reason"], string> = {
   inappropriate: "Inappropriate content",
   copyright: "Copyright violation",
   underage: "Underage content",
+  wrong_rating: "Should be rated 18+",
   other: "Other",
 };
 

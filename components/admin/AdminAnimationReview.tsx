@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { MATURITY_LABEL, MATURITY_LEVELS, animationMaturity, type Maturity } from "@/lib/contentRatings";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import type { AnimationSeries, AnimationEpisode } from "@/lib/animationCatalog";
@@ -11,6 +12,7 @@ export default function AdminAnimationReview() {
   const [series, setSeries] = useState<AnimationSeries[]>([]);
   const [episodes, setEpisodes] = useState<AnimationEpisode[]>([]);
   const [reports, setReports] = useState<Array<{id:string;seriesId:string;episodeId:string;reason:string;reporterUid:string}>>([]);
+  const [ratings, setRatings] = useState<Record<string, Maturity>>({});
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
   const [search, setSearch] = useState("");
@@ -42,12 +44,12 @@ export default function AdminAnimationReview() {
     finally { setBusy(""); }
   }
 
-  async function decide(kind: "series" | "episode", seriesId: string, action: "approve" | "reject" | "remove", episodeId?: string) {
+  async function decide(kind: "series" | "episode", seriesId: string, action: "approve" | "reject" | "remove", episodeId?: string, maturity?: Maturity) {
     if (!window.confirm(`Are you sure you want to ${action} this ${kind}? Rights evidence must be verified independently.`)) return;
     const key = kind + seriesId + (episodeId || "");
     setBusy(key);
     try {
-      await api("/api/animation/review", { method: "POST", body: JSON.stringify({ kind, action, seriesId, episodeId, reason: note }) });
+      await api("/api/animation/review", { method: "POST", body: JSON.stringify({ kind, action, seriesId, episodeId, reason: note, ...(maturity ? { maturity } : {}) }) });
       toast.success("Moderation recorded."); setNote(""); await refresh();
     } catch (error) { toast.error(String(error)); }
     finally { setBusy(""); }
@@ -91,9 +93,16 @@ export default function AdminAnimationReview() {
           <p className="mt-2 whitespace-pre-wrap font-noto text-sm text-muted">{s.synopsis}</p>
           <p className="mt-2 text-xs text-gold">Creator: {s.creatorName} · Rights claim: {s.rightsBasis}</p>
           <p className="mt-2 text-xs text-muted">Attribution: {s.attribution || "Not supplied"}</p>
+          <label className="mt-3 flex items-center gap-2 font-noto text-xs text-muted">Age rating
+            <select className="input-base w-auto py-1 text-xs" value={ratings[s.id] ?? animationMaturity(s)}
+              onChange={(e) => setRatings((r) => ({ ...r, [s.id]: e.target.value as Maturity }))}>
+              {MATURITY_LEVELS.map((m) => <option key={m} value={m}>{MATURITY_LABEL[m]}</option>)}
+            </select>
+            <span>Creator chose {MATURITY_LABEL[animationMaturity(s)]}. Your choice is locked on approval.</span>
+          </label>
           <a href={s.rightsEvidenceUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-clay2 underline">Inspect rights evidence</a>
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className="btn-primary" disabled={!!busy} onClick={() => void decide("series", s.id, "approve")}>Approve series</button>
+            <button type="button" className="btn-primary" disabled={!!busy} onClick={() => void decide("series", s.id, "approve", undefined, ratings[s.id] ?? animationMaturity(s))}>Approve series</button>
             <button type="button" className="btn-ghost" disabled={!!busy} onClick={() => void decide("series", s.id, "reject")}>Reject</button>
           </div>
         </div>)}

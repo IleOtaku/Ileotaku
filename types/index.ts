@@ -1355,6 +1355,15 @@ export interface CreatorPost {
   /** The creator marked this "Made with AI" (lib/aiShorts.ts). Labelled everywhere; AI videos
    * make up the feed's AI Shorts tab. */
   aiGenerated?: boolean;
+  /** Content rating (lib/contentRatings.ts); unset is general. */
+  maturity?: "general" | "mature" | "explicit";
+  /** "pending" until a moderator confirms a mature/explicit rating; explicit stays hidden until then. */
+  maturityReview?: "pending" | "approved";
+  /** Set when a moderator rated the post; only a moderator can change it afterwards. */
+  maturityLockedAt?: string;
+  /** Set when a moderator removed the post; hidden from everyone but admins. */
+  moderationRemovedAt?: string;
+  moderationNote?: string;
   /** Short-video series this post is a part of (lib/shortSeries.ts); set by the server only. */
   seriesId?: string;
   seriesTitle?: string;
@@ -1775,6 +1784,8 @@ export type ReportReason =
   | "inappropriate"
   | "copyright"
   | "underage"
+  /** Content-ratings moderation (lib/contentRatings.ts): the post needs a higher age rating. */
+  | "wrong_rating"
   | "other";
 export type ReportStatus = "pending" | "resolved" | "actioned";
 export type ModerationAction = "warn" | "suspend7" | "ban" | "delete_content";

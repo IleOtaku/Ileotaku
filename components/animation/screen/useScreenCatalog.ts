@@ -1,6 +1,20 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { AnimationEpisode, AnimationSeries } from "@/lib/animationCatalog";
+import { auth } from "@/lib/firebase";
+
+/** Rated series are checked on the server against the viewer's age, so send who's asking. */
+async function viewerHeaders(): Promise<HeadersInit> {
+  // Wait for a returning visitor's session to load, or adults would be refused on a cold start.
+  await auth.authStateReady().catch(() => {});
+  const user = auth.currentUser;
+  return user ? { Authorization: `Bearer ${await user.getIdToken()}` } : {};
+}
+
+async function failure(r: Response, fallback: string): Promise<Error> {
+  const body = (await r.json().catch(() => ({}))) as { message?: string; error?: string };
+  return new Error(r.status === 401 || r.status === 403 ? body.message || body.error || fallback : fallback);
+}
 
 /** One catalog fetch per page load, shared by every Screen view. */
 let catalogPromise: Promise<AnimationSeries[]> | null = null;
@@ -8,7 +22,8 @@ const episodeCache = new Map<string, Promise<AnimationEpisode[]>>();
 
 export function loadCatalog(): Promise<AnimationSeries[]> {
   if (!catalogPromise) {
-    catalogPromise = fetch("/api/animation")
+    catalogPromise = viewerHeaders()
+      .then((headers) => fetch("/api/animation", { headers }))
       .then(async (r) => {
         if (!r.ok) throw new Error("The animation catalog is unavailable right now.");
         return ((await r.json()) as { series: AnimationSeries[] }).series;
@@ -21,9 +36,10 @@ export function loadCatalog(): Promise<AnimationSeries[]> {
 export function loadEpisodes(seriesId: string): Promise<AnimationEpisode[]> {
   let p = episodeCache.get(seriesId);
   if (!p) {
-    p = fetch("/api/animation/episodes?seriesId=" + encodeURIComponent(seriesId), { cache: "no-store" })
+    p = viewerHeaders()
+      .then((headers) => fetch("/api/animation/episodes?seriesId=" + encodeURIComponent(seriesId), { cache: "no-store", headers }))
       .then(async (r) => {
-        if (!r.ok) throw new Error("Episodes are unavailable.");
+        if (!r.ok) throw await failure(r, "Episodes are unavailable.");
         return ((await r.json()) as { episodes: AnimationEpisode[] }).episodes;
       })
       .catch((e) => { episodeCache.delete(seriesId); throw e; });
@@ -95,7 +111,8 @@ export function useSeries(id: string): { series: AnimationSeries | undefined; lo
   useEffect(() => {
     if (loading || listed) return;
     let live = true;
-    fetch("/api/animation?id=" + encodeURIComponent(id), { cache: "no-store" })
+    viewerHeaders()
+      .then((headers) => fetch("/api/animation?id=" + encodeURIComponent(id), { cache: "no-store", headers }))
       .then(async (r) => (r.ok ? ((await r.json()) as { series: AnimationSeries }).series : null))
       .catch(() => null)
       .then((series) => { if (live) setDirect({ id, series }); });

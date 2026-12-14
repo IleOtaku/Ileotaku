@@ -6,6 +6,7 @@ import { formatCount } from "@/lib/formatCount";
 import { getPostVideoPoster } from "@/lib/feedMedia";
 import { Skeleton } from "@/components/ui";
 import type { CreatorPost } from "@/types";
+import RatedPostCover, { MaturityTag, usePostVisibility } from "@/components/feed/RatedPostCover";
 
 export interface PostGridCardProps {
   post: CreatorPost;
@@ -28,7 +29,19 @@ export interface PostGridCardProps {
  * space; (3) an onError fallback — if a thumbnail URL genuinely fails to load (a deleted asset, a
  * transient Cloudinary error), the cell drops back to the same colored text-preview treatment as a
  * text-only post instead of a browser's broken-image icon. */
-export default function PostGridCard({ post, onClick, pinned }: PostGridCardProps) {
+export default function PostGridCard(props: PostGridCardProps) {
+  const visibility = usePostVisibility(props.post);
+  if (visibility !== "visible") {
+    return (
+      <button type="button" onClick={props.onClick} aria-label="Open post" className="relative w-full overflow-hidden">
+        <RatedPostCover post={props.post} visibility={visibility} variant="tile" />
+      </button>
+    );
+  }
+  return <VisiblePostGridCard {...props} />;
+}
+
+function VisiblePostGridCard({ post, onClick, pinned }: PostGridCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   const isVideo = post.mediaType === "video" && !!post.videoUrl;
@@ -62,6 +75,8 @@ export default function PostGridCard({ post, onClick, pinned }: PostGridCardProp
           />
         </>
       )}
+
+      <MaturityTag post={post} className="absolute left-1.5 top-1.5" />
 
       {pinned && (
         <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-gold">

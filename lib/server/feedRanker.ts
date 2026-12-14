@@ -17,6 +17,7 @@
  *  6. VARIETY: a page never runs the same creator back to back and spreads creators and formats out.
  */
 import type { CreatorPost } from "@/types";
+import { visibleToViewer, type Maturity } from "@/lib/contentRatings";
 import { BOOST_TIERS } from "@/lib/boostConfig";
 
 export type Tier = "gold" | "purple" | "blue" | "white" | "none";
@@ -129,6 +130,10 @@ export interface ViewerContext {
   seen: Set<string>;
   hiddenPosts: Set<string>;
   hiddenCreators: Set<string>;
+  /** Highest content rating this viewer may see (lib/contentRatings.ts); general when unset. */
+  maturity?: Maturity;
+  /** Posts held out of the feed by open reports until a moderator looks (feedPool.loadHeldPosts). */
+  heldPosts?: Set<string>;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -159,6 +164,9 @@ export function scorePosts(pool: CreatorPost[], viewer: ViewerContext, now: numb
   for (const post of pool) {
     if (!isRankable(post, now) || exclude.has(post.id)) continue;
     if (viewer.hiddenPosts.has(post.id) || viewer.hiddenCreators.has(post.uid)) continue;
+    // Content ratings: nothing above the viewer's age level, removed, or awaiting approval.
+    if (visibleToViewer([post], viewer.maturity ?? "general", viewer.uid).length === 0) continue;
+    if (viewer.heldPosts?.has(post.id) && post.uid !== viewer.uid) continue;
     // Each viewer tests a different slice of new posts.
     const base = engagementRate(post) + explorationBonus(post) * explorationDraw(viewer.uid ?? "anon", post.id, day);
     let score = base * freshness(post.createdAt, now) * affinity(post, viewer) * boostMultiplier(post, now);

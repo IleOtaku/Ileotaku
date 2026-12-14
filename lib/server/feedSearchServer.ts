@@ -7,6 +7,7 @@
  * from banned or suspended authors, nothing an admin pulled from For You).
  */
 import { FieldPath, FieldValue, type Firestore } from "firebase-admin/firestore";
+import { asMaturity, isRemoved } from "@/lib/contentRatings";
 import { normalizeText, queryKey, queryTokens, rankSearchResults, searchWords, type RankablePost } from "@/lib/feedSearch";
 
 const FEED = "creatorFeed";
@@ -140,6 +141,8 @@ export async function searchVideos(db: Firestore, query: string, opts: { take?: 
   for (const d of [...byTokens.docs, ...byTags.docs, ...(bySound?.docs ?? [])]) {
     const data = d.data();
     if (data.isDraft === true || data.forYouEligible === false) continue;
+    // Results are cached publicly, so only general-rated, live posts are searchable.
+    if (asMaturity(data.maturity) !== "general" || isRemoved(data)) continue;
     if (!data.videoUrl && !(Array.isArray(data.attachments) && data.attachments.length)) continue; // videos and photo posts
     byId.set(d.id, pick(d.id, data));
   }

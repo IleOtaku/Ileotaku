@@ -1,6 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { idIsSafe } from "@/lib/animationCatalog";
+import { isMaturity, legacyAnimationRating } from "@/lib/contentRatings";
 export const dynamic = "force-dynamic";
 function assertModerator(profile: Record<string, unknown>) {
   if (profile.isAdmin !== true || !["sub", "super", undefined].includes(profile.adminType as string | undefined))
@@ -66,9 +67,12 @@ export async function POST(request: Request) {
         throw new HttpError(409, "Already removed.");
       const status = action === "approve" ? "approved" : action === "reject" ? "rejected" : "removed";
       const now = new Date().toISOString();
+      // The moderator confirms (or corrects) the series' age rating when approving it.
+      const rating = kind === "series" && action === "approve" && isMaturity(payload.maturity) ? payload.maturity : null;
       tx.update(ref, {
         status, reviewNote: String(payload.reason || "").slice(0, 600),
         reviewedAt: now, reviewedBy: caller.uid,
+        ...(rating ? { maturity: rating, contentRating: legacyAnimationRating(rating), maturityLockedAt: now } : {}),
       });
       tx.create(audit, { seriesId, episodeId: kind === "episode" ? episodeId : "",
         kind, action, previousStatus, status, moderatorUid: caller.uid,

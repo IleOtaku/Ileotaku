@@ -1,5 +1,6 @@
 "use client";
 
+import RatedPostCover, { usePostVisibility } from "./RatedPostCover";
 import { getPostVideoPoster } from "@/lib/feedMedia";
 
 import { memo, useEffect, useRef, useState } from "react";
@@ -621,4 +622,10 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
   );
 }
 
-export default memo(FeedPostCard);
+function RatedFeedPostCard(props: FeedPostCardProps) {
+  const visibility = usePostVisibility(props.post);
+  if (visibility !== "visible") return <RatedPostCover post={props.post} visibility={visibility} variant="card" />;
+  return <FeedPostCard {...props} />;
+}
+
+export default memo(RatedFeedPostCard);

@@ -1,23 +1,23 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- artwork and stills come from Cloudinary/Commons already sized by URL transforms; re-optimising them through next/image would double the image bill. */
+import { MATURITY_HELP, MATURITY_LABEL, MATURITY_LEVELS, animationMaturity, authorMayRate, maturityRank, type Maturity } from "@/lib/contentRatings";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { uploadAnyFile, uploadImage, uploadVideo } from "@/lib/cloudinary";
 import {
-  ANIMATION_GENRES, CONTENT_RATINGS, SUBTITLE_LANGUAGES,
-  type AnimationEpisode, type AnimationSeries, type ContentRating, type SubtitleTrack,
+  ANIMATION_GENRES, SUBTITLE_LANGUAGES,
+  type AnimationEpisode, type AnimationSeries, type SubtitleTrack,
 } from "@/lib/animationCatalog";
 
 type Draft = {
   title: string; synopsis: string; rightsBasis: string; rightsEvidenceUrl: string; attribution: string; license: string; licenseUrl: string;
-  genres: string[]; contentRating: ContentRating; audioLanguage: string;
+  genres: string[]; maturity: Maturity; audioLanguage: string;
 };
 const EMPTY: Draft = {
   title: "", synopsis: "", rightsBasis: "original", rightsEvidenceUrl: "", attribution: "", license: "", licenseUrl: "",
-  genres: [], contentRating: "all", audioLanguage: "",
+  genres: [], maturity: "general", audioLanguage: "",
 };
-const RATING_LABEL: Record<ContentRating, string> = { all: "All ages", "13+": "13+", "16+": "16+", "18+": "18+ (mature)" };
 
 /** "1:30" / "90" / "1:02:03" → seconds; "" → null. */
 export function parseClock(value: string): number | null {
@@ -55,7 +55,7 @@ function GenrePicker({ value, onChange }: { value: string[]; onChange: (g: strin
 }
 
 export default function AnimationStudio() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [series, setSeries] = useState<AnimationSeries[]>([]);
   const [selected, setSelected] = useState("");
   const [episodes, setEpisodes] = useState<AnimationEpisode[]>([]);
@@ -214,9 +214,10 @@ export default function AnimationStudio() {
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block font-noto text-xs text-muted">Age rating
-            <select className="input-base mt-1.5 w-full" value={draft.contentRating} onChange={e => setDraft(d => ({ ...d, contentRating: e.target.value as ContentRating }))}>
-              {CONTENT_RATINGS.map((r) => <option key={r} value={r}>{RATING_LABEL[r]}</option>)}
+            <select className="input-base mt-1.5 w-full" value={draft.maturity} onChange={e => setDraft(d => ({ ...d, maturity: e.target.value as Maturity }))}>
+              {MATURITY_LEVELS.map((r) => <option key={r} value={r} disabled={!authorMayRate(r, profile)}>{MATURITY_LABEL[r]}</option>)}
             </select>
+            <span className="mt-1 block text-[11px]">{MATURITY_HELP[draft.maturity]}</span>
           </label>
           {field("Audio language", "audioLanguage", false, "e.g. Yorùbá, English")}
         </div>
@@ -278,9 +279,12 @@ export default function AnimationStudio() {
               <GenrePicker value={current.genres ?? []} onChange={(genres) => void patchSeries({ genres }, "Genres saved")} />
             </div>
             <label className="block max-w-xs font-noto text-xs text-muted">Age rating
-              <select className="input-base mt-1.5 w-full" value={current.contentRating ?? "all"} onChange={(e) => void patchSeries({ contentRating: e.target.value }, "Rating saved")}>
-                {CONTENT_RATINGS.map((r) => <option key={r} value={r}>{RATING_LABEL[r]}</option>)}
+              <select className="input-base mt-1.5 w-full" value={animationMaturity(current)} onChange={(e) => void patchSeries({ maturity: e.target.value }, "Rating saved")}>
+                {MATURITY_LEVELS.map((r) => (
+                  <option key={r} value={r} disabled={!authorMayRate(r, profile) || (current.status === "approved" && maturityRank(r) < maturityRank(animationMaturity(current)))}>{MATURITY_LABEL[r]}</option>
+                ))}
               </select>
+              <span className="mt-1 block text-[11px]">Once a series is live, only a moderator can lower its rating.</span>
             </label>
           </div>
         )}

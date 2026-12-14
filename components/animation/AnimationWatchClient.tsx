@@ -205,7 +205,7 @@ export default function AnimationWatchClient({ id, episodeId }: { id: string; ep
           </Link>
           <h1 className="mt-2 font-syne text-xl font-bold leading-snug sm:text-2xl">{label}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 font-noto text-xs text-white/60">
-            <RatingBadge rating={series?.contentRating} />
+            <RatingBadge series={series} />
             {episode?.durationSeconds ? <span>{minutes(episode.durationSeconds)}</span> : null}
             {episode?.subtitles?.length ? <span>Subtitles: {episode.subtitles.map((s) => s.label).join(", ")}</span> : null}
             {series?.audioLanguage && <span>Audio: {series.audioLanguage}</span>}

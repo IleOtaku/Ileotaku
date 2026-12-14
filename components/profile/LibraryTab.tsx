@@ -1,5 +1,6 @@
 "use client";
 
+import { MATURITY_LABEL } from "@/lib/contentRatings";
 import { getPostVideoPoster } from "@/lib/feedMedia";
 
 import { useEffect, useState } from "react";
@@ -287,7 +288,11 @@ export default function LibraryTab() {
             {savedPosts.map((post) => (
               <Link key={post.postId} href={`/feed/${post.postId}`} className="group overflow-hidden rounded-xl border border-bg4 bg-bg2">
                 <div className="aspect-[3/4] overflow-hidden bg-bg3">
-                  {(getPostVideoPoster(post)) || post.attachments[0] ? (
+                  {post.maturity && post.maturity !== "general" ? (
+                    <div className="flex h-full w-full items-center justify-center p-3 text-center font-syne text-xs font-semibold text-muted">
+                      {MATURITY_LABEL[post.maturity]}
+                    </div>
+                  ) : (getPostVideoPoster(post)) || post.attachments[0] ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       loading="lazy"

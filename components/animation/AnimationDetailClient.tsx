@@ -1,5 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- artwork and stills come from Cloudinary/Commons already sized by URL transforms; re-optimising them through next/image would double the image bill. */
+import { MATURITY_LABEL, animationMaturity } from "@/lib/contentRatings";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -109,7 +110,7 @@ export default function AnimationDetailClient({ id }: { id: string }) {
             <p className="font-syne text-[11px] font-extrabold uppercase tracking-[.25em] text-gold">{sourceLabel(series)}</p>
             <h1 className="mt-2 font-cinzel text-3xl font-bold leading-tight text-white sm:text-5xl">{series.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2 font-noto text-xs text-white/75 sm:text-sm">
-              <RatingBadge rating={series.contentRating} />
+              <RatingBadge series={series} />
               {metaLine(series).map((m) => <span key={m} className="before:mr-2 before:content-['•'] first:before:hidden">{m}</span>)}
               {series.audioLanguage && <span className="before:mr-2 before:content-['•']">{series.audioLanguage}</span>}
             </div>
@@ -192,7 +193,7 @@ export default function AnimationDetailClient({ id }: { id: string }) {
                 <dt className="text-muted">Creator</dt><dd className="text-white">{series.creatorName}</dd>
                 <dt className="text-muted">Type</dt><dd className="text-white">{sourceLabel(series)}</dd>
                 {series.audioLanguage && <><dt className="text-muted">Audio</dt><dd className="text-white">{series.audioLanguage}</dd></>}
-                <dt className="text-muted">Rating</dt><dd className="text-white">{!series.contentRating || series.contentRating === "all" ? "All ages" : series.contentRating}</dd>
+                <dt className="text-muted">Rating</dt><dd className="text-white">{MATURITY_LABEL[animationMaturity(series)]}</dd>
                 {series.genres?.length ? <><dt className="text-muted">Genres</dt><dd className="text-white">{series.genres.join(", ")}</dd></> : null}
               </dl>
             </div>

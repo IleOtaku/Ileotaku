@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, authenticate, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { rateExceeded } from "@/lib/server/antiCheat";
+import { viewerMaturity } from "@/lib/contentRatings";
 import { assertId, loadSeries, recordProgress, setFollow } from "@/lib/server/shortSeries";
 
 export const dynamic = "force-dynamic";
@@ -9,8 +10,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return handle(async () => {
     const id = assertId((await params).id, "series");
-    const uid = request.headers.get("authorization") ? (await authenticate(request, "user")).uid : undefined;
-    const data = await loadSeries(adminDb(), id, uid);
+    const caller = request.headers.get("authorization") ? await authenticate(request, "user") : undefined;
+    const data = await loadSeries(adminDb(), id, caller?.uid, viewerMaturity(caller?.profile ?? null));
     return NextResponse.json({ success: true, ...data }, { headers: { "Cache-Control": "private, no-store" } });
   });
 }

@@ -1452,7 +1452,30 @@ service cloud.firestore {
         return ["viewCount", "uniqueViewers", "views", "watchTime", "completedViews", "replayCount",
           "profileVisits", "profileVisitsFromPost", "shareCount", "repostCount", "forYouScore",
           "isFounder", "isAdmin", "isVerified", "verifiedType", "isPublisher",
-          "boostLevel", "boostExpiresAt", "uid", "createdAt", "searchedFor", "tipCount", "giftCoins"];
+          "boostLevel", "boostExpiresAt", "uid", "createdAt", "searchedFor", "tipCount", "giftCoins",
+          // Content-ratings moderation (lib/server/contentModeration.ts) writes these with the Admin SDK.
+          "maturityLockedAt", "maturityReviewedAt", "maturityReviewedBy",
+          "moderationRemovedAt", "moderationRemovedBy", "moderationNote", "forYouEligibleBeforeRemoval"];
+      }
+      // Content ratings (lib/contentRatings.ts): general | mature | explicit. A rated post starts
+      // "pending" in the moderation queue; only the server marks it approved. Explicit needs an
+      // author whose ID an admin checked, so a minor can never publish it.
+      function maturityRank(m) {
+        return m == 'explicit' ? 2 : (m == 'mature' ? 1 : 0);
+      }
+      function ratingShapeOk(data) {
+        let m = data.get('maturity', 'general');
+        return m in ['general', 'mature', 'explicit']
+          && ((m == 'general' && data.get('maturityReview', null) == null)
+              || (m != 'general' && data.get('maturityReview', null) == 'pending'))
+          && (m != 'explicit'
+              || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('adultVerifiedAt', null) != null);
+      }
+      // The author may only raise a rating (back into the queue); lowering it is a moderator's call.
+      function ratingChangeOk() {
+        return !feedChanged().hasAny(['maturity', 'maturityReview'])
+          || (maturityRank(request.resource.data.get('maturity', 'general')) > maturityRank(resource.data.get('maturity', 'general'))
+              && ratingShapeOk(request.resource.data));
       }
       function feedBadgesMatchAuthor() {
         let author = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
@@ -1510,6 +1533,9 @@ service cloud.firestore {
         && feedCountersStartAtZero()
         // "Others searched for" comes only from real searches (app/api/search/click).
         && !('searchedFor' in request.resource.data)
+        && ratingShapeOk(request.resource.data)
+        && !request.resource.data.keys().hasAny(["maturityLockedAt", "maturityReviewedAt", "maturityReviewedBy",
+             "moderationRemovedAt", "moderationRemovedBy", "moderationNote", "forYouEligibleBeforeRemoval"])
         && feedSearchTokensOk()
         // A Duet/Stitch must point at a real post.
         && (!('remixOf' in request.resource.data)
@@ -1534,6 +1560,7 @@ service cloud.firestore {
             || cleanInitialPollOptions(request.resource.data.get('options', [])));
       allow update: if isSignedIn() && (isAdmin() || (
         !feedChanged().hasAny(serverOwnedFeedFields())
+        && ratingChangeOk()
         && feedSearchTokensOk()
         // An author cannot publish at 480p and later self-upgrade to 4K without Platinum.
         && (

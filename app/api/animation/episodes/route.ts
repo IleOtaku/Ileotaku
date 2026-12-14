@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, authenticate, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { allows, animationMaturity, viewerMaturity, MATURITY_LABEL } from "@/lib/contentRatings";
 import {
   cleanIntro, cleanSeconds, cleanSubtitles, episodePlayback, episodeThumbnail, idIsSafe, validateMediaUrl,
 } from "@/lib/animationCatalog";
@@ -21,7 +22,20 @@ export async function GET(request: Request) {
       if (caller.uid !== series.data()?.authorId && caller.profile.isAdmin !== true)
         throw new HttpError(403, "Not authorized.");
       approvedOnly = false;
-    } else if (series.data()?.status !== "approved") throw new HttpError(404, "Animation not available.");
+    } else {
+      if (series.data()?.status !== "approved") throw new HttpError(404, "Animation not available.");
+      // Rated series: playback only for viewers old enough (checked on the server, not the page).
+      const level = animationMaturity(series.data());
+      if (level !== "general") {
+        if (!request.headers.get("authorization"))
+          throw new HttpError(401, `This series is rated ${MATURITY_LABEL[level]}. Sign in to watch.`);
+        const viewer = await authenticate(request);
+        if (viewer.uid !== series.data()?.authorId && viewer.profile.isAdmin !== true && !allows(viewerMaturity(viewer.profile), level))
+          throw new HttpError(403, level === "explicit"
+            ? "This series is rated Explicit 18+. It's only for adults whose ID we've checked and who've turned explicit content on."
+            : "This series is rated Mature 18+ and is only for adults.");
+      }
+    }
     const snap = await series.ref.collection("episodes").orderBy("episodeNumber").limit(250).get();
     const seriesArt = String(series.data()?.bannerUrl || series.data()?.posterUrl || "");
     const episodes = snap.docs.filter(d => !approvedOnly || d.data().status === "approved").map(d => {
