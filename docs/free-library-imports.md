@@ -10,16 +10,21 @@ videos are hotlinked from the source, as Pepper&Carrot already is.
 | --- | --- | --- |
 | `world-classics-dry-run` → `import-world-classics` | Prose: African and diaspora folktales and memoirs, Japanese and Korean tales, popular adventure, fantasy and horror (`WORLD_SHELF` in `scripts/classics-catalog.cjs`) | Project Gutenberg. Each title is matched by title **and** author in Gutenberg's own catalog. Every author must have died before 1956 (life + 70). Text must be clean and the book must have a cover. |
 | `pd-comics-dry-run` → `import-pd-comics` | Comics and early manga: Little Nemo, Dream of the Rarebit Fiend, Little Sammy Sneeze, Krazy Kat (to 1930), Hokusai Manga, Chōjū-giga, Kitazawa Rakuten, Okamoto Ippei (`CATALOG` in `scripts/import-public-domain-comics.cjs`) | Wikimedia Commons. Only pages Commons marks **public domain or CC0**, at least 900 px, dated within the work's years. Photos, murals and merchandise are excluded. Creators are past life + 70. |
-| `ai-shorts-dry-run` → `import-ai-shorts` | AI Shorts feed posts by the curator account **IleOtaku Picks** (`@ileotakupicks`) | Wikimedia Commons "AI-generated videos". Only public domain, CC0, CC BY or CC BY-SA; 2–180 seconds. Deepfakes, animated photos of real people and titles naming real people are excluded. Each caption names the maker, the license and the source. |
+| `ai-shorts-dry-run` → `import-ai-shorts` | AI Shorts feed posts by the curator account **IleOtaku Picks** (`@ileotakupicks`), **only the ones an admin picks** | Wikimedia Commons "AI-generated videos". Only public domain, CC0, CC BY or CC BY-SA; 2–180 seconds. Excluded: deepfakes, real people, politics, propaganda, religion, weapons and crime, judged by title and by the file's Commons categories. Each caption names the maker, the license and the source. |
 
 All imports are create-only: re-running skips works and posts that already exist.
 
-## Reviewing AI shorts before they go live
+## Picking AI shorts (nothing is posted automatically)
 
-`ai-shorts-dry-run` prints every candidate, with its license, maker, length
-and the exact video URL. To leave any of them out, paste their Commons titles
-into the workflow's **exclude** box, separated by `|`, and use the same list
-for `import-ai-shorts`. For example: `File:A.webm|File:B.webm`.
+`ai-shorts-dry-run` lists up to 40 candidates, at most two per maker. Each
+line shows an id (`commons-ai-…`), the license, the maker, the length, its
+Commons categories and the file page to watch it on. Watch the ones you like,
+then run `import-ai-shorts` with their ids in the **ai_picks** box, separated
+by commas. Only those are posted, and each must still pass every check.
+
+Commons' AI-video pool is mixed. The first dry run surfaced an AI recreation
+of a real murder victim, government propaganda cartoons and one uploader's
+near-identical explainers. That is why publishing needs a person to pick.
 
 The curator account is a plain reader account. It is not monetised, so it
 cannot receive gifts or earnings, and downloads are turned off on its posts.

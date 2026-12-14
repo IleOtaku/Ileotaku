@@ -11,11 +11,13 @@
  * pass. Deepfakes and videos that animate real people's photos are excluded,
  * as are titles naming well-known real people.
  *
- * Safe default: DRY RUN (prints every candidate for an admin to review).
- * Writing needs --apply --confirm-ai-shorts-import and FIREBASE_SERVICE_ACCOUNT.
- * Create-only: posts use a stable id per Commons file, so re-runs add only new ones.
+ * Admins choose: the DRY RUN lists candidates, each with a short id
+ * (commons-ai-…). Nothing is posted automatically: --apply imports ONLY the
+ * ids passed in --include, and each must still pass every check.
+ * Writing needs --apply --confirm-ai-shorts-import --include=<id>,<id> and
+ * FIREBASE_SERVICE_ACCOUNT. Create-only: re-runs skip posts that exist.
  *
- * Options: --limit=<n> (default 20, max 40), --exclude=<File title>|<File title>
+ * Options: --limit=<n> candidates to list (default 40, max 80).
  */
 const crypto = require("node:crypto");
 const { classifyLicense, collectFiles, fileDetails, pickVideoSource, plainText } = require("./lib/commons.cjs");
@@ -23,18 +25,23 @@ const { classifyLicense, collectFiles, fileDetails, pickVideoSource, plainText }
 const APPLY = process.argv.includes("--apply");
 const CONFIRM = process.argv.includes("--confirm-ai-shorts-import");
 const LIMIT_ARG = process.argv.find((a) => a.startsWith("--limit="));
-const LIMIT = LIMIT_ARG ? Math.min(40, Math.max(1, Number(LIMIT_ARG.slice(8)) || 20)) : 20;
-const EXCLUDE = new Set((process.argv.find((a) => a.startsWith("--exclude="))?.slice(10) ?? "")
-  .split("|").map((s) => s.trim()).filter(Boolean));
+const LIMIT = LIMIT_ARG ? Math.min(80, Math.max(1, Number(LIMIT_ARG.slice(8)) || 40)) : 40;
+const INCLUDE = new Set((process.argv.find((a) => a.startsWith("--include="))?.slice(10) ?? "")
+  .split(/[,\s|]+/).map((s) => s.trim()).filter(Boolean));
+/** A maker can fill at most this many slots in the candidate list. */
+const PER_MAKER = 2;
 const PROJECT_ID = "ileotaku-17a2d";
 if (APPLY && !CONFIRM) throw new Error("Explicit --confirm-ai-shorts-import required to write Firestore.");
+if (APPLY && !INCLUDE.size) throw new Error("--apply needs --include=<id>,<id> chosen from a dry run; nothing is posted automatically.");
 
 const ROOT_CATEGORY = "Category:AI-generated videos";
 const CURATOR = { uid: "ileotaku-picks", displayName: "IleOtaku Picks", handle: "ileotakupicks" };
 /** Subcategories never searched: deepfakes, animated photos of real people, politics. */
 const EXCLUDED_SUBCATS = /deepfake|deep nostalgia|nostalgia|politic|election|propaganda|misinformation|hoax|people|persons|celebrit|nud|erotic|sex/i;
-/** File titles never imported: real people, deception or adult content. */
-const EXCLUDED_TITLE = /deepfake|trump|biden|obama|putin|musk|zelensk|modi|pope|swift|kardashian|tinubu|buhari|king charles|queen|president|minister|nude|nsfw|erotic|sex|gore|war crime|fake news|hoax/i;
+/** File titles never imported: real people, politics, religion, violence, deception or adult content. */
+const EXCLUDED_TITLE = /deepfake|trump|biden|obama|putin|musk|zelensk|modi|pope|swift|kardashian|tinubu|buhari|maduro|king charles|queen|president|minister|government|gobierno|election|elecci|consulta|referend|campaign|propagand|murder|victim|killed|sentenc|court|trial|bible|jesus|christ|allah|church|mosque|relig|weapon|\bguns?\b|pistol|\barmas?\b|rifle|bomb|military|\bwar\b|guerra|nude|nsfw|erotic|\bsex|gore|fake news|hoax|misinformation/i;
+/** A file in any of these Commons categories is never imported. */
+const EXCLUDED_CATEGORY = /real people|people|persons|politic|propaganda|election|government|campaign|deepfake|crime|murder|court|trial|relig|christian|islam|bible|militar|weapon|war\b|advert|sexual|nud|misinformation|hoax/i;
 const MIN_SECONDS = 2, MAX_SECONDS = 180;
 
 /** Caption shown on the post (500-character limit, like posts made in the app). */
@@ -57,9 +64,9 @@ const postId = (title) => "commons-ai-" + crypto.createHash("sha1").update(title
 
 /** Why a video can't be used, or null. */
 function rejectReason(title, info) {
-  if (EXCLUDE.has(title)) return "excluded by admin";
   if (EXCLUDED_TITLE.test(title)) return "real person / unsafe title";
   if (!info) return "no file info";
+  if (Array.isArray(info.categories) && info.categories.some((c) => EXCLUDED_CATEGORY.test(c))) return "unsafe category";
   if (!/^video\//i.test(String(info.mime))) return "not a video";
   const license = classifyLicense(info.extmetadata);
   if (!license.ok) return "license " + license.label;
@@ -100,15 +107,29 @@ async function findCandidates() {
   console.log("Searched", categories.length, "categories;", files.length, "files.");
   if (skipped.length) console.log("Skipped categories:", skipped.join("; "));
   const details = await fileDetails(files, { video: true, width: 640 });
-  const picks = [], reasons = {};
+  const picks = [], reasons = {}, perMaker = new Map();
   for (const title of files) {
     const info = details.get(title);
-    const reason = rejectReason(title, info);
+    let reason = rejectReason(title, info);
+    if (!reason && APPLY && !INCLUDE.has(postId(title))) reason = "not picked";
+    if (!reason && !APPLY) {
+      // Keep one prolific uploader from filling the whole list.
+      const maker = plainText(info.extmetadata?.Artist?.value).toLowerCase() || "unknown";
+      if ((perMaker.get(maker) ?? 0) >= PER_MAKER) reason = "maker already listed twice";
+      else perMaker.set(maker, (perMaker.get(maker) ?? 0) + 1);
+    }
     if (reason) { reasons[reason] = (reasons[reason] ?? 0) + 1; continue; }
     picks.push({ title, info });
   }
-  console.log("Rejected:", JSON.stringify(reasons));
-  return picks.slice(0, LIMIT);
+  // Long reasons ("length 2215s") are grouped so the summary stays readable.
+  const grouped = {};
+  for (const [r, n] of Object.entries(reasons)) { const k = r.startsWith("length ") ? "too short/long" : r; grouped[k] = (grouped[k] ?? 0) + n; }
+  console.log("Rejected:", JSON.stringify(grouped));
+  if (APPLY) {
+    const found = new Set(picks.map((p) => postId(p.title)));
+    for (const id of INCLUDE) if (!found.has(id)) console.warn("PICKED BUT NOT IMPORTABLE (missing or failed checks):", id);
+  }
+  return APPLY ? picks : picks.slice(0, LIMIT);
 }
 
 async function ensureCurator(db) {
@@ -136,10 +157,11 @@ async function main() {
   for (const { title, info } of picks) {
     const license = classifyLicense(info.extmetadata);
     const source = pickVideoSource(info);
-    console.log("PASS", title, "|", license.label, "|", plainText(info.extmetadata?.Artist?.value).slice(0, 60) || "unknown maker",
-      "|", Number.isFinite(Number(info.duration)) ? Math.round(Number(info.duration)) + "s" : "?s", "|", source.type, source.height ?? "", "|", source.url);
+    console.log("PASS", postId(title), "|", title, "|", license.label, "|", plainText(info.extmetadata?.Artist?.value).slice(0, 60) || "unknown maker",
+      "|", Number.isFinite(Number(info.duration)) ? Math.round(Number(info.duration)) + "s" : "?s", "|", source.type, source.height ?? "",
+      "|", (info.categories ?? []).slice(0, 4).join(", "), "|", info.descriptionurl || source.url);
   }
-  console.log(picks.length, "AI shorts ready", APPLY ? "(APPLY)" : "(DRY RUN)");
+  console.log(picks.length, APPLY ? "picked AI shorts ready (APPLY)" : "candidates (DRY RUN). To publish, pass their ids to import-ai-shorts.");
   if (!APPLY || !picks.length) return;
   const secret = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!secret) throw new Error("Missing FIREBASE_SERVICE_ACCOUNT.");
@@ -166,4 +188,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
-module.exports = { rejectReason, buildPost, caption, searchTokens, postId, ensureCurator, CURATOR, EXCLUDED_SUBCATS, EXCLUDED_TITLE };
+module.exports = { rejectReason, buildPost, caption, searchTokens, postId, ensureCurator, CURATOR, EXCLUDED_SUBCATS, EXCLUDED_TITLE, EXCLUDED_CATEGORY };

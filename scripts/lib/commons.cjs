@@ -68,20 +68,33 @@ function pickVideoSource(info) {
     (!Number.isFinite(Number(d.height)) || Number(d.height) <= 720);
   const byHeight = (a, b) => (Number(b.height) || 0) - (Number(a.height) || 0);
   const mp4 = derivatives.filter((d) => fits(d) && /^video\/mp4/i.test(String(d.type))).sort(byHeight)[0];
-  if (mp4) return { url: mp4.src, type: "video/mp4", height: Number(mp4.height) || null };
+  if (mp4) return { url: cleanUploadUrl(mp4.src), type: "video/mp4", height: Number(mp4.height) || null };
   const webm = derivatives.filter((d) => fits(d) && /^video\/webm/i.test(String(d.type))).sort(byHeight)[0];
-  if (webm) return { url: webm.src, type: "video/webm", height: Number(webm.height) || null };
+  if (webm) return { url: cleanUploadUrl(webm.src), type: "video/webm", height: Number(webm.height) || null };
   if (typeof info?.url === "string" && info.url.startsWith("https://upload.wikimedia.org/") && /^video\/webm/i.test(String(info.mime)))
     return { url: info.url, type: "video/webm", height: Number(info.height) || null };
   return null;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Minimum gap between API calls; Wikimedia rate-limits bursts (HTTP 429). */
+const MIN_GAP_MS = Number(process.env.COMMONS_MIN_GAP_MS) || 600;
+let lastCall = 0;
+
+/** Seconds to wait from a Retry-After header, else an increasing default. */
+function retryDelayMs(retryAfter, attempt) {
+  const seconds = Number(retryAfter);
+  if (Number.isFinite(seconds) && seconds > 0) return Math.min(120, seconds) * 1000;
+  return Math.min(120000, 5000 * 2 ** attempt);
+}
 
 async function apiGet(params) {
   const query = new URLSearchParams({ format: "json", formatversion: "2", maxlag: "5", ...params });
   let last = null;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const wait = lastCall + MIN_GAP_MS - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastCall = Date.now();
     const response = await fetch(API + "?" + query.toString(), {
       headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(30000),
     });
@@ -93,9 +106,21 @@ async function apiGet(params) {
     }
     last = new Error("Commons API HTTP " + response.status);
     if (response.status < 500 && response.status !== 429) break;
-    await sleep(2000 * (attempt + 1));
+    await sleep(retryDelayMs(response.headers.get("retry-after"), attempt));
   }
   throw last;
+}
+
+/** Upload URLs without the tracking query Commons now appends (utm_source=…). */
+function cleanUploadUrl(url) {
+  if (typeof url !== "string" || !url.startsWith("https://upload.wikimedia.org/")) return url;
+  return url.split("?")[0];
+}
+
+/** Category names (without the "Category:" prefix) suggested by a full-text search. */
+async function searchCategories(text, limit = 5) {
+  const json = await apiGet({ action: "query", list: "search", srsearch: text, srnamespace: "14", srlimit: String(limit) });
+  return (json.query?.search ?? []).map((r) => r.title);
 }
 
 /** Members of a category: { files: [title], subcats: [title] }. */
@@ -138,26 +163,44 @@ async function collectFiles(category, { depth = 1, excludeSubcat = null, max = 1
   return { files: files.slice(0, max), categories: [...seenCats], skipped };
 }
 
-/** imageinfo (or videoinfo, which adds transcoded derivatives) for up to 50 titles per request. */
+/**
+ * imageinfo (or videoinfo, which adds transcoded derivatives) for up to 50
+ * titles per request, plus each file's visible categories as `info.categories`
+ * (used to keep film stills, politics and real people out).
+ */
 async function fileDetails(titles, { video = false, width = 1600 } = {}) {
   const out = new Map();
   for (let i = 0; i < titles.length; i += 50) {
     const batch = titles.slice(i, i + 50);
     const params = video
-      ? { action: "query", titles: batch.join("|"), prop: "videoinfo",
+      ? { action: "query", titles: batch.join("|"), prop: "videoinfo|categories",
           viprop: "url|size|mime|extmetadata|derivatives", viurlwidth: String(width) }
-      : { action: "query", titles: batch.join("|"), prop: "imageinfo",
+      : { action: "query", titles: batch.join("|"), prop: "imageinfo|categories",
           iiprop: "url|size|mime|extmetadata", iiurlwidth: String(width) };
-    const json = await apiGet(params);
-    for (const page of json.query?.pages ?? []) {
-      const info = (video ? page.videoinfo : page.imageinfo)?.[0];
-      if (info) out.set(page.title, info);
+    params.clshow = "!hidden";
+    params.cllimit = "max";
+    const cats = new Map();
+    let cont = {};
+    for (let page = 0; page < 10; page++) {
+      const json = await apiGet({ ...params, ...cont });
+      for (const p of json.query?.pages ?? []) {
+        const info = (video ? p.videoinfo : p.imageinfo)?.[0];
+        if (info && !out.has(p.title)) {
+          out.set(p.title, { ...info, url: cleanUploadUrl(info.url), thumburl: cleanUploadUrl(info.thumburl) });
+        }
+        const list = cats.get(p.title) ?? [];
+        for (const c of p.categories ?? []) list.push(String(c.title).replace(/^Category:/, ""));
+        cats.set(p.title, list);
+      }
+      if (!json.continue?.clcontinue) break;
+      cont = json.continue;
     }
+    for (const [title, list] of cats) if (out.has(title)) out.get(title).categories = list;
   }
   return out;
 }
 
 module.exports = {
   API, USER_AGENT, plainText, classifyLicense, fileDate, pickVideoSource,
-  apiGet, categoryMembers, collectFiles, fileDetails,
+  apiGet, categoryMembers, collectFiles, fileDetails, searchCategories, cleanUploadUrl, retryDelayMs,
 };

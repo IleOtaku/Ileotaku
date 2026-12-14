@@ -55,8 +55,8 @@ on:
         description: "Existing Firebase Auth UID to verify before seed-admin"
         required: false
         type: string
-      exclude:
-        description: "import-ai-shorts only: Commons file titles to leave out, separated by |"
+      ai_picks:
+        description: "import-ai-shorts only: ids from ai-shorts-dry-run to publish (commons-ai-…), comma-separated"
         required: false
         type: string
 
@@ -78,7 +78,7 @@ jobs:
       CONFIRMATION: ${{ inputs.confirmation }}
       BOOK_ID: ${{ inputs.work_id }}
       EXPECTED_ADMIN_UID: ${{ inputs.admin_uid }}
-      AI_EXCLUDE: ${{ inputs.exclude }}
+      AI_PICKS: ${{ inputs.ai_picks }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -145,9 +145,9 @@ jobs:
             import-pd-comics)
               node scripts/import-public-domain-comics.cjs --apply --confirm-pd-comics-import ;;
             ai-shorts-dry-run)
-              node scripts/import-ai-shorts.cjs "--exclude=${AI_EXCLUDE:-}" ;;
+              node scripts/import-ai-shorts.cjs ;;
             import-ai-shorts)
-              node scripts/import-ai-shorts.cjs --apply --confirm-ai-shorts-import "--exclude=${AI_EXCLUDE:-}" ;;
+              node scripts/import-ai-shorts.cjs --apply --confirm-ai-shorts-import "--include=${AI_PICKS:-}" ;;
             open-comic-dry-run)
               node scripts/import-open-comic.js --limit=3 ;;
             import-open-comic)

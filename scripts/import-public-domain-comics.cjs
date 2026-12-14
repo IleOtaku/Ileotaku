@@ -17,7 +17,7 @@
  *
  * Options: --work=<id> (one work only), --max-pages=<n> (cap per work).
  */
-const { classifyLicense, collectFiles, fileDetails, fileDate, plainText } = require("./lib/commons.cjs");
+const { classifyLicense, collectFiles, fileDetails, fileDate, plainText, searchCategories } = require("./lib/commons.cjs");
 
 const APPLY = process.argv.includes("--apply");
 const CONFIRM = process.argv.includes("--confirm-pd-comics-import");
@@ -32,6 +32,11 @@ if (APPLY && !CONFIRM) throw new Error("Explicit --confirm-pd-comics-import requ
 /** Things in a comic's category that are not pages of the comic itself. */
 const NOT_A_PAGE = /mural|statue|sculpture|photograph|\bphoto\b|exhibit|poster|stamp|logo|book ?cover|dvd|\bfilm\b|movie|theat|animation|signature|portrait|grave|plaque|advert|\bad\b|shoe|toy|figurine|doll|merchandise|\.(pdf|djvu|ogv|webm|ogg|svg)$/i;
 
+/** Commons categories on a file that mean it is a film still, photo or object, not a comic page. */
+const NOT_A_PAGE_CATEGORY = /film|animat|movie|cartoon short|theatrical|video|photograph|mural|statue|sculpture|merchandis|toy|museum exhibit/i;
+
+// Each work lists every Commons category name it may be filed under; names
+// that don't exist simply return nothing.
 const CATALOG = [
   {
     id: "pd-little-nemo", title: "Little Nemo in Slumberland", creator: "Winsor McCay", creatorDied: 1934,
@@ -61,25 +66,25 @@ const CATALOG = [
   },
   {
     id: "pd-hokusai-manga", title: "Hokusai Manga", creator: "Katsushika Hokusai", creatorDied: 1849,
-    categories: ["Category:Hokusai Manga"], depth: 2, years: null,
+    categories: ["Category:Hokusai Manga", "Category:Hokusai manga", "Category:Hokusai Manga (book)"], depth: 2, years: null,
     genres: ["Classics", "Slice of Life"], language: "Japanese",
     description: "The sketchbooks that gave manga its name: thousands of drawings of people, animals, spirits and everyday Edo life by Katsushika Hokusai (1814–1878). Public domain.",
   },
   {
     id: "pd-choju-giga", title: "Chōjū-giga: Scrolls of Frolicking Animals", creator: "Attributed to Toba Sōjō", creatorDied: 1140,
-    categories: ["Category:Chōjū-jinbutsu-giga"], depth: 1, years: null,
+    categories: ["Category:Chōjū-jinbutsu-giga", "Category:Chōjū-giga", "Category:Choju-giga"], depth: 1, years: null,
     genres: ["Classics", "Comedy"], language: "Wordless",
     description: "Twelfth-century Japanese picture scrolls of rabbits, frogs and monkeys at play, often called the oldest ancestor of manga. Public domain.",
   },
   {
     id: "pd-kitazawa-rakuten", title: "Kitazawa Rakuten: Early Manga", creator: "Kitazawa Rakuten", creatorDied: 1955,
-    categories: ["Category:Rakuten Kitazawa", "Category:Tokyo Puck"], depth: 1, years: [1895, 1930],
+    categories: ["Category:Rakuten Kitazawa", "Category:Kitazawa Rakuten", "Category:Tokyo Puck"], depth: 1, years: [1895, 1930],
     genres: ["Comedy", "Classics"], language: "Japanese",
     description: "Cartoons and comic strips by Kitazawa Rakuten, the first professional manga artist in Japan, including pages from his magazine Tokyo Puck. Public domain.",
   },
   {
     id: "pd-okamoto-ippei", title: "Okamoto Ippei: Manga Manga", creator: "Okamoto Ippei", creatorDied: 1948,
-    categories: ["Category:Ippei Okamoto"], depth: 1, years: [1905, 1930],
+    categories: ["Category:Ippei Okamoto", "Category:Okamoto Ippei"], depth: 1, years: [1905, 1930],
     genres: ["Comedy", "Classics"], language: "Japanese",
     description: "Comic drawings by Okamoto Ippei, who popularised the manga-manga (comic story) form in 1910s–20s Japan. Public domain.",
   },
@@ -97,6 +102,7 @@ function rejectReason(work, title, info, nowYear) {
   if (work.creatorDied + 70 >= nowYear) return "creator died too recently";
   if (!info) return "no file info";
   if (NOT_A_PAGE.test(title)) return "not a comic page";
+  if (Array.isArray(info.categories) && info.categories.some((c) => NOT_A_PAGE_CATEGORY.test(c))) return "film still / photo / object";
   if (!/^image\/(jpeg|png|tiff|gif)$/i.test(String(info.mime))) return "not an image";
   const license = classifyLicense(info.extmetadata);
   if (!license.ok || (license.kind !== "pd" && license.kind !== "cc0")) return "license " + license.label;
@@ -209,7 +215,13 @@ async function main() {
       console.log("   files found:", titles.length, "| usable pages:", pages.length);
       if (Object.keys(reasons).length) console.log("   rejected:", JSON.stringify(reasons));
       if (skippedCats.length) console.log("   categories skipped:", skippedCats.slice(0, 8).join("; "));
-      for (const p of pages.slice(0, 3)) console.log("   sample:", p.title, p.date ?? "", p.image);
+      // Every page is listed so an admin can review the work before importing it.
+      for (const p of pages.slice(0, 80)) console.log("   page:", p.date ?? "", p.title);
+      if (pages.length > 80) console.log("   … and", pages.length - 80, "more");
+      if (!titles.length) {
+        const suggestions = await searchCategories(work.title).catch(() => []);
+        console.log("   no files; Commons categories to try:", suggestions.join(" | ") || "none found");
+      }
       if (pages.length < MIN_PAGES) { console.log(`   SKIP: fewer than ${MIN_PAGES} usable pages`); continue; }
       const chapters = planChapters(pages);
       console.log("   PASS:", chapters.length, "chapters;", chapters.slice(0, 3).map((c) => c.title).join(" | "));
@@ -234,4 +246,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
-module.exports = { CATALOG, rejectReason, planChapters, formatDate, writeWork, NOT_A_PAGE };
+module.exports = { CATALOG, rejectReason, planChapters, formatDate, writeWork, NOT_A_PAGE, NOT_A_PAGE_CATEGORY };
