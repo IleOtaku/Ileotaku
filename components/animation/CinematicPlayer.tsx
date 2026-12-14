@@ -34,6 +34,8 @@ interface CinematicPlayerProps {
   onTimeUpdate?: (seconds: number, duration: number) => void;
   /** Pauses, seeks, tab switches and the end: good moments to save the position. */
   onCheckpoint?: (seconds: number, duration: number) => void;
+  /** The file stopped loading, e.g. a paid episode's signed link expired. Return true if a new link is coming. */
+  onSourceError?: () => boolean;
 }
 
 /** Stable empty default: a fresh [] per render would re-run the subtitle loader forever. */
@@ -76,7 +78,7 @@ type Panel = null | "main" | "quality" | "speed" | "subtitles";
  */
 export default function CinematicPlayer({
   playback, poster, title, subtitle, startAt = 0, intro, creditsStart, subtitles = NO_SUBTITLES, next, watermark,
-  autoPlay = false, onBack, onPlay, onTimeUpdate, onCheckpoint,
+  autoPlay = false, onBack, onPlay, onTimeUpdate, onCheckpoint, onSourceError,
 }: CinematicPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
@@ -87,8 +89,8 @@ export default function CinematicPlayer({
   const lastTap = useRef<{ at: number; x: number } | null>(null);
   const pendingSeek = useRef<number | null>(startAt > 0 ? startAt : null);
   const fallbackRef = useRef<() => void>(() => {});
-  const cbs = useRef({ onPlay, onTimeUpdate, onCheckpoint, next });
-  useEffect(() => { cbs.current = { onPlay, onTimeUpdate, onCheckpoint, next }; }, [onPlay, onTimeUpdate, onCheckpoint, next]);
+  const cbs = useRef({ onPlay, onTimeUpdate, onCheckpoint, onSourceError, next });
+  useEffect(() => { cbs.current = { onPlay, onTimeUpdate, onCheckpoint, onSourceError, next }; }, [onPlay, onTimeUpdate, onCheckpoint, onSourceError, next]);
 
   const [source, setSource] = useState<Source>("file");
   const [levels, setLevels] = useState<{ index: number; height: number }[]>([]);
@@ -514,7 +516,7 @@ export default function CinematicPlayer({
         onCanPlay={() => setWaiting(false)}
         onError={() => {
           if (source === "native-hls") fallbackRef.current();
-          else if (source === "file") setFailed(true);
+          else if (source === "file" && !cbs.current.onSourceError?.()) setFailed(true);
         }}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;

@@ -4,14 +4,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { ArrowLeft, BookmarkCheck, BookmarkPlus, Check, ExternalLink, Flag, Play, Share2 } from "lucide-react";
+import { ArrowLeft, BookmarkCheck, BookmarkPlus, Check, ExternalLink, Flag, Lock, Play, Share2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { isYouTubeId, type AnimationEpisode } from "@/lib/animationCatalog";
 import { saveEpisodeProgress, setInMyList, useScreenLibrary } from "@/lib/animationProgress";
 import CinematicPlayer from "./CinematicPlayer";
 import YouTubeEpisodePlayer from "./YouTubeEpisodePlayer";
 import { RatingBadge, SeriesArt, seriesHref, watchHref } from "./screen/ScreenParts";
-import { episodeLabel, isPlayable, minutes, useSeries, useSeriesEpisodes } from "./screen/useScreenCatalog";
+import { episodeLabel, isLocked, isPlayable, minutes, useSeries, useSeriesEpisodes } from "./screen/useScreenCatalog";
+import { useEpisodePlayback } from "./screen/useEpisodePlayback";
+import UnlockPanel from "@/components/paid/UnlockPanel";
+import { coinsLabel } from "@/lib/paidMedia";
 
 const playable = (e: AnimationEpisode) => isPlayable(e);
 
@@ -20,7 +23,7 @@ export default function AnimationWatchClient({ id, episodeId }: { id: string; ep
   const router = useRouter();
   const { user, profile, loading: authLoading } = useAuth();
   const { series, loading: seriesLoading } = useSeries(id);
-  const { episodes, loading: episodesLoading } = useSeriesEpisodes(id);
+  const { episodes, loading: episodesLoading, reload: reloadEpisodes } = useSeriesEpisodes(id);
   const library = useScreenLibrary(authLoading ? undefined : user?.uid ?? null);
   const [libraryTimedOut, setLibraryTimedOut] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -49,6 +52,17 @@ export default function AnimationWatchClient({ id, episodeId }: { id: string; ep
   const mark = library.progress[id]?.episodes?.[episodeId];
   const startAt = mark && !mark.done ? mark.p : 0;
   const ready = !!episode && (library.ready || libraryTimedOut);
+  const play = useEpisodePlayback(id, episode);
+  const playback = play.status === "ready" ? play.playback : null;
+  const lastRefresh = useRef(0);
+  // A paid episode plays from a signed link that expires; when it stops loading, ask for a new one
+  // (at most once a minute, so a broken file can't loop) and carry on from the saved position.
+  const refreshLink = useCallback(() => {
+    if (!episode?.protected || Date.now() - lastRefresh.current < 60_000) return false;
+    lastRefresh.current = Date.now();
+    play.refresh();
+    return true;
+  }, [episode?.protected, play]);
 
   useEffect(() => { lastSaved.current = 0; }, [episodeId]);
 
@@ -143,14 +157,29 @@ export default function AnimationWatchClient({ id, episodeId }: { id: string; ep
   return (
     <div className="min-h-screen bg-black text-white" data-testid="watch-page">
       <div className="mx-auto w-full" style={{ maxWidth: "min(100vw, calc(86vh * 16 / 9))" }}>
-        {ready && episode?.playback ? (
+        {ready && episode && play.status === "locked" ? (
+          <div className="relative flex aspect-video flex-col items-center justify-center gap-4 overflow-hidden p-6 text-center" data-testid="watch-locked">
+            {series && <div className="absolute inset-0 opacity-30"><SeriesArt series={series} wide /></div>}
+            <div className="absolute inset-0 bg-black/60" />
+            <div className="relative">
+              <UnlockPanel
+                price={play.price}
+                what="episode"
+                endpoint="/api/animation/unlock"
+                body={{ seriesId: id, episodeId: episode.id }}
+                tone="overlay"
+                onUnlocked={reloadEpisodes}
+              />
+            </div>
+          </div>
+        ) : ready && episode && playback ? (
           <CinematicPlayer
-            key={episode.id}
-            playback={episode.playback}
+            key={`${episode.id}:${playback.file ?? ""}`}
+            playback={playback}
             poster={episode.thumbnailUrl || series?.bannerUrl || series?.posterUrl || undefined}
             title={title}
             subtitle={label}
-            startAt={startAt}
+            startAt={lastSaved.current > 0 ? lastSaved.current : startAt}
             intro={typeof episode.introStart === "number" && typeof episode.introEnd === "number" ? { start: episode.introStart, end: episode.introEnd } : null}
             creditsStart={episode.creditsStart}
             subtitles={episode.subtitles}
@@ -164,7 +193,13 @@ export default function AnimationWatchClient({ id, episodeId }: { id: string; ep
               if (Math.abs(seconds - lastSaved.current) >= 10) save(seconds, duration);
             }}
             onCheckpoint={save}
+            onSourceError={refreshLink}
           />
+        ) : ready && episode && play.status === "error" && episode.protected ? (
+          <div className="flex aspect-video flex-col items-center justify-center gap-3 p-6 text-center">
+            <p className="font-noto text-sm text-white/80">{play.message || "This episode can't play right now."}</p>
+            <button type="button" onClick={play.refresh} className="rounded-md bg-gold px-5 py-2 font-syne text-sm font-bold text-bg hover:bg-gold2">Try again</button>
+          </div>
         ) : ready && episode && isYouTubeId(episode.youtubeId) ? (
           <YouTubeEpisodePlayer
             key={episode.id}
@@ -268,6 +303,7 @@ export default function AnimationWatchClient({ id, episodeId }: { id: string; ep
                       <div className="relative aspect-video w-28 shrink-0 overflow-hidden rounded bg-bg3">
                         {ep.thumbnailUrl && <img src={ep.thumbnailUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />}
                         {current && <span className="absolute inset-0 flex items-center justify-center bg-black/55 font-syne text-[10px] font-bold uppercase tracking-wider text-gold">Playing</span>}
+                        {!current && isLocked(ep) && <span className="absolute right-1 top-1 inline-flex items-center gap-0.5 rounded bg-black/75 px-1 py-0.5 font-syne text-[9px] font-bold text-gold"><Lock className="h-2.5 w-2.5" />{coinsLabel(ep.price ?? 0)}</span>}
                         {pct > 0 && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-white/20"><span className="block h-full bg-gold" style={{ width: `${pct}%` }} /></span>}
                       </div>
                       <div className="min-w-0 py-0.5">

@@ -68,6 +68,13 @@ export interface AnimationEpisode {
   /** Official free anime: a video on the rightsholder's own YouTube channel, played through
    * YouTube's embedded player (YouTube hosts, streams and controls it; we never copy the file). */
   youtubeId?: string;
+  /** Paid episodes (lib/paidMedia.ts): the video is a private Cloudinary asset served only through
+   * expiring signed links from /api/animation/playback. Set by the server when it's first priced. */
+  protected?: boolean;
+  deliveryFormat?: string;
+  /** Public responses: what it costs this viewer right now (0 = free) and whether they can watch. */
+  price?: number;
+  access?: import("./paidMedia").PaidAccess;
 }
 export interface SubtitleTrack { lang: string; label: string; url: string }
 export interface EpisodePlayback { hls: string | null; file: string }

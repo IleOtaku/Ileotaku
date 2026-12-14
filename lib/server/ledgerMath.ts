@@ -8,6 +8,8 @@
 export type LedgerEntryType =
   /** + creator share of a reader's Purchased-Coin chapter unlock. */
   | "chapter_unlock"
+  /** + creator share of a Purchased-Coin unlock of a paid animation episode or AI Shorts part. */
+  | "episode_unlock"
   /** + creator share of a Purchased-Coin tip. */
   | "tip"
   /** + creator share of a Purchased-Coin gift (lib/gifts.ts). */
@@ -32,7 +34,7 @@ export type LedgerEntryType =
    * (migration script), or a transfer Paystack confirmed AFTER it had been returned to balance. */
   | "payout_direct";
 
-export const EARNING_TYPES: readonly LedgerEntryType[] = ["chapter_unlock", "tip", "gift", "sticker_sale", "flair_pack_sale", "platinum_pool", "platinum_credit"];
+export const EARNING_TYPES: readonly LedgerEntryType[] = ["chapter_unlock", "episode_unlock", "tip", "gift", "sticker_sale", "flair_pack_sale", "platinum_pool", "platinum_credit"];
 
 export interface BalanceDeltas {
   availableKobo: number;
@@ -81,6 +83,7 @@ export function balanceDeltas(type: LedgerEntryType, amountKobo: number, held = 
   const zero: BalanceDeltas = { availableKobo: 0, reservedKobo: 0, pendingKobo: 0, lifetimeEarnedKobo: 0, lifetimePaidOutKobo: 0 };
   switch (type) {
     case "chapter_unlock":
+    case "episode_unlock":
     case "tip":
     case "gift":
     case "sticker_sale":

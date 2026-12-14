@@ -53,6 +53,7 @@ export const LINE_STATUS_STYLE: Record<PayoutLineStatus, { label: string; classN
 
 export const ENTRY_LABEL: Record<CreatorLedgerEntry["type"], string> = {
   chapter_unlock: "Chapter unlock",
+  episode_unlock: "Episode unlock",
   tip: "Tip",
   gift: "Gift",
   sticker_sale: "Sticker pack sale",

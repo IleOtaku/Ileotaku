@@ -4,7 +4,7 @@ import type { AnimationEpisode, AnimationSeries } from "@/lib/animationCatalog";
 import { auth } from "@/lib/firebase";
 
 /** Rated series are checked on the server against the viewer's age, so send who's asking. */
-async function viewerHeaders(): Promise<HeadersInit> {
+export async function viewerHeaders(): Promise<HeadersInit> {
   // Wait for a returning visitor's session to load, or adults would be refused on a cold start.
   await auth.authStateReady().catch(() => {});
   const user = auth.currentUser;
@@ -60,8 +60,14 @@ export function useScreenCatalog(): { series: AnimationSeries[]; loading: boolea
   return state;
 }
 
-export function useSeriesEpisodes(seriesId: string | null): { episodes: AnimationEpisode[]; loading: boolean; error: string } {
+/** Drops the cached episode list, e.g. after an unlock changes what the viewer can watch. */
+export function forgetEpisodes(seriesId: string): void {
+  episodeCache.delete(seriesId);
+}
+
+export function useSeriesEpisodes(seriesId: string | null): { episodes: AnimationEpisode[]; loading: boolean; error: string; reload: () => void } {
   const [state, setState] = useState<{ key: string | null; episodes: AnimationEpisode[]; error: string }>({ key: null, episodes: [], error: "" });
+  const [version, setVersion] = useState(0);
   useEffect(() => {
     if (!seriesId) return;
     let live = true;
@@ -69,9 +75,10 @@ export function useSeriesEpisodes(seriesId: string | null): { episodes: Animatio
       .then((episodes) => { if (live) setState({ key: seriesId, episodes, error: "" }); })
       .catch((e) => { if (live) setState({ key: seriesId, episodes: [], error: e instanceof Error ? e.message : String(e) }); });
     return () => { live = false; };
-  }, [seriesId]);
+  }, [seriesId, version]);
   const current = state.key === seriesId;
-  return { episodes: current ? state.episodes : [], loading: !!seriesId && !current, error: current ? state.error : "" };
+  const reload = () => { if (seriesId) { forgetEpisodes(seriesId); setVersion((v) => v + 1); } };
+  return { episodes: current ? state.episodes : [], loading: !!seriesId && !current, error: current ? state.error : "", reload };
 }
 
 /** Sort for discovery: plays first, then newest. */
@@ -80,9 +87,15 @@ export function popularity(s: AnimationSeries): number {
   return (s.plays ?? 0) * 1e13 + recent;
 }
 
-/** Episodes Screen plays itself: our own stream, or an official YouTube upload. */
-export function isPlayable(ep: Pick<AnimationEpisode, "playback" | "youtubeId"> | undefined | null): boolean {
-  return !!ep && (!!ep.playback || (typeof ep.youtubeId === "string" && /^[A-Za-z0-9_-]{11}$/.test(ep.youtubeId)));
+/** Episodes Screen plays itself: our own stream, a protected (paid) video played through signed
+ * links, or an official YouTube upload. */
+export function isPlayable(ep: Pick<AnimationEpisode, "playback" | "youtubeId" | "protected"> | undefined | null): boolean {
+  return !!ep && (!!ep.playback || ep.protected === true || (typeof ep.youtubeId === "string" && /^[A-Za-z0-9_-]{11}$/.test(ep.youtubeId)));
+}
+
+/** A paid episode this viewer still has to unlock. */
+export function isLocked(ep: Pick<AnimationEpisode, "access"> | undefined | null): boolean {
+  return ep?.access === "locked";
 }
 
 export function episodeLabel(ep: Pick<AnimationEpisode, "episodeNumber" | "externalPlaylist">, single = false): string {

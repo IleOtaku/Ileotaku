@@ -46,7 +46,7 @@ export async function GET(request: Request) {
     entrySnap.forEach((d) => {
       const e = d.data();
       const a = Number.isSafeInteger(e.amountKobo) ? (e.amountKobo as number) : 0;
-      if (e.type === "chapter_unlock") accrued.chapterUnlockKobo += a;
+      if (e.type === "chapter_unlock" || e.type === "episode_unlock") accrued.chapterUnlockKobo += a;
       else if (e.type === "tip") accrued.tipKobo += a;
       else if (e.type === "gift") accrued.giftKobo += a;
       else if (e.type === "sticker_sale") accrued.stickerKobo += a;

@@ -206,7 +206,7 @@ export async function closePlatinumPeriod(db: Firestore, period: string, actorUi
     let episodeWatches = 0;
     watchSnap.forEach((doc) => {
       const w = doc.data();
-      if (w.serverVerified !== true || w.isPlatinum !== true) return;
+      if (w.serverVerified !== true || w.isPlatinum !== true || w.paidEpisode === true) return;
       if (typeof w.viewerUid !== "string" || typeof w.creatorUid !== "string" || w.viewerUid === w.creatorUid) return;
       if (!netBySubscriber.has(w.viewerUid)) return; // complimentary or refunded: no money behind it
       const byCreator = watchesBySubscriber.get(w.viewerUid) ?? new Map<string, number>();

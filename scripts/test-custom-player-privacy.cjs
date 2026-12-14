@@ -4,13 +4,13 @@ const fs = require("node:fs");
 
 const player = fs.readFileSync("components/animation/CinematicPlayer.tsx", "utf8");
 const animation = fs.readFileSync("components/animation/AnimationWatchClient.tsx", "utf8");
-assert.match(animation, /<CinematicPlayer\s+key=\{episode\.id\}/, "animation player must be custom");
+assert.match(animation, /<CinematicPlayer\s+key=\{`\$\{episode\.id\}:/, "animation player must be custom");
 assert.match(animation, /onProgressWatch\(episode\.id, seconds\)/, "paid-pool receipt callback must survive");
 assert.match(animation, /watermark=\{watermark\}/, "signed-in viewers carry a watermark");
 assert.match(animation, /e\.key\.toLowerCase\(\) === "s"\) e\.preventDefault\(\)/, "Save-page shortcut is disabled on the watch page");
 // Streams, not files: viewers never receive the uploaded video URL.
 const episodesApi = fs.readFileSync("app/api/animation/episodes/route.ts", "utf8");
-assert.match(episodesApi, /const \{ videoUrl, publicId, rightsEvidenceUrl, reviewNote, \.\.\.rest \} = data;/);
+assert.match(episodesApi, /const \{ videoUrl, publicId, rightsEvidenceUrl, reviewNote, (?:[A-Za-z]+, )*\.\.\.rest \} = data;/);
 assert.match(player, /import\("hls\.js"\)/, "adaptive HLS through MSE");
 assert.match(player, /onContextMenu=\{\(event\) => event\.preventDefault\(\)\}/);
 assert.match(player, /onDragStart=\{\(event\) => event\.preventDefault\(\)\}/);

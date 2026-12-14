@@ -114,7 +114,7 @@ export default function AccountantOverviewTab() {
           <Bar label="Coin pack sales" kobo={cash.thisMonth.coinsKobo} max={max} color="bg-clay" note="cash" />
           <Bar label="Platinum" kobo={cash.thisMonth.platinumKobo} max={max} color="bg-gold" note="cash, recognised over the months it covers" />
           <Bar label="Other purchases" kobo={cash.thisMonth.otherKobo} max={max} color="bg-muted2" note="cash, e.g. verification" />
-          <Bar label="Creator share — chapter unlocks" kobo={a.chapterUnlockKobo} max={max} color="bg-green2" />
+          <Bar label="Creator share — chapter & episode unlocks" kobo={a.chapterUnlockKobo} max={max} color="bg-green2" />
           <Bar label="Creator share — tips" kobo={a.tipKobo} max={max} color="bg-green2" />
           <Bar label="Creator share — gifts" kobo={a.giftKobo ?? 0} max={max} color="bg-gold2" />
           <Bar label="Creator share — sticker sales" kobo={a.stickerKobo} max={max} color="bg-green2" />
