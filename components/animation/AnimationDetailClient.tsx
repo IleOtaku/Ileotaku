@@ -4,12 +4,13 @@ import { MATURITY_LABEL, animationMaturity } from "@/lib/contentRatings";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { ArrowDownUp, BookmarkCheck, BookmarkPlus, Check, ExternalLink, Flag, Play, Share2 } from "lucide-react";
+import { ArrowDownUp, BookmarkCheck, BookmarkPlus, Check, ExternalLink, Flag, Lock, Play, Share2 } from "lucide-react";
+import { coinsLabel } from "@/lib/paidMedia";
 import { useAuth } from "@/hooks/useAuth";
 import { sourceLabel, type AnimationEpisode, type AnimationSeries } from "@/lib/animationCatalog";
 import { setInMyList, useScreenLibrary } from "@/lib/animationProgress";
 import { PosterCard, Rail, RatingBadge, SeriesArt, metaLine, watchHref } from "./screen/ScreenParts";
-import { episodeLabel, isPlayable, minutes, popularity, useScreenCatalog, useSeries, useSeriesEpisodes } from "./screen/useScreenCatalog";
+import { episodeLabel, isLocked, isPlayable, minutes, popularity, useScreenCatalog, useSeries, useSeriesEpisodes } from "./screen/useScreenCatalog";
 
 /** A series' page: banner, synopsis, start/continue, the episode grid, credits and more like it. */
 export default function AnimationDetailClient({ id }: { id: string }) {
@@ -239,6 +240,8 @@ function EpisodeCard({ series, ep, single, mark }: {
         </span>
         {ep.durationSeconds > 0 && <span className="absolute bottom-2.5 right-2 rounded bg-black/75 px-1.5 py-0.5 font-noto text-[10px] text-white">{minutes(ep.durationSeconds)}</span>}
         {!isPlayable(ep) && <span className="absolute left-2 top-2 rounded bg-black/75 px-1.5 py-0.5 font-noto text-[10px] text-white">{series.source === "official_external" ? "YouTube ↗" : "Official site ↗"}</span>}
+        {isLocked(ep) && <span className="absolute right-2 top-2 flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 font-noto text-[10px] font-semibold text-gold" data-testid="episode-price"><Lock className="h-3 w-3" /> {coinsLabel(ep.price ?? 0)}</span>}
+        {!isLocked(ep) && ep.access === "unlocked" && <span className="absolute right-2 top-2 rounded bg-black/75 px-1.5 py-0.5 font-noto text-[10px] text-white/80">Unlocked</span>}
         {mark?.done && <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 font-noto text-[10px] text-gold"><Check className="h-3 w-3" /> Watched</span>}
         {pct > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-white/20"><span className="block h-full bg-gold" style={{ width: `${pct}%` }} /></span>}
       </div>

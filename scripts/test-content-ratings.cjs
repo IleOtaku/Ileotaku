@@ -200,7 +200,8 @@ const r = loadTs("lib/contentRatings.ts");
   const handle = async (fn) => {
     try { return await fn(); } catch (e) { return Response.json({ message: e.message }, { status: e.status || 500 }); }
   };
-  const routeMocks = { "@/lib/server/firebaseAdmin": { HttpError, adminDb: () => animFake.db, authenticate, handle }, "firebase-admin/firestore": { FieldValue } };
+  const animAdmin = { HttpError, adminDb: () => animFake.db, authenticate, handle };
+  const routeMocks = { "@/lib/server/firebaseAdmin": animAdmin, "./firebaseAdmin": animAdmin, "server-only": {}, "firebase-admin/firestore": { FieldValue } };
   const episodes = loadTs("app/api/animation/episodes/route.ts", routeMocks, { Response, fetch: async () => { throw new Error("no network"); } });
   const list = loadTs("app/api/animation/route.ts", routeMocks, { Response });
   const get = (series, who) => episodes.GET(new Request(`https://t.local/api/animation/episodes?seriesId=${series}`, { headers: who ? { authorization: "Bearer " + who } : {} }));

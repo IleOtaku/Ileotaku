@@ -39,7 +39,7 @@ export async function GET(request: Request) {
     periodEntries.forEach((d) => {
       const e = d.data();
       const a = Number.isSafeInteger(e.amountKobo) ? (e.amountKobo as number) : 0;
-      if (e.type === "chapter_unlock") summary.chapterUnlockKobo += a;
+      if (e.type === "chapter_unlock" || e.type === "episode_unlock") summary.chapterUnlockKobo += a;
       else if (e.type === "tip") summary.tipKobo += a;
       else if (e.type === "gift") summary.giftKobo += a;
       else if (e.type === "sticker_sale") summary.stickerKobo += a;

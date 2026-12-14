@@ -4,6 +4,11 @@ import { allows, animationMaturity, viewerMaturity, MATURITY_LABEL } from "@/lib
 import {
   cleanIntro, cleanSeconds, cleanSubtitles, episodePlayback, episodeThumbnail, idIsSafe, validateMediaUrl,
 } from "@/lib/animationCatalog";
+import { episodeUnlockId, priceProblem } from "@/lib/paidMedia";
+import { accessFor } from "@/lib/server/paidUnlock";
+import { loadAuthor, priceOfEpisode, unlockedSet } from "@/lib/server/paidEpisodes";
+import { cloudCredentials, protectVideo } from "@/lib/server/protectedVideo";
+import { profileWithMonetization } from "@/lib/server/monetization";
 
 export const dynamic = "force-dynamic";
 
@@ -17,19 +22,20 @@ export async function GET(request: Request) {
     if (!series.exists) throw new HttpError(404, "Animation not found.");
     const ownerView = u.searchParams.get("mine") === "1";
     let approvedOnly = true;
+    // Signed in or not: the viewer decides rated access and which paid episodes they've unlocked.
+    let viewer: Awaited<ReturnType<typeof authenticate>> | null = null;
     if (ownerView) {
-      const caller = await authenticate(request);
-      if (caller.uid !== series.data()?.authorId && caller.profile.isAdmin !== true)
+      viewer = await authenticate(request);
+      if (viewer.uid !== series.data()?.authorId && viewer.profile.isAdmin !== true)
         throw new HttpError(403, "Not authorized.");
       approvedOnly = false;
     } else {
       if (series.data()?.status !== "approved") throw new HttpError(404, "Animation not available.");
+      if (request.headers.get("authorization")) viewer = await authenticate(request);
       // Rated series: playback only for viewers old enough (checked on the server, not the page).
       const level = animationMaturity(series.data());
       if (level !== "general") {
-        if (!request.headers.get("authorization"))
-          throw new HttpError(401, `This series is rated ${MATURITY_LABEL[level]}. Sign in to watch.`);
-        const viewer = await authenticate(request);
+        if (!viewer) throw new HttpError(401, `This series is rated ${MATURITY_LABEL[level]}. Sign in to watch.`);
         if (viewer.uid !== series.data()?.authorId && viewer.profile.isAdmin !== true && !allows(viewerMaturity(viewer.profile), level))
           throw new HttpError(403, level === "explicit"
             ? "This series is rated Explicit 18+. It's only for adults whose ID we've checked and who've turned explicit content on."
@@ -38,14 +44,24 @@ export async function GET(request: Request) {
     }
     const snap = await series.ref.collection("episodes").orderBy("episodeNumber").limit(250).get();
     const seriesArt = String(series.data()?.bannerUrl || series.data()?.posterUrl || "");
-    const episodes = snap.docs.filter(d => !approvedOnly || d.data().status === "approved").map(d => {
+    const docs = snap.docs.filter(d => !approvedOnly || d.data().status === "approved");
+    // Paid episodes: what each costs this viewer and whether they've unlocked it.
+    const author = docs.some(d => d.data().protected === true) ? await loadAuthor(db, series.data()?.authorId) : null;
+    const prices = new Map(docs.map(d => [d.id, priceOfEpisode(d.data(), author)]));
+    const unlocked = await unlockedSet(db, viewer?.uid, docs.filter(d => (prices.get(d.id) ?? 0) > 0).map(d => episodeUnlockId(series.id, d.id)));
+    const creatorUid = String(series.data()?.authorId ?? "");
+    const episodes = docs.map(d => {
       const data = d.data();
-      const thumbnailUrl = episodeThumbnail({ videoUrl: data.videoUrl, publicId: data.publicId, posterUrl: data.posterUrl, youtubeId: data.youtubeId }, seriesArt);
-      if (!approvedOnly) return { ...data, id: d.id, thumbnailUrl, playback: episodePlayback({ videoUrl: data.videoUrl, publicId: data.publicId }) };
+      const price = prices.get(d.id) ?? 0;
+      const access = accessFor(viewer ? { uid: viewer.uid, profile: viewer.profile } : null, { price, creatorUid }, unlocked.has(episodeUnlockId(series.id, d.id)));
+      const thumbnailUrl = episodeThumbnail({ videoUrl: data.protected === true ? "" : data.videoUrl, publicId: data.protected === true ? "" : data.publicId, posterUrl: data.posterUrl, youtubeId: data.youtubeId }, seriesArt);
+      // A protected video has no public link: the player asks /api/animation/playback for a signed one.
+      const playback = data.protected === true ? null : episodePlayback({ videoUrl: data.videoUrl, publicId: data.publicId });
+      if (!approvedOnly) return { ...data, id: d.id, thumbnailUrl, playback, price, access };
       // Viewers get a stream, not the uploaded file: no original URL, public id or rights evidence.
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { videoUrl, publicId, rightsEvidenceUrl, reviewNote, ...rest } = data;
-      return { ...rest, id: d.id, thumbnailUrl, playback: episodePlayback({ videoUrl, publicId }) };
+      const { videoUrl, publicId, rightsEvidenceUrl, reviewNote, deliveryFormat, ...rest } = data;
+      return { ...rest, id: d.id, thumbnailUrl, playback, price, access };
     });
     return Response.json({ episodes }, { headers: { "Cache-Control": "private, no-store" } });
   });
@@ -161,6 +177,24 @@ export async function PATCH(request: Request) {
       patch.creditsStart = credits !== undefined && credits < duration ? credits : FieldValue.delete();
     }
     if ("subtitles" in payload) patch.subtitles = cleanSubtitles(payload.subtitles);
+    if ("coins" in payload) {
+      // Pricing is the creator's call alone, and only once the episode has passed review (the
+      // review queue plays the original upload, which stops working once the video is protected).
+      if (series.data()?.authorId !== caller.uid) throw new HttpError(403, "Only the creator can price an episode.");
+      if (ep.data()?.status !== "approved") throw new HttpError(400, "You can set a price once the episode is approved.");
+      const coins = payload.coins;
+      const author = await profileWithMonetization(adminDb(), caller.uid, caller.profile);
+      const problem = priceProblem("episode", ep.data()?.episodeNumber, coins, author);
+      if (problem) throw new HttpError(400, problem);
+      if ((coins as number) > 0 && ep.data()?.protected !== true) {
+        const publicId = String(ep.data()?.publicId ?? "");
+        if (!publicId) throw new HttpError(400, "Only videos uploaded in the studio can be paid.");
+        const { format } = await protectVideo(publicId, cloudCredentials());
+        patch.protected = true;
+        patch.deliveryFormat = format;
+      }
+      patch.coins = coins;
+    }
     if (!Object.keys(patch).length) throw new HttpError(400, "Nothing to update.");
     await ref.update(patch);
     return Response.json({ success: true });

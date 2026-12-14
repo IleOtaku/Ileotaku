@@ -15,10 +15,10 @@ const TYPE_FILTERS: { label: string; match: (t: TransactionLogEntry) => boolean 
   { label: "Unclassified coin activity", match: (t) => getTransactionCoinBreakdown(t).unclassified > 0 },
   { label: "Platinum", match: (t) => t.category === "platinum" },
   { label: "Tips", match: (t) => t.category === "tip" },
-  { label: "Chapter unlocks", match: (t) => t.category === "chapter_unlock" },
+  { label: "Chapter & episode unlocks", match: (t) => t.category === "chapter_unlock" || t.category === "episode_unlock" },
   { label: "Boosts", match: (t) => t.category === "boost" },
   { label: "Verification", match: (t) => t.category === "verification" },
-  { label: "Other", match: (t) => !["coins", "platinum", "tip", "chapter_unlock", "boost", "verification"].includes(t.category ?? "") },
+  { label: "Other", match: (t) => !["coins", "platinum", "tip", "chapter_unlock", "episode_unlock", "boost", "verification"].includes(t.category ?? "") },
 ];
 
 function Highlight({ text, query }: { text: string; query: string }) {

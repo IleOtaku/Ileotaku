@@ -4,6 +4,8 @@ import { MATURITY_HELP, MATURITY_LABEL, MATURITY_LEVELS, animationMaturity, auth
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { canPriceChapters } from "@/lib/chapterPricing";
+import { FREE_EPISODES, MAX_EPISODE_PRICE, coinsLabel } from "@/lib/paidMedia";
 import { uploadAnyFile, uploadImage, uploadVideo } from "@/lib/cloudinary";
 import {
   ANIMATION_GENRES, SUBTITLE_LANGUAGES,
@@ -343,6 +345,7 @@ export default function AnimationStudio() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>Ep {e.episodeNumber}: {e.title}</span>
                   <span className="flex items-center gap-3">
+                    {(e.coins ?? 0) > 0 && <span className="rounded bg-gold/15 px-1.5 py-0.5 text-[11px] text-gold" data-testid="studio-episode-price">{coinsLabel(e.coins)}</span>}
                     <span className="text-gold">{e.status}</span>
                     {e.status !== "removed" && (
                       <button type="button" className="text-xs text-muted hover:text-gold" onClick={() => setEditing(editing === e.id ? null : e.id)}>
@@ -355,6 +358,7 @@ export default function AnimationStudio() {
                 {editing === e.id && (
                   <EpisodeEditor
                     episode={e}
+                    canCharge={canPriceChapters(profile)}
                     upload={uploadSubtitle}
                     save={async (patch) => {
                       await api("/api/animation/episodes", { method: "PATCH", body: JSON.stringify({ seriesId: selected, episodeId: e.id, ...patch }) });
@@ -369,7 +373,7 @@ export default function AnimationStudio() {
           </div>
         </>}
       </section>
-      <p className="font-noto text-xs text-muted">Viewing is free for everyone. Platinum members&apos; watch time pays animators each month from the Platinum pool.</p>
+      <p className="font-noto text-xs text-muted">Free episodes are free for everyone, and Platinum members&apos; watch time on them pays animators each month from the Platinum pool. Monetised creators can also price episodes after the first; those are paid by their unlocks instead.</p>
     </div>
   );
 }
@@ -414,8 +418,9 @@ function SubtitleEditor({ tracks, onChange, upload }: {
   );
 }
 
-function EpisodeEditor({ episode, upload, save }: {
+function EpisodeEditor({ episode, canCharge, upload, save }: {
   episode: AnimationEpisode;
+  canCharge: boolean;
   upload: (lang: string, file: File | undefined) => Promise<SubtitleTrack | null>;
   save: (patch: Record<string, unknown>) => Promise<void>;
 }) {
@@ -426,6 +431,18 @@ function EpisodeEditor({ episode, upload, save }: {
   const [credits, setCredits] = useState(formatClock(episode.creditsStart));
   const [subs, setSubs] = useState<SubtitleTrack[]>(episode.subtitles ?? []);
   const [saving, setSaving] = useState(false);
+  const [price, setPrice] = useState(String(episode.coins ?? 0));
+  const [pricing, setPricing] = useState(false);
+  const priceable = canCharge && episode.status === "approved" && episode.episodeNumber > FREE_EPISODES;
+  async function savePrice() {
+    const coins = Number(price);
+    if (!Number.isInteger(coins) || coins < 0 || coins > MAX_EPISODE_PRICE) return toast.error(`Choose 0 to ${MAX_EPISODE_PRICE} coins.`);
+    if (coins > 0 && !episode.protected && !window.confirm("Paid episodes play only through private, expiring links. Turning this on switches off the episode's public video link. Continue?")) return;
+    setPricing(true);
+    try { await save({ coins }); }
+    catch (error) { toast.error(error instanceof Error ? error.message : String(error)); }
+    finally { setPricing(false); }
+  }
   async function submit() {
     const a = parseClock(introStart);
     const b = parseClock(introEnd);
@@ -449,6 +466,25 @@ function EpisodeEditor({ episode, upload, save }: {
       </div>
       <SubtitleEditor tracks={subs} onChange={setSubs} upload={upload} />
       <button type="button" className="btn-primary" disabled={saving} onClick={() => void submit()}>{saving ? "Saving…" : "Save episode"}</button>
+      <div className="rounded-lg border border-bg4 p-3" data-testid="episode-price-editor">
+        <p className="font-syne text-sm font-bold text-text">Episode price</p>
+        {priceable ? (
+          <>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input type="number" min={0} max={MAX_EPISODE_PRICE} step={1} className="input-base w-28" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Episode price in coins" />
+              <span className="text-xs text-muted">coins (0 = free)</span>
+              <button type="button" className="btn-ghost" disabled={pricing} onClick={() => void savePrice()}>{pricing ? "Saving…" : "Save price"}</button>
+            </div>
+            <p className="mt-2 text-xs text-muted">Viewers unlock it once with coins, or Platinum members with monthly credits. You earn from every unlock. Up to {MAX_EPISODE_PRICE} coins.</p>
+          </>
+        ) : (
+          <p className="mt-1 text-xs text-muted">
+            {!canCharge ? "Paid episodes open once you're a verified creator with monetisation on. Until then every episode is free; viewers can still send gifts."
+              : episode.episodeNumber <= FREE_EPISODES ? "Your first episode is always free so viewers can try the series."
+              : "You can set a price once this episode is approved."}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

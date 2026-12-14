@@ -1,4 +1,5 @@
 import { platinumActiveNow } from "@/lib/earlyAccess";
+import { loadAuthor, priceOfEpisode } from "@/lib/server/paidEpisodes";
 import { FieldValue } from "firebase-admin/firestore";
 import { countAudience } from "@/lib/server/monetization";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
@@ -47,6 +48,9 @@ export async function POST(request: Request) {
     }
     if (!creatorSeries || authorId === caller.uid)
       return Response.json({ success: true, eligible: false });
+    // A paid episode already paid its animator when it was unlocked; its watches don't also draw on
+    // the Platinum pool. (A priced episode whose creator lost monetisation reads free, and counts.)
+    const paidEpisode = ep.data()?.protected === true && priceOfEpisode(ep.data() ?? {}, await loadAuthor(db, authorId)) > 0;
     const result = await db.runTransaction(async tx => {
       const [prior, started] = await Promise.all([tx.get(receipt), tx.get(session)]);
       if (prior.exists) return { success: true, alreadyCounted: true };
@@ -59,7 +63,7 @@ export async function POST(request: Request) {
       const platinum = platinumActiveNow(caller.profile, now);
       tx.create(receipt, {
         viewerUid: caller.uid, creatorUid: authorId, seriesId: p.seriesId,
-        episodeId: p.episodeId, period, isPlatinum: platinum,
+        episodeId: p.episodeId, period, isPlatinum: platinum && !paidEpisode, ...(paidEpisode ? { paidEpisode: true } : {}),
         completedAt: new Date(now).toISOString(), serverVerified: true,
       });
       return { success: true, counted: true, platinum };
