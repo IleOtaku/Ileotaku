@@ -6,6 +6,8 @@ import { platinumWindow, recordPlatinumRevenueInTx } from "@/lib/server/platinum
 import { grantObaInTx, obaWindow } from "@/lib/server/oba";
 import { isObaTier } from "@/lib/oba";
 import { estimatePaystackFeeKobo, netRevenueKobo, vatInKobo } from "@/lib/earningsConfig";
+import { adCheckout, topUpProblem } from "@/lib/adsConfig";
+import { addFundingInTx, readCampaignForFunding } from "@/lib/server/adCampaigns";
 
 interface PaystackVerifyResponse {
   data?: {
@@ -22,7 +24,8 @@ interface PaystackVerifyResponse {
 type Entitlement =
   | { kind: "coins"; coins: number; paidCoins: number; description: string; expectedNGN: number }
   | { kind: "platinum"; tier: string; months: number; description: string; expectedNGN: number }
-  | { kind: "verification"; description: string; expectedNGN: number };
+  | { kind: "verification"; description: string; expectedNGN: number }
+  | { kind: "ad_funding"; campaignId: string; budgetKobo: number; vatKobo: number; description: string; expectedNGN: number };
 
 function resolveEntitlement(metadata: Record<string, unknown>): Entitlement | null {
   const type = typeof metadata.type === "string" ? metadata.type : "";
@@ -59,6 +62,20 @@ function resolveEntitlement(metadata: Record<string, unknown>): Entitlement | nu
       kind: "verification",
       description: `Verification (${WHITE_VERIFICATION_DAYS} days)`,
       expectedNGN: WHITE_VERIFICATION_PRICE_NGN,
+    };
+  }
+
+  if (type === "ad_funding") {
+    // ÍléOtaku Ads (lib/adsConfig.ts): the budget is chosen by the advertiser, so the price is
+    // recomputed here from the budget (+ VAT) rather than trusted from the checkout.
+    const budgetKobo = Number(metadata.budgetKobo);
+    const campaignId = typeof metadata.campaignId === "string" ? metadata.campaignId : "";
+    if (topUpProblem(budgetKobo) || !/^[A-Za-z0-9_-]{6,64}$/.test(campaignId)) return null;
+    const checkout = adCheckout(budgetKobo);
+    if (checkout.totalKobo % 100 !== 0) return null;
+    return {
+      kind: "ad_funding", campaignId, budgetKobo, vatKobo: checkout.vatKobo,
+      description: "Ad budget top-up", expectedNGN: checkout.totalKobo / 100,
     };
   }
 
@@ -146,6 +163,7 @@ export async function settlePaystackReference(uid: string, reference: string): P
   const walletControlRef = db.collection("coinWalletControls").doc(uid);
   return db.runTransaction(async tx => {
     const [charge, buyer, walletControlSnap] = await Promise.all([tx.get(chargeRef), tx.get(userRef), tx.get(walletControlRef)]);
+    const campaignRef = entitlement.kind === "ad_funding" ? await readCampaignForFunding(tx, db, entitlement.campaignId, uid) : null;
     if (charge.exists) {
       if (charge.data()?.uid !== uid) throw new SettlementError(403, "Reference belongs to another buyer.");
       return { success: true as const, alreadySettled: true };
@@ -187,6 +205,16 @@ export async function settlePaystackReference(uid: string, reference: string): P
       ledger.category = "platinum";
       ledger.platinumWindowStart = window.start.toISOString();
       ledger.platinumWindowEnd = window.end.toISOString();
+    } else if (entitlement.kind === "ad_funding") {
+      // A paid charge for a campaign that's gone or ended still settles (the money arrived); it is
+      // recorded without budget so finance can refund it.
+      if (campaignRef) {
+        addFundingInTx(tx, campaignRef, { amountKobo: entitlement.budgetKobo, vatKobo: entitlement.vatKobo, method: "paystack", reference });
+      }
+      ledger.category = "ads";
+      ledger.adCampaignId = entitlement.campaignId;
+      ledger.adBudgetKobo = entitlement.budgetKobo;
+      ledger.adFundingApplied = Boolean(campaignRef);
     } else {
       const expiry = profile.verificationExpiresAt ? Date.parse(String(profile.verificationExpiresAt)) : NaN;
       const base = Number.isFinite(expiry) && expiry > now.getTime() ? expiry : now.getTime();

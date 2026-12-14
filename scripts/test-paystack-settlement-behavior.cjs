@@ -86,6 +86,7 @@ const platinumPool = loadTs("lib/server/platinumPool.ts", {
 const earningsConfig = require("./ts-loader.cjs").loadTs("lib/earningsConfig.ts", {}, {});
 const obaServer = loadTs("lib/server/oba.ts");
 const obaLib = loadTs("lib/oba.ts");
+const adsConfig = loadTs("lib/adsConfig.ts", { "./utils": { GENRES: [] } }); // ad_funding: scripts/test-in-house-ads.cjs
 const moduleObject = { exports: {} };
 const source = fs.readFileSync("lib/server/settlePaystackCharge.ts", "utf8");
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -102,6 +103,8 @@ const context = vm.createContext({
     if (id === "@/lib/earningsConfig") return earningsConfig;
     if (id === "@/lib/server/oba") return obaServer;
     if (id === "@/lib/oba") return obaLib;
+    if (id === "@/lib/adsConfig") return adsConfig;
+    if (id === "@/lib/server/adCampaigns") return { readCampaignForFunding: async () => null, addFundingInTx: () => { throw new Error("no ad funding in this test"); } };
     throw new Error("Unexpected dependency " + id);
   },
   AbortSignal,

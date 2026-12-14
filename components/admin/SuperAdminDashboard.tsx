@@ -25,6 +25,7 @@ const AdminAppealsTab = dynamic(() => import("./AdminAppealsTab"), { ssr: false 
 const AdminFeedbackTab = dynamic(() => import("./AdminFeedbackTab"), { ssr: false });
 const AdminFeedTab = dynamic(() => import("./AdminFeedTab"), { ssr: false });
 const AdminFinanceTab = dynamic(() => import("./AdminFinanceTab"), { ssr: false });
+const AdminAdsTab = dynamic(() => import("./AdminAdsTab"), { ssr: false });
 const PaystackRecoveryTab = dynamic(() => import("./PaystackRecoveryTab"), { ssr: false });
 const AdminGroupReportsTab = dynamic(() => import("./AdminGroupReportsTab"), { ssr: false });
 const AdminOverviewTab = dynamic(() => import("./AdminOverviewTab"), { ssr: false });
@@ -53,7 +54,8 @@ type SuperAdminTab =
   | "appeals"
   | "verification"
   | "anticheat"
-  | "age";
+  | "age"
+  | "ads";
 
 export interface SuperAdminDashboardProps {
   adminName: string;
@@ -107,7 +109,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("tab");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the URL after mount
-    if (wanted === "anticheat" || wanted === "age" || (wanted === "finance" && isSuperAdmin)) setTab(wanted);
+    if (wanted === "anticheat" || wanted === "age" || wanted === "ads" || (wanted === "finance" && isSuperAdmin)) setTab(wanted);
   }, [isSuperAdmin]);
 
   useEffect(
@@ -134,6 +136,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
     { label: openCheatCases > 0 ? `Anti-cheat (${openCheatCases})` : "Anti-cheat", value: "anticheat" },
     { label: pendingAgeChecks > 0 ? `Age checks (${pendingAgeChecks})` : "Age checks", value: "age" },
     { label: pendingGroupReports > 0 ? `Group Reports (${pendingGroupReports})` : "Group Reports", value: "groupReports" },
+    { label: "Ads", value: "ads" },
     { label: "Announcements", value: "announcements" },
     { label: "Challenges", value: "challenges" },
     { label: "Finance", value: "finance" },
@@ -237,6 +240,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
           {isSuperAdmin && tab === "appeals" && <AdminAppealsTab />}
           {tab === "anticheat" && <AdminAntiCheatTab />}
           {tab === "age" && <AdminAgeTab users={users} />}
+          {tab === "ads" && <AdminAdsTab isSuperAdmin={isSuperAdmin} />}
 
           {isSuperAdmin && tab === "verification" && <AdminVerificationTab />}
         </div>

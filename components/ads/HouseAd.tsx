@@ -4,15 +4,15 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 /**
- * ÍléOtaku's own ad creatives. Until third-party advertisers are signed up, the ad inventory is our own promos
- * — video-style animated slides (no popups, no redirects, nothing that leaves the page), used by the rewarded-ad
- * player and the between-chapters banner. When an ad network is wired in later, its creative just replaces
- * this component inside the same frames.
+ * ÍléOtaku's own promos: what an ad slot shows when no paid ÍléOtaku Ads campaign fits it
+ * (components/ads/SponsoredAd.tsx). Animated slides only, no popups, nothing that leaves the page
+ * without a tap.
  */
 const SLIDES = [
   { emoji: "💎", title: "Go Platinum", body: "No ads, 300 chapter credits a month, HD posting and more.", href: "/pricing", cta: "See Platinum" },
   { emoji: "🎬", title: "Post to the feed", body: "Everyone can post. Verified creators reach the whole community.", href: "/feed", cta: "Open the feed" },
   { emoji: "🪙", title: "Support your creators", body: "Tip your favourite series with coins and help the next chapter arrive faster.", href: "/pricing", cta: "Get coins" },
+  { emoji: "📣", title: "Advertise on ÍléOtaku", body: "Reach readers and viewers across the feed, home and readers. From ₦5,000.", href: "/advertise", cta: "Start a campaign" },
   { emoji: "🎧", title: "Call your friends", body: "Group voice calls in any chat — up to six people, right in ÍléOtaku.", href: "/messages", cta: "Open messages" },
 ] as const;
 

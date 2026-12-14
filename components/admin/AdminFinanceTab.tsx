@@ -12,6 +12,7 @@ import {
 } from "@/lib/admin";
 import { Skeleton } from "@/components/ui";
 import { getTransactionCoinBreakdown } from "@/lib/coinAccounting";
+import { adminAdSummary, type AdMoneySummary } from "@/lib/adsClient";
 
 function BreakdownBar({ label, amount, max, colorClass }: { label: string; amount: number; max: number; colorClass: string }) {
   const pct = max > 0 ? Math.max(2, (amount / max) * 100) : 0;
@@ -51,6 +52,8 @@ export default function AdminFinanceTab() {
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
   const [transactions, setTransactions] = useState<TransactionLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [adSummary, setAdSummary] = useState<AdMoneySummary | null>(null);
+  useEffect(() => { adminAdSummary().then(setAdSummary).catch(() => setAdSummary(null)); }, []);
   const [txSearchInput, setTxSearchInput] = useState("");
   const [txSearch, setTxSearch] = useState("");
 
@@ -129,10 +132,12 @@ export default function AdminFinanceTab() {
           <BreakdownBar label="Coin Sales" amount={summary.coinsNGN} max={maxBreakdown} colorClass="bg-clay" />
           <BreakdownBar label="Platinum Subscriptions" amount={summary.platinumNGN} max={maxBreakdown} colorClass="bg-gold" />
           <BreakdownBar label="Other Paid Items" amount={summary.otherNGN} max={maxBreakdown} colorClass="bg-muted2" />
-          <BreakdownBar label="Ad Revenue" amount={0} max={maxBreakdown} colorClass="bg-muted2" />
+          <BreakdownBar label="Ad Revenue (delivered)" amount={Math.round((adSummary?.spentKobo ?? 0) / 100)} max={maxBreakdown} colorClass="bg-muted2" />
         </div>
         <p className="mt-3 font-noto text-[11px] text-muted">
-          Ad revenue isn&apos;t wired to a network yet — shown at ₦0 until that integration exists.
+          Ad revenue comes from ÍléOtaku Ads (our own ad system) and is counted as ads are delivered.
+          {adSummary ? ` Ad budget paid in: ₦${Math.round(adSummary.fundedKobo / 100).toLocaleString()} (in "Other Paid Items" above, VAT included); unspent and owed back to advertisers if they end early: ₦${Math.round(adSummary.unspentKobo / 100).toLocaleString()}.` : ""}
+          {" "}Creators don&apos;t share in ad revenue.
         </p>
       </section>
 

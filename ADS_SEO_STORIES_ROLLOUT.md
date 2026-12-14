@@ -2,47 +2,14 @@
 
 ## Native advertisements
 
-ÍléOtaku now supports **Wattpad-style contextual ad cards** between
-Home sections and, for free readers, after every sixth Feed post.
-Placements are explicitly marked **Advertisement / Sponsored** and never
-pop up over reading/creation. Platinum members and temporary ads-free
-users do not receive placements.
-
-The project already has a PropellerAds banner integration. To monetize
-the new placements, configure the banner-compatible zones in Vercel:
-
-- `NEXT_PUBLIC_PROPELLERADS_PUBLISHER_ID`
-- `NEXT_PUBLIC_PROPELLERADS_ZONE_HOME`
-- `NEXT_PUBLIC_PROPELLERADS_ZONE_FEED`
-
-These are distinct from the existing between-chapters/profile zones.
-**Provider approval and zone availability are not automatic.** A zone
-must be valid for the provider's banner contract, and ad income only
-happens if a real provider serves and pays for impressions.
-
-### Video ad creatives
-
-An optional first-party or properly licensed **video ad** can replace
-the native banner if these two environment variables are configured:
-
-- `NEXT_PUBLIC_VIDEO_AD_URL`: HTTPS MP4/video URL for a creative you
-  have permission to run as an advertisement.
-- `NEXT_PUBLIC_VIDEO_AD_DESTINATION`: internal path or HTTPS landing
-  page for the creative.
-
-The video pauses off-screen, runs muted while visible, remains
-skippable by scrolling, and has standard controls. The URL is public
-by design; **do not add secret video assets or private publisher keys**.
-This is a publisher video creative slot, not a VAST ad auction or
-programmatic video ad network. For actual third-party video ads, obtain
-a provider that offers a supported VAST/IMA integration and add
-impression verification, consent handling, and their policy checks.
-Without a configured video creative the site serves its normal
-banner/ÍléOtaku house-promo fallback instead.
-
-Do not claim house promos generate advertising revenue. If working
-with ad networks, review policies on incentivized views, autoplay,
-placement density, and geographic eligibility.
+Ads are **in-house**: ÍléOtaku Ads (see `docs/in-house-ads.md`). There is
+no PropellerAds, Monetag or other third-party ad script anywhere on the
+site. Advertisers buy campaigns at `/advertise`; admins review them in
+the admin console's **Ads** tab. Clearly labelled cards appear between
+Home sections, after every sixth Feed post, between chapters and on the
+novel reader's side rails. Platinum, Oba and ads-free-hour users get no
+placements. When no paid campaign fits a slot, an ÍléOtaku house promo
+fills it; house promos are never counted as ad revenue.
 
 ## Google Search: Zamyilton and books
 

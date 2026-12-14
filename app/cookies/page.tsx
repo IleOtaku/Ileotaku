@@ -48,9 +48,10 @@ export default function CookiesPage() {
         <div>
           <h2 className="font-cinzel text-lg text-gold">Ads</h2>
           <p className="mt-2">
-            Free-tier readers may see ads served by PropellerAds, which can set its own cookies to
-            serve and measure ads. Platinum members never see ads and are never served these
-            cookies.
+            Free accounts and visitors may see ads from ÍléOtaku Ads, our own ad system. No
+            third-party ad network runs on ÍléOtaku and ads set no cookies. To count views and
+            clicks fairly we use your account (or, signed out, a one-way hash of your network
+            address and browser) and keep only daily totals. Platinum and Oba members never see ads.
           </p>
         </div>
 

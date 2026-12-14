@@ -11,6 +11,8 @@ import { getUserProfile } from "@/lib/firestore";
 
 export interface NextChapterCardProps {
   onNext: () => void;
+  /** The series' genres, so genre-targeted ads can match the book. */
+  genres?: string[];
 }
 
 /**
@@ -19,7 +21,7 @@ export interface NextChapterCardProps {
  * ad and a 5-second countdown before auto-advancing; Platinum readers (AdSlot renders null for
  * them) see the "Next Chapter" button immediately, with no delay at all.
  */
-export default function NextChapterCard({ onNext }: NextChapterCardProps) {
+export default function NextChapterCard({ onNext, genres }: NextChapterCardProps) {
   const { user, profile } = useAuth();
   const [purchasingAdsFree, setPurchasingAdsFree] = useState(false);
   // Beta feedback: "Allow free users to buy 1hr ads free with coins" — during a purchased
@@ -64,7 +66,7 @@ export default function NextChapterCard({ onNext }: NextChapterCardProps) {
           <>
             <p className="mb-3 text-center font-cinzel text-sm text-text">Continue to next chapter</p>
             <div className="relative mb-3">
-              <AdSlot placement="between-chapters" className="h-24 w-full" />
+              <AdSlot placement="between-chapters" genres={genres} className="h-24 w-full" />
               {/* Beta feedback / ads overhaul: "The AdSlot between chapters must have a visible
                   close/skip button after 5 seconds." The "Next Chapter" button below was already
                   clickable immediately (never actually gated on the countdown), but this puts an
