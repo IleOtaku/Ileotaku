@@ -46,3 +46,17 @@ The tunable constants are at the top of `lib/server/feedRanker.ts`. `scripts/tes
 - new posts must take 25–60% of slots when competing with well-liked established posts.
 
 Change a weight, run the test, and it tells you which promise you broke.
+
+## AI Shorts tab
+
+`/feed?tab=ai` is the third tab, after Following and For You.
+
+- **Who can post:** creators mark a post "Made with AI" in the composer, which sets
+  `creatorFeed.aiGenerated: true`. Anyone can post one, and every such post shows an
+  "AI-generated" label wherever it appears.
+- **What the tab shows:** published AI **videos** (`lib/aiShorts.ts` `isAiShort`).
+- **Ranking:** `POST /api/feed/for-you` with `{ feed: "ai" }` uses the same ranker as For You, over
+  `loadAiPool` in `lib/server/feedPool.ts`. That pool holds the newest AI posts from the
+  `(aiGenerated, createdAt desc)` index. Until the index is deployed, it falls back to the AI posts
+  in the main pool.
+- **For You:** AI posts still appear there too.

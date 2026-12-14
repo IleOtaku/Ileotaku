@@ -73,6 +73,7 @@ jobs:
           node scripts/test-age-protection.cjs
           node scripts/test-payment-disputes.cjs
           node scripts/test-referral-roulette.cjs
+          node scripts/test-ai-shorts.cjs
           node scripts/test-announcements.cjs
           node scripts/test-hidden-features.cjs
           node scripts/test-creator-ledger-backfill.cjs

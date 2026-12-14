@@ -258,6 +258,8 @@ export interface CreatePostInput {
   taggedSeriesTitle?: string;
   /** Duet/Stitch: the post this remixes. */
   remixOf?: import("@/types").RemixOf;
+  /** "Made with AI": labelled, and a video goes into the AI Shorts tab. */
+  aiGenerated?: boolean;
 }
 
 /** Beta feedback: "add profile tags (mentions) and hashtags to feed" — mentions already render
@@ -313,6 +315,7 @@ export async function createPost(input: CreatePostInput): Promise<string> {
     taggedSeriesId,
     taggedSeriesTitle,
     remixOf,
+    aiGenerated,
   } = input;
 
   const mediaType: CreatorPost["mediaType"] = videoUrl
@@ -390,6 +393,7 @@ export async function createPost(input: CreatePostInput): Promise<string> {
       ...(expiresAt ? { expiresAt } : {}),
       ...(taggedSeriesId ? { taggedSeriesId, taggedSeriesTitle: taggedSeriesTitle ?? "" } : {}),
       ...(remixOf ? { remixOf: { type: remixOf.type, postId: remixOf.postId, uid: remixOf.uid, handle: remixOf.handle ?? null } } : {}),
+      ...(aiGenerated ? { aiGenerated: true } : {}),
       isDraft: false,
       boostLevel: 0,
       boostExpiresAt: null,
@@ -462,6 +466,8 @@ export interface ForYouFeedContext {
   excludeIds?: string[];
   /** Accounts the viewer has blocked. */
   blockedUids?: string[];
+  /** "ai": the AI Shorts tab (lib/aiShorts.ts) instead of For You. */
+  feed?: "ai";
   /** Kept for older callers; the server reads follows and followed tags itself. */
   followingIds?: string[];
   followedTags?: string[];
@@ -490,6 +496,7 @@ export async function getForYouFeed(
         hiddenPosts: interests.hiddenPostIds,
         hiddenCreators: [...interests.hiddenCreators, ...(userContext?.blockedUids ?? [])].slice(-300),
         interests: { tags: interests.tags, creators: interests.creators },
+        ...(userContext?.feed ? { feed: userContext.feed } : {}),
       }),
     });
     if (!response.ok) throw new Error(`For You feed responded ${response.status}`);

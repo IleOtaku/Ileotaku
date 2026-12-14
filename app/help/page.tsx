@@ -65,6 +65,10 @@ const FAQS = [
     a: "Yes — go to Profile → Settings → Account and choose Delete Account. This permanently removes your profile and data; it can't be undone, so make sure it's what you want first.",
   },
   {
+    q: "What are AI Shorts?",
+    a: "AI Shorts is the third tab in the feed, next to Following and For You. It shows short videos their creators made with AI. Anyone can post one: switch on \"Made with AI\" when you post (it's on already if you post from the AI Shorts tab). Every AI post carries an \"AI-generated\" label, in AI Shorts and anywhere else it appears. Shorts are free to watch and fans can send gifts. Please mark anything AI made or heavily changed; unlabelled AI content can be reported.",
+  },
+  {
     q: "How do referrals work?",
     a: "Share your invite link from Settings. When someone signs up with it they count as your referral. If they buy Platinum or Oba within 30 days of joining, you get one spin of the referral roulette, which unlocks once their payment has gone 7 days without a refund or chargeback. Every prize is a Platinum-features pass (no Platinum credits): 30 minutes (25%), 2 hours (20%), 6 hours (15%), 1 day (15%), 2 days (10%), 5 days (9%), 7 days (4%) or 14 days (2%). One spin per friend. If you already have Platinum, Oba or a pass, the new pass starts when that ends.",
   },

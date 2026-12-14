@@ -1350,6 +1350,9 @@ export type EditingApp = "capcut" | "alightmotion" | "aftereffects" | "premiere"
 
 export interface CreatorPost {
   id: string;
+  /** The creator marked this "Made with AI" (lib/aiShorts.ts). Labelled everywhere; AI videos
+   * make up the feed's AI Shorts tab. */
+  aiGenerated?: boolean;
   uid: string;
   displayName: string;
   photoURL?: string;

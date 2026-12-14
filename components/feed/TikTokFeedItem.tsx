@@ -49,6 +49,7 @@ import FeedShareSheet from "./FeedShareSheet";
 import PollCard from "./PollCard";
 import ReportButton from "@/components/social/ReportButton";
 import GiftSheet from "@/components/gifts/GiftSheet";
+import AiLabel from "./AiLabel";
 import { useLiveGifts } from "@/components/gifts/useLiveGifts";
 import { Avatar } from "@/components/ui/Avatar";
 import { PlatinumBadge } from "@/components/ui/Badges";
@@ -790,6 +791,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
+        <AiLabel aiGenerated={post.aiGenerated} className="mb-1.5 mr-1.5" />
         {post.remixOf && (
           <Link href={`/feed/${post.remixOf.postId}`} className="mb-1.5 mr-1.5 inline-flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 font-noto text-[11px] font-semibold text-white backdrop-blur">
             {post.remixOf.type === "duet" ? <Columns2 className="h-3 w-3" /> : <Scissors className="h-3 w-3" />}

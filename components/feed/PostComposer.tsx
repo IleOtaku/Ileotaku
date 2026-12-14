@@ -22,6 +22,7 @@ import {
   Trophy,
   Video,
   X,
+  Bot,
 } from "lucide-react";
 import DraftsModal from "./DraftsModal";
 import EditingAppBadge from "./EditingAppBadge";
@@ -106,6 +107,8 @@ export interface PostComposerProps {
   initialRemix?: import("@/types").RemixOf;
   initialContent?: string;
   initialFanArtSeries?: { id: string; title: string };
+  /** Opened from the AI Shorts tab: "Made with AI" starts switched on. */
+  initialAiGenerated?: boolean;
 }
 
 /**
@@ -118,7 +121,7 @@ export interface PostComposerProps {
  * Everything below the presentation layer — posting, drafts, resolution charges, badges — is
  * unchanged from before this redesign.
  */
-export default function PostComposer({ onPosted, open, onOpenChange, initialFanArtSeries, initialMediaKind, initialSoundId, initialVideoFile, initialRemix, initialContent }: PostComposerProps) {
+export default function PostComposer({ onPosted, open, onOpenChange, initialFanArtSeries, initialMediaKind, initialSoundId, initialVideoFile, initialRemix, initialContent, initialAiGenerated }: PostComposerProps) {
   const { user, profile } = useAuth();
   const controlled = open !== undefined;
   const [internalExpanded, setInternalExpanded] = useState(false);
@@ -138,6 +141,9 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   const [videoBusy, setVideoBusy] = useState(false);
   const [videoResolution, setVideoResolution] = useState<CreatorPost["videoResolution"]>("480p");
   const [editingApp, setEditingApp] = useState<EditingApp | "">("");
+  // null = follow how the composer was opened (on from the AI Shorts tab); otherwise the creator's choice.
+  const [aiChoice, setAiChoice] = useState<boolean | null>(null);
+  const aiGenerated = aiChoice ?? initialAiGenerated === true;
   const [sound, setSound] = useState<Sound | null>(null);
   const [soundStartSec, setSoundStartSec] = useState(0);
   const [soundEndSec, setSoundEndSec] = useState<number | undefined>(undefined);
@@ -265,6 +271,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
 
   function resetComposer() {
     setDiscardConfirm(false);
+    setAiChoice(null);
     setPreviewMode(false);
     setContent("");
     setType("update");
@@ -428,6 +435,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         videoResolution: mediaKind === "video" ? videoResolution : undefined,
         videoPublicId: mediaKind === "video" ? video?.publicId : undefined,
         editingApp: mediaKind === "video" ? (editingApp || null) : undefined,
+        aiGenerated: aiGenerated || undefined,
         forYouEligible,
         pollOptions: type === "poll" ? filledPollOptions.slice(0, 4) : undefined,
         expiresAt:
@@ -496,6 +504,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         videoResolution: mediaKind === "video" ? videoResolution : undefined,
         videoPublicId: mediaKind === "video" ? video?.publicId : undefined,
         editingApp: mediaKind === "video" ? (editingApp || null) : undefined,
+        aiGenerated: aiGenerated || undefined,
         forYouEligible,
       });
       setDraftId(newId);
@@ -515,6 +524,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     setImages((draft.attachments ?? []).map((url) => ({ preview: url, url })));
     setImageResolution(draft.imageResolution ?? "standard");
     setEditingApp(draft.editingApp ?? "");
+    setAiChoice(draft.aiGenerated === true);
     setVideoResolution(draft.videoResolution ?? "480p");
     setVideo(
       draft.videoUrl
@@ -871,6 +881,21 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                     </div>
                   </div>
                 )}
+
+                <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border border-bg4 bg-bg3/60 px-3 py-2.5">
+                  <input
+                    type="checkbox"
+                    checked={aiGenerated}
+                    onChange={(e) => setAiChoice(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[#c4622d]"
+                  />
+                  <span className="flex flex-col">
+                    <span className="flex items-center gap-1.5 font-noto text-xs font-semibold text-text"><Bot className="h-3.5 w-3.5 text-gold" /> Made with AI</span>
+                    <span className="font-noto text-[11px] text-muted">
+                      Adds an &quot;AI-generated&quot; label. AI videos also show in the AI Shorts tab. Turn this on whenever AI made or heavily changed the picture, video or voice.
+                    </span>
+                  </span>
+                </label>
 
                 {emojiOpen && (
                   <div className="mt-3 rounded-xl border border-bg4">
