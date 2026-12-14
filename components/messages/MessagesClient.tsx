@@ -1942,7 +1942,7 @@ export default function MessagesClient() {
           </Link>
           <div className="flex items-center gap-2"><h1 className="font-cinzel text-xl text-text">{tChat("messages")}</h1>{totalUnreadThreads > 0 && <span className="rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 font-syne text-[10px] font-bold text-gold">{totalUnreadThreads} new</span>}</div>
         </div>
-        <button type="button" onClick={() => setComposeOpen(true)} className="btn-primary text-sm" aria-label={ui("New message")}>
+        <button type="button" onClick={() => setComposeOpen(true)} className="btn-primary text-sm" aria-label={ui("New message")} data-menu-action="dm-new">
           <Plus className="h-4 w-4" /> New
         </button>
       </div>
@@ -1953,6 +1953,7 @@ export default function MessagesClient() {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input
                 ref={sidebarInputRef}
+                data-menu-action="dm-search"
                 value={sidebarQuery}
                 onChange={(e) => setSidebarQuery(e.target.value)}
                 placeholder={tChat("search")}
@@ -1969,6 +1970,7 @@ export default function MessagesClient() {
                   key={item.key}
                   type="button"
                   aria-pressed={inboxFilter === item.key}
+                  data-menu-action={`dm-filter-${item.key}`}
                   onClick={() => setInboxFilter(item.key)}
                   className={"rounded-full border px-3 py-1.5 font-syne text-xs transition-colors " +
                     (inboxFilter === item.key ? "border-clay bg-clay text-ivory" : "border-bg4 bg-bg3 text-muted hover:border-clay/60 hover:text-text")}
@@ -2203,6 +2205,7 @@ export default function MessagesClient() {
                   onClick={() => setSelectedId(null)}
                   className="shrink-0 text-muted hover:text-text"
                   aria-label="Back to conversations"
+                  data-menu-action="dm-back"
                 >
                   <ArrowLeft className="h-5 w-5" />
                 </button>
@@ -2242,6 +2245,7 @@ export default function MessagesClient() {
                       type="button"
                       onClick={() => setIsSearchOpen((s) => !s)}
                       aria-label={ui("Search messages")}
+                      data-menu-action="dm-search-thread"
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-transparent text-muted transition-colors hover:border-gold/20 hover:bg-gold/10 hover:text-gold"
                     >
                       <Search className="h-4 w-4" />
@@ -2250,6 +2254,7 @@ export default function MessagesClient() {
                       type="button"
                       onClick={() => setGroupInfoOpen(true)}
                       aria-label={ui("Group info")}
+                      data-menu-action="dm-info"
                       className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text"
                     >
                       <ChevronRight className="h-4 w-4" />
@@ -2317,6 +2322,7 @@ export default function MessagesClient() {
                           type="button"
                           onClick={() => handleStartCall(otherUid, otherName, otherPhoto, "video")}
                           aria-label={ui("Video call")}
+                          data-menu-action="dm-video-call"
                           data-testid="dm-video-call"
                           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text"
                         >
@@ -2326,6 +2332,7 @@ export default function MessagesClient() {
                           type="button"
                           onClick={() => handleStartCall(otherUid, otherName, otherPhoto, "voice")}
                           aria-label={ui("Voice call")}
+                          data-menu-action="dm-voice-call"
                           data-testid="dm-voice-call"
                           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text"
                         >
@@ -2337,6 +2344,7 @@ export default function MessagesClient() {
                       type="button"
                       onClick={() => setIsSearchOpen((s) => !s)}
                       aria-label="Search messages"
+                      data-menu-action="dm-search-thread"
                       className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text sm:flex"
                     >
                       <Search className="h-4 w-4" />
@@ -2350,6 +2358,7 @@ export default function MessagesClient() {
                         type="button"
                         onClick={() => setContactInfoOpen(true)}
                         aria-label={ui("Contact info")}
+                        data-menu-action="dm-info"
                         className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bg4 hover:text-text sm:flex"
                       >
                         <ChevronRight className="h-4 w-4" />
@@ -3226,6 +3235,7 @@ export default function MessagesClient() {
                 <button
                   type="button"
                   onClick={jumpToLatest}
+                  data-menu-action="dm-latest"
                   aria-label={unseenBelow > 0 ? `${unseenBelow} new messages, jump to latest` : "Jump to latest"}
                   data-testid="jump-to-latest"
                   className="absolute bottom-3 right-3 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-bg2/90 text-text shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-transform animate-[dm-in_200ms_ease-out] active:scale-90"
@@ -3398,6 +3408,7 @@ export default function MessagesClient() {
                         onClick={() => setAttachmentTrayOpen((o) => !o)}
                         className="btn-ghost shrink-0 rounded-xl px-2 py-2.5 transition-transform hover:scale-105 sm:px-2.5"
                         aria-label="Add attachment"
+                        data-menu-action="dm-attach"
                       >
                         <Paperclip className="h-4 w-4" />
                       </button>

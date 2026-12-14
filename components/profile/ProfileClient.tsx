@@ -360,7 +360,7 @@ export default function ProfileClient() {
               horizontal-scroll container fixes both without changing the shared Tabs component
               other pages use with fewer tabs. */}
           <div className="-mx-3 overflow-x-auto overscroll-x-contain px-3 pb-2 scrollbar-hide sm:mx-0 sm:px-0">
-            <div data-tour="library"><Tabs tabs={TABS} value={tab} onChange={(v) => setTab(v as ProfileTab)} /></div>
+            <div data-tour="library"><Tabs data-menu-tabs tabs={TABS} value={tab} onChange={(v) => setTab(v as ProfileTab)} /></div>
           </div>
           <div className="mt-8">
             {tab === "library" && <LibraryTab />}

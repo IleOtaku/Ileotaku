@@ -62,6 +62,8 @@ export default function FollowButton({
         type="button"
         onClick={handleClick}
         disabled={pending}
+        data-menu-action="profile-follow"
+        data-menu-label={following ? "Unfollow" : "Follow"}
         className={following ? "btn-ghost" : "btn-primary"}
       >
         {pending ? (

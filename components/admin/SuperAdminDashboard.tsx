@@ -183,7 +183,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
       </div>
 
       <section className="mt-10">
-        <Tabs tabs={visibleTabs.map(item => ({ ...item, label: ui(item.label) }))} value={tab} onChange={(v) => setTab(v as SuperAdminTab)} />
+        <Tabs data-menu-tabs tabs={visibleTabs.map(item => ({ ...item, label: ui(item.label) }))} value={tab} onChange={(v) => setTab(v as SuperAdminTab)} />
 
         <div className="mt-8">
           {tab === "overview" && (

@@ -161,6 +161,7 @@ export default function ReaderToolbar({
           type="button"
           onClick={onOpenDetails}
           aria-label="Series details, comments & chat"
+          data-menu-action="reader-details"
           className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-bg3 hover:text-gold md:hidden"
         >
           <Info className="h-4 w-4" />
@@ -181,6 +182,7 @@ export default function ReaderToolbar({
             disabled={!canPrev}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-bg3 hover:text-clay2 disabled:pointer-events-none disabled:opacity-30"
             aria-label="Previous chapter"
+            data-menu-action="reader-prev"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -227,6 +229,7 @@ export default function ReaderToolbar({
             disabled={!canNext}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-bg3 hover:text-clay2 disabled:pointer-events-none disabled:opacity-30"
             aria-label="Next chapter"
+            data-menu-action="reader-next"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -248,6 +251,7 @@ export default function ReaderToolbar({
               type="button"
               onClick={() => setThemeMenuOpen((o) => !o)}
               aria-label="Reading theme"
+              data-menu-action="reader-theme"
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-muted2 bg-bg3 text-muted transition-colors hover:border-clay hover:text-clay2"
             >
               <Palette className="h-3.5 w-3.5" />

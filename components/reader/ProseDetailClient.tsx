@@ -274,7 +274,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
             )}
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Link href={`/story/${workId}/read/${chapters[0]?.chapterNumber ?? 1}`} className="btn-primary">
+              <Link href={`/story/${workId}/read/${chapters[0]?.chapterNumber ?? 1}`} className="btn-primary" data-menu-action="work-read">
                 Start Reading
               </Link>
               <AddToLibraryButton mangaId={workId} />

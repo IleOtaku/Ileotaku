@@ -332,7 +332,7 @@ export default function MangaDetailClient({ id, from }: MangaDetailClientProps) 
             <LiveStatsStrip workId={id} />
 
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <Link href={`/reader?id=${encodeURIComponent(id)}`} className="btn-primary">
+              <Link href={`/reader?id=${encodeURIComponent(id)}`} className="btn-primary" data-menu-action="work-read">
                 Start Reading
               </Link>
               <AddToLibraryButton mangaId={id} />

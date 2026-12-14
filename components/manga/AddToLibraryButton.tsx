@@ -46,7 +46,7 @@ export default function AddToLibraryButton({ mangaId }: AddToLibraryButtonProps)
 
   return (
     <div className="flex items-center gap-1.5">
-      <button type="button" onClick={handleClick} disabled={saving || alreadyInLibrary} className="btn-ghost">
+      <button type="button" onClick={handleClick} disabled={saving || alreadyInLibrary} className="btn-ghost" data-menu-action="work-library">
         {saving ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : alreadyInLibrary ? (
@@ -63,6 +63,7 @@ export default function AddToLibraryButton({ mangaId }: AddToLibraryButtonProps)
         type="button"
         onClick={() => setCollectionSheetOpen(true)}
         aria-label="Add to collection"
+        data-menu-action="work-collection"
         title="Add to collection"
         className="btn-ghost !px-2.5"
       >
