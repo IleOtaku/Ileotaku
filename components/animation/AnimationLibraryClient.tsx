@@ -185,7 +185,7 @@ function Hero({ items, list, progress, onToggleList }: {
           </p>
           <h1 className="font-cinzel text-4xl font-bold leading-[1.05] text-white drop-shadow-lg sm:text-6xl">{active.title}</h1>
           <div className="mt-3 flex flex-wrap items-center gap-2 font-noto text-xs text-white/75 sm:text-sm">
-            <RatingBadge rating={active.contentRating} />
+            <RatingBadge series={active} />
             {metaLine(active).map((m) => <span key={m} className="before:mr-2 before:content-['•'] first:before:hidden">{m}</span>)}
           </div>
           <p className="mt-3 line-clamp-3 font-noto text-sm leading-relaxed text-white/80 sm:text-base">{active.synopsis}</p>

@@ -50,6 +50,7 @@ import PollCard from "./PollCard";
 import ReportButton from "@/components/social/ReportButton";
 import GiftSheet from "@/components/gifts/GiftSheet";
 import AiLabel from "./AiLabel";
+import RatedPostCover, { usePostVisibility } from "./RatedPostCover";
 import { SeriesPill } from "./SeriesSheet";
 import { useLiveGifts } from "@/components/gifts/useLiveGifts";
 import { Avatar } from "@/components/ui/Avatar";
@@ -1076,4 +1077,11 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
   );
 }
 
-export default memo(TikTokFeedItem);
+/** Content ratings: viewers who may not see this post get a cover, and its media never loads. */
+function RatedTikTokFeedItem(props: TikTokFeedItemProps) {
+  const visibility = usePostVisibility(props.post);
+  if (visibility !== "visible") return <RatedPostCover post={props.post} visibility={visibility} variant="full" />;
+  return <TikTokFeedItem {...props} />;
+}
+
+export default memo(RatedTikTokFeedItem);

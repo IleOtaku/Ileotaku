@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { countAudience } from "@/lib/server/monetization";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { idIsSafe } from "@/lib/animationCatalog";
+import { allows, animationMaturity, viewerMaturity } from "@/lib/contentRatings";
 export const dynamic = "force-dynamic";
 
 /** Server-verified, once-per-viewer-per-episode-per-month watch receipt.
@@ -21,6 +22,8 @@ export async function POST(request: Request) {
     const [series, ep] = await Promise.all([seriesRef.get(), epRef.get()]);
     if (!series.exists || !ep.exists || series.data()?.status !== "approved" || ep.data()?.status !== "approved")
       throw new HttpError(404, "Episode not published.");
+    if (!allows(viewerMaturity(caller.profile), animationMaturity(series.data())) && caller.uid !== series.data()?.authorId)
+      throw new HttpError(403, "This series is rated for adults only.");
     const authorId = String(series.data()?.authorId || "");
     const creatorSeries = series.data()?.source === "creator";
     const now = Date.now();

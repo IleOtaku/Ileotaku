@@ -3,6 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import type { CreatorPost } from "@/types";
 import type { ViewerContext } from "./feedRanker";
 import { isAiShort } from "@/lib/aiShorts";
+import { CONTENT_REPORT_REASONS, REPORT_HOLD_THRESHOLD, viewerMaturity } from "@/lib/contentRatings";
 
 const FEED = "creatorFeed";
 const POOL_SIZE = 400;
@@ -86,10 +87,39 @@ export async function loadAiPool(db: Firestore, now = Date.now()): Promise<Creat
   return aiCached.posts;
 }
 
+let heldCached: { at: number; ids: Set<string> } | null = null;
+
+/** Pure: posts with open content reports from at least REPORT_HOLD_THRESHOLD different people. */
+export function heldFromReports(reports: Array<Record<string, unknown>>): Set<string> {
+  const reporters = new Map<string, Set<string>>();
+  const reasons = new Set<string>(CONTENT_REPORT_REASONS);
+  for (const r of reports) {
+    if (r.targetType !== "post" || r.status !== "pending" || typeof r.targetId !== "string") continue;
+    if (typeof r.reason !== "string" || !reasons.has(r.reason) || typeof r.reporterId !== "string") continue;
+    const set = reporters.get(r.targetId) ?? new Set<string>();
+    set.add(r.reporterId);
+    reporters.set(r.targetId, set);
+  }
+  return new Set([...reporters].filter(([, who]) => who.size >= REPORT_HOLD_THRESHOLD).map(([id]) => id));
+}
+
+/** Posts held out of For You and AI Shorts until a moderator reviews their reports. */
+export async function loadHeldPosts(db: Firestore, now = Date.now()): Promise<Set<string>> {
+  if (heldCached && now - heldCached.at < POOL_TTL_MS) return heldCached.ids;
+  try {
+    const snap = await db.collection("reports").where("status", "==", "pending").limit(2000).get();
+    heldCached = { at: now, ids: heldFromReports(snap.docs.map((d) => d.data())) };
+  } catch {
+    heldCached = { at: now, ids: heldCached?.ids ?? new Set() };
+  }
+  return heldCached.ids;
+}
+
 /** For tests. */
 export function clearPoolCache(): void {
   cached = null;
   aiCached = null;
+  heldCached = null;
 }
 
 export interface ViewerInput {
@@ -103,6 +133,7 @@ export interface ViewerInput {
 export async function loadViewer(db: Firestore, uid: string | undefined, input: ViewerInput): Promise<ViewerContext> {
   let following: string[] = [];
   let followedTags: string[] = [];
+  let maturity: ViewerContext["maturity"] = "general";
   if (uid) {
     const [profile, tags] = await Promise.all([
       db.collection("users").doc(uid).get(),
@@ -111,6 +142,7 @@ export async function loadViewer(db: Firestore, uid: string | undefined, input: 
     const f = profile.data()?.following;
     following = Array.isArray(f) ? f.filter((x): x is string => typeof x === "string") : [];
     followedTags = tags.docs.map((d) => d.id.toLowerCase());
+    maturity = viewerMaturity(profile.data() ?? null);
   }
   return {
     uid,
@@ -121,5 +153,7 @@ export async function loadViewer(db: Firestore, uid: string | undefined, input: 
     seen: new Set(input.seen),
     hiddenPosts: new Set(input.hiddenPosts),
     hiddenCreators: new Set(input.hiddenCreators),
+    maturity,
+    heldPosts: await loadHeldPosts(db),
   };
 }

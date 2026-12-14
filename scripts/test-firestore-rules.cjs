@@ -259,6 +259,31 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(updateDoc(doc(reader,"creatorFeed","reader-standard"), { videoResolution:"4k" }));
     await assertSucceeds(updateDoc(doc(platinum,"creatorFeed","platinum-4k"), { videoResolution:"2k" }));
 
+
+    // Content ratings (lib/contentRatings.ts): rated posts start pending, only moderators approve,
+    // explicit needs an ID-checked author, and an author may raise but never lower a rating.
+    const ratedBase = { forYouEligible:true, boostLevel:0, boostExpiresAt:null };
+    await assertSucceeds(setDoc(doc(reader,"creatorFeed","rated-mature"), { ...ratedBase, uid:"reader", maturity:"mature", maturityReview:"pending" }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","rated-self-approved"), { ...ratedBase, uid:"reader", maturity:"mature", maturityReview:"approved" }), "no self-approval");
+    await assertFails(setDoc(doc(reader,"creatorFeed","rated-skipped-queue"), { ...ratedBase, uid:"reader", maturity:"mature" }), "rated posts must be queued");
+    await assertFails(setDoc(doc(reader,"creatorFeed","rated-bogus"), { ...ratedBase, uid:"reader", maturity:"spicy", maturityReview:"pending" }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","rated-explicit-unverified"), { ...ratedBase, uid:"reader", maturity:"explicit", maturityReview:"pending" }), "explicit needs an ID-checked author");
+    await assertFails(setDoc(doc(reader,"creatorFeed","rated-pre-locked"), { ...ratedBase, uid:"reader", maturityLockedAt:"2026-12-14" }));
+    await assertFails(setDoc(doc(reader,"creatorFeed","rated-pre-removed"), { ...ratedBase, uid:"reader", moderationRemovedAt:"2026-12-14" }));
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(),"users","verified-adult"), { role:"reader", tier:"free", coins:0, adultVerifiedAt:"2026-01-01T00:00:00Z" });
+    });
+    const adult = env.authenticatedContext("verified-adult").firestore();
+    await assertSucceeds(setDoc(doc(adult,"creatorFeed","rated-explicit"), { ...ratedBase, uid:"verified-adult", maturity:"explicit", maturityReview:"pending" }));
+    await assertFails(updateDoc(doc(adult,"creatorFeed","rated-explicit"), { maturityReview:"approved" }), "authors can't approve their own post");
+    await assertFails(updateDoc(doc(reader,"creatorFeed","rated-mature"), { maturity:"general", maturityReview:deleteField() }), "only moderators lower a rating");
+    await assertFails(updateDoc(doc(reader,"creatorFeed","rated-mature"), { maturityLockedAt:null }));
+    await assertFails(updateDoc(doc(reader,"creatorFeed","rated-mature"), { moderationNote:"nothing to see" }));
+    await assertSucceeds(updateDoc(doc(reader,"creatorFeed","reader-standard"), { maturity:"mature", maturityReview:"pending" }), "raising a rating is fine");
+    await assertFails(updateDoc(doc(reader,"creatorFeed","reader-standard"), { maturity:"explicit", maturityReview:"pending" }), "explicit still needs ID");
+    await assertSucceeds(updateDoc(doc(reader,"creatorFeed","rated-mature"), { content:"edited caption" }), "ordinary edits still work");
+    await assertSucceeds(updateDoc(doc(admin,"creatorFeed","rated-mature"), { maturity:"general", maturityReview:"approved" }), "admins can re-rate");
+
     // Oba includes Platinum: an active Oba member gets Platinum perks even with isPlatinum off;
     // a lapsed Oba does not.
     await env.withSecurityRulesDisabled(async ctx => {

@@ -11,6 +11,8 @@ export interface PublicWorkSeo {
 }
 export function publicWork(d: FirebaseFirestore.DocumentData, id: string): PublicWorkSeo | null {
   if (d.isHidden === true || d.status === "draft" || d.status === "rejected") return null;
+  // Explicit (R) works stay out of search engines, the sitemap and link previews.
+  if (d.ageRating === "R") return null;
   return {
     id, title: String(d.title || "Untitled").slice(0, 200),
     description: String(d.description || d.synopsis || "").slice(0, 400),

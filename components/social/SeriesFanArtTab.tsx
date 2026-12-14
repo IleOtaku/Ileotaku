@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { Loader2, Palette, Star } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { featureFanArt, getFanArtForSeries } from "@/lib/creatorFeed";
+import { postVisibility } from "@/lib/contentRatings";
 import type { CreatorPost } from "@/types";
 
 /** Missing Features sprint, Part 13 — Fan Art tab on a series detail page. The series' own
@@ -13,7 +14,7 @@ import type { CreatorPost } from "@/types";
  * "Submit Fan Art" link into the feed composer with this series pre-tagged via a query param
  * PostComposer/FeedClient reads (see FeedClient's fanart query-param handling). */
 export default function SeriesFanArtTab({ workId, authorId }: { workId: string; authorId: string }) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [posts, setPosts] = useState<CreatorPost[] | null>(null);
   const isSeriesAuthor = user?.uid === authorId;
 
@@ -49,7 +50,7 @@ export default function SeriesFanArtTab({ workId, authorId }: { workId: string; 
         <p className="py-10 text-center font-noto text-sm text-muted">No fan art submitted yet — be the first!</p>
       ) : (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {posts.map((post) => (
+          {posts.filter((post) => postVisibility(post, { uid: user?.uid ?? null, profile }) === "visible").map((post) => (
             <Link key={post.id} href={`/feed/${post.id}`} className="group relative aspect-square overflow-hidden rounded-xl bg-bg3">
               {post.attachments?.[0] && (
                 // eslint-disable-next-line @next/next/no-img-element

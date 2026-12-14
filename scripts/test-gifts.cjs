@@ -153,7 +153,7 @@ const creator = { displayName: "Ada", isCreator: true, isVerified: true, verifie
   assert.match(rules, /Gift messages are written only by \/api\/gifts\/send[\s\S]{0,80}!\('gift' in request\.resource\.data\)/);
   assert.match(rules, /hasAny\(\["media", "gift"\]\)/, "a commenter can't add a gift to their comment later");
   assert.match(rules, /match \/giftStats\/\{uid\} \{\s*allow read: if true;\s*allow write: if false;/);
-  assert.match(rules, /"searchedFor", "tipCount", "giftCoins"\]/, "post gift totals are server-owned");
+  assert.match(rules, /"searchedFor", "tipCount", "giftCoins"[,\]]/, "post gift totals are server-owned");
   const ledgerMath = fs.readFileSync("lib/server/ledgerMath.ts", "utf8");
   assert.match(ledgerMath, /EARNING_TYPES[^\n]*"gift"/);
   for (const f of ["components/feed/TikTokFeedItem.tsx", "components/feed/FeedCommentSheet.tsx", "components/messages/MessagesClient.tsx", "app/profile/[uid]/page.tsx", "app/creator/[handle]/page.tsx"]) {

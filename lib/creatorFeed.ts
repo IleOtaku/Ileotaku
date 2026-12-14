@@ -20,6 +20,7 @@ import {
   type QueryDocumentSnapshot,
   type Unsubscribe,
 } from "firebase/firestore";
+import type { Maturity } from "./contentRatings";
 import { getVideoThumbnail, uploadVideo } from "./cloudinary";
 import { logError } from "./errorLogger";
 import { auth, db } from "./firebase";
@@ -237,6 +238,8 @@ export interface CreatePostInput {
   remixOf?: import("@/types").RemixOf;
   /** "Made with AI": labelled, and a video goes into the AI Shorts tab. */
   aiGenerated?: boolean;
+  /** Content rating (lib/contentRatings.ts); mature and explicit posts go to the moderation queue. */
+  maturity?: Maturity;
 }
 
 /** Beta feedback: "add profile tags (mentions) and hashtags to feed" — mentions already render
@@ -293,6 +296,7 @@ export async function createPost(input: CreatePostInput): Promise<string> {
     taggedSeriesTitle,
     remixOf,
     aiGenerated,
+    maturity = "general",
   } = input;
 
   const mediaType: CreatorPost["mediaType"] = videoUrl
@@ -371,6 +375,8 @@ export async function createPost(input: CreatePostInput): Promise<string> {
       ...(taggedSeriesId ? { taggedSeriesId, taggedSeriesTitle: taggedSeriesTitle ?? "" } : {}),
       ...(remixOf ? { remixOf: { type: remixOf.type, postId: remixOf.postId, uid: remixOf.uid, handle: remixOf.handle ?? null } } : {}),
       ...(aiGenerated ? { aiGenerated: true } : {}),
+      // Rated posts wait in the moderation queue; explicit ones stay hidden until approved.
+      ...(maturity !== "general" ? { maturity, maturityReview: "pending" } : {}),
       isDraft: false,
       boostLevel: 0,
       boostExpiresAt: null,
@@ -1035,6 +1041,7 @@ export async function savePost(uid: string, post: CreatorPost): Promise<void> {
       videoUrl: post.videoUrl ?? null,
       videoPosterUrl: post.videoPosterUrl ?? null,
       videoCoverUrl: post.videoCoverUrl ?? null,
+      maturity: post.maturity ?? "general",
       savedAt: new Date().toISOString(),
     });
     await updateDoc(doc(db, FEED, post.id), { bookmarkCount: increment(1) }).catch(() => {});
@@ -1066,6 +1073,8 @@ export interface SavedPostEntry {
   videoUrl?: string;
   videoPosterUrl?: string;
   videoCoverUrl?: string;
+  /** The post's rating when it was saved (lib/contentRatings.ts). */
+  maturity?: CreatorPost["maturity"];
   savedAt: string;
 }
 

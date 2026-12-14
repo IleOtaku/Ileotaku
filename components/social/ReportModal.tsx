@@ -26,6 +26,7 @@ const REASONS: { label: string; value: ReportReason }[] = [
   { label: "Spam", value: "spam" },
   { label: "Harassment", value: "harassment" },
   { label: "Inappropriate content", value: "inappropriate" },
+  { label: "Should be rated 18+", value: "wrong_rating" },
   { label: "Copyright violation", value: "copyright" },
   { label: "Underage content", value: "underage" },
   { label: "Other", value: "other" },
@@ -106,7 +107,7 @@ export default function ReportModal({
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            {REASONS.map((r) => (
+            {REASONS.filter((r) => r.value !== "wrong_rating" || targetType === "post").map((r) => (
               <label
                 key={r.value}
                 className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-bg4 bg-bg3 px-3 py-2.5 transition-colors hover:border-clay"

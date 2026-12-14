@@ -26,6 +26,7 @@ const AdminFeedbackTab = dynamic(() => import("./AdminFeedbackTab"), { ssr: fals
 const AdminFeedTab = dynamic(() => import("./AdminFeedTab"), { ssr: false });
 const AdminFinanceTab = dynamic(() => import("./AdminFinanceTab"), { ssr: false });
 const AdminAdsTab = dynamic(() => import("./AdminAdsTab"), { ssr: false });
+const AdminModerationTab = dynamic(() => import("./AdminModerationTab"), { ssr: false });
 const PaystackRecoveryTab = dynamic(() => import("./PaystackRecoveryTab"), { ssr: false });
 const AdminGroupReportsTab = dynamic(() => import("./AdminGroupReportsTab"), { ssr: false });
 const AdminOverviewTab = dynamic(() => import("./AdminOverviewTab"), { ssr: false });
@@ -55,7 +56,8 @@ type SuperAdminTab =
   | "verification"
   | "anticheat"
   | "age"
-  | "ads";
+  | "ads"
+  | "moderation";
 
 export interface SuperAdminDashboardProps {
   adminName: string;
@@ -78,6 +80,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
   const [pendingGroupReports, setPendingGroupReports] = useState(0);
   const [openCheatCases, setOpenCheatCases] = useState(0);
   const [pendingAgeChecks, setPendingAgeChecks] = useState(0);
+  const [pendingRatings, setPendingRatings] = useState(0);
 
   useEffect(() => {
     getAllUsers()
@@ -104,12 +107,15 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
   // Open anti-cheat cases (the tab's badge), and /admin?tab=anticheat from the admin alert.
   useEffect(() => onSnapshot(query(collection(db, "cheatCases"), where("status", "==", "open"), limit(200)),
     (s) => setOpenCheatCases(s.size), () => setOpenCheatCases(0)), []);
+  // Rated posts waiting for review (the Moderation tab's badge).
+  useEffect(() => onSnapshot(query(collection(db, "creatorFeed"), where("maturityReview", "==", "pending"), limit(200)),
+    (s) => setPendingRatings(s.size), () => setPendingRatings(0)), []);
   useEffect(() => onSnapshot(query(collection(db, "ageRecords"), where("verification.status", "==", "pending"), limit(200)),
     (s) => setPendingAgeChecks(s.size), () => setPendingAgeChecks(0)), []);
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("tab");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the URL after mount
-    if (wanted === "anticheat" || wanted === "age" || wanted === "ads" || (wanted === "finance" && isSuperAdmin)) setTab(wanted);
+    if (wanted === "anticheat" || wanted === "age" || wanted === "ads" || wanted === "moderation" || (wanted === "finance" && isSuperAdmin)) setTab(wanted);
   }, [isSuperAdmin]);
 
   useEffect(
@@ -132,6 +138,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
     { label: "Works", value: "works" },
     { label: "Animation", value: "animation" },
     { label: "Feed", value: "feed" },
+    { label: pendingRatings > 0 ? `Moderation (${pendingRatings})` : "Moderation", value: "moderation" },
     { label: "Reports", value: "reports" },
     { label: openCheatCases > 0 ? `Anti-cheat (${openCheatCases})` : "Anti-cheat", value: "anticheat" },
     { label: pendingAgeChecks > 0 ? `Age checks (${pendingAgeChecks})` : "Age checks", value: "age" },
@@ -241,6 +248,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
           {tab === "anticheat" && <AdminAntiCheatTab />}
           {tab === "age" && <AdminAgeTab users={users} />}
           {tab === "ads" && <AdminAdsTab isSuperAdmin={isSuperAdmin} />}
+          {tab === "moderation" && <AdminModerationTab />}
 
           {isSuperAdmin && tab === "verification" && <AdminVerificationTab />}
         </div>

@@ -1,5 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- artwork and stills come from Cloudinary/Commons already sized by URL transforms; re-optimising them through next/image would double the image bill. */
+import { MATURITY_LABEL, animationMaturity } from "@/lib/contentRatings";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, Play } from "lucide-react";
@@ -38,8 +39,8 @@ export function SeriesArt({ series, wide = false, className = "", eager = false 
   );
 }
 
-export function RatingBadge({ rating }: { rating?: string }) {
-  const label = !rating || rating === "all" ? "All ages" : rating;
+export function RatingBadge({ series }: { series?: { maturity?: unknown; contentRating?: unknown } | null }) {
+  const label = MATURITY_LABEL[animationMaturity(series)];
   return <span className="rounded border border-white/30 px-1.5 py-px font-noto text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span>;
 }
 

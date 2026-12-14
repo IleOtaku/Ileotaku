@@ -1,5 +1,6 @@
 "use client";
 
+import { MATURITY_HELP, MATURITY_LABEL, MATURITY_LEVELS, asMaturity, authorMayRate, type Maturity } from "@/lib/contentRatings";
 import { warmImageTier } from "@/lib/mediaQuality";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -147,6 +148,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   // null = follow how the composer was opened (on from the AI Shorts tab); otherwise the creator's choice.
   const [aiChoice, setAiChoice] = useState<boolean | null>(null);
   const aiGenerated = aiChoice ?? initialAiGenerated === true;
+  const [maturity, setMaturity] = useState<Maturity>("general");
   const [seriesChoice, setSeriesChoice] = useState<SeriesChoice>(NO_SERIES);
   const [sound, setSound] = useState<Sound | null>(null);
   const [soundStartSec, setSoundStartSec] = useState(0);
@@ -276,6 +278,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
   function resetComposer() {
     setDiscardConfirm(false);
     setAiChoice(null);
+    setMaturity("general");
     setSeriesChoice(NO_SERIES);
     setPreviewMode(false);
     setContent("");
@@ -441,6 +444,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         videoPublicId: mediaKind === "video" ? video?.publicId : undefined,
         editingApp: mediaKind === "video" ? (editingApp || null) : undefined,
         aiGenerated: aiGenerated || undefined,
+        maturity,
         forYouEligible,
         pollOptions: type === "poll" ? filledPollOptions.slice(0, 4) : undefined,
         expiresAt:
@@ -470,7 +474,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
       if (mediaKind === "video" && seriesChoice.seriesId) await attachToSeries(postId);
       if (isAfterMidnight()) void unlockSecret("night-creator");
       if (draftId) await deleteDraft(user.uid, draftId);
-      toast.success("Posted! 🔥");
+      toast.success(maturity === "explicit" ? "Posted. It stays hidden until a moderator approves it." : "Posted! 🔥");
       resetComposer();
       onPosted?.();
     } catch (error) {
@@ -532,6 +536,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
         videoPublicId: mediaKind === "video" ? video?.publicId : undefined,
         editingApp: mediaKind === "video" ? (editingApp || null) : undefined,
         aiGenerated: aiGenerated || undefined,
+        maturity,
         forYouEligible,
       });
       setDraftId(newId);
@@ -552,6 +557,7 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
     setImageResolution(draft.imageResolution ?? "standard");
     setEditingApp(draft.editingApp ?? "");
     setAiChoice(draft.aiGenerated === true);
+    setMaturity(asMaturity(draft.maturity));
     setVideoResolution(draft.videoResolution ?? "480p");
     setVideo(
       draft.videoUrl
@@ -923,6 +929,32 @@ export default function PostComposer({ onPosted, open, onOpenChange, initialFanA
                     </span>
                   </span>
                 </label>
+
+                <fieldset className="mt-3 rounded-xl border border-bg4 bg-bg3/60 px-3 py-2.5" data-testid="post-rating">
+                  <legend className="px-1 font-noto text-xs font-semibold text-text">Age rating</legend>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MATURITY_LEVELS.map((level) => {
+                      const locked = !authorMayRate(level, profile);
+                      return (
+                        <button
+                          key={level}
+                          type="button"
+                          disabled={locked}
+                          aria-pressed={maturity === level}
+                          onClick={() => setMaturity(level)}
+                          title={locked ? "Only creators whose ID we've checked as adults can post explicit content." : MATURITY_HELP[level]}
+                          className={`rounded-full px-3 py-1 font-syne text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${maturity === level ? "bg-clay text-white" : "bg-bg4 text-muted hover:text-text"}`}
+                        >
+                          {MATURITY_LABEL[level]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1.5 font-noto text-[11px] text-muted">
+                    {MATURITY_HELP[maturity]}
+                    {maturity !== "general" && " A moderator reviews rated posts, and only a moderator can lower a rating."}
+                  </p>
+                </fieldset>
 
                 {mediaKind === "video" && user && (
                   <SeriesPicker uid={user.uid} value={seriesChoice} onChange={setSeriesChoice} />

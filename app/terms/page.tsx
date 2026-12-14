@@ -66,6 +66,15 @@ export default function TermsPage() {
             in immediate account termination and, where required, a report to the relevant
             authorities.
           </p>
+          <p>
+            Rate what you post. Feed posts, AI Shorts and animations are rated General, Mature 18+
+            (strong violence, horror, sexual themes or strong language) or Explicit 18+. Mature
+            content is only shown to signed-in adults; explicit content only to adults whose ID we
+            have checked and who turned it on, and only after a moderator approves it. Only creators
+            whose ID we have checked can post explicit content. Moderators review rated and reported
+            posts and can change a rating or remove a post; deliberately under-rating content is a
+            breach of these rules.
+          </p>
         </Section>
 
         <Section title="Creator Terms">

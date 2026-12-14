@@ -22,6 +22,10 @@ export interface AnimationSeries {
   bannerUrl?: string;
   genres?: string[];
   contentRating?: ContentRating;
+  /** Content rating (lib/contentRatings.ts animationMaturity); older series only have contentRating. */
+  maturity?: "general" | "mature" | "explicit";
+  /** Set when an admin rated the series; the creator can't lower it afterwards. */
+  maturityLockedAt?: string;
   audioLanguage?: string;
   /** Maintained by the server: approved episodes, newest approval, distinct plays. */
   episodeCount?: number;
