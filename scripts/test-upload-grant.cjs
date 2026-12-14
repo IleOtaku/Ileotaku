@@ -54,7 +54,7 @@ const grant = loadTs("lib/server/uploadGrant.ts", { ...mocks, "./protectedVideo"
     ["stories/ada", "image"], ["stories/ada", "video"], ["sounds/ada", "raw"], ["feed/images/ada", "image"],
     ["feed/videos/ada", "video"], ["feed/ada/covers", "image"], ["animations/ada/s1", "video"],
     ["animations/ada/s1/art", "image"], ["animations/ada/s1/subtitles", "raw"], ["chapters/work1/ch12", "image"],
-    ["dms/c1", "raw"], ["dms/c1", "image"], ["dms/c1/voice", "video"],
+    ["dms/c1", "raw"], ["dms/c1", "image"], ["dms/c1/voice", "video"], ["dms/c1/ada", "image"],
   ];
   for (const [folder, type] of ok) assert.equal(grant.parseFolder(folder, type).folder, folder, folder);
   for (const folder of ["", "secure-dms/c1", "avatars", "avatars/ada/../boss", "avatars/ada/x", "random/ada", "chapters/work1", "avatars/a b", "x".repeat(301)])
@@ -73,6 +73,9 @@ const grant = loadTs("lib/server/uploadGrant.ts", { ...mocks, "./protectedVideo"
   await assert.rejects(can("ada", "chapters/missing/ch6"), (e) => e.status === 403, "a series that doesn't exist");
   await can("ada", "dms/c1", "raw");
   await assert.rejects(can("ada", "dms/c2/voice", "video"), (e) => e.status === 403, "a conversation you're not in");
+  await can("ada", "dms/c1/ada", "image");
+  await assert.rejects(can("ada", "dms/c2/ada", "image"), (e) => e.status === 403, "mobile DM folder, not a member");
+  throwsStatus(() => grant.parseFolder("dms/c1/ada/x", "image"), 400, "no deeper DM folders");
 
   // Signature: Cloudinary's scheme over exactly the fields the browser sends.
   const g = grant.signUpload("avatars/ada", "image", { cloud: "demo", key: "k123", secret: "s3cret" }, "ileotaku_uploads", 1_700_000_000_000);

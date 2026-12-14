@@ -25,7 +25,8 @@ const FOLDERS: FolderRule[] = [
   { pattern: new RegExp(`^animations/${SEG}/${SEG}(?:/art)?$`), scope: (m) => ({ kind: "user", uid: m[1] }) },
   { pattern: new RegExp(`^animations/${SEG}/${SEG}/subtitles$`), scope: (m) => ({ kind: "user", uid: m[1] }), raw: true },
   { pattern: new RegExp(`^chapters/${SEG}/ch\\d{1,5}$`), scope: (m) => ({ kind: "work", workId: m[1] }) },
-  { pattern: new RegExp(`^dms/${SEG}(?:/voice)?$`), scope: (m) => ({ kind: "dm", convoId: m[1] }), raw: true },
+  // Web: dms/{conversation}[/voice]. Mobile: dms/{conversation}/{uid}.
+  { pattern: new RegExp(`^dms/${SEG}(?:/${SEG})?$`), scope: (m) => ({ kind: "dm", convoId: m[1] }), raw: true },
 ];
 
 /** Raster images only: no SVG (it can carry script). */
