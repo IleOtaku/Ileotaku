@@ -99,6 +99,7 @@ import { useDMStore } from "@/hooks/useDMStore";
 import { getBlockedUsers, isBlockedBy } from "@/lib/blocking";
 import { isSuspended, suspensionMessage } from "@/lib/suspension";
 import { uploadAnyFile, uploadImage, uploadImageWithProgress, uploadVideo, uploadVoiceNote } from "@/lib/cloudinary";
+import { assertVideoWithinLimit, videoTier } from "@/lib/videoLimits";
 import { uploadPrivateDM } from "@/lib/privateDMMedia";
 import {
   addReaction,
@@ -1261,8 +1262,25 @@ export default function MessagesClient() {
       return;
     }
     if (usable.length < picked.length) toast(`${picked.length - usable.length} unsupported file(s) were skipped.`);
+    void stageWithinVideoLimits(usable);
+  }
+
+  /** Videos are measured before anything uploads; any over the DM limit are dropped with a reason. */
+  async function stageWithinVideoLimits(files: File[]) {
+    const tier = videoTier(profile);
+    const kept: File[] = [];
+    for (const file of files) {
+      if (!file.type.startsWith("video/")) { kept.push(file); continue; }
+      try {
+        await assertVideoWithinLimit("dm", tier, file);
+        kept.push(file);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "That video is too long to send.");
+      }
+    }
+    if (kept.length === 0) return;
     setPreviewKind("media");
-    setPreviewFiles(usable);
+    setPreviewFiles(kept);
   }
 
   function handlePhotoVideoPicked(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1301,8 +1319,7 @@ export default function MessagesClient() {
 
   function handleCameraCapture(file: File) {
     if (!user || !selectedId || blockedFromSending()) return;
-    setPreviewKind("media");
-    setPreviewFiles([file]);
+    void stageWithinVideoLimits([file]);
   }
 
   /** "Send" in the preview modal: the first message carries the caption; photos go together as one

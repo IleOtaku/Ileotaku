@@ -27,6 +27,7 @@ import { getUserProfile, updateLastActive } from "./firestore";
 import { createNotification } from "./notifications";
 import { audioUrlFromVideo, incrementSoundUsage, saveSoundFromVideo } from "./sounds";
 import { authenticatedJson } from "./apiClient";
+import { assertVideoWithinLimit, type VideoTier } from "./videoLimits";
 import { postSearchTokens } from "./feedSearch";
 import { bumpTagPostCounts } from "./tags";
 import { NotificationType, type CreatorPost, type CreatorPostType, type EditingApp, type FeedComment, type Sound, type UserProfile } from "@/types";
@@ -154,7 +155,6 @@ export const VIDEO_RESOLUTION_TIERS: NonNullable<CreatorPost["videoResolution"]>
 
 /* ---------------------------- Video upload ---------------------------- */
 
-const MAX_VIDEO_BYTES = 100 * 1024 * 1024; // 100MB
 const ALLOWED_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 
 export interface UploadedVideo {
@@ -170,53 +170,30 @@ export interface UploadedVideo {
   publicId: string;
 }
 
-/** Reads a video file's duration client-side by loading it into an off-DOM <video> — there's no
- * server here to probe it. Used to be paired with a canvas-captured poster frame too, but
- * Cloudinary auto-generates a poster for any uploaded video (see getVideoThumbnail() in
- * lib/cloudinary.ts), so that manual capture-and-separately-upload step is gone; one upload now
- * produces both the video and its poster. Mirrors lib/sounds.ts's probeDuration for the same
- * "no server-side media pipeline" reason. */
-function probeVideoMetadata(file: File): Promise<{ duration: number; sourceShortEdge: number }> {
-  return new Promise((resolve) => {
-    const video = document.createElement("video");
-    video.preload = "metadata";
-    const url = URL.createObjectURL(file);
-    const cleanup = () => URL.revokeObjectURL(url);
-    video.addEventListener("loadedmetadata", () => {
-      cleanup();
-      resolve({ duration: Number.isFinite(video.duration) ? Math.round(video.duration) : 0, sourceShortEdge: Math.min(video.videoWidth, video.videoHeight) });
-    });
-    video.addEventListener("error", () => {
-      cleanup();
-      resolve({ duration: 0, sourceShortEdge: 0 });
-    });
-    video.src = url;
-  });
-}
-
-/** Uploads a video (MP4/WebM/MOV, ≤100MB) to Cloudinary under feed/videos/{uid}/ and returns its
- * secure_url, an auto-generated poster thumbnail url, and the probed duration. Real upload
- * progress (not a simulated ramp — Cloudinary's upload can take a while for a 100MB file, and
- * XMLHttpRequest's upload.onprogress reports actual bytes transferred) flows straight through
- * from lib/cloudinary.ts's uploadVideo(). */
+/**
+ * Uploads a feed video to Cloudinary under feed/videos/{uid}/ and returns its URL, an
+ * auto-generated poster, and the probed duration. The file is measured first and refused before
+ * any upload if it's longer or larger than the account's feed limit (lib/videoLimits.ts), so
+ * over-long videos never reach storage. Progress is real bytes sent (XHR upload.onprogress).
+ */
 export async function uploadPostVideo(
   uid: string,
   file: File,
-  onProgress?: (progress: number) => void
+  onProgress?: (progress: number) => void,
+  tier: VideoTier = "free",
 ): Promise<UploadedVideo> {
   if (!ALLOWED_VIDEO_TYPES.includes(file.type)) {
     throw new Error("Only MP4, WebM, or MOV videos are supported.");
   }
-  if (file.size > MAX_VIDEO_BYTES) {
-    throw new Error("Videos must be under 100MB.");
-  }
-
-  const [metadata, { secureUrl, publicId }] = await Promise.all([
-    probeVideoMetadata(file),
-    uploadVideo(file, `feed/videos/${uid}`, onProgress),
-  ]);
-
-  return { url: secureUrl, posterUrl: getVideoThumbnail(secureUrl), ...metadata, publicId };
+  const probe = await assertVideoWithinLimit("feed", tier, file);
+  const { secureUrl, publicId } = await uploadVideo(file, `feed/videos/${uid}`, onProgress);
+  return {
+    url: secureUrl,
+    posterUrl: getVideoThumbnail(secureUrl),
+    duration: Math.round(probe.duration),
+    sourceShortEdge: Math.min(probe.width, probe.height),
+    publicId,
+  };
 }
 
 /* ---------------------------- Create / read ---------------------------- */

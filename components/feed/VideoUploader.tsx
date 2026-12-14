@@ -7,6 +7,7 @@ import { Clapperboard, Loader2, Upload, X } from "lucide-react";
 import { uploadPostVideo, type UploadedVideo } from "@/lib/creatorFeed";
 import { uploadImage } from "@/lib/cloudinary";
 import { useAuth } from "@/hooks/useAuth";
+import { VIDEO_LIMITS, formatLimitSeconds, limitHint, videoLimitFor, videoTier } from "@/lib/videoLimits";
 import type { EditingApp } from "@/types";
 
 const ClipStudio = dynamic(() => import("./ClipStudio"), {
@@ -33,7 +34,9 @@ export default function VideoUploader({
   onEditingAppChange,
   initialFile,
 }: VideoUploaderProps) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const tier = videoTier(profile);
+  const limit = videoLimitFor("feed", tier);
   const [studioOpen, setStudioOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -74,6 +77,7 @@ export default function VideoUploader({
         user.uid,
         normalized,
         progressCallback,
+        tier,
       );
       if (mounted.current)
         onChange({
@@ -166,6 +170,9 @@ export default function VideoUploader({
       <p className="mt-3 text-[11px] leading-relaxed text-muted">
         Trim, split, arrange, add text and filters. Import exported videos from
         CapCut, Alight Motion, After Effects, and other editors.
+      </p>
+      <p className="mt-1 text-[11px] text-muted" data-testid="feed-video-limit">
+        {limitHint(limit)}{tier === "free" ? ` (${formatLimitSeconds(VIDEO_LIMITS.feed.platinum.maxSeconds)} with Platinum, ${formatLimitSeconds(VIDEO_LIMITS.feed.oba.maxSeconds)} with Oba)` : ""}
       </p>
       {uploading && !studioOpen && (
         <p role="status" className="mt-2 text-xs text-gold">

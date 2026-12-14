@@ -41,7 +41,7 @@ export async function uploadPrivateDM(
   const grant = await privateRequest<UploadGrant>("/api/dms/private-media/upload",
     { conversationId, resourceType });
   if (file.size <= 0 || file.size > grant.maxBytes)
-    throw new Error("Private file exceeds the upload limit (15 MB for images, 75 MB for videos).");
+    throw new Error("Private file exceeds the upload limit (15 MB for images, 50 MB for videos).");
   const form = new FormData();
   form.append("file", file);
   form.append("api_key", grant.apiKey);

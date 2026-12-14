@@ -1,6 +1,6 @@
 "use client";
 
-import { MEMBERSHIP_LIMITS, obaActiveNow } from "@/lib/oba";
+import { assertVideoWithinLimit, videoTier } from "@/lib/videoLimits";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
@@ -10,8 +10,6 @@ import {
   createStory,
   getUserStories,
   MAX_ACTIVE_STORIES,
-  MAX_VIDEO_SECONDS_FREE,
-  MAX_VIDEO_SECONDS_PLATINUM,
   PLATINUM_STORY_DURATIONS,
   type StoryMedia,
 } from "@/lib/stories";
@@ -70,25 +68,19 @@ export default function StoryCreateModal({ open, onClose }: StoryCreateModalProp
     const isVideo = picked.type.startsWith("video/");
 
     if (isVideo) {
-      // Checked against the file's REAL duration (not just its container/size), per Part 7's
-      // spec — 30s for a free account, 90s for Platinum. Read via a throwaway <video> element's
-      // loadedmetadata event, the standard way to get a picked file's duration before upload.
-      const probe = document.createElement("video");
-      probe.preload = "metadata";
-      probe.onloadedmetadata = () => {
-        URL.revokeObjectURL(probe.src);
-        const maxSeconds = obaActiveNow(profile) ? MEMBERSHIP_LIMITS.oba.storySeconds : profile?.isPlatinum ? MAX_VIDEO_SECONDS_PLATINUM : MAX_VIDEO_SECONDS_FREE;
-        if (probe.duration > maxSeconds) {
-          toast.error(`Video must be under ${maxSeconds}s (${MAX_VIDEO_SECONDS_PLATINUM}s for Platinum, ${MEMBERSHIP_LIMITS.oba.storySeconds}s for Oba)`);
-          e.target.value = "";
-          return;
-        }
-        setFile(picked);
-        setFileKind("video");
-        setPreviewUrl(URL.createObjectURL(picked));
-        setMode("preview");
-      };
-      probe.src = URL.createObjectURL(picked);
+      // Measured before anything uploads, against the account's story limit (lib/videoLimits.ts).
+      const input = e.target;
+      assertVideoWithinLimit("story", videoTier(profile), picked)
+        .then(() => {
+          setFile(picked);
+          setFileKind("video");
+          setPreviewUrl(URL.createObjectURL(picked));
+          setMode("preview");
+        })
+        .catch((error: unknown) => {
+          toast.error(error instanceof Error ? error.message : "That video is too long for a story.");
+          input.value = "";
+        });
       return;
     }
 
