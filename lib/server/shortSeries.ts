@@ -3,6 +3,7 @@ import { visibleToViewer, type Maturity } from "@/lib/contentRatings";
 import { FieldValue } from "firebase-admin/firestore";
 import { HttpError } from "./firebaseAdmin";
 import { toPost } from "./feedPool";
+import { paidPartsFor } from "./paidShorts";
 import type { CreatorPost } from "@/types";
 import { NotificationType } from "@/types";
 import {
@@ -192,7 +193,7 @@ async function viewerState(db: Firestore, seriesId: string, viewerUid: string | 
 }
 
 /** A series with its parts in order (full posts for the player) and this viewer's progress. */
-export async function loadSeries(db: Firestore, seriesId: string, viewerUid?: string, viewerLevel: Maturity = "general"): Promise<{
+export async function loadSeries(db: Firestore, seriesId: string, viewerUid?: string, viewerLevel: Maturity = "general", viewerProfile?: Record<string, unknown>): Promise<{
   series: ShortSeries; parts: SeriesPartSummary[]; posts: CreatorPost[]; viewer: SeriesViewerState;
 }> {
   const series = await getSeries(db, seriesId);
@@ -205,11 +206,18 @@ export async function loadSeries(db: Firestore, seriesId: string, viewerUid?: st
   if (!owner.exists || ownerData.isBanned === true || suspended) throw new HttpError(404, "This series isn't available.");
   const raw = snap.docs
     .map((d) => toPost(d.id, d.data()))
-    .filter((p) => p.uid === series.ownerUid && !p.isDraft && p.mediaType === "video" && typeof p.videoUrl === "string");
+    // A paid part has no public video link (it lives in creatorFeedPaid); it's still a part.
+    .filter((p) => p.uid === series.ownerUid && !p.isDraft && p.mediaType === "video" && (typeof p.videoUrl === "string" || p.paidMedia === true));
   // Parts above the viewer's age level, removed or awaiting approval are left out.
   const ordered = orderParts(visibleToViewer(raw, viewerLevel, viewerUid));
+  const paid = await paidPartsFor(db, series.ownerUid, ownerData, ordered as never,
+    viewerUid ? { uid: viewerUid, profile: viewerProfile ?? {} } : null);
+  const paidFields = (id: string) => {
+    const info = paid.get(id);
+    return info ? { paidPrice: info.price, paidAccess: info.access } : {};
+  };
   const posts = ordered.map(({ part, ...p }) => ({
-    ...(p as CreatorPost), seriesPart: part, seriesTitle: series.title,
+    ...(p as CreatorPost), seriesPart: part, seriesTitle: series.title, ...paidFields(p.id),
     isVerified: ownerData.isVerified === true, isAdmin: ownerData.isAdmin === true, isFounder: ownerData.isFounder === true,
   }) as CreatorPost);
   const parts: SeriesPartSummary[] = ordered.map((p) => ({
@@ -217,7 +225,7 @@ export async function loadSeries(db: Firestore, seriesId: string, viewerUid?: st
     posterUrl: p.videoCoverUrl || p.videoPosterUrl || null,
     duration: typeof p.videoDuration === "number" ? p.videoDuration : null,
     caption: (p.content ?? "").slice(0, 140),
-    createdAt: p.createdAt, viewCount: p.viewCount ?? 0,
+    createdAt: p.createdAt, viewCount: p.viewCount ?? 0, ...paidFields(p.id),
   }));
   const fixed = { ...series, partCount: parts.length };
   return { series: fixed, parts, posts, viewer: await viewerState(db, seriesId, viewerUid, parts.length) };

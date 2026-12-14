@@ -98,3 +98,22 @@ export function publicIdFromVideoUrl(url: unknown, cloud: string): string | null
   const id = rest.join("/").replace(/\.[a-z0-9]{1,8}$/i, "");
   return PUBLIC_ID.test(id) ? id : null;
 }
+
+/**
+ * A still image of a video, saved as its own small image asset. A paid part's poster can't come
+ * from its video once that is private, so this is made (from the still public video) first.
+ * Returns the image's URL.
+ */
+export async function stillFromVideo(publicId: string, imageId: string, creds: CloudCredentials, fetcher: Fetch = fetch, now = Date.now()): Promise<string> {
+  if (!PUBLIC_ID.test(publicId) || !PUBLIC_ID.test(imageId)) throw new HttpError(400, "This video can't be protected.");
+  const source = `https://res.cloudinary.com/${creds.cloud}/video/upload/so_1,w_720,c_limit,q_auto/${publicId}.jpg`;
+  const params: Record<string, string> = { overwrite: "true", public_id: imageId, timestamp: String(Math.floor(now / 1000)) };
+  const body = new URLSearchParams({ ...params, file: source, api_key: creds.key, signature: signParams(params, creds.secret) });
+  const res = await fetcher(`https://api.cloudinary.com/v1_1/${creds.cloud}/image/upload`, {
+    method: "POST", body, headers: { "Content-Type": "application/x-www-form-urlencoded" }, cache: "no-store",
+  });
+  const meta = res.ok ? await res.json() as { secure_url?: string } : {};
+  if (typeof meta.secure_url !== "string" || !meta.secure_url.startsWith("https://res.cloudinary.com/"))
+    throw new HttpError(502, "We couldn't make a cover for this part. Try again in a minute.");
+  return meta.secure_url;
+}

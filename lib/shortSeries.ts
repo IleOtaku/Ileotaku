@@ -48,6 +48,9 @@ export interface SeriesPartSummary {
   caption: string;
   createdAt: string;
   viewCount: number;
+  /** Paid parts only (docs/paid-episodes.md): the price now and whether this viewer can watch. */
+  paidPrice?: number;
+  paidAccess?: import("./paidMedia").PaidAccess;
 }
 
 export interface SeriesViewerState {

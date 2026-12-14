@@ -85,6 +85,7 @@ import { FlairName } from "@/components/oba/FlairName";
 import { formatPostTimestamp, getUserProfileUrl, stringToColor } from "@/lib/utils";
 import type { CreatorPost } from "@/types";
 import { remixAllowed } from "@/lib/remixPolicy";
+import { PaidPartCard } from "./PaidParts";
 
 const BRAND_GRADIENTS = [
   "linear-gradient(135deg, #c4622d, #d4a843)",
@@ -968,7 +969,7 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
                 <Download className="h-5 w-5" /> {isVideo ? "Save video" : "Save photo"}
               </button>
             )}
-            {isVideo && (isOwnPost || remixOk) && (
+            {isVideo && (isOwnPost || remixOk) && post.paidMedia !== true && (
               <>
                 <button type="button" className={sheetRow} onClick={() => { if (!user) { toast.error("Sign in to duet."); return; } setOptionsOpen(false); setRemixMode("duet"); }}>
                   <Columns2 className="h-5 w-5" /> Duet
@@ -1081,6 +1082,8 @@ function TikTokFeedItem({ post, isSaved, onDeleted, feedActive = true, onNotInte
 function RatedTikTokFeedItem(props: TikTokFeedItemProps) {
   const visibility = usePostVisibility(props.post);
   if (visibility !== "visible") return <RatedPostCover post={props.post} visibility={visibility} variant="full" />;
+  // A paid series part has no public video; outside its series it's a locked cover.
+  if (props.post.paidMedia === true && !props.post.videoUrl) return <PaidPartCard post={props.post} variant="full" />;
   return <TikTokFeedItem {...props} />;
 }
 

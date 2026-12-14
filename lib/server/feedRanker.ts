@@ -151,7 +151,8 @@ export function affinity(p: CreatorPost, viewer: ViewerContext): number {
 
 /** Whether a post may appear in anyone's For You at all. */
 export function isRankable(p: CreatorPost, now: number): boolean {
-  if (p.isDraft || p.forYouEligible === false) return false;
+  // Paid series parts play only inside their series (docs/paid-episodes.md).
+  if (p.isDraft || p.forYouEligible === false || p.paidMedia === true) return false;
   if (p.expiresAt && new Date(p.expiresAt).getTime() <= now) return false;
   return typeof p.createdAt === "string" && Number.isFinite(new Date(p.createdAt).getTime());
 }

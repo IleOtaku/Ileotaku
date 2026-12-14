@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellRing, Check, CheckCircle2, ListVideo, Loader2, Play, Sparkles } from "lucide-react";
+import { Bell, BellRing, Check, CheckCircle2, ListVideo, Loader2, Lock, Play, Sparkles } from "lucide-react";
+import { coinsLabel } from "@/lib/paidMedia";
+import { PartPriceButton } from "./PaidParts";
 import toast from "react-hot-toast";
 import { Modal } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
@@ -50,6 +52,11 @@ export default function SeriesSheet({ seriesId, open, onClose, currentPart }: {
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't update. Try again.");
     } finally { setBusy(false); }
+  }
+
+  async function reload() {
+    const d = await getSeriesDetail(seriesId, { fresh: true }).catch(() => null);
+    if (d) setDetail(d);
   }
 
   function play(part: number) {
@@ -138,8 +145,14 @@ export default function SeriesSheet({ seriesId, open, onClose, currentPart }: {
                         </p>
                         {p.caption && <p className="line-clamp-2 font-noto text-xs text-muted">{p.caption}</p>}
                       </div>
+                      {p.paidAccess === "locked" && <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-gold/15 px-1.5 py-0.5 font-noto text-[10px] font-semibold text-gold"><Lock className="h-3 w-3" /> {coinsLabel(p.paidPrice ?? 0)}</span>}
                       {isWatched && <Check className="h-4 w-4 shrink-0 text-green2" aria-label="Watched" />}
                     </button>
+                    {isOwner && (
+                      <div className="flex justify-end px-2 pb-1">
+                        <PartPriceButton seriesId={seriesId} postId={p.postId} part={p.part} price={p.paidPrice ?? 0} paidMedia={p.paidPrice !== undefined} onSaved={() => void reload()} />
+                      </div>
+                    )}
                   </li>
                 );
               })}

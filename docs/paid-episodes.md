@@ -1,17 +1,18 @@
 # Paid episodes
 
-Animators who are **verified creators with monetisation on** can charge for episodes of their
-ÍléOtaku Screen series. Everyone else's episodes stay free, and so does the first episode of every
-series, so viewers can try it. AI Shorts series parts will follow the same rules in a later change.
+Creators who are **verified with monetisation on** can charge for episodes of their ÍléOtaku
+Screen animations and for parts of their AI Shorts series. Everyone else's work stays free (AI
+Shorts creators still earn from gifts), and so does the first episode or part of every series, so
+viewers can try it.
 
 ## Rules (`lib/paidMedia.ts`)
 
-| | Episodes |
-|---|---|
-| Who can charge | `canPriceChapters(author)`: creator badge **and** an active `creatorMonetization` record |
-| Always free | Episode 1 |
-| Price | Whole coins, 1–30 (0 = free) |
-| Pay with | Purchased Coins, or a paying Platinum member's monthly credits (1 credit per coin) |
+| | Animation episodes | AI Shorts series parts |
+|---|---|---|
+| Who can charge | `canPriceChapters(author)`: creator badge **and** an active `creatorMonetization` record | same |
+| Always free | Episode 1 | Part 1 |
+| Price | Whole coins, 1–30 (0 = free) | Whole coins, 1–10 (0 = free) |
+| Pay with | Purchased Coins, or a paying Platinum member's monthly credits (1 credit per coin) | same |
 
 A price is read from the server every time, and it **fails free**. If the creator loses
 monetisation, has a malformed price stored, or the episode isn't protected, it costs 0.
@@ -55,7 +56,35 @@ A finished paid episode still writes a watch receipt (for audience counts), but 
 `paidEpisode: true`. The monthly Platinum pool skips it, so the animator isn't paid twice for the
 same episode.
 
+## AI Shorts series parts (`lib/server/paidShorts.ts`, `POST /api/series/{id}`)
+
+A part is an ordinary `creatorFeed` post, which anyone can read, so a paid part can't keep its video
+link on the post. When the owner first prices a part (`{action: "price", postId, coins}`, from the
+price button in the series player or the parts sheet), the server:
+
+1. Saves a still of the video as its own small image (`paid-covers/{uid}/{postId}`) and makes it
+   the part's cover. This has to happen first, because the video's own thumbnails stop working
+   once it's private. It's the only new media, and it's one image.
+2. Switches the video to private delivery (the same rename as episodes).
+3. Moves the link to `creatorFeedPaid/{postId}`, which only the server can read. It removes
+   `videoUrl`, `videoPosterUrl` and the post's own `soundUrl`, sets `paidMedia`, `paidCoins` and
+   `paidAt`, and hides the part's sound from the sound picker.
+
+Pricing is refused when other videos already use the part's sound, because their audio would
+stop working. Firestore rules stop clients from creating or editing `paidMedia`, `paidCoins` or
+`paidAt`.
+
+How paid parts behave:
+
+- **In the series:** a paid part stays in the series with its price and the viewer's access
+  (`paidPrice`, `paidAccess`). The player shows the unlock panel, or plays the part from a signed
+  link (`{action: "playback"}`). It works signed out for free parts.
+- **Unlocking:** `{action: "unlock", postId, method}` works exactly like an episode unlock and
+  writes `users/{uid}/unlocked/short:{postId}`.
+- **Everywhere else:** paid parts never enter For You, the AI Shorts tab or search. Anywhere else a
+  post can show up (profile grid, Following, a shared link), a paid part is a locked cover that
+  opens its series. Paid parts offer no downloads, stickers, Duet or Stitch.
+
 ## Not yet
 
-- AI Shorts series parts.
-- The mobile app doesn't handle paid episodes yet: it receives no stream for them and has no unlock button, so viewers unlock and watch them on the web.
+- The mobile app doesn't handle paid episodes or paid parts yet: it receives no stream for them and has no unlock button, so viewers unlock and watch them on the web.

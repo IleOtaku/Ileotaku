@@ -1455,7 +1455,9 @@ service cloud.firestore {
           "boostLevel", "boostExpiresAt", "uid", "createdAt", "searchedFor", "tipCount", "giftCoins",
           // Content-ratings moderation (lib/server/contentModeration.ts) writes these with the Admin SDK.
           "maturityLockedAt", "maturityReviewedAt", "maturityReviewedBy",
-          "moderationRemovedAt", "moderationRemovedBy", "moderationNote", "forYouEligibleBeforeRemoval"];
+          "moderationRemovedAt", "moderationRemovedBy", "moderationNote", "forYouEligibleBeforeRemoval",
+          // Paid series parts (app/api/series/[id], docs/paid-episodes.md) are priced by the server only.
+          "paidMedia", "paidCoins", "paidAt"];
       }
       // Content ratings (lib/contentRatings.ts): general | mature | explicit. A rated post starts
       // "pending" in the moderation queue; only the server marks it approved. Explicit needs an
@@ -1535,7 +1537,8 @@ service cloud.firestore {
         && !('searchedFor' in request.resource.data)
         && ratingShapeOk(request.resource.data)
         && !request.resource.data.keys().hasAny(["maturityLockedAt", "maturityReviewedAt", "maturityReviewedBy",
-             "moderationRemovedAt", "moderationRemovedBy", "moderationNote", "forYouEligibleBeforeRemoval"])
+             "moderationRemovedAt", "moderationRemovedBy", "moderationNote", "forYouEligibleBeforeRemoval",
+             "paidMedia", "paidCoins", "paidAt"])
         && feedSearchTokensOk()
         // A Duet/Stitch must point at a real post.
         && (!('remixOf' in request.resource.data)

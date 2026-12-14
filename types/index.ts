@@ -1462,6 +1462,13 @@ export interface CreatorPost {
    * lib/creatorFeed.ts), so resuming one still has what createPost needs to derive its
    * saveSoundFromVideo audio URL when it's actually published. Never set on a live/published post. */
   videoPublicId?: string;
+  /** Paid AI Shorts series part (docs/paid-episodes.md): its video is private and plays only
+   * through signed links from /api/series/{id}; `videoUrl` is gone from the post. Server-owned. */
+  paidMedia?: boolean;
+  paidCoins?: number;
+  /** Set by the series API for the viewer asking: the price now and whether they can watch. */
+  paidPrice?: number;
+  paidAccess?: "free" | "owner" | "unlocked" | "complimentary" | "locked";
   imageResolution?: "standard" | "hd" | "2k" | "4k";
   /** True while the post is a private draft (not yet published to the feed) — draft documents
    * live under `users/{uid}/drafts/` rather than the top-level `creatorFeed` collection, so a
