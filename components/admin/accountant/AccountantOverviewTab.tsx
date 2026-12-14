@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { Skeleton } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
-import { formatKobo, periodLabel } from "@/lib/earningsConfig";
+import { EARNINGS_HOLD_DAYS, formatKobo, periodLabel } from "@/lib/earningsConfig";
 import { callApi } from "@/lib/payouts";
 
 interface Cash { coinsKobo: number; platinumKobo: number; otherKobo: number; totalKobo: number; count: number }
@@ -99,7 +99,7 @@ export default function AccountantOverviewTab() {
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Stat label="Owed to creators now" value={formatKobo(owed.availableKobo)} sub={`${owed.creatorsOwed} creators · ${formatKobo(owed.reservedKobo)} reserved in a run`} />
-        <Stat label="Pending (30-day hold)" value={formatKobo(owed.pendingKobo ?? 0)} sub="earned, not payable until the hold ends" />
+        <Stat label={`Pending (${EARNINGS_HOLD_DAYS}-day hold)`} value={formatKobo(owed.pendingKobo ?? 0)} sub="earned, not payable until the hold ends" />
         <Stat label="Unspent coins (owed to buyers)" value={formatKobo(data.coinLiability.kobo)}
           sub={`${Math.round(data.coinLiability.coins).toLocaleString()} coins in ${data.coinLiability.wallets} wallets — not income until spent`} />
         <Stat label="Payable at next run" value={String(owed.creatorsPayable)} sub={`at or above ${formatKobo(data.minimumPayoutKobo)}`} subClass="text-green2" />

@@ -7,9 +7,10 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { Skeleton } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { db } from "@/lib/firebase";
-import { CREATOR_SPLITS, formatKobo, formatNGN, periodLabel } from "@/lib/earningsConfig";
+import { entryBreakdown } from "@/lib/earningsBreakdown";
+import { CREATOR_SPLITS, EARNINGS_HOLD_DAYS, formatKobo, formatNGN, periodLabel } from "@/lib/earningsConfig";
 import { ENTRY_LABEL, callApi, getMyEarnings, getMyPayoutDetails, type MyEarnings } from "@/lib/payouts";
-import type { EarningsRecord, PayoutDetails } from "@/types";
+import type { CreatorLedgerEntry, EarningsRecord, PayoutDetails } from "@/types";
 import { celebrateEarnings } from "@/lib/secrets";
 
 interface Bank {
@@ -240,7 +241,7 @@ export default function PayoutTab() {
               hint={
                 (balance.pendingKobo ?? 0) > 0 && earnings.nextAvailableAt
                   ? `Next available ${new Date(earnings.nextAvailableAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
-                  : `Earnings wait ${earnings.holdDays ?? 30} days for refunds`
+                  : `Earnings wait ${earnings.holdDays ?? EARNINGS_HOLD_DAYS} days for refunds`
               }
             />
             <StatCard label="In a payout right now" value={formatKobo(balance.reservedKobo)} hint={balance.reservedKobo > 0 ? "Reserved, awaiting transfer" : "Nothing in transit"} />
@@ -266,7 +267,7 @@ export default function PayoutTab() {
           </div>
           <p className="mt-2 font-noto text-[11px] text-muted">
             {earnings.platinumCredits ?? 0} Platinum credit{earnings.platinumCredits === 1 ? "" : "s"} spent on your chapters this month. Platinum episode watches are added when the month closes.
-            All earnings are shared after VAT and payment fees, and become payable {earnings.holdDays ?? 30} days after they&apos;re earned.
+            All earnings are shared after VAT and payment fees, and become payable {earnings.holdDays ?? EARNINGS_HOLD_DAYS} days after they&apos;re earned.
           </p>
           <div className="mt-4">
             <div className="mb-1 flex justify-between font-noto text-[11px] text-muted">
@@ -387,14 +388,24 @@ export default function PayoutTab() {
         ) : (
           <ul className="flex flex-col gap-2">
             {earnings.recentEntries.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-bg3 px-4 py-3">
-                <div className="min-w-0">
-                  <p className="font-syne text-sm font-semibold text-text">{ENTRY_LABEL[e.type] ?? e.type}</p>
-                  <p className="font-noto text-xs text-muted">
-                    {e.description} · {new Date(e.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-                  </p>
+              <li key={e.id} className="rounded-xl bg-bg3 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-syne text-sm font-semibold text-text">{ENTRY_LABEL[e.type] ?? e.type}</p>
+                    <p className="font-noto text-xs text-muted">
+                      {e.description} · {shortDate(e.createdAt)}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className={`font-syne text-sm font-bold ${e.amountKobo < 0 ? "text-muted" : "text-green2"}`}>{e.amountKobo > 0 ? "+" : ""}{formatKobo(e.amountKobo)}</span>
+                    {e.pending === true && e.maturesAt ? (
+                      <p className="font-noto text-[10px] text-gold2">Held until {shortDate(e.maturesAt)}</p>
+                    ) : e.pending === false ? (
+                      <p className="font-noto text-[10px] text-muted">Payable</p>
+                    ) : null}
+                  </div>
                 </div>
-                <span className={`font-syne text-sm font-bold ${e.amountKobo < 0 ? "text-muted" : "text-green2"}`}>{e.amountKobo > 0 ? "+" : ""}{formatKobo(e.amountKobo)}</span>
+                <EntryBreakdownDetails entry={e} />
               </li>
             ))}
           </ul>
@@ -422,5 +433,44 @@ export default function PayoutTab() {
         </section>
       )}
     </div>
+  );
+}
+
+function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** "How was this worked out?" for one earning: what was paid, what VAT and card fees took, the
+ * share, and what the platform kept (lib/earningsBreakdown.ts). Older entries didn't record it. */
+function EntryBreakdownDetails({ entry }: { entry: CreatorLedgerEntry }) {
+  const b = entryBreakdown(entry);
+  if (!b) return null;
+  const row = (label: string, value: string, strong = false) => (
+    <div className="flex justify-between gap-3">
+      <span>{label}</span>
+      <span className={strong ? "font-semibold text-text" : undefined}>{value}</span>
+    </div>
+  );
+  return (
+    <details className="mt-2 font-noto text-[11px] text-muted">
+      <summary className="cursor-pointer select-none text-gold2 hover:underline">How was this worked out?</summary>
+      <div className="mt-2 flex flex-col gap-1 rounded-lg bg-bg2 p-3">
+        {b.kind === "coins" ? (
+          <>
+            {row("The buyer paid (for the coins used)", formatKobo(b.paidKobo))}
+            {row("VAT and card fees (paid to government and Paystack)", `− ${formatKobo(b.costsKobo)}`)}
+            {row("Left to share", formatKobo(b.netKobo))}
+            {row(`Your share (${b.sharePercent}%)`, formatKobo(b.creatorKobo), true)}
+            {row("ÍléOtaku keeps", formatKobo(b.platformKobo))}
+          </>
+        ) : (
+          <>
+            {row("Platinum credits spent", String(b.credits))}
+            {row(`Per credit (${b.sharePercent}% of the member's fee after VAT and card fees, ÷ ${b.allowance})`, formatKobo(b.perCreditKobo))}
+            {row("You earned", formatKobo(b.creatorKobo), true)}
+          </>
+        )}
+      </div>
+    </details>
   );
 }

@@ -6,7 +6,7 @@ All money is stored as **integer kobo** (₦1 = 100 kobo). Shares are rounded do
 
 **Three rules keep the platform out of debt:**
 1. **Shares come from net money.** Every creator share is taken from what the platform actually keeps: the price minus the VAT inside it (7.5%, `VAT_BPS`) minus the Paystack fee the platform paid. Paystack's reported fee is recorded on each charge; when it isn't reported, the standard local fee is assumed (1.5%, plus ₦100 from ₦2,500, capped at ₦2,000).
-2. **Earnings are held for 30 days** (`EARNINGS_HOLD_DAYS`) before they can be paid out, the window in which most refunds and card disputes arrive.
+2. **Earnings are held for 31 days** (`EARNINGS_HOLD_DAYS`) before they can be paid out, the window in which most refunds and card disputes arrive.
 3. **Platinum pays per credit, capped by each member's own fee.** Unused credits stay with the platform.
 
 ## The economics
@@ -43,7 +43,7 @@ Credits pay creators at least as well as a coin from the best-value pack does, s
 **Animation.** Episodes are free to watch, so animators are paid from what each member's credits didn't use:
 - Each paying member's finished episode (one `animationWatchReceipts` per episode per month) earns its animator `ANIMATION_EPISODE_CREDITS` (10) credits' worth at that member's rate: about ₦36.60 on monthly.
 - The total comes out of the member's unused creator pool (`60% × net − credit payments`). If it asks for more than that, it's scaled down in proportion (`allocateByWeights`).
-- Posted when the month closes, as one `platinum_anim_{period}` entry per animator (type `platinum_pool`, held 30 days like every earning).
+- Posted when the month closes, as one `platinum_anim_{period}` entry per animator (type `platinum_pool`, held 31 days like every earning).
 - Complimentary (admin) viewers and refunded subscriptions fund nothing.
 
 **Where it lives:**
@@ -64,6 +64,7 @@ The numbers live in `lib/earningsConfig.ts` (`CREATOR_SHARE_BPS`). The Creator A
 - **Platinum is credits, not unlimited reading.** Unlimited reading let one heavy reader take hundreds of chapters for ₦2,000, diluting creators to a few naira a chapter. Credits give every member a generous monthly allowance, pay creators a fixed, predictable amount per credit from that member's own fee, and leave unused value with the platform. (The earlier "user-centric pool" split each fee by read receipts at month end; receipts and `/api/reading/receipt` are retired.)
 - **Platinum is revenue-recognised.** An annual plan's ₦20,000 is spread over the months it covers (`allocateAcrossMonths`), instead of landing in one month as a windfall.
 - **Shares are net of VAT and fees, and earnings are held 30 days.** Before, creators got their percentage of the gross price while the platform paid VAT and Paystack's fee out of its own share, which on a tip left about 6%. A dispute after payout came out of the platform's pocket.
+- **December 2026: the hold is 31 days, card disputes are handled, and each earning shows its breakdown.** A hold covering a full calendar month catches disputes and refunds that land on day 30. Paystack `charge.dispute.*` events freeze the buyer's Purchased Coins, keep the payment out of the Platinum pool and alert finance admins with Paystack's response deadline (`lib/server/handlePaystackDispute.ts`); lost disputes and processed refunds wait in Admin → Finance → Payment issues until a super admin reconciles them. New earning entries record what the buyer paid, what was left after VAT and card fees, and the share (`paidKobo`, `netKobo`, `shareBps`), shown per entry in Creator Studio → Payout. Entries already posted keep their 30-day release date.
 - **Coin prices for Platinum and verification match cash.** Paying with coins used to be 56–61% cheaper than paying cash. Coin prices now match the cheapest coin pack (`coinParityPrice`): 510 coins monthly, 5,030 annual, 260 for the badge.
 - **Minimum payout is ₦1,000, and balances roll over.** Nothing is forfeited, and the platform pays Paystack's transfer fees. The old Agreement promised "no minimum" while the code silently dropped anyone without bank details.
 
@@ -71,7 +72,7 @@ The numbers live in `lib/earningsConfig.ts` (`CREATOR_SHARE_BPS`). The Creator A
 
 | Collection | Written by | Purpose |
 |---|---|---|
-| `creatorBalances/{uid}` | server | `availableKobo`, `reservedKobo`, `pendingKobo` (earned, inside the 30-day hold), `lifetimeEarnedKobo`, `lifetimePaidOutKobo`, and `workEarnedKobo.{workId}` (unlocks and tips per work, shown on each work card; counted from entries posted after it was added, and Platinum shares are not split by work) |
+| `creatorBalances/{uid}` | server | `availableKobo`, `reservedKobo`, `pendingKobo` (earned, inside the 31-day hold), `lifetimeEarnedKobo`, `lifetimePaidOutKobo`, and `workEarnedKobo.{workId}` (unlocks and tips per work, shown on each work card; counted from entries posted after it was added, and Platinum shares are not split by work) |
 | `creatorBalances/{uid}/ledgerEntries/{id}` | server, append-only | Every earning, payout, return and adjustment. Earnings carry `pending` and `maturesAt`; maturing only flips `pending` |
 | `payoutRuns/{runId}` | server | Frozen run: lines, holds, totals, Paystack state |
 | `payoutTransfers/{reference}` | server | Reference → run lookup for webhooks |
@@ -83,14 +84,14 @@ The numbers live in `lib/earningsConfig.ts` (`CREATOR_SHARE_BPS`). The Creator A
 
 **Invariant, checked by the tests after every scenario:** the sum of a creator's `ledgerEntries.amountKobo` equals `availableKobo + reservedKobo + pendingKobo`.
 
-**The 30-day hold.** Every earning entry (unlocks, credits, tips, sticker sales) is posted to `pendingKobo` with `maturesAt` = 30 days later. `matureCreatorEarnings` moves due entries to `availableKobo`, one transaction per creator that re-checks each entry, so it can't move money twice. It runs before every payout run and whenever a creator opens their Payout tab. Only `availableKobo` is ever reserved for payout. Adjustments and returned payouts aren't held.
+**The 31-day hold.** Every earning entry (unlocks, credits, tips, sticker sales) is posted to `pendingKobo` with `maturesAt` = 31 days later. `matureCreatorEarnings` moves due entries to `availableKobo`, one transaction per creator that re-checks each entry, so it can't move money twice. It runs before every payout run and whenever a creator opens their Payout tab. Only `availableKobo` is ever reserved for payout. Adjustments and returned payouts aren't held.
 
 Earnings are posted inside the same Firestore transaction as the reader's coin spend, so an unlock can never exist without its earning, or the other way round. Creators can read their own balance and entries; finance roles can read everything; no client can write any of it (`firestore.rules`).
 
 ## Lifecycle of a payout
 
 1. **Prepare** (Accountant, or a Super Admin): Finance Dashboard → Payout Runs → *Prepare run*.
-   - The server first closes any finished Platinum month and releases every earning whose 30-day hold has ended.
+   - The server first closes any finished Platinum month and releases every earning whose 31-day hold has ended.
    - Then, for every creator owed at least ₦1,000 who has a verified bank account and no hold, it **reserves** that exact balance in a transaction.
    - Everyone else is listed as *held* or *below minimum*, and their money stays owed.
    - Only one run can be open at a time.
@@ -149,6 +150,6 @@ Earnings accrue in the ledger whether or not payouts are switched on, so nothing
 
 ## Tests
 
-- `npm run test:creator-ledger`: maths, net-of-VAT-and-fee shares, the 30-day hold, Platinum credits (rate, allowance, cap, complimentary access) and month close, every payout path, adjustments, and the backfill planner. These run the real route and engine code against `scripts/fake-firestore.cjs`.
+- `npm run test:creator-ledger`: maths, net-of-VAT-and-fee shares, the 31-day hold, Platinum credits (rate, allowance, cap, complimentary access) and month close, every payout path, adjustments, and the backfill planner. These run the real route and engine code against `scripts/fake-firestore.cjs`.
 - `scripts/test-real-money-economy.cjs`: sticker sales pay creators real earnings, cosmetics need Purchased Coins, and streaks and referrals mint nothing. `scripts/test-coin-provenance.cjs` enforces that only Paystack settlement can credit a wallet.
 - `scripts/test-firestore-rules.cjs`: real emulator tests, including the ledger lockdown (CI job `firestore-rules`).

@@ -911,6 +911,8 @@ export enum NotificationType {
   RESTRICTION_LIFTED = "RESTRICTION_LIFTED",
   /** Age protection (lib/agePolicy.ts): the result of an admin's adult ID check. */
   AGE_VERIFICATION = "AGE_VERIFICATION",
+  /** Finance admins: a card dispute opened, needs a reply, or was resolved (lib/server/handlePaystackDispute.ts). */
+  PAYMENT_ISSUE = "PAYMENT_ISSUE",
   PROFILE_VISIT = "PROFILE_VISIT",
   /** Beta feedback: a birthday feature — see lib/birthday.ts. Sent both to the birthday person
    * themselves and to their followers, on the day their `birthday` (MM-DD) matches. */
@@ -1848,6 +1850,9 @@ export interface CreatorLedgerEntry {
   description: string;
   refs?: Record<string, string | number | boolean | null>;
   createdAt: string;
+  /** Earnings only: still inside the hold, and when it becomes payable. */
+  pending?: boolean;
+  maturesAt?: string;
 }
 
 export type PayoutRunStatus =

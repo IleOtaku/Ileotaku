@@ -7,6 +7,7 @@ import { applyTransferOutcome } from "@/lib/server/payoutRuns";
 import { settlePaystackReference, SettlementError } from "@/lib/server/settlePaystackCharge";
 import { recordSignal } from "@/lib/server/antiCheat";
 import { handlePaystackRefundEvent } from "@/lib/server/handlePaystackRefund";
+import { handlePaystackDisputeEvent } from "@/lib/server/handlePaystackDispute";
 import type { LegacyPayoutRun } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,10 @@ export async function POST(request: Request) {
     transaction_reference?: string;
     refund_reference?: string | null;
     transaction?: { reference?: string };
+    resolution?: string | null;
+    refund_amount?: number | string;
+    dueAt?: string | null;
+    category?: string;
     amount?: number | string;
     currency?: string;
     reason?: string;
@@ -48,6 +53,27 @@ export async function POST(request: Request) {
 
   const kind = event.event;
   const reference = event.data?.reference;
+
+  // Card disputes (chargebacks): freeze, flag and alert admins; people resolve them.
+  if (kind?.startsWith("charge.dispute.")) {
+    try {
+      const result = await handlePaystackDisputeEvent({
+        kind,
+        id: event.data?.id,
+        status: event.data?.status,
+        resolution: event.data?.resolution,
+        refund_amount: event.data?.refund_amount ?? event.data?.amount,
+        currency: event.data?.currency,
+        transaction_reference: event.data?.transaction?.reference ?? event.data?.transaction_reference,
+        dueAt: event.data?.dueAt,
+        category: event.data?.category,
+      });
+      return NextResponse.json({ ok: true, disputeRecorded: result.recorded, state: result.state });
+    } catch (error) {
+      console.error("[paystack webhook] Dispute event deferred:", error);
+      return NextResponse.json({ ok: false, retry: true }, { status: 503 });
+    }
+  }
 
   if (kind?.startsWith("refund.")) {
     const refundStatus = event.data?.status ?? kind.slice("refund.".length);

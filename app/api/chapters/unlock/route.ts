@@ -6,7 +6,7 @@ import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
 import { profileWithMonetization } from "@/lib/server/monetization";
 import { chapterPrice } from "@/lib/chapterPricing";
 import { inEarlyAccess, platinumActiveNow } from "@/lib/earlyAccess";
-import { ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
+import { coinBreakdownRefs, ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
 import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
 import { PLATINUM_CREDITS, creditRateKobo, creditsDocId, hasPaidPlatinumNow, isComplimentaryPlatinum, memberNetKoboInTx, memberPoolKobo, monthlyAllowance, readCredits } from "@/lib/server/platinumCredits";
 
@@ -137,7 +137,7 @@ export async function POST(request: Request) {
             amountKobo: earning,
             period,
             description: `Platinum credits — ${typeof work.title === "string" ? work.title : "your series"}`,
-            refs: { workId, chapterId, credits: price },
+            refs: { workId, chapterId, credits: price, perCreditKobo: creditRateKobo(memberNet, credits.allowance), allowance: credits.allowance, shareBps: CREATOR_SHARE_BPS.platinum },
             createdAt: at,
           });
         }
@@ -185,7 +185,7 @@ export async function POST(request: Request) {
           amountKobo: creatorEarningKobo,
           period: periodKeyOf(new Date(at)),
           description: `Chapter unlock — ${typeof work.title === "string" ? work.title : "your series"}`,
-          refs: { workId, chapterId, coinsSpent: price },
+          refs: { workId, chapterId, coinsSpent: price, ...coinBreakdownRefs(walletAfter, CREATOR_SHARE_BPS.chapterUnlock) },
           createdAt: at,
         });
       }

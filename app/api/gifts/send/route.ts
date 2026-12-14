@@ -14,7 +14,7 @@ import { adminDb } from "@/lib/server/firebaseAdmin";
 import { coinWalletPatch, coinWalletControlPatch, spendPurchasedCoinWallet, coinSpendLedgerFields, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
 import { profileWithMonetization } from "@/lib/server/monetization";
-import { ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
+import { coinBreakdownRefs, ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
 
 export const dynamic = "force-dynamic";
 
@@ -183,7 +183,7 @@ export async function POST(request: Request) {
         postEntryInTransaction(tx, db, {
           uid: toUid, entryId: ledgerEntryId, type: "gift", amountKobo: creatorEarningKobo,
           period: periodKeyOf(new Date(now)), description: `Gift: ${label}`,
-          refs: { giftId: gift.id, quantity, coinsSent: totalCoins, ...(workId ? { workId } : {}), ...(postId ? { postId } : {}) },
+          refs: { giftId: gift.id, quantity, coinsSent: totalCoins, ...coinBreakdownRefs(wallet, CREATOR_SHARE_BPS.gift), ...(workId ? { workId } : {}), ...(postId ? { postId } : {}) },
           createdAt: now,
         });
       }

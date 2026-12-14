@@ -11,8 +11,9 @@ const AccountantOverviewTab = dynamic(() => import("./accountant/AccountantOverv
 const CreatorEarningsTab = dynamic(() => import("./accountant/CreatorEarningsTab"), { ssr: false, loading: Loading });
 const AccountantTransactionsTab = dynamic(() => import("./accountant/AccountantTransactionsTab"), { ssr: false, loading: Loading });
 const PayoutHistoryTab = dynamic(() => import("./accountant/PayoutHistoryTab"), { ssr: false, loading: Loading });
+const PaymentIssuesTab = dynamic(() => import("./accountant/PaymentIssuesTab"), { ssr: false, loading: Loading });
 
-type AccountantTab = "overview" | "balances" | "runs" | "transactions";
+type AccountantTab = "overview" | "balances" | "runs" | "transactions" | "issues";
 
 export interface AccountantDashboardProps {
   adminName: string;
@@ -46,6 +47,7 @@ export default function AccountantDashboard({ adminName }: AccountantDashboardPr
               { label: "Creator Balances", value: "balances" },
               { label: "Payout Runs", value: "runs" },
               { label: "Transactions", value: "transactions" },
+              { label: "Payment issues", value: "issues" },
             ]}
             value={tab}
             onChange={(v) => setTab(v as AccountantTab)}
@@ -57,6 +59,7 @@ export default function AccountantDashboard({ adminName }: AccountantDashboardPr
           {tab === "balances" && <CreatorEarningsTab />}
           {tab === "runs" && <PayoutHistoryTab />}
           {tab === "transactions" && <AccountantTransactionsTab />}
+          {tab === "issues" && <PaymentIssuesTab />}
         </div>
       </section>
     </div>
