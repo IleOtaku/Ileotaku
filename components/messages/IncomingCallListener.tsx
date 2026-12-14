@@ -5,7 +5,7 @@ import { collection, getDoc, onSnapshot, query, where } from "firebase/firestore
 import toast from "react-hot-toast";
 import { db } from "@/lib/firebase";
 import { getUserProfile } from "@/lib/firestore";
-import { WebRTCCall, type CallDoc } from "@/lib/webrtc";
+import { callKindOf, WebRTCCall, type CallDoc } from "@/lib/webrtc";
 import { useAuth } from "@/hooks/useAuth";
 import { useActiveCall } from "@/hooks/useActiveCall";
 import { useGroupCall } from "@/hooks/useGroupCall";
@@ -71,7 +71,7 @@ export default function IncomingCallListener() {
             },
             "incoming",
             "ringing",
-            data.kind ?? "voice"
+            callKindOf(data)
           );
         });
       }
