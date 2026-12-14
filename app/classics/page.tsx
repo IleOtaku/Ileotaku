@@ -6,7 +6,7 @@ import ClassicsCatalog from "@/components/classics/ClassicsCatalog";
 
 export const metadata: Metadata = {
   title: "Classics Library",
-  description: "Read public-domain literature free on ÍléOtaku. English and French classics, every chapter free.",
+  description: "Read public-domain literature on ÍléOtaku. English and French classics, the first five chapters of every book free.",
 };
 export const dynamic = "force-dynamic";
 
@@ -19,12 +19,12 @@ export default async function ClassicsPage() {
       </Link>
       <div className="relative mb-8 overflow-hidden rounded-3xl border border-gold/20 bg-gradient-to-br from-clay/20 via-bg2 to-bg2 p-7 sm:p-11">
         <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-gold/30 bg-gold/10 px-3 py-1.5 font-syne text-xs text-gold">
-          <BookOpen className="h-4 w-4" /> Public domain · Free forever
+          <BookOpen className="h-4 w-4" /> Public domain
         </div>
         <h1 className="font-cinzel text-3xl text-text sm:text-5xl">The Classics Library</h1>
         <p className="mt-4 max-w-2xl font-noto text-sm leading-relaxed text-muted sm:text-base">
           Stories that outlived generations, now with a home at ÍléOtaku.
-          Browse imported English and French books, and read every chapter without spending coins.
+          Browse imported English and French books. The first five chapters of every book are always free.
         </p>
       </div>
       <ClassicsCatalog works={works} />

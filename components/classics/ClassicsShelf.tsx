@@ -16,7 +16,7 @@ export default function ClassicsShelf() {
   if (works.length === 0) return null;
   return (
     <section className="border-b border-bg4 px-3 py-3">
-      <p className="mb-2 font-syne text-xs font-semibold text-gold">📚 Classics — free forever</p>
+      <p className="mb-2 font-syne text-xs font-semibold text-gold">📚 Classics</p>
       <div className="grid grid-cols-4 gap-2">
         {works.map((work) => (
           <Link key={work.id} href={`/story/${encodeURIComponent(work.id)}`} title={work.title} className="group">

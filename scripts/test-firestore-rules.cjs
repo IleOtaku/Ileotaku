@@ -185,6 +185,29 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(getDoc(doc(reader,"series","work","chapters","paid")));
     await assertSucceeds(getDoc(doc(creator,"series","work","chapters","paid")));
     await assertFails(getDocs(query(collection(reader,"series","work","chapters"),orderBy("chapterNumber"))));
+    // Licensed/public-domain works are free to read directly until an admin sets a fixed price;
+    // then chapters 6+ need an unlock like any paid chapter (chapters 1-5 stay free).
+    await env.withSecurityRulesDisabled(async ctx => {
+      const d = ctx.firestore();
+      await setDoc(doc(d,"publishedSeries","classic"), { authorId:"", isClassic:true, source:"public_domain", chapterCount:6 });
+      await setDoc(doc(d,"publishedSeries","open"), { authorId:"", isClassic:false, source:"open_license", license:"CC BY 4.0", chapterCount:6 });
+      for (const id of ["classic","open"]) {
+        await setDoc(doc(d,"series",id,"chapters","c1"), { chapterNumber:1, status:"published", coinPrice:0, content:"free", images:[] });
+        await setDoc(doc(d,"series",id,"chapters","c6"), { chapterNumber:6, status:"published", coinPrice:0, content:"sixth", images:[] });
+      }
+    });
+    await assertSucceeds(getDoc(doc(anon,"series","classic","chapters","c6")), "unpriced classic stays free");
+    await assertSucceeds(getDoc(doc(anon,"series","open","chapters","c6")), "unpriced open-licence comic stays free");
+    await env.withSecurityRulesDisabled(async ctx => {
+      for (const id of ["classic","open"]) await updateDoc(doc(ctx.firestore(),"publishedSeries",id), { pricingMode:"fixed", fixedChapterPrice:3 });
+      await setDoc(doc(ctx.firestore(),"users","reader","unlocked","creator:classic:c6"), { unlockedVia:"coins" });
+    });
+    await assertFails(getDoc(doc(anon,"series","classic","chapters","c6")), "priced classic is locked");
+    await assertFails(getDoc(doc(anon,"series","open","chapters","c6")), "priced open-licence comic is locked");
+    await assertFails(getDoc(doc(reader,"series","open","chapters","c6")), "not unlocked");
+    await assertSucceeds(getDoc(doc(reader,"series","classic","chapters","c6")), "unlocked reader");
+    await assertSucceeds(getDoc(doc(anon,"series","classic","chapters","c1")), "first five stay free");
+    await assertFails(updateDoc(doc(reader,"publishedSeries","classic"), { pricingMode:"free" }));
     // Platinum early access: nobody reads an early chapter directly until the window ends (members
     // read through the API), and an author can't lock a chapter away for more than about a week.
     await env.withSecurityRulesDisabled(async ctx => {

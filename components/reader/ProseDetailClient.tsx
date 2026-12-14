@@ -24,7 +24,7 @@ import { isAdultReader } from "@/lib/ageGate";
 import { useAuth } from "@/hooks/useAuth";
 import { getOptimizedImageUrl } from "@/lib/cloudinary";
 import { getUserProfile, subscribeToRatings } from "@/lib/firestore";
-import { canPriceChapters } from "@/lib/chapterPricing";
+import { canPriceChapters, chapterPrice, FREE_CREATOR_CHAPTERS } from "@/lib/chapterPricing";
 import {
   getPublishedSeries,
   listCreatorProseWorks,
@@ -280,7 +280,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
               <AddToLibraryButton mangaId={workId} />
               <ReportButton targetType="series" targetId={workId} compact />
             </div>
-            {series.isClassic && <p className="mt-3 font-noto text-xs font-semibold text-gold">Public domain text · Free forever</p>}
+            {series.isClassic && <p className="mt-3 font-noto text-xs font-semibold text-gold">Public domain text · {chapterPrice(series, { chapterNumber: FREE_CREATOR_CHAPTERS + 1 }, null) > 0 ? `First ${FREE_CREATOR_CHAPTERS} chapters free` : "Free to read"}</p>}
             <HeaderRatingRow seriesId={workId} />
 
             <div className="mt-4">

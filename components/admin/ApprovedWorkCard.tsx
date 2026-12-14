@@ -10,6 +10,7 @@ import { adminDeleteSeries, getCreatorWorkById, toggleWorkFlags } from "@/lib/ad
 import { getOptimizedImageUrl } from "@/lib/cloudinary";
 import { formatTime } from "@/lib/utils";
 import type { CreatorWork, PublishedSeries } from "@/types";
+import { FREE_CREATOR_CHAPTERS, isLicensedWork, licensedPricingProblem, MAX_CREATOR_CHAPTER_PRICE } from "@/lib/chapterPricing";
 import ReviewSeriesModal from "./ReviewSeriesModal";
 
 export interface ApprovedWorkCardProps {
@@ -38,8 +39,8 @@ export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: Appro
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    const policy = series as PublishedSeries & { pricingMode?: "creator" | "free" | "fixed"; fixedChapterPrice?: number; pricingLockedByAdmin?: boolean };
-    setPriceMode(policy.pricingMode ?? "creator");
+    const policy = series;
+    setPriceMode(policy.pricingMode ?? (isLicensedWork(policy) ? "free" : "creator"));
     setFixedPrice(policy.fixedChapterPrice ?? 0);
     setPriceLocked(policy.pricingLockedByAdmin === true);
     getCreatorWorkById(series.id).then(setCreatorWork);
@@ -58,6 +59,9 @@ export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: Appro
       setSaving(null);
     }
   }
+
+  const licensed = isLicensedWork(series);
+  const saleProblem = licensed ? licensedPricingProblem(series) : null;
 
   async function savePricing() {
     if (!user) return;
@@ -176,17 +180,27 @@ export default function ApprovedWorkCard({ series, onUpdated, onDeleted }: Appro
 
       </div>
 
-      <div className="min-w-0 w-full rounded-xl border border-gold/20 bg-bg3 p-3">
+      <div className="min-w-0 w-full rounded-xl border border-gold/20 bg-bg3 p-3" data-testid="pricing-policy">
         <p className="mb-2 font-syne text-xs font-semibold text-text">Chapter pricing policy</p>
         <div className="flex flex-wrap items-center gap-2">
           <select aria-label="Chapter pricing mode" className="input-base min-w-36" value={priceMode} onChange={(e) => setPriceMode(e.target.value as typeof priceMode)}>
-            <option value="creator">Creator prices</option><option value="free">Make all free</option><option value="fixed">Fixed price</option>
+            {!licensed && <option value="creator">Creator prices</option>}
+            <option value="free">Make all free</option>
+            <option value="fixed" disabled={licensed && !!saleProblem}>Fixed price</option>
           </select>
-          {priceMode === "fixed" && <input aria-label="Fixed price in coins" className="input-base w-24" type="number" min={0} max={15} value={fixedPrice} onChange={(e) => setFixedPrice(Number(e.target.value))} />}
-          <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={priceLocked} onChange={(e) => setPriceLocked(e.target.checked)} /> Lock against creator edits</label>
+          {priceMode === "fixed" && <input aria-label="Fixed price in coins" className="input-base w-24" type="number" min={0} max={MAX_CREATOR_CHAPTER_PRICE} value={fixedPrice} onChange={(e) => setFixedPrice(Number(e.target.value))} />}
+          {!licensed && <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={priceLocked} onChange={(e) => setPriceLocked(e.target.checked)} /> Lock against creator edits</label>}
           <button type="button" disabled={savingPrice} onClick={savePricing} className="rounded-lg bg-gold px-3 py-2 text-xs font-semibold text-bg disabled:opacity-50">{savingPrice ? "Saving…" : "Apply pricing"}</button>
         </div>
-        <p className="mt-2 text-xs text-muted">First five chapters remain free. Locked pricing overrides individual chapter prices.</p>
+        {licensed ? (
+          <p className="mt-2 text-xs text-muted" data-testid="licensed-pricing-note">
+            {series.isPublicDomain || series.source === "public_domain" || series.isClassic ? "Public domain" : `Licence: ${series.license || "not stated"}`}.
+            {" "}Chapters {FREE_CREATOR_CHAPTERS + 1}+ cost the fixed price; the first {FREE_CREATOR_CHAPTERS} stay free. There&apos;s no creator on ÍléOtaku, so what readers pay stays with the platform.
+            {saleProblem && <span className="mt-1 block text-clay2">{saleProblem}</span>}
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-muted">First five chapters remain free. Locked pricing overrides individual chapter prices.</p>
+        )}
       </div>
       <ReviewSeriesModal
         open={reviewOpen}

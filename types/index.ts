@@ -518,6 +518,11 @@ export interface PublishedSeries {
   isClassic?: boolean;
   isPublicDomain?: boolean;
   creatorPayoutsEnabled?: boolean;
+  /** Chapter pricing policy (app/api/works/pricing). Licensed/public-domain works are priced only
+   * by admins, with "fixed" or "free" (lib/chapterPricing.ts). */
+  pricingMode?: "creator" | "free" | "fixed";
+  fixedChapterPrice?: number;
+  pricingLockedByAdmin?: boolean;
   publicDomainAuthorDeathYear?: number;
   gutendexId?: number;
   /** See WorkFormat — a prose work is browsed/read at /story/[id] instead of /manga/[id]. */

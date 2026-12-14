@@ -179,7 +179,7 @@ function DetailsTab({
           )}
         </p>
       ) : detail.isPublicDomain === true ? (
-        <p className="mt-auto font-noto text-[11px] text-muted">A public-domain work, free to read on ÍléOtaku.</p>
+        <p className="mt-auto font-noto text-[11px] text-muted">A public-domain work on ÍléOtaku.</p>
       ) : (
         <p className="mt-auto font-noto text-[11px] text-muted">An ÍléOtaku creator original.</p>
       )}
