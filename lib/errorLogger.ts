@@ -10,7 +10,30 @@ import { auth, db } from "./firebase";
  * specific message here — rather than teaching every individual catch block to recognize it —
  * is the single, DRY place to stop it from ever reaching the admin's queue again.
  */
-const BENIGN_MESSAGES = [/^Failed to get document because the client is offline\.$/];
+const BENIGN_MESSAGES = [
+  /^Failed to get document because the client is offline\.$/,
+  // The browser's own "no network" errors for fetch(): Chrome, Safari, Firefox. Not code bugs.
+  /^Failed to fetch$/,
+  /^Load failed$/,
+  /^NetworkError when attempting to fetch resource\.$/,
+];
+
+/** One stuck loop once filled the panel with 1,000+ copies of a single error. Each page session
+ * reports a given message from a given place once per 10 minutes, and at most 30 errors overall. */
+const REPEAT_WINDOW_MS = 10 * 60_000;
+const SESSION_LIMIT = 30;
+const lastLogged = new Map<string, number>();
+let loggedThisSession = 0;
+
+export function shouldLog(message: string, operation: unknown, now = Date.now()): boolean {
+  if (loggedThisSession >= SESSION_LIMIT) return false;
+  const key = `${typeof operation === "string" ? operation : ""}|${message}`;
+  const last = lastLogged.get(key);
+  if (last !== undefined && now - last < REPEAT_WINDOW_MS) return false;
+  lastLogged.set(key, now);
+  loggedThisSession += 1;
+  return true;
+}
 
 function isBenign(message: string): boolean {
   return BENIGN_MESSAGES.some((pattern) => pattern.test(message));
@@ -26,7 +49,7 @@ function isBenign(message: string): boolean {
 export async function logError(error: unknown, context?: Record<string, unknown>): Promise<void> {
   try {
     const message = error instanceof Error ? error.message : String(error);
-    if (isBenign(message)) return;
+    if (isBenign(message) || !shouldLog(message, context?.operation)) return;
     const stack = error instanceof Error ? error.stack : undefined;
     const uid = auth.currentUser?.uid;
 

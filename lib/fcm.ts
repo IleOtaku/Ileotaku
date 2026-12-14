@@ -12,6 +12,26 @@ export function getNotificationPermissionStatus(): NotificationPermissionStatus 
   return Notification.permission;
 }
 
+/** Resolves once `registration` has an active worker (or after 10s, to let getToken report the real error). */
+export async function activeRegistration(registration: ServiceWorkerRegistration, timeoutMs = 10_000): Promise<ServiceWorkerRegistration> {
+  if (registration.active) return registration;
+  const worker = registration.installing ?? registration.waiting;
+  if (!worker) return registration;
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs);
+    const check = () => {
+      if (worker.state === "activated" || worker.state === "redundant") {
+        clearTimeout(timer);
+        worker.removeEventListener("statechange", check);
+        resolve();
+      }
+    };
+    worker.addEventListener("statechange", check);
+    check();
+  });
+  return registration;
+}
+
 /**
  * Asks the browser for notification permission, then (if granted) registers for an FCM token
  * and saves it to the user's `fcmTokens` array in Firestore — app/api/notifications/send
@@ -30,7 +50,9 @@ export async function requestNotificationPermission(uid: string): Promise<Notifi
   if (permission !== "granted") return permission;
 
   try {
-    const registration = await navigator.serviceWorker.register("/sw.js");
+    // A first-time register() resolves while the worker is still installing; subscribing then
+    // fails with "Subscription failed - no active Service Worker". Wait until it's active.
+    const registration = await activeRegistration(await navigator.serviceWorker.register("/sw.js", { scope: "/" }));
     const messaging = getMessaging(app);
     const token = await getToken(messaging, {
       vapidKey,

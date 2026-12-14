@@ -35,7 +35,8 @@ export async function applyReferral(newUid: string, code: string): Promise<boole
   const outcome = await response.json() as { success?: boolean; message?: string };
   if (!response.ok || !outcome.success) {
     const reason = new Error(outcome.message ?? "Referral couldn't be redeemed.");
-    await logError(reason, { operation: "referrals.applyReferral", uid: newUid });
+    // A refused code (expired 7-day window, own code, already used) is the rules working, not a bug.
+    if (response.status >= 500 || response.ok) await logError(reason, { operation: "referrals.applyReferral", uid: newUid });
     throw reason;
   }
   return true;

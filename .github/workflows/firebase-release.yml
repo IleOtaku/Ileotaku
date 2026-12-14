@@ -43,6 +43,7 @@ on:
           - reset-coin-balances-apply
           - reset-coin-balances-apply-including-unrefunded
           - library-status
+          - diagnostics-report
           - inspect-book-chapters
           - seed-admin
           - rotate-admin-password
@@ -128,6 +129,7 @@ jobs:
           node --check scripts/remove-pd-comic.cjs
           node --check scripts/backfill-search-tokens.cjs
           node --check scripts/seed-admin.js
+          node --check scripts/diagnostics-report.cjs
           node --check scripts/audit-library.js
           node --check scripts/diagnose-book-chapters.js
           node --check scripts/rotate-admin-password.js
@@ -190,6 +192,9 @@ jobs:
               node scripts/audit-classics.js ;;
             library-status)
               node scripts/audit-library.js ;;
+            diagnostics-report)
+              # Read-only; output is aggregated and redacted because this repository's logs are public.
+              node scripts/diagnostics-report.cjs --project-id ileotaku-17a2d --days 30 ;;
             inspect-book-chapters)
               node scripts/diagnose-book-chapters.js ;;
             seed-admin)

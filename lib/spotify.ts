@@ -1,6 +1,6 @@
 import { deleteDoc, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { logError } from "./errorLogger";
-import { db } from "./firebase";
+import { auth as firebaseAuth, db } from "./firebase";
 import type { SpotifyAuth } from "@/types";
 
 const SPOTIFY_AUTH = "spotifyAuth";
@@ -104,13 +104,15 @@ export async function getSpotifyDisplayName(uid: string): Promise<string | null>
  * fails (e.g. the grant was revoked on Spotify's side) — in the latter case the stale doc is
  * left in place rather than deleted, so a transient refresh failure doesn't silently disconnect
  * the user; disconnectSpotify() is still the only thing that removes the doc. */
-export async function getSpotifyAuth(uid: string): Promise<string | null> {
+export async function getSpotifyAuth(uid: string, { force = false }: { force?: boolean } = {}): Promise<string | null> {
+  // Signed out (or switched account) mid-poll: the grant isn't ours to read, and that's not a bug.
+  if (firebaseAuth.currentUser?.uid !== uid) return null;
   try {
     const snap = await getDoc(authDocRef(uid));
     if (!snap.exists()) return null;
     const auth = snap.data() as SpotifyAuth;
 
-    if (auth.expiresAt > Date.now() + 60_000) {
+    if (!force && auth.expiresAt > Date.now() + 60_000) {
       return auth.accessToken;
     }
 
@@ -130,8 +132,56 @@ export async function getSpotifyAuth(uid: string): Promise<string | null> {
     });
     return data.access_token;
   } catch (error) {
-    await logError(error, { operation: "spotify.getSpotifyAuth", uid });
+    if (!isNetworkFailure(error) && firebaseAuth.currentUser?.uid === uid) await logError(error, { operation: "spotify.getSpotifyAuth", uid });
     return null;
+  }
+}
+
+/** A Spotify Web API failure the poller should wait out rather than report as a bug. */
+export class SpotifyRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly retryAfterMs: number | null = null) {
+    super(message);
+    this.name = "SpotifyRequestError";
+  }
+}
+
+/** The browser's "no network" errors ("Failed to fetch", Safari's "Load failed", Firefox's NetworkError). */
+export function isNetworkFailure(error: unknown): boolean {
+  return error instanceof Error && error.name === "TypeError" && /failed to fetch|load failed|networkerror|network request failed/i.test(error.message);
+}
+
+/** Rate limits, Spotify outages, dropped connections and expired grants: expected, retried later, never logged. */
+export function isExpectedSpotifyFailure(error: unknown): boolean {
+  if (isNetworkFailure(error)) return true;
+  if (error instanceof SpotifyRequestError) return error.status === 0 || error.status === 401 || error.status === 429 || error.status >= 500;
+  return error instanceof Error && error.message === "Spotify connection expired or unavailable.";
+}
+
+function retryAfter(res: Response): number | null {
+  const seconds = Number(res.headers.get("Retry-After"));
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 3600) * 1000 : null;
+}
+
+/** GET a Spotify endpoint for the signed-in owner. A 401 means the stored token went stale early
+ * (revoked or rotated elsewhere): refresh once and retry before giving up. */
+async function spotifyGet(uid: string, url: string, label: string): Promise<Response> {
+  let token = await getSpotifyAuth(uid);
+  if (!token) throw new Error("Spotify connection expired or unavailable.");
+  for (let attempt = 0; ; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+    } catch (error) {
+      if (isNetworkFailure(error)) throw new SpotifyRequestError(`${label}: network`, 0);
+      throw error;
+    }
+    if (res.status === 401 && attempt === 0) {
+      token = await getSpotifyAuth(uid, { force: true });
+      if (!token) throw new Error("Spotify connection expired or unavailable.");
+      continue;
+    }
+    if (res.ok || res.status === 204) return res;
+    throw new SpotifyRequestError(`${label}: ${res.status}`, res.status, res.status === 429 ? retryAfter(res) ?? 60_000 : null);
   }
 }
 
@@ -163,16 +213,9 @@ interface SpotifyCurrentlyPlayingResponse {
  * (not a JSON body) means "nothing playing right now", and a 200 can still carry `item: null`
  * for the same reason (e.g. a private-session/podcast edge case) — both are treated as null. */
 export async function getCurrentlyPlaying(uid: string): Promise<CurrentlyPlayingTrack | null> {
-  const token = await getSpotifyAuth(uid);
-  if (!token) throw new Error("Spotify connection expired or unavailable.");
-
   try {
-    const res = await fetch("https://api.spotify.com/v1/me/player/currently-playing", {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
+    const res = await spotifyGet(uid, "https://api.spotify.com/v1/me/player/currently-playing", "Spotify playback request failed");
     if (res.status === 204) return null;
-    if (!res.ok) throw new Error(`Spotify playback request failed: ${res.status}`);
 
     const data = (await res.json()) as SpotifyCurrentlyPlayingResponse;
     if (!data.item) return null;
@@ -188,7 +231,7 @@ export async function getCurrentlyPlaying(uid: string): Promise<CurrentlyPlaying
       isPlaying: data.is_playing,
     };
   } catch (error) {
-    await logError(error, { operation: "spotify.getCurrentlyPlaying", uid });
+    if (!isExpectedSpotifyFailure(error)) await logError(error, { operation: "spotify.getCurrentlyPlaying", uid });
     throw error;
   }
 }
@@ -214,15 +257,9 @@ interface SpotifyRecentlyPlayedResponse {
 }
 
 export async function getRecentlyPlayed(uid: string): Promise<RecentlyPlayedTrack | null> {
-  const token = await getSpotifyAuth(uid);
-  if (!token) throw new Error("Spotify connection expired or unavailable.");
-
   try {
-    const res = await fetch("https://api.spotify.com/v1/me/player/recently-played?limit=1", {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`Spotify recent-track request failed: ${res.status}`);
+    const res = await spotifyGet(uid, "https://api.spotify.com/v1/me/player/recently-played?limit=1", "Spotify recent-track request failed");
+    if (res.status === 204) return null;
 
     const data = (await res.json()) as SpotifyRecentlyPlayedResponse;
     const last = data.items[0];
@@ -236,7 +273,7 @@ export async function getRecentlyPlayed(uid: string): Promise<RecentlyPlayedTrac
       playedAt: last.played_at,
     };
   } catch (error) {
-    await logError(error, { operation: "spotify.getRecentlyPlayed", uid });
+    if (!isExpectedSpotifyFailure(error)) await logError(error, { operation: "spotify.getRecentlyPlayed", uid });
     throw error;
   }
 }
