@@ -712,6 +712,8 @@ export interface ServerRevenueReport {
   platinumNGN: number;
   otherNGN: number;
   transactionCount: number;
+  /** Already taken off every figure above (refunds and lost disputes). */
+  refundedNGN?: number;
 }
 
 async function getVerifiedRevenueReport(): Promise<ServerRevenueReport> {
@@ -859,6 +861,7 @@ export interface FinanceSummary {
   coinsNGN: number;
   platinumNGN: number;
   otherNGN: number;
+  refundedNGN: number;
 }
 
 export async function getFinanceSummary(): Promise<FinanceSummary> {
@@ -868,7 +871,7 @@ export async function getFinanceSummary(): Promise<FinanceSummary> {
   const percentChange = totalLastMonthNGN === 0
     ? (totalThisMonthNGN > 0 ? 100 : 0)
     : Math.round(((totalThisMonthNGN - totalLastMonthNGN) / totalLastMonthNGN) * 100);
-  return { totalAllTimeNGN, totalThisMonthNGN, totalLastMonthNGN, percentChange, coinsNGN, platinumNGN, otherNGN };
+  return { totalAllTimeNGN, totalThisMonthNGN, totalLastMonthNGN, percentChange, coinsNGN, platinumNGN, otherNGN, refundedNGN: report.refundedNGN ?? 0 };
 }
 
 export interface TransactionLogEntry extends CoinTransaction {

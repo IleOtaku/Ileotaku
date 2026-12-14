@@ -45,6 +45,14 @@ export default function PendingWorkCard({ work, authorName, onResolved }: Pendin
   // actually being set, so this starts unselected and Approve stays disabled until one is picked.
   const [ageRating, setAgeRating] = useState<(typeof AGE_RATINGS)[number] | "">("");
 
+  // Shown under the buttons: a disabled button's tooltip never appears on a phone.
+  const approveBlocker = chaptersLoading ? "Loading review chapters…"
+    : chapterError ? "Couldn't load the review chapters."
+    : chapters.length === 0 ? "Can't approve yet: the creator hasn't submitted a review chapter."
+    : !hasReviewedSample ? "Open and read the sample chapters to approve."
+    : !ageRating ? "Choose a content rating to approve."
+    : null;
+
   async function handleApprove() {
     if (!ageRating || chaptersLoading || chapterError || chapters.length === 0 || !hasReviewedSample) {
       toast.error("Read at least one submitted chapter before approving this work.");
@@ -157,48 +165,53 @@ export default function PendingWorkCard({ work, authorName, onResolved }: Pendin
         </div>
       </div>
 
-      <div className="flex shrink-0 gap-2 sm:flex-col">
-        <select
-          value={ageRating}
-          onChange={(e) => setAgeRating(e.target.value as (typeof AGE_RATINGS)[number])}
-          className="input-base py-1.5 text-xs"
-        >
-          <option value="" disabled>
-            Content rating…
-          </option>
-          {AGE_RATINGS.map((r) => (
-            <option key={r} value={r}>
-              {r}
+      <div className="flex w-full shrink-0 flex-col gap-2 sm:w-48">
+        <label className="flex flex-col gap-1 font-noto text-xs text-muted">
+          Content rating
+          <select
+            value={ageRating}
+            onChange={(e) => setAgeRating(e.target.value as (typeof AGE_RATINGS)[number])}
+            className="input-base w-full py-2 text-sm"
+          >
+            <option value="" disabled>
+              Choose a rating…
             </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={handleApprove}
-          disabled={processing !== null || !ageRating || chaptersLoading || !!chapterError || chapters.length === 0 || !hasReviewedSample}
-          title={!ageRating ? "Set a content rating first" : chapters.length === 0 ? "Creator must submit a review chapter" : !hasReviewedSample ? "Open and read the sample chapters" : undefined}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-green px-4 py-2 font-syne text-sm font-semibold text-ivory transition-colors hover:bg-green2 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {processing === "approve" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-          Approve
-        </button>
-        <button
-          type="button"
-          onClick={() => setModal("changes")}
-          disabled={processing !== null}
-          className="btn-ghost text-sm disabled:opacity-50"
-        >
-          Request Changes
-        </button>
-        <button
-          type="button"
-          onClick={() => setModal("reject")}
-          disabled={processing !== null}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-red-600 px-4 py-2 font-syne text-sm font-semibold text-ivory transition-colors hover:bg-red-500 disabled:opacity-50"
-        >
-          {processing === "reject" ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
-          Reject
-        </button>
+            {AGE_RATINGS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-1">
+          <button
+            type="button"
+            onClick={handleApprove}
+            disabled={processing !== null || !!approveBlocker}
+            className="col-span-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-green px-4 py-2.5 font-syne text-sm font-semibold text-ivory transition-colors hover:bg-green2 disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-1"
+          >
+            {processing === "approve" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+            Approve
+          </button>
+          <button
+            type="button"
+            onClick={() => setModal("changes")}
+            disabled={processing !== null}
+            className="btn-ghost w-full justify-center whitespace-nowrap px-3 text-sm disabled:opacity-50"
+          >
+            Request changes
+          </button>
+          <button
+            type="button"
+            onClick={() => setModal("reject")}
+            disabled={processing !== null}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-red-600 px-3 py-2 font-syne text-sm font-semibold text-ivory transition-colors hover:bg-red-500 disabled:opacity-50"
+          >
+            {processing === "reject" ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
+            Reject
+          </button>
+        </div>
+        {approveBlocker && <p className="font-noto text-xs leading-snug text-muted">{approveBlocker}</p>}
       </div>
 
       <WorkFeedbackModal

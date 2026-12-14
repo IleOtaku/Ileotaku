@@ -21,6 +21,15 @@ interface Issue {
   buyer: { displayName: string; handle: string | null; coinsFrozen: boolean } | null;
 }
 
+interface Payment {
+  reference: string;
+  amountNGN: number;
+  category: string | null;
+  at: string;
+  uid: string | null;
+  buyer: Issue["buyer"];
+}
+
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
 
 /**
@@ -32,13 +41,15 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefin
  */
 export default function PaymentIssuesTab({ canReconcile = false }: { canReconcile?: boolean }) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
+  const [payments, setPayments] = useState<Payment[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const r = await authenticatedJson<{ issues: Issue[] }>("/api/admin/payment-issues");
+      const r = await authenticatedJson<{ issues: Issue[]; payments?: Payment[] }>("/api/admin/payment-issues");
       setIssues(r.issues);
+      setPayments(r.payments ?? []);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't load payment issues.");
       setIssues([]);
@@ -60,6 +71,24 @@ export default function PaymentIssuesTab({ canReconcile = false }: { canReconcil
       toast.error(err instanceof Error ? err.message : "Couldn't check Paystack.");
     } finally {
       setChecking(false);
+    }
+  }
+
+  // For a refund made in the Paystack dashboard that the site never heard about (e.g. while the
+  // webhook was off). Takes it off the revenue figures; coins are dealt with separately.
+  async function markRefunded(p: Payment) {
+    const note = window.prompt(`Mark ₦${p.amountNGN.toLocaleString()} (${p.reference}) as refunded in Paystack? Only do this if Paystack shows it refunded. Say what happened, e.g. "Refunded in Paystack on 5 Nov; coins cleared by the reset".`, "");
+    if (note === null) return;
+    if (!note.trim()) { toast.error("Say what happened (kept on record)."); return; }
+    setBusy(`payment:${p.reference}`);
+    try {
+      await authenticatedJson("/api/admin/payment-issues", { action: "mark_refunded", reference: p.reference, note: note.trim() });
+      toast.success("Marked refunded. Revenue figures no longer count it.");
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't save that.");
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -166,6 +195,38 @@ export default function PaymentIssuesTab({ canReconcile = false }: { canReconcil
             </div>
           )}
         </>
+      )}
+
+      {payments.length > 0 && (
+        <details className="rounded-xl border border-bg4 p-3">
+          <summary className="cursor-pointer font-syne text-xs font-semibold text-text">
+            Payments with no refund on record ({payments.length})
+          </summary>
+          <p className="mt-2 font-noto text-xs text-muted">
+            Refunded one in the Paystack dashboard and it still counts as revenue? Tap Check Paystack first. If it&apos;s still here, mark it refunded.
+          </p>
+          <ul className="mt-2 flex flex-col gap-2">
+            {payments.map((p) => (
+              <li key={p.reference} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bg3 p-3 font-noto text-xs">
+                <div className="min-w-0">
+                  <p className="font-semibold text-text">₦{p.amountNGN.toLocaleString()} · {p.category ?? "payment"} · <span className="break-all">{p.reference}</span></p>
+                  <p className="text-muted">{when(p.at)}</p>
+                  {p.uid && (
+                    <p className="text-muted">
+                      Buyer: <Link href={`/profile/${p.uid}`} target="_blank" className="text-gold hover:underline">{p.buyer?.displayName ?? p.uid}</Link>
+                      {p.buyer?.handle ? ` @${p.buyer.handle}` : ""}
+                    </p>
+                  )}
+                </div>
+                {canReconcile && (
+                  <button type="button" disabled={!!busy} onClick={() => markRefunded(p)} className="btn-ghost px-3 py-1.5 text-xs">
+                    {busy === `payment:${p.reference}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} Mark refunded
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   );

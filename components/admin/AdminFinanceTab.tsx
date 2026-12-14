@@ -111,6 +111,9 @@ export default function AdminFinanceTab() {
         <div className="rounded-2xl border border-bg4 bg-bg2 p-4">
           <p className="font-noto text-xs text-muted">Total Revenue (All Time)</p>
           <p className="mt-2 font-cinzel text-2xl text-gold">₦{summary.totalAllTimeNGN.toLocaleString()}</p>
+          <p className="mt-1 font-noto text-xs text-muted">
+            {summary.refundedNGN > 0 ? `After ₦${summary.refundedNGN.toLocaleString()} refunded` : "After refunds"}
+          </p>
         </div>
         <div className="rounded-2xl border border-bg4 bg-bg2 p-4">
           <p className="font-noto text-xs text-muted">This Month</p>

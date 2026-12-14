@@ -230,6 +230,36 @@ function harness(initial, extraGlobals = {}) {
   assert.equal(s.fake.paths("paystackRefunds/").length, 2);
   assert.equal(s.fake.get("coinWalletControls/buyer").coinRefundHoldCount, 1);
 
+  // Payments refunded in the Paystack dashboard while webhooks were off can be marked by hand.
+  const m = harness({
+    "users/buyer": { displayName: "Buyer", handle: "buyer" },
+    "users/boss": { displayName: "Boss", isAdmin: true, adminType: "super" },
+    "users/acct": { displayName: "Acct", isAdmin: true, adminType: "accountant" },
+    "users/buyer/transactions/t1": { userId: "buyer", type: "purchase", serverVerified: true, paystackRef: "nov_ref_1", amountNGN: 300, category: "coins", createdAt: "2026-11-03T12:23:23.000Z" },
+    "users/buyer/transactions/t2": { userId: "buyer", type: "purchase", serverVerified: true, paystackRef: "dec_ref_2", amountNGN: 300, category: "coins", createdAt: "2026-12-14T10:00:00.000Z" },
+    "users/buyer/transactions/t3": { userId: "buyer", type: "spend", amount: -5, createdAt: "2026-12-14T11:00:00.000Z" },
+    "paystackCharges/nov_ref_1": { kind: "coins", uid: "buyer", amountNGN: 300 },
+    "paystackRefunds/r-dec": { transactionReference: "dec_ref_2", status: "processed", amountKobo: 30000, reconciliationRequired: false },
+  });
+  q = await m.call("GET", null, "acct");
+  assert.deepEqual(q.body.payments.map((p) => p.reference), ["nov_ref_1"], "refunded and non-purchase rows are left out");
+  assert.equal(q.body.payments[0].buyer.displayName, "Buyer");
+  assert.equal((await m.call("POST", { action: "mark_refunded", reference: "nov_ref_1", note: "x" }, "acct")).status, 403, "super admin only");
+  assert.equal((await m.call("POST", { action: "mark_refunded", reference: "nov_ref_1", note: " " }, "boss")).status, 400, "note required");
+  assert.equal((await m.call("POST", { action: "mark_refunded", reference: "missing_ref", note: "x" }, "boss")).status, 404);
+  r = await m.call("POST", { action: "mark_refunded", reference: "nov_ref_1", note: "Refunded in Paystack on 5 Nov" }, "boss");
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const manual = m.fake.get("paystackRefunds/manual-nov_ref_1");
+  assert.equal(manual.status, "processed");
+  assert.equal(manual.amountKobo, 30000);
+  assert.equal(manual.reconciliationRequired, false, "nothing left to reconcile");
+  assert.equal(m.fake.get("paystackCharges/nov_ref_1").refundStatus, "processed");
+  assert.equal(m.fake.paths("paymentIssueAudit/").length, 1, "audited");
+  assert.equal((await m.call("POST", { action: "mark_refunded", reference: "nov_ref_1", note: "again" }, "boss")).status, 409, "once");
+  q = await m.call("GET", null, "acct");
+  assert.equal(q.body.payments.length, 0);
+  assert.equal(q.body.issues.length, 0, "a hand-marked refund is not a new item to reconcile");
+
   const noKey = harness({ "users/acct": { displayName: "Acct", isAdmin: true, adminType: "accountant" } }, { fetch: fakeFetch });
   assert.equal((await noKey.call("POST", { action: "sync" }, "acct")).status, 503);
 
