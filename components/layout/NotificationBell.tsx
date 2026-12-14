@@ -73,6 +73,7 @@ const TYPE_ICON: Record<NotificationType, LucideIcon> = {
   [NotificationType.APPEAL_DENIED]: Ban,
   [NotificationType.RESTRICTION_LIFTED]: Unlock,
   [NotificationType.AGE_VERIFICATION]: ShieldCheck,
+  [NotificationType.PAYMENT_ISSUE]: Wallet,
   [NotificationType.PROFILE_VISIT]: Eye,
   [NotificationType.BIRTHDAY]: Cake,
   [NotificationType.INCOMING_CALL]: Phone,

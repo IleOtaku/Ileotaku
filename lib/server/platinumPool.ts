@@ -157,6 +157,9 @@ export async function closePlatinumPeriod(db: Firestore, period: string, actorUi
       snaps.forEach((s) => {
         const status = s.data()?.refundStatus;
         if (typeof status === "string" && ACTIVE_OR_DONE_REFUND.has(status)) refunded.add(s.id);
+        // A disputed payment (open or lost) never funds creators either; a won dispute does.
+        const dispute = s.data()?.disputeStatus;
+        if (dispute === "open" || dispute === "lost") refunded.add(s.id);
       });
     }
 

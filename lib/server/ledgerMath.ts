@@ -53,6 +53,13 @@ export function ngnToKobo(ngn: unknown): number {
   return typeof ngn === "number" && Number.isFinite(ngn) && ngn > 0 ? Math.round(ngn * 100) : 0;
 }
 
+/** Flat ledger-entry refs showing how a coin-funded earning was worked out, so the creator's
+ * Payout tab can break it down (lib/earningsBreakdown.ts): what the buyer paid for those coins,
+ * what was left after VAT and the card fee, and the share. Never identifies the buyer. */
+export function coinBreakdownRefs(spend: { costBasisSpentNGN: number; netBasisSpentNGN: number }, shareBps: number) {
+  return { paidKobo: ngnToKobo(spend.costBasisSpentNGN), netKobo: ngnToKobo(spend.netBasisSpentNGN), shareBps };
+}
+
 /** Creator share of a base amount: floor(base × bps / 10000). The sub-kobo remainder stays with
  * the platform, so the platform can never owe more than it received. */
 export function shareOfKobo(baseKobo: number, bps: number): number {

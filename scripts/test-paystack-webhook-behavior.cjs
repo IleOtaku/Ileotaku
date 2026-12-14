@@ -12,6 +12,7 @@ const code = ts.transpileModule(source, {
 const moduleObject = { exports: {} };
 const invocations = [];
 const refundInvocations = [];
+const disputeInvocations = [];
 let settlementError;
 class MockSettlementError extends Error { constructor(status, message) { super(message); this.status = status; } }
 let settlementOutcome = { success: true };
@@ -30,6 +31,12 @@ const context = vm.createContext({
       async handlePaystackRefundEvent(event) {
         refundInvocations.push(event);
         return { recorded: true, matched: true, reviewRequired: event.status === "processed" };
+      },
+    };
+    if (id === "@/lib/server/handlePaystackDispute") return {
+      async handlePaystackDisputeEvent(event) {
+        disputeInvocations.push(event);
+        return { recorded: true, matched: true, state: event.kind === "charge.dispute.resolve" ? "lost" : "open" };
       },
     };
     if (id === "@/lib/server/settlePaystackCharge") return {
@@ -108,6 +115,22 @@ async function main() {
   assert.equal(refundInvocations.length, 1);
   assert.equal(refundInvocations[0].transaction_reference, "ileotaku_payment_123");
 
-  console.log("Paystack signed webhook: charge settlement, HMAC, retries, refund routing and idempotency contracts passed.");
+  // Card disputes route to the dispute handler with the charge reference from data.transaction.
+  const dispute = await POST(signed({
+    event: "charge.dispute.create",
+    data: { id: 358950, refund_amount: 5800, currency: "NGN", status: "awaiting-merchant-feedback", resolution: null,
+      transaction: { reference: "ileotaku_payment_123" }, dueAt: "2026-12-20T18:00:00.000Z", category: "chargeback" },
+  }));
+  assert.equal(dispute.status, 200);
+  assert.equal((await dispute.json()).state, "open");
+  assert.equal(disputeInvocations.length, 1);
+  assert.equal(disputeInvocations[0].kind, "charge.dispute.create");
+  assert.equal(disputeInvocations[0].transaction_reference, "ileotaku_payment_123");
+  assert.equal(disputeInvocations[0].refund_amount, 5800);
+  assert.equal(disputeInvocations[0].dueAt, "2026-12-20T18:00:00.000Z");
+  assert.equal(invocations.length, 6, "a dispute never settles (credits) anything");
+  assert.equal((await POST(signed({ event: "charge.dispute.create", data: { id: 1 } }, true))).status, 401, "unsigned disputes are rejected");
+
+  console.log("Paystack signed webhook: charge settlement, HMAC, retries, refund and dispute routing and idempotency contracts passed.");
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

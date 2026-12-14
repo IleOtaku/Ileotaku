@@ -50,8 +50,9 @@ export const CREATOR_SPLITS = {
 export const VAT_BPS = 750;
 
 /** Earnings wait this long before they can be paid out, so a card dispute or refund (most arrive
- * within a month) is caught before the money has left. */
-export const EARNINGS_HOLD_DAYS = 30;
+ * within a month) is caught before the money has left. Applies to earnings made from now on;
+ * entries already posted keep the release date they were given. */
+export const EARNINGS_HOLD_DAYS = 31;
 export const EARNINGS_HOLD_MS = EARNINGS_HOLD_DAYS * 24 * 60 * 60 * 1000;
 
 /** Platinum: chapter-unlock credits every member gets each calendar month (1 credit = 1 coin of a

@@ -26,7 +26,7 @@ const FAQS = [
   },
   {
     q: "How do creator earnings and payouts work?",
-    a: "Once monetisation is on, you earn from chapter unlocks, gifts, tips and Platinum readers. Each earning is held for 30 days, then paid monthly to your verified Nigerian bank account once you have ₦1,000 or more. Track everything in Creator Studio → Payout.",
+    a: "Once monetisation is on, you earn from chapter unlocks, gifts, tips and Platinum readers. Each earning is held for 31 days, then paid monthly to your verified Nigerian bank account once you have ₦1,000 or more. Track everything in Creator Studio → Payout.",
   },
   {
     q: "When can I start charging for chapters or receiving gifts and tips?",

@@ -35,6 +35,7 @@ const AdminVerificationTab = dynamic(() => import("./AdminVerificationTab"), { s
 const UsersTable = dynamic(() => import("./UsersTable"), { ssr: false });
 const SuperRoleManager = dynamic(() => import("./SuperRoleManager"), { ssr: false });
 const PendingPayoutCard = dynamic(() => import("./PendingPayoutCard"), { ssr: false });
+const PaymentIssuesTab = dynamic(() => import("./accountant/PaymentIssuesTab"), { ssr: false });
 
 type SuperAdminTab =
   | "overview"
@@ -106,8 +107,8 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("tab");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the URL after mount
-    if (wanted === "anticheat" || wanted === "age") setTab(wanted);
-  }, []);
+    if (wanted === "anticheat" || wanted === "age" || (wanted === "finance" && isSuperAdmin)) setTab(wanted);
+  }, [isSuperAdmin]);
 
   useEffect(
     () =>
@@ -222,7 +223,12 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
 
           {tab === "challenges" && <AdminChallengesTab />}
 
-          {isSuperAdmin && tab === "finance" && <AdminFinanceTab />}
+          {isSuperAdmin && tab === "finance" && (
+            <div className="flex flex-col gap-6">
+              <PaymentIssuesTab canReconcile />
+              <AdminFinanceTab />
+            </div>
+          )}
 
           {isSuperAdmin && tab === "recovery" && <PaystackRecoveryTab />}
 

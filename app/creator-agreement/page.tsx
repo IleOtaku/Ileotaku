@@ -163,6 +163,15 @@ export default function CreatorAgreementPage() {
             </li>
             <li>ÍléOtaku pays the Paystack transfer fee; it is never deducted from your payout.</li>
             <li>
+              Each entry shows how it was worked out: what the buyer paid, the VAT and card fees, your share and
+              what ÍléOtaku keeps.
+            </li>
+            <li>
+              If the payment behind an earning is refunded or lost to a card dispute while that earning is still
+              pending, the earning may be reversed. Our team reviews each case by hand and the reversal appears
+              as its own entry in your activity.
+            </li>
+            <li>
               If a transfer fails or is reversed by the bank, the money goes straight back to your balance
               and is included in the next payout.
             </li>

@@ -4,7 +4,7 @@ import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseA
 import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
 import { profileWithMonetization } from "@/lib/server/monetization";
-import { ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
+import { coinBreakdownRefs, ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
 import { loadPack, PACK_ID } from "@/lib/server/packs";
 import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
 import { platinumActiveNow } from "@/lib/earlyAccess";
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
           amountKobo: creatorEarningKobo,
           period: periodKeyOf(new Date(nowIso)),
           description,
-          refs: { packId, coinsSpent: cost },
+          refs: { packId, coinsSpent: cost, ...coinBreakdownRefs(walletAfter, CREATOR_SHARE_BPS.flairPackSale) },
           createdAt: nowIso,
         });
       }

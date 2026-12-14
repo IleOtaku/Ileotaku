@@ -1,0 +1,145 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import toast from "react-hot-toast";
+import { AlertTriangle, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { authenticatedJson } from "@/lib/apiClient";
+import { formatKobo } from "@/lib/earningsConfig";
+
+interface Issue {
+  kind: "dispute" | "refund";
+  id: string;
+  reference: string;
+  amountKobo: number;
+  state: string;
+  uid: string | null;
+  chargeKind: string | null;
+  dueAt: string | null;
+  at: string | null;
+  needsReconciling: boolean;
+  buyer: { displayName: string; handle: string | null; coinsFrozen: boolean } | null;
+}
+
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+
+/**
+ * Card disputes and refunds (lib/server/handlePaystackDispute.ts, handlePaystackRefund.ts).
+ * Answer open disputes in Paystack before the deadline. Once one is lost, or a refund has gone
+ * through, reconcile it by hand: remove unspent coins, claw back creator earnings with a ledger
+ * adjustment (they're still inside the 31-day hold), revoke a disputed membership. Then mark it
+ * reconciled here, which lifts the buyer's coin freeze when nothing else is outstanding.
+ */
+export default function PaymentIssuesTab({ canReconcile = false }: { canReconcile?: boolean }) {
+  const [issues, setIssues] = useState<Issue[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await authenticatedJson<{ issues: Issue[] }>("/api/admin/payment-issues");
+      setIssues(r.issues);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't load payment issues.");
+      setIssues([]);
+    }
+  }, []);
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- loads once from the server on mount
+  useEffect(() => { void load(); }, [load]);
+
+  async function reconcile(i: Issue) {
+    const note = window.prompt(`Mark ${i.kind === "dispute" ? "this lost dispute" : "this refund"} (${formatKobo(i.amountKobo)}, ${i.reference}) as reconciled? Say what you did, e.g. "Removed 300 unspent coins; clawed back ₦420 from @creator (adjustment 12)".`, "");
+    if (note === null) return;
+    if (!note.trim()) { toast.error("Say what you did (kept on record)."); return; }
+    setBusy(`${i.kind}:${i.id}`);
+    try {
+      const r = await authenticatedJson<{ coinsUnfrozen: boolean }>("/api/admin/payment-issues", { action: "reconcile", kind: i.kind, id: i.id, note: note.trim() });
+      toast.success(r.coinsUnfrozen ? "Reconciled. Their coins are unlocked." : "Reconciled.");
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't save that.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const open = issues?.filter((i) => i.kind === "dispute" && i.state === "open") ?? [];
+  const toReconcile = issues?.filter((i) => i.needsReconciling) ?? [];
+
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl border border-bg4 bg-bg2 p-5" data-testid="payment-issues">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="flex items-center gap-2 font-syne text-sm font-semibold text-text"><AlertTriangle className="h-4 w-4 text-gold" /> Payment issues</h3>
+          <p className="mt-1 max-w-2xl font-noto text-xs leading-relaxed text-muted">
+            Card disputes and refunds. Answer open disputes in the Paystack dashboard before the deadline, or they&apos;re lost automatically.
+            The buyer&apos;s coins are frozen meanwhile. When a dispute is lost or a refund goes through, deal with it by hand (remove unspent coins,
+            claw back creator earnings with a ledger adjustment while they&apos;re still on hold, revoke a disputed membership), then mark it reconciled.
+          </p>
+        </div>
+        <button type="button" className="btn-ghost text-xs" onClick={() => { setIssues(null); void load(); }}><RefreshCw className="h-3.5 w-3.5" /> Refresh</button>
+      </div>
+
+      {issues === null ? (
+        <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted" /></div>
+      ) : issues.length === 0 ? (
+        <p className="flex items-center gap-2 font-noto text-sm text-muted"><CheckCircle2 className="h-4 w-4 text-green2" /> No open disputes or refunds to reconcile.</p>
+      ) : (
+        <>
+          {open.length > 0 && (
+            <div>
+              <p className="mb-2 font-syne text-xs font-semibold text-red-300">Open disputes: answer in Paystack ({open.length})</p>
+              <ul className="flex flex-col gap-2">
+                {open.map((i) => (
+                  <li key={`${i.kind}:${i.id}`} className="rounded-xl border border-red-500/30 bg-red-500/5 p-3 font-noto text-xs">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span className="font-semibold text-text">{formatKobo(i.amountKobo)} · {i.chargeKind ?? "payment"} · {i.reference}</span>
+                      {i.dueAt && <span className="font-semibold text-red-300">Reply by {when(i.dueAt)}</span>}
+                    </div>
+                    <Buyer issue={i} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {toReconcile.length > 0 && (
+            <div>
+              <p className="mb-2 font-syne text-xs font-semibold text-gold2">To reconcile ({toReconcile.length})</p>
+              <ul className="flex flex-col gap-2">
+                {toReconcile.map((i) => (
+                  <li key={`${i.kind}:${i.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bg3 p-3 font-noto text-xs">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-text">
+                        {i.kind === "dispute" ? "Lost dispute" : "Refund"} · {formatKobo(i.amountKobo)} · {i.chargeKind ?? "payment"} · {i.reference}
+                      </p>
+                      <p className="text-muted">{when(i.at)}</p>
+                      <Buyer issue={i} />
+                    </div>
+                    {canReconcile ? (
+                      <button type="button" disabled={!!busy} onClick={() => reconcile(i)} className="btn-ghost text-xs">
+                        {busy === `${i.kind}:${i.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} Mark reconciled
+                      </button>
+                    ) : (
+                      <span className="text-muted">A super admin reconciles this</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Buyer({ issue }: { issue: Issue }) {
+  if (!issue.uid) return <p className="mt-1 text-muted">Buyer unknown (charge not on record)</p>;
+  return (
+    <p className="mt-1 text-muted">
+      Buyer: <Link href={`/profile/${issue.uid}`} target="_blank" className="text-gold hover:underline">{issue.buyer?.displayName ?? issue.uid}</Link>
+      {issue.buyer?.handle ? ` @${issue.buyer.handle}` : ""}
+      {issue.buyer?.coinsFrozen ? " · coins frozen" : ""}
+    </p>
+  );
+}
