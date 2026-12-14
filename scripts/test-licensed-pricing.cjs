@@ -177,12 +177,65 @@ async function main() {
   const openIndex = await (await h.content.GET(get("/api/chapters/content?workId=open"))).json();
   assert.deepEqual(openIndex.chapters.map((c) => c.coinPrice), [0]);
 
+  await clientPrices();
+
   // Wiring the client lock and admin UI depend on.
   const fs = require("node:fs");
+  // The book and comic pages show each chapter's price as the server charges it, not its stored price.
+  assert.match(fs.readFileSync("components/reader/ProseDetailClient.tsx", "utf8"), /price=\{priceOf\(c\)\}/);
+  assert.match(fs.readFileSync("components/manga/MangaDetailClient.tsx", "utf8"), /coinPrice: priceOf\(c\)/);
   assert.match(fs.readFileSync("lib/contentLocking.ts", "utf8"), /isLicensedWork\(series\)/);
   assert.match(fs.readFileSync("components/admin/ApprovedWorkCard.tsx", "utf8"), /licensed-pricing-note/);
   assert.match(fs.readFileSync("firestore.rules", "utf8"), /function licensedSeriesPriced\(seriesId\)/);
   console.log("Licensed pricing tests passed.");
+}
+
+/* ---------------------------------------------------------------- what readers see
+ * Regression: an admin priced a classic, the header said "First 5 chapters free", but every
+ * chapter on the book page still said Free because the list read each chapter's stored price. */
+async function clientPrices() {
+  const firestoreStub = new Proxy({}, { get: () => () => ({}) });
+  const profiles = {
+    ada: { isCreator: true, isVerified: true, verifiedType: "creator", monetized: true },
+    unmonetised: { isCreator: true, isVerified: true, verifiedType: "creator" },
+  };
+  const series = {
+    classic: { ...classic, pricingMode: "fixed", fixedChapterPrice: 4 },
+    unpricedClassic: { ...classic },
+    fixedCreator: { source: "creator", authorId: "ada", pricingMode: "fixed", fixedChapterPrice: 7 },
+    freeCreator: { source: "creator", authorId: "ada", pricingMode: "free" },
+    perChapter: { source: "creator", authorId: "ada" },
+    unmonetised: { source: "creator", authorId: "unmonetised", pricingMode: "fixed", fixedChapterPrice: 7 },
+  };
+  const getUserProfile = async (uid) => profiles[uid] ?? null;
+  const common = {
+    "firebase/firestore": firestoreStub,
+    "./firebase": { auth: {}, db: {} },
+    "./analytics": { bumpDailyReads() {}, bumpChapterUnlockCount() {} },
+    "./errorLogger": { logError: async () => {} },
+    "./notifications": { createNotification: async () => {}, notifySeriesSubscribers: async () => {} },
+    "./firestore": { getUserProfile, getUserByHandle: async () => null },
+  };
+  const ps = loadTs("lib/publishedSeries.ts", common);
+  const priceList = async (s) => {
+    const priceOf = await ps.chapterPricer(s);
+    return [1, 5, 6, 9].map((n) => priceOf({ chapterNumber: n, coinPrice: 3 }));
+  };
+  assert.deepEqual(await priceList(series.classic), [0, 0, 4, 4], "priced classic: the admin price from chapter 6");
+  assert.deepEqual(await priceList(series.unpricedClassic), [0, 0, 0, 0], "unpriced classic: free");
+  assert.deepEqual(await priceList(series.fixedCreator), [0, 0, 7, 7], "one price for the series beats each chapter's own");
+  assert.deepEqual(await priceList(series.freeCreator), [0, 0, 0, 0]);
+  assert.deepEqual(await priceList(series.perChapter), [0, 0, 3, 3], "per-chapter prices");
+  assert.deepEqual(await priceList(series.unmonetised), [0, 0, 0, 0], "no monetisation, no charge");
+
+  // The reader's paywall agrees.
+  const locking = loadTs("lib/contentLocking.ts", { ...common, "./publishedSeries": { getPublishedSeries: async (id) => series[id] ?? null } });
+  const gate = async (id, index, stored = 3) => (await locking.getLockConfig(id, index, "creator", { isPlatinum: false }, stored)).coinPrice ?? 0;
+  assert.equal(await gate("classic", 5), 4);
+  assert.equal(await gate("classic", 4), 0);
+  assert.equal(await gate("fixedCreator", 8), 7, "reader gate uses the series price");
+  assert.equal(await gate("freeCreator", 8), 0, "a free series never asks for coins");
+  assert.equal(await gate("perChapter", 8), 3);
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });

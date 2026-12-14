@@ -23,9 +23,10 @@ import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import { isAdultReader } from "@/lib/ageGate";
 import { useAuth } from "@/hooks/useAuth";
 import { getOptimizedImageUrl } from "@/lib/cloudinary";
-import { getUserProfile, subscribeToRatings } from "@/lib/firestore";
-import { canPriceChapters, chapterPrice, FREE_CREATOR_CHAPTERS } from "@/lib/chapterPricing";
+import { subscribeToRatings } from "@/lib/firestore";
+import { chapterPrice, FREE_CREATOR_CHAPTERS } from "@/lib/chapterPricing";
 import {
+  chapterPricer,
   getPublishedSeries,
   listCreatorProseWorks,
   subscribeToSeriesChapters,
@@ -61,8 +62,8 @@ function HeaderRatingRow({ seriesId }: { seriesId: string }) {
   );
 }
 
-function ChapterRow({ workId, chapter, canCharge }: { workId: string; chapter: PublishedChapter; canCharge: boolean }) {
-  const locked = canCharge && chapter.chapterNumber > 5 && chapter.coinPrice > 0 && chapter.coinPrice <= 15;
+function ChapterRow({ workId, chapter, price }: { workId: string; chapter: PublishedChapter; price: number }) {
+  const locked = price > 0;
   return (
     <Link
       href={`/story/${workId}/read/${chapter.chapterNumber}`}
@@ -84,7 +85,7 @@ function ChapterRow({ workId, chapter, canCharge }: { workId: string; chapter: P
         </span>
       ) : locked ? (
         <span className="flex shrink-0 items-center gap-1 rounded-full bg-clay/15 px-2.5 py-1 font-noto text-xs font-semibold text-clay2">
-          <Lock className="h-3 w-3" /> {chapter.coinPrice} 🪙
+          <Lock className="h-3 w-3" /> {price} 🪙
         </span>
       ) : (
         <span className="shrink-0 rounded-full bg-green/15 px-2.5 py-1 font-noto text-xs font-semibold text-green2">Free</span>
@@ -144,7 +145,10 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
   const [chapterDiagnostics, setChapterDiagnostics] = useState<string | null>(null);
   const [diagnosing, setDiagnosing] = useState(false);
   const [related, setRelated] = useState<PublishedSeries[]>([]);
-  const [canCharge, setCanCharge] = useState(false);
+  // Each chapter's price exactly as the server charges it (series price, admin price for classics,
+  // the author's monetisation). Free until it has loaded.
+  const [pricing, setPricing] = useState<{ series: PublishedSeries; priceOf: (c: PublishedChapter) => number } | null>(null);
+  const priceOf = (c: PublishedChapter) => (pricing && pricing.series === series ? pricing.priceOf(c) : 0);
 
   // Missing Features sprint, Part 18 — the age gate. Runs once the series has actually loaded (not
   // on every render) so a brief "profile still loading" window never bounces an adult reader.
@@ -180,14 +184,13 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
 
   useEffect(() => {
     let active = true;
-    setCanCharge(false);
-    if (series?.authorId && !series.isClassic) {
-      getUserProfile(series.authorId).then((author) => {
-        if (active) setCanCharge(canPriceChapters(author));
+    if (series) {
+      chapterPricer(series).then((pricer) => {
+        if (active) setPricing({ series, priceOf: pricer });
       }).catch(() => {});
     }
     return () => { active = false; };
-  }, [series?.authorId, series?.isClassic]);
+  }, [series]);
 
   async function inspectChapters() {
     if (!user || !series) return;
@@ -356,7 +359,7 @@ export default function ProseDetailClient({ workId }: ProseDetailClientProps) {
             ) : (
               <div className="flex flex-col gap-2">
                 {chapters.map((c) => (
-                  <ChapterRow key={c.id} workId={workId} chapter={c} canCharge={canCharge && !series.isClassic} />
+                  <ChapterRow key={c.id} workId={workId} chapter={c} price={priceOf(c)} />
                 ))}
               </div>
             )}

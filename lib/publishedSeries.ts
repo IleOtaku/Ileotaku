@@ -22,7 +22,7 @@ import { logError } from "./errorLogger";
 import { createNotification, notifySeriesSubscribers } from "./notifications";
 import { getUserByHandle, getUserProfile } from "./firestore";
 import { EARLY_ACCESS_DAYS, EARLY_ACCESS_MS } from "./earlyAccess";
-import { effectiveCreatorChapterPrice } from "./chapterPricing";
+import { chapterPrice, effectiveCreatorChapterPrice, isLicensedWork } from "./chapterPricing";
 import {
   NotificationType,
   type ChapterDraft,
@@ -477,6 +477,19 @@ export async function getSeriesChapters(
   }
 }
 
+/** What each chapter of a series costs a reader, worked out exactly as the server charges it
+ * (chapterPrice in lib/chapterPricing.ts): the series' pricing mode and fixed price, the admin price
+ * for licensed and public-domain works, and the author's monetisation. A chapter's own stored
+ * coinPrice is never shown as-is. Fails free if the author's profile can't be read. */
+export async function chapterPricer(
+  series: Pick<PublishedSeries, "authorId" | "isClassic" | "source" | "license" | "pricingMode" | "fixedChapterPrice">,
+): Promise<(chapter: Pick<PublishedChapter, "chapterNumber" | "coinPrice">) => number> {
+  const author = !isLicensedWork(series) && series.authorId
+    ? await getUserProfile(series.authorId).catch(() => null)
+    : null;
+  return (chapter) => chapterPrice(series, chapter, author);
+}
+
 /**
  * MangaDetailData-shaped projection of a creator work — lets getMangaDetail() in lib/manga-api.ts
  * hand a creator-published series to /manga/[id] and the reader through the exact same shape an
@@ -491,12 +504,12 @@ export async function getSeriesChapters(
 export async function getPublishedSeriesDetail(workId: string): Promise<MangaDetailData | null> {
   const series = await getPublishedSeries(workId);
   if (!series) return null;
-  const chapters = await getSeriesChapters(workId);
+  const [chapters, priceOf] = await Promise.all([getSeriesChapters(workId), chapterPricer(series)]);
   const chapterList: MangaChapterSummary[] = chapters.map((c) => ({
     id: `creator:${workId}:${c.id}`,
     chapter: c.title?.trim() || `Chapter ${c.chapterNumber}`,
     createdAt: c.publishedAt,
-    coinPrice: c.coinPrice,
+    coinPrice: priceOf(c),
     ...(typeof c.earlyAccessUntil === "string" ? { earlyAccessUntil: c.earlyAccessUntil } : {}),
   }));
 
