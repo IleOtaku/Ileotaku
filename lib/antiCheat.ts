@@ -100,5 +100,6 @@ export const RATE_LIMITS = {
   repost: [30, 60],
   flair: [30, 60],
   submit: [10, 3600],
+  upload: [60, 60],
 } as const satisfies Record<string, readonly [number, number]>;
 export type RateBucket = keyof typeof RATE_LIMITS;
