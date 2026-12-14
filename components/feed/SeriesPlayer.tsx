@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Bell, BellRing, Check, CheckCircle2, ListVideo, Play, RotateCcw, SkipForward, X } from "lucide-react";
+import { ArrowLeft, Bell, BellRing, Check, CheckCircle2, ListVideo, Lock, Play, RotateCcw, SkipForward, X } from "lucide-react";
 import toast from "react-hot-toast";
 import TikTokFeedItem from "./TikTokFeedItem";
+import { PaidSeriesPart, PartPriceButton } from "./PaidParts";
 import SeriesSheet from "./SeriesSheet";
 import { useAuth } from "@/hooks/useAuth";
 import { followSeries, getSeriesDetail, markPartWatched, type SeriesDetail } from "@/lib/seriesClient";
@@ -53,6 +54,11 @@ export default function SeriesPlayer({ seriesId }: { seriesId: string }) {
   const autoplay = useSyncExternalStore(subscribeAutoplay, readAutoplay, () => true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const startedRef = useRef(false);
+
+  // Re-read the series after an unlock or a price change (access and prices come from the server).
+  const reload = useCallback(() => {
+    getSeriesDetail(seriesId, { fresh: true }).then(setDetail).catch(() => {});
+  }, [seriesId]);
 
   useEffect(() => {
     let alive = true;
@@ -204,8 +210,15 @@ export default function SeriesPlayer({ seriesId }: { seriesId: string }) {
           {posts.map((post, index) => (
             <div key={post.id} data-part-index={index} className="relative h-full min-h-0 w-full shrink-0 snap-start snap-always">
               {Math.abs(index - active) <= WINDOW ? (
-                <TikTokFeedItem post={post} isSaved={false} onDeleted={() => router.refresh()}
-                  feedActive={!sheetOpen && index === active} onPlaybackEnded={() => handleEnded(index)} seriesPartCount={total} />
+                post.paidMedia === true ? (
+                  <PaidSeriesPart seriesId={seriesId} post={post} onUnlocked={reload} render={(playable) => (
+                    <TikTokFeedItem post={playable} isSaved={false} onDeleted={() => router.refresh()}
+                      feedActive={!sheetOpen && index === active} onPlaybackEnded={() => handleEnded(index)} seriesPartCount={total} />
+                  )} />
+                ) : (
+                  <TikTokFeedItem post={post} isSaved={false} onDeleted={() => router.refresh()}
+                    feedActive={!sheetOpen && index === active} onPlaybackEnded={() => handleEnded(index)} seriesPartCount={total} />
+                )
               ) : (
                 <div aria-hidden className="h-full w-full bg-[#060606] md:rounded-[27px]" />
               )}
@@ -260,7 +273,7 @@ export default function SeriesPlayer({ seriesId }: { seriesId: string }) {
             )}
             <ol className="mt-4 flex flex-col gap-1">
               {posts.map((p, i) => (
-                <li key={p.id}>
+                <li key={p.id} className="flex items-center gap-1">
                   <button type="button" onClick={() => scrollToIndex(i)}
                     className={`flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-white/5 ${i === active ? "bg-white/[0.08]" : ""}`}>
                     <div className="h-14 w-10 shrink-0 overflow-hidden rounded-md bg-white/5">
@@ -273,8 +286,12 @@ export default function SeriesPlayer({ seriesId }: { seriesId: string }) {
                       <p className={`font-syne text-[13px] font-bold ${i === active ? "text-gold" : ""}`}>{partLabel(i + 1)}</p>
                       <p className="line-clamp-1 font-noto text-[11px] text-white/60">{p.content}</p>
                     </div>
+                    {p.paidAccess === "locked" && <Lock className="h-3.5 w-3.5 shrink-0 text-gold" aria-label={`Paid part, ${p.paidPrice ?? 0} coins`} />}
                     {watched.has(i + 1) && <Check className="h-3.5 w-3.5 shrink-0 text-green2" aria-label="Watched" />}
                   </button>
+                  {isOwner && (
+                    <PartPriceButton seriesId={seriesId} postId={p.id} part={i + 1} price={p.paidPrice ?? 0} paidMedia={p.paidMedia === true} onSaved={reload} />
+                  )}
                 </li>
               ))}
             </ol>

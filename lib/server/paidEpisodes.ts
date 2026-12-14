@@ -19,7 +19,8 @@ export function priceOfEpisode(ep: DocumentData | undefined, author: DocumentDat
 
 /** Same for an AI Shorts part (creatorFeed post with its video moved to creatorFeedPaid). */
 export function priceOfShortPart(post: DocumentData | undefined, author: DocumentData | null): number {
-  if (!post || post.paidMedia !== true) return 0;
+  // A part the server protected never keeps a public link; one that does was never made paid.
+  if (!post || post.paidMedia !== true || typeof post.videoUrl === "string") return 0;
   return shortPartPrice(post.seriesPart, post.paidCoins, author);
 }
 

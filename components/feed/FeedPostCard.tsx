@@ -44,6 +44,7 @@ import { formatPostTimestamp } from "@/lib/utils";
 import ReportButton from "@/components/social/ReportButton";
 import type { CreatorPost, CreatorPostType } from "@/types";
 import { FlairName } from "@/components/oba/FlairName";
+import { PaidPartCard } from "./PaidParts";
 
 const SOUND_SOURCE_LABEL: Record<NonNullable<CreatorPost["soundSource"]>, string> = {
   video_upload: "Original Sound",
@@ -626,6 +627,7 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
 function RatedFeedPostCard(props: FeedPostCardProps) {
   const visibility = usePostVisibility(props.post);
   if (visibility !== "visible") return <RatedPostCover post={props.post} visibility={visibility} variant="card" />;
+  if (props.post.paidMedia === true && !props.post.videoUrl) return <PaidPartCard post={props.post} variant="card" />;
   return <FeedPostCard {...props} />;
 }
 

@@ -56,6 +56,8 @@ function server(initial) {
     "firebase-admin/firestore": { FieldValue },
     "./firebaseAdmin": { HttpError },
     "./feedPool": { toPost: (id, d) => ({ id, ...d }) },
+    // Paid parts have their own test (scripts/test-paid-episodes.cjs).
+    "./paidShorts": { paidPartsFor: async () => new Map() },
   });
   return { ...mod, db: fake.db, get: fake.get };
 }

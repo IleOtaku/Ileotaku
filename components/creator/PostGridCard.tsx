@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, Images, Pin, Play } from "lucide-react";
+import { Eye, Images, Lock, Pin, Play } from "lucide-react";
 import { formatCount } from "@/lib/formatCount";
 import { getPostVideoPoster } from "@/lib/feedMedia";
 import { Skeleton } from "@/components/ui";
@@ -44,8 +44,10 @@ export default function PostGridCard(props: PostGridCardProps) {
 function VisiblePostGridCard({ post, onClick, pinned }: PostGridCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
-  const isVideo = post.mediaType === "video" && !!post.videoUrl;
-  const thumbnail = isVideo ? getPostVideoPoster(post) : post.attachments?.[0];
+  // A paid series part has no public video link, only its cover (docs/paid-episodes.md).
+  const paid = post.paidMedia === true && !post.videoUrl;
+  const isVideo = post.mediaType === "video" && (!!post.videoUrl || paid);
+  const thumbnail = paid ? post.videoCoverUrl : isVideo ? getPostVideoPoster(post) : post.attachments?.[0];
   const showFallback = !thumbnail || imgFailed;
 
   return (
@@ -77,6 +79,12 @@ function VisiblePostGridCard({ post, onClick, pinned }: PostGridCardProps) {
       )}
 
       <MaturityTag post={post} className="absolute left-1.5 top-1.5" />
+
+      {paid && (
+        <span className="absolute bottom-8 right-1.5 flex items-center gap-1 rounded-full bg-black/70 px-1.5 py-0.5 font-noto text-[10px] font-semibold text-gold" aria-label="Paid series part">
+          <Lock className="h-3 w-3" /> Paid
+        </span>
+      )}
 
       {pinned && (
         <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-gold">

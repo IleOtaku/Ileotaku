@@ -140,7 +140,7 @@ export async function searchVideos(db: Firestore, query: string, opts: { take?: 
   const byId = new Map<string, ReturnType<typeof pick>>();
   for (const d of [...byTokens.docs, ...byTags.docs, ...(bySound?.docs ?? [])]) {
     const data = d.data();
-    if (data.isDraft === true || data.forYouEligible === false) continue;
+    if (data.isDraft === true || data.forYouEligible === false || data.paidMedia === true) continue;
     // Results are cached publicly, so only general-rated, live posts are searchable.
     if (asMaturity(data.maturity) !== "general" || isRemoved(data)) continue;
     if (!data.videoUrl && !(Array.isArray(data.attachments) && data.attachments.length)) continue; // videos and photo posts

@@ -282,6 +282,12 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertSucceeds(updateDoc(doc(reader,"creatorFeed","reader-standard"), { maturity:"mature", maturityReview:"pending" }), "raising a rating is fine");
     await assertFails(updateDoc(doc(reader,"creatorFeed","reader-standard"), { maturity:"explicit", maturityReview:"pending" }), "explicit still needs ID");
     await assertSucceeds(updateDoc(doc(reader,"creatorFeed","rated-mature"), { content:"edited caption" }), "ordinary edits still work");
+    // Paid series parts (docs/paid-episodes.md): only the server prices a part or holds its video.
+    await assertFails(setDoc(doc(reader,"creatorFeed","paid-forged"), { ...ratedBase, uid:"reader", paidMedia:true, paidCoins:5 }), "a post can't be created paid");
+    await assertFails(updateDoc(doc(reader,"creatorFeed","rated-mature"), { paidCoins:10 }), "authors can't change a price");
+    await assertFails(updateDoc(doc(reader,"creatorFeed","rated-mature"), { paidMedia:true }));
+    await assertFails(getDoc(doc(reader,"creatorFeedPaid","rated-mature")), "a paid part's video link is server-only");
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(),"creatorFeedPaid","rated-mature")));
     await assertSucceeds(updateDoc(doc(admin,"creatorFeed","rated-mature"), { maturity:"general", maturityReview:"approved" }), "admins can re-rate");
 
     // Oba includes Platinum: an active Oba member gets Platinum perks even with isPlatinum off;

@@ -248,5 +248,120 @@ assert.equal(video.signParams({ b: "2", a: "1" }, "x"), createHash("sha1").updat
   assert.equal(receipt.paidEpisode, true);
   assert.equal(receipt.isPlatinum, false);
 
+
+  /* ---------------------------------------------------------------- AI Shorts series parts */
+  const sfake = createFakeFirestore({
+    "users/fan": { displayName: "Fan", coins: 1_000, paidCoins: 1_000, bonusCoins: 0, createdAt: old },
+    "coinWalletControls/fan": { pricedPaidCoins: 1_000, paidCoinCostBasisNGN: 4_375, paidCoinNetBasisNGN: 4_000 },
+    "users/ada": { displayName: "Ada", ...creator, createdAt: old },
+    "creatorMonetization/ada": { status: "active" },
+    "users/bisi": { displayName: "Bisi", isCreator: true, isVerified: true, verifiedType: "creator", createdAt: old },
+    "shortSeries/ss": { ownerUid: "ada", ownerName: "Ada", title: "Eko Nights", partCount: 3, createdAt: old, updatedAt: old },
+    "shortSeries/sb": { ownerUid: "bisi", ownerName: "Bisi", title: "Free Fall", partCount: 2, createdAt: old, updatedAt: old },
+    "creatorFeed/p1": { uid: "ada", mediaType: "video", seriesId: "ss", seriesPart: 1, createdAt: "2026-12-01T00:00:00.000Z",
+      videoUrl: "https://res.cloudinary.com/demo/video/upload/v1/feed/ada/p1.mp4" },
+    "creatorFeed/p2": { uid: "ada", mediaType: "video", seriesId: "ss", seriesPart: 2, createdAt: "2026-12-02T00:00:00.000Z", content: "part two",
+      videoUrl: "https://res.cloudinary.com/demo/video/upload/v17/feed/ada/p2.mp4", videoPosterUrl: "https://res.cloudinary.com/demo/video/upload/so_0/feed/ada/p2.jpg",
+      soundId: "snd2", soundUrl: "https://res.cloudinary.com/demo/video/upload/f_mp3/v17/feed/ada/p2.mp3", soundSource: "video_upload" },
+    "creatorFeed/p3": { uid: "ada", mediaType: "video", seriesId: "ss", seriesPart: 3, createdAt: "2026-12-03T00:00:00.000Z",
+      videoUrl: "https://res.cloudinary.com/demo/video/upload/v1/feed/ada/p3.mp4", soundId: "snd3", soundSource: "video_upload" },
+    "creatorFeed/b2": { uid: "bisi", mediaType: "video", seriesId: "sb", seriesPart: 2, createdAt: "2026-12-02T00:00:00.000Z",
+      videoUrl: "https://res.cloudinary.com/demo/video/upload/v1/feed/bisi/b2.mp4" },
+    "sounds/snd2": { postId: "p2", source: "video_upload", usageCount: 1, isPublic: true },
+    "sounds/snd3": { postId: "p3", source: "video_upload", usageCount: 4, isPublic: true },
+  });
+  const sAdmin = { HttpError, adminDb: () => sfake.db, authenticate: async (request) => {
+    const uid = (request.headers.get("authorization") || "").replace("Bearer ", "");
+    if (!uid) throw new HttpError(401, "Please sign in again.");
+    return { uid, profile: sfake.get("users/" + uid) || {} };
+  }, handle };
+  const cloudCalls = [];
+  const sCloud = async (url, init) => {
+    cloudCalls.push(url);
+    if (url.includes("/resources/")) return { ok: false, json: async () => ({}) };
+    if (url.endsWith("/image/upload")) {
+      const sent = Object.fromEntries(new URLSearchParams(init.body.toString()));
+      assert.match(sent.file, /^https:\/\/res\.cloudinary\.com\/demo\/video\/upload\/so_1,w_720,c_limit,q_auto\/feed\/ada\/p2\.jpg$/, "cover made from the still-public video");
+      return { ok: true, json: async () => ({ secure_url: "https://res.cloudinary.com/demo/image/upload/v9/paid-covers/ada/p2.jpg" }) };
+    }
+    return { ok: true, json: async () => ({ type: "authenticated", format: "mp4" }) };
+  };
+  const sMocks = {
+    "@/lib/server/firebaseAdmin": sAdmin, "./firebaseAdmin": sAdmin,
+    "firebase-admin/firestore": { FieldValue }, "server-only": {},
+    "next/server": { NextResponse: { json: (b, init) => Response.json(b, init) } },
+  };
+  const seriesRoute = loadTs("app/api/series/[id]/route.ts", sMocks, { ...globals, fetch: sCloud });
+  const call = (who, series, body) => seriesRoute.POST(req(`/api/series/${series}`, who, body), { params: Promise.resolve({ id: series }) });
+  const detail = async (who, series = "ss") => json(await seriesRoute.GET(req(`/api/series/${series}`, who, null, "GET"), { params: Promise.resolve({ id: series }) }), 200);
+
+  // Pricing: owner only, never part 1, monetised only, and not a part whose sound others use.
+  await json(await call("fan", "ss", { action: "price", postId: "p2", coins: 5 }), 403);
+  await json(await call("ada", "ss", { action: "price", postId: "p1", coins: 5 }), 400);
+  await json(await call("ada", "ss", { action: "price", postId: "p2", coins: 11 }), 400);
+  await json(await call("bisi", "sb", { action: "price", postId: "b2", coins: 3 }), 400);
+  await json(await call("ada", "ss", { action: "price", postId: "p3", coins: 3 }), 409);
+  assert.equal(cloudCalls.length, 0, "refusals touch nothing");
+  assert.equal((await json(await call("ada", "ss", { action: "price", postId: "p2", coins: 0 }), 200)).paidMedia, false, "0 on a free part changes nothing");
+  await json(await call("ada", "ss", { action: "price", postId: "p2", coins: 5 }), 200);
+  const p2 = sfake.get("creatorFeed/p2");
+  assert.equal(p2.paidMedia, true);
+  assert.equal(p2.paidCoins, 5);
+  assert.ok(!("videoUrl" in p2) && !("videoPosterUrl" in p2) && !("soundUrl" in p2), "no public link left on the post");
+  assert.equal(p2.videoCoverUrl, "https://res.cloudinary.com/demo/image/upload/v9/paid-covers/ada/p2.jpg");
+  assert.equal(sfake.get("creatorFeedPaid/p2").publicId, "feed/ada/p2");
+  assert.equal(sfake.get("sounds/snd2").isPublic, false, "its sound leaves the sound picker");
+  assert.ok(cloudCalls.some((u) => u.endsWith("/video/rename")));
+  await json(await call("ada", "ss", { action: "price", postId: "p2", coins: 4 }), 200);
+  assert.equal(sfake.get("creatorFeed/p2").paidCoins, 4);
+
+  // The series: the paid part is still a part, locked for fans, with no link.
+  let d = await detail("fan");
+  same(d.posts.map((p) => p.id), ["p1", "p2", "p3"]);
+  const paidPost = d.posts.find((p) => p.id === "p2");
+  assert.equal(paidPost.paidAccess, "locked");
+  assert.equal(paidPost.paidPrice, 4);
+  assert.ok(!paidPost.videoUrl);
+  assert.equal(d.parts.find((p) => p.postId === "p2").paidAccess, "locked");
+  assert.equal(d.posts.find((p) => p.id === "p1").paidAccess, undefined, "free parts are untouched");
+  assert.equal((await detail("ada")).posts.find((p) => p.id === "p2").paidAccess, "owner");
+  assert.equal((await detail(null)).posts.find((p) => p.id === "p2").paidAccess, "locked");
+
+  // Playback and unlock.
+  let r = await call(null, "ss", { action: "playback", postId: "p2" });
+  assert.equal((await json(r, 401)).price, 4);
+  r = await call("fan", "ss", { action: "playback", postId: "p2" });
+  assert.equal((await json(r, 402)).locked, true);
+  await json(await call("fan", "ss", { action: "playback", postId: "p1" }), 400);
+  const u1 = await json(await call("fan", "ss", { action: "unlock", postId: "p2", method: "coins" }), 200);
+  assert.equal(u1.access, "unlocked");
+  assert.equal(sfake.get("users/fan").coins, 996);
+  assert.equal(sfake.get("users/fan/unlocked/short:p2").coinsSpent, 4);
+  const sEntries = sfake.paths("creatorBalances/ada/ledgerEntries/").map((p) => sfake.get(p));
+  assert.equal(sEntries.length, 1);
+  assert.equal(sEntries[0].type, "episode_unlock");
+  assert.equal(sEntries[0].amountKobo, 1_120, "70% of the ₦16 those 4 coins netted");
+  assert.equal(sEntries[0].refs.workId, "ss");
+  await json(await call("fan", "ss", { action: "unlock", postId: "p2", method: "coins" }), 200);
+  assert.equal(sfake.get("users/fan").coins, 996, "never charged twice");
+  const partLink = await json(await call("fan", "ss", { action: "playback", postId: "p2" }), 200);
+  assert.match(partLink.url, /^https:\/\/api\.cloudinary\.com\/v1_1\/demo\/video\/download\?/);
+  assert.equal(new URL(partLink.url).searchParams.get("public_id"), "feed/ada/p2");
+  assert.equal((await detail("fan")).posts.find((p) => p.id === "p2").paidAccess, "unlocked");
+
+  // A part flagged paid by hand (no server protection) can never be sold.
+  sfake.put("creatorFeed/forged", { uid: "ada", mediaType: "video", seriesId: "ss", seriesPart: 3, createdAt: "2026-12-04T00:00:00.000Z",
+    paidMedia: true, paidCoins: 9 });
+  await json(await call("fan", "ss", { action: "unlock", postId: "forged", method: "coins" }), 404);
+  assert.equal(sfake.get("users/fan").coins, 996, "nothing charged for an unprotected part");
+  sfake.put("creatorFeed/forged2", { uid: "ada", mediaType: "video", seriesId: "ss", seriesPart: 3, createdAt: "2026-12-04T00:00:00.000Z",
+    paidMedia: true, paidCoins: 9, videoUrl: "https://res.cloudinary.com/demo/video/upload/v1/feed/ada/f2.mp4" });
+  assert.equal((await detail("fan")).posts.find((p) => p.id === "forged2").paidPrice, 0, "a part with a public link reads free");
+
+  // Paid parts never enter For You, AI Shorts or search.
+  const ranker = loadTs("lib/server/feedRanker.ts", {}, {});
+  assert.equal(ranker.isRankable({ ...sfake.get("creatorFeed/p2"), isDraft: false, createdAt: new Date().toISOString() }, Date.now()), false);
+  assert.equal(ranker.isRankable({ ...sfake.get("creatorFeed/p1"), isDraft: false, createdAt: new Date().toISOString() }, Date.now()), true);
+
   process.stdout.write("paid episodes: all checks passed\n");
 })().catch((error) => { console.error(error); process.exit(1); });
