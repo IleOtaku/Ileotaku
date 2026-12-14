@@ -558,6 +558,7 @@ function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
         </div>
       ) : (
         <div
+          data-ileotaku-own-menu
           onContextMenu={(e) => {
             e.preventDefault();
             setMenuOpen(true);

@@ -2,6 +2,10 @@
 
 import {
   forwardRef,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
@@ -9,7 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /* ---------------------------- Skeleton ---------------------------- */
@@ -277,24 +281,146 @@ export interface TabsProps {
   value: string;
   onChange: (value: string) => void;
   className?: string;
+  /** Lists these tabs under "Go to" in the site's right-click menu (lib/siteMenu.ts). */
+  "data-menu-tabs"?: boolean;
 }
 
-export function Tabs({ tabs, value, onChange, className }: TabsProps) {
+/**
+ * A pill row of tabs. When there are more tabs than fit (the admin panel has a dozen), the row
+ * scrolls sideways. The scrollbar is hidden for looks, so a mouse user gets three other ways to
+ * reach the rest: chevron buttons at whichever edge has more tabs (with a fade, so it's obvious
+ * the row continues), the mouse wheel / trackpad, and click-and-drag. The selected tab is
+ * scrolled into view whenever it changes, e.g. from a `?tab=` deep link.
+ */
+export function Tabs({ tabs, value, onChange, className, "data-menu-tabs": menuTabs }: TabsProps) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const drag = useRef<{ x: number; scroll: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
+
+  const measure = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    const left = el.scrollLeft > 2;
+    const right = el.scrollLeft < max - 2;
+    setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, []);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(el);
+    // A vertical wheel turns into sideways scrolling while the row can still move that way;
+    // at either end it's left alone so the page scrolls as normal. Registered natively because
+    // React's wheel listener is passive and can't stop the page from scrolling too.
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const max = el.scrollWidth - el.clientWidth;
+      if (max <= 0) return;
+      const canMove = event.deltaY > 0 ? el.scrollLeft < max - 1 : el.scrollLeft > 1;
+      if (!canMove) return;
+      event.preventDefault();
+      el.scrollLeft += event.deltaY;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      observer?.disconnect();
+      el.removeEventListener("wheel", onWheel);
+    };
+  }, [measure, tabs.length]);
+
+  useEffect(() => {
+    const el = scroller.current;
+    const active = el?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!el || !active) return;
+    const row = el.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.left < row.left || tab.right > row.right) {
+      const offset = tab.left - row.left + el.scrollLeft;
+      el.scrollTo({ left: offset - (el.clientWidth - tab.width) / 2, behavior: "smooth" });
+    }
+  }, [value]);
+
+  const nudge = (direction: -1 | 1) => {
+    const el = scroller.current;
+    if (el) el.scrollBy({ left: direction * Math.max(160, el.clientWidth * 0.7), behavior: "smooth" });
+  };
+
   return (
-    <div className={cn("flex w-full max-w-full snap-x overflow-x-auto overscroll-x-contain rounded-full border border-muted2 bg-bg3 p-1 scrollbar-hide sm:inline-flex sm:w-auto", className)}>
-      {tabs.map((tab) => (
+    <div data-menu-tabs={menuTabs ? "" : undefined} className={cn("relative w-full max-w-full overflow-hidden rounded-full border border-muted2 bg-bg3 sm:inline-flex sm:w-auto", className)}>
+      <div
+        ref={scroller}
+        role="tablist"
+        onScroll={measure}
+        onPointerDown={(event) => {
+          if (event.pointerType !== "mouse" || event.button !== 0) return;
+          drag.current = { x: event.clientX, scroll: scroller.current?.scrollLeft ?? 0, moved: false };
+        }}
+        onPointerMove={(event) => {
+          const state = drag.current;
+          const el = scroller.current;
+          if (!state || !el) return;
+          const dx = event.clientX - state.x;
+          if (!state.moved && Math.abs(dx) < 5) return;
+          if (!state.moved) {
+            state.moved = true;
+            el.setPointerCapture(event.pointerId);
+          }
+          el.scrollLeft = state.scroll - dx;
+        }}
+        onPointerUp={() => {
+          suppressClick.current = !!drag.current?.moved;
+          drag.current = null;
+        }}
+        onPointerCancel={() => { drag.current = null; }}
+        onClickCapture={(event) => {
+          // A drag that ends over a tab shouldn't also select it.
+          if (suppressClick.current) {
+            event.stopPropagation();
+            suppressClick.current = false;
+          }
+        }}
+        className="flex w-full min-w-0 snap-x scroll-px-1 overflow-x-auto overscroll-x-contain p-1 scrollbar-hide"
+      >
+        {tabs.map((tab) => (
+          <button
+            key={tab.value}
+            type="button"
+            role="tab"
+            aria-selected={value === tab.value}
+            onClick={() => onChange(tab.value)}
+            className={cn(
+              "shrink-0 snap-start whitespace-nowrap rounded-full px-4 py-1.5 font-syne text-sm font-semibold transition-colors",
+              value === tab.value ? "bg-clay text-ivory" : "text-muted hover:text-text"
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {edges.left && (
         <button
-          key={tab.value}
           type="button"
-          onClick={() => onChange(tab.value)}
-          className={cn(
-            "shrink-0 snap-start whitespace-nowrap rounded-full px-4 py-1.5 font-syne text-sm font-semibold transition-colors",
-            value === tab.value ? "bg-clay text-ivory" : "text-muted hover:text-text"
-          )}
+          aria-label="Show earlier tabs"
+          onClick={() => nudge(-1)}
+          className="absolute inset-y-0 left-0 flex w-12 items-center justify-start rounded-l-full bg-gradient-to-r from-bg3 via-bg3/90 to-transparent pl-2 text-muted hover:text-text"
         >
-          {tab.label}
+          <ChevronLeft className="h-4 w-4" />
         </button>
-      ))}
+      )}
+      {edges.right && (
+        <button
+          type="button"
+          aria-label="Show more tabs"
+          onClick={() => nudge(1)}
+          className="absolute inset-y-0 right-0 flex w-12 items-center justify-end rounded-r-full bg-gradient-to-l from-bg3 via-bg3/90 to-transparent pr-2 text-muted hover:text-text"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      )}
     </div>
   );
 }

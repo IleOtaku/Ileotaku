@@ -591,6 +591,8 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
           type="button"
           onClick={() => handleThemeChange(prefs.theme === "dark" ? "cream" : "dark")}
           aria-label={prefs.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          data-menu-action="reader-theme"
+          data-menu-label={prefs.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
           className="shrink-0 rounded-full p-2 text-text hover:bg-bg3 hover:text-clay2"
         >
           {prefs.theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
@@ -611,6 +613,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
           type="button"
           onClick={() => setSettingsOpen((o) => !o)}
           aria-label={tReader("settings")}
+          data-menu-action="reader-settings"
           className="shrink-0 rounded-full p-2 text-text hover:bg-bg3 hover:text-clay2"
         >
           {settingsOpen ? <X className="h-5 w-5" /> : <Settings2 className="h-5 w-5" />}
@@ -773,6 +776,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
             type="button"
             onClick={() => !isFirstChapter && goToChapter(chapterIndex - 1)}
             disabled={isFirstChapter}
+            data-menu-action="reader-prev"
             className="inline-flex items-center justify-center gap-2 rounded-full border-2 border-clay px-5 py-2.5 font-syne font-semibold text-clay2 transition-colors hover:bg-clay/10 disabled:opacity-40 disabled:pointer-events-none"
           >
             <ChevronLeft className="h-4 w-4" /> {tReader("previous")}
@@ -788,6 +792,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
               }
             }}
             disabled={isLastChapter}
+            data-menu-action="reader-next"
             className="btn-primary disabled:opacity-40"
           >
             Next Chapter <ChevronRight className="h-4 w-4" />

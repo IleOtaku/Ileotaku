@@ -161,6 +161,7 @@ export default function AdminOverviewTab({
             onClick={handleRefresh}
             disabled={refreshing}
             aria-label="Refresh overview data"
+            data-menu-action="admin-refresh"
             className="flex items-center gap-1.5 rounded-full border border-bg4 px-2.5 py-1 font-noto text-[11px] text-muted transition-colors hover:text-text disabled:opacity-50"
           >
             <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} /> Refresh

@@ -339,7 +339,7 @@ export default function FeedClient() {
         <Link href="/" className="flex items-center gap-2 font-cinzel text-lg font-bold tracking-wide text-gold transition-colors hover:text-gold2">
           <ArrowLeft className="h-4 w-4" /> ÍléOtaku
         </Link>
-        <button type="button" onClick={() => setSearchOpen(true)} className="group flex items-center gap-3 rounded-2xl border border-gold/20 bg-white/[0.06] px-3.5 py-3 font-noto text-sm text-white/70 shadow-sm transition-all hover:border-gold/50 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold" aria-label={ui("Search Feed")}><Search className="h-4 w-4 text-gold"/> {ui("Search Feed")}</button>
+        <button type="button" onClick={() => setSearchOpen(true)} data-menu-action="feed-search" className="group flex items-center gap-3 rounded-2xl border border-gold/20 bg-white/[0.06] px-3.5 py-3 font-noto text-sm text-white/70 shadow-sm transition-all hover:border-gold/50 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold" aria-label={ui("Search Feed")}><Search className="h-4 w-4 text-gold"/> {ui("Search Feed")}</button>
         <div data-tour="feed-tabs" className="flex flex-col gap-1">
           <button
             type="button"
@@ -386,7 +386,7 @@ export default function FeedClient() {
 
         <OnboardingReplayButton />
         {user && (
-          <button type="button" data-tour="feed-create" onClick={() => setComposerOpen(true)} className="btn-primary mt-auto justify-center py-3.5 text-sm shadow-[0_8px_30px_rgba(196,98,45,0.2)]">
+          <button type="button" data-tour="feed-create" data-menu-action="feed-create" onClick={() => setComposerOpen(true)} className="btn-primary mt-auto justify-center py-3.5 text-sm shadow-[0_8px_30px_rgba(196,98,45,0.2)]">
             <Plus className="h-4 w-4" /> Create
           </button>
         )}
@@ -406,7 +406,7 @@ export default function FeedClient() {
         </Link>
 
         <div className="absolute right-3 top-3 z-30 flex items-center gap-2 lg:hidden">
-          <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search Feed" className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-white/15"><Search className="h-4 w-4"/></button>
+          <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search Feed" data-menu-action="feed-search" className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-white/15"><Search className="h-4 w-4"/></button>
           <OnboardingReplayButton compact />
           <FeedSoundToggle />
           {/* Beta feedback bug: this used to float at bottom-right, directly overlapping
@@ -419,6 +419,7 @@ export default function FeedClient() {
               onClick={() => setComposerOpen(true)}
               aria-label={ui("Create post")}
               data-tour="feed-create"
+              data-menu-action="feed-create"
               className="flex h-9 w-9 items-center justify-center rounded-full bg-clay text-ivory shadow-lg"
             >
               <Plus className="h-5 w-5" />
