@@ -376,7 +376,8 @@ async function fetchPublicChapters(workId: string): Promise<PublishedChapter[]> 
   }
   if (!response.ok) {
     const details = await response.json().catch(() => ({})) as { message?: string; error?: string };
-    throw new Error(details.message || details.error || `Chapter index unavailable (HTTP ${response.status}).`);
+    // Keep the status: a bare "Something went wrong" in the error log says nothing about where.
+    throw new Error(`${details.message || details.error || "Chapter index unavailable"} (HTTP ${response.status})`);
   }
   const data = await response.json() as { chapters?: PublishedChapter[] };
   if (!Array.isArray(data.chapters)) throw new Error("The chapter index returned an invalid response.");
@@ -723,6 +724,9 @@ export interface SeriesDetailsPatch {
 export async function updateSeriesDetails(workId: string, patch: SeriesDetailsPatch): Promise<void> {
   try {
     const now = new Date().toISOString();
+    // Error logs: editing a series with no schedule or next-chapter date sent `undefined`, which
+    // Firestore rejects outright ("Unsupported field value: undefined"), so the whole save failed.
+    patch = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) as SeriesDetailsPatch;
     const workPatch: Record<string, unknown> = { ...patch, updatedAt: now };
     if (patch.coverURL) workPatch.coverURL = patch.coverURL;
     await updateDoc(doc(db, "creatorWorks", workId), workPatch);

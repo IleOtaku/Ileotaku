@@ -11,7 +11,7 @@ import {
 } from "firebase/firestore";
 import { logError } from "./errorLogger";
 import { db } from "./firebase";
-import { _nowPlayingDocRef as nowPlayingRef, getCurrentlyPlaying, getRecentlyPlayed } from "./spotify";
+import { _nowPlayingDocRef as nowPlayingRef, getCurrentlyPlaying, getRecentlyPlayed, isExpectedSpotifyFailure, SpotifyRequestError, type RecentlyPlayedTrack } from "./spotify";
 import type { ListenSession, NowPlaying } from "@/types";
 
 const LISTEN_SESSIONS = "listenSessions";
@@ -19,7 +19,27 @@ const LISTEN_SESSIONS = "listenSessions";
 /** Snapshot playback for other readers. A Spotify 200 with is_playing=false means
  * PAUSED, not "last played": preserve the current song, its position, and its artwork.
  * API errors never overwrite the last reliable snapshot with a false stopped state. */
-export async function updateNowPlaying(uid: string): Promise<void> {
+/** "Last played" barely changes while nothing is playing, and Spotify rate-limits the endpoint
+ * hard: one account polling it every 12s produced 500+ HTTP 429s a week. Ask at most every 5 min. */
+const RECENT_TTL_MS = 5 * 60_000;
+const recentCache = new Map<string, { at: number; track: RecentlyPlayedTrack | null }>();
+
+async function recentlyPlayed(uid: string): Promise<RecentlyPlayedTrack | null> {
+  const cached = recentCache.get(uid);
+  if (cached && Date.now() - cached.at < RECENT_TTL_MS) return cached.track;
+  const track = await getRecentlyPlayed(uid);
+  recentCache.set(uid, { at: Date.now(), track });
+  return track;
+}
+
+/** How long the poller should wait after a failed sync, or null after a successful one. */
+export function nextSyncDelay(error: unknown): number {
+  if (error instanceof SpotifyRequestError && error.status === 429) return Math.max(60_000, error.retryAfterMs ?? 60_000);
+  if (error instanceof Error && error.message === "Spotify connection expired or unavailable.") return 5 * 60_000;
+  return 60_000;
+}
+
+export async function updateNowPlaying(uid: string): Promise<number | null> {
   try {
     const current = await getCurrentlyPlaying(uid);
     const syncedAtMs = Date.now();
@@ -36,10 +56,10 @@ export async function updateNowPlaying(uid: string): Promise<void> {
         syncedAtMs,
       };
       await setDoc(nowPlayingRef(uid), { ...payload, updatedAt: serverTimestamp() });
-      return;
+      return null;
     }
     // A real 204 means no active Spotify playback item. Only then display "Last played".
-    const recent = await getRecentlyPlayed(uid);
+    const recent = await recentlyPlayed(uid);
     const payload: NowPlaying = {
       isPlaying: false,
       syncedAtMs,
@@ -52,8 +72,11 @@ export async function updateNowPlaying(uid: string): Promise<void> {
       } : {}),
     };
     await setDoc(nowPlayingRef(uid), { ...payload, updatedAt: serverTimestamp() });
+    return null;
   } catch (error) {
-    await logError(error, { operation: "nowPlaying.updateNowPlaying", uid });
+    // Rate limits, outages and lost connections are waited out, not reported as bugs.
+    if (!isExpectedSpotifyFailure(error)) await logError(error, { operation: "nowPlaying.updateNowPlaying", uid });
+    return nextSyncDelay(error);
   }
 }
 
@@ -95,23 +118,31 @@ export function startNowPlayingSync(uid: string): () => void {
   let active = true;
   let busy = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const schedule = () => {
+  // After a failure, wait it out (doubling up to 10 min), and don't let refocusing the tab skip the wait.
+  let failures = 0;
+  let waitUntil = 0;
+  const schedule = (delay: number | null) => {
     if (!active) return;
-    timer = setTimeout(tick, document.visibilityState === "visible" ? 12_000 : 25_000);
+    const normal = document.visibilityState === "visible" ? 12_000 : 25_000;
+    const wait = delay === null ? normal : Math.min(10 * 60_000, delay * 2 ** Math.max(0, failures - 1));
+    waitUntil = delay === null ? 0 : Date.now() + wait;
+    timer = setTimeout(tick, wait);
   };
   async function tick() {
     if (!active || busy) return;
     busy = true;
     if (timer) { clearTimeout(timer); timer = null; }
+    let delay: number | null = null;
     try {
-      if (navigator.onLine !== false) await updateNowPlaying(uid);
+      if (navigator.onLine !== false) delay = await updateNowPlaying(uid);
     } finally {
+      failures = delay === null ? 0 : failures + 1;
       busy = false;
-      schedule();
+      schedule(delay);
     }
   }
   function resync() {
-    if (document.visibilityState === "visible" && !busy) void tick();
+    if (document.visibilityState === "visible" && !busy && Date.now() >= waitUntil) void tick();
   }
   void tick();
   document.addEventListener("visibilitychange", resync);
