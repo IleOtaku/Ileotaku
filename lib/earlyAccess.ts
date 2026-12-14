@@ -1,4 +1,5 @@
 import { withObaPlatinum } from "./oba";
+import { platinumPassActive } from "./referralRoulette";
 /**
  * Platinum early access: a creator can release a chapter (or episode) to Platinum members first.
  * Members read it the moment it's published; everyone else EARLY_ACCESS_DAYS later.
@@ -24,13 +25,15 @@ export function inEarlyAccess(chapter: { earlyAccessUntil?: unknown } | null | u
   return earlyAccessUntilMs(chapter?.earlyAccessUntil) > now;
 }
 
-/** Platinum that's active right now: paying (platinumUntil in the future) or complimentary staff. */
+/** Platinum features right now: paying (platinumUntil in the future), complimentary staff, or a
+ * referral-roulette pass (features only; credits check hasPaidPlatinumNow, which ignores passes). */
 export function platinumActiveNow(
-  profile: { isPlatinum?: unknown; platinumUntil?: unknown; isFounder?: unknown; isAdmin?: unknown; obaUntil?: unknown } | null | undefined,
+  profile: { isPlatinum?: unknown; platinumUntil?: unknown; isFounder?: unknown; isAdmin?: unknown; obaUntil?: unknown; platinumPassUntil?: unknown } | null | undefined,
   now = Date.now(),
 ): boolean {
   if (!profile) return false;
   if (profile.isFounder === true || profile.isAdmin === true) return true;
+  if (platinumPassActive(profile, now)) return true;
   // Oba includes Platinum.
   profile = withObaPlatinum(profile, now);
   if (profile.isPlatinum !== true) return false;

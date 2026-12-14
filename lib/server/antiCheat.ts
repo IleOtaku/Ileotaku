@@ -175,7 +175,7 @@ export async function signalFromToken(idToken: string, kind: SignalKind, input: 
  */
 export const FORGED_KEYS = [
   "price", "priceCoins", "coins", "amount", "amountKobo", "balance", "paid", "until", "obaUntil",
-  "platinumUntil", "isPlatinum", "isAdmin", "edition", "owned", "creatorShare", "discount",
+  "platinumUntil", "platinumPassUntil", "prizeId", "isPlatinum", "isAdmin", "edition", "owned", "creatorShare", "discount",
 ] as const;
 
 export function forgedKeysIn(body: unknown, allowed: readonly string[] = []): string[] {

@@ -5,6 +5,7 @@ import { subscribeToUserProfile } from "@/lib/firestore";
 import { setOffline, setOnline } from "@/lib/onlineStatus";
 import { enforcePlatinumExpiry, enforceVerificationExpiry } from "@/lib/verification";
 import { withObaPlatinum } from "@/lib/oba";
+import { withPlatinumPass } from "@/lib/referralRoulette";
 import type { UserProfile } from "@/types";
 
 interface AuthState {
@@ -23,8 +24,9 @@ export const useAuth = create<AuthState>((set) => ({
   loading: true,
   setUser: (user) => set({ user }),
   // Oba includes Platinum: every Platinum gate reads this copy, so an active Oba member always
-  // has isPlatinum on here (lib/oba.ts withObaPlatinum), whatever the stored flag says.
-  setProfile: (profile) => set({ profile: profile ? withObaPlatinum(profile) : profile }),
+  // has isPlatinum on here (lib/oba.ts withObaPlatinum), whatever the stored flag says. A
+  // referral-roulette pass turns the features on too, marked platinumViaPass (no credits).
+  setProfile: (profile) => set({ profile: profile ? withPlatinumPass(withObaPlatinum(profile)) : profile }),
   setLoading: (loading) => set({ loading }),
 }));
 

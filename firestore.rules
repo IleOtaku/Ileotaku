@@ -22,9 +22,11 @@ service cloud.firestore {
       return string(t.year()) + '-' + pad2(t.month()) + '-' + pad2(t.day())
         + 'T' + pad2(t.hours()) + ':' + pad2(t.minutes()) + ':' + pad2(t.seconds());
     }
+    // A referral-roulette pass (platinumPassUntil, lib/referralRoulette.ts) turns the features on too.
     function platinumPerks(u) {
       return u.get('isPlatinum', false) == true
-        || (u.get('obaUntil', null) is string && u.obaUntil > isoNow());
+        || (u.get('obaUntil', null) is string && u.obaUntil > isoNow())
+        || (u.get('platinumPassUntil', null) is string && u.platinumPassUntil > isoNow());
     }
 
     function isAdmin() {
@@ -132,6 +134,7 @@ service cloud.firestore {
         && p.get('platinumTier', null) == null
         && p.get('platinumUntil', null) == null
         && p.get('obaUntil', null) == null
+        && p.get('platinumPassUntil', null) == null
         && p.get('tier', 'free') == 'free'
         && p.get('role', 'reader') == 'reader'
         && p.get('coins', 0) == 0
@@ -217,6 +220,7 @@ service cloud.firestore {
         && next.get('platinumTier', null) == prev.get('platinumTier', null)
         && next.get('platinumUntil', null) == prev.get('platinumUntil', null)
         && next.get('obaUntil', null) == prev.get('obaUntil', null)
+        && next.get('platinumPassUntil', null) == prev.get('platinumPassUntil', null)
         && next.get('verifiedType', null) == prev.get('verifiedType', null)
         && next.get('verificationExpiresAt', null) == prev.get('verificationExpiresAt', null);
     }
@@ -353,6 +357,7 @@ service cloud.firestore {
         && request.resource.data.get('monetized', false) == resource.data.get('monetized', false)
         // Oba is only ever bought (lib/server/oba.ts); no client, admin included, can grant it.
         && request.resource.data.get('obaUntil', null) == resource.data.get('obaUntil', null)
+        && request.resource.data.get('platinumPassUntil', null) == resource.data.get('platinumPassUntil', null)
         && ageFieldsUnchanged()
         // Anti-cheat holds are server-owned (lib/server/antiCheat.ts) and lifted only by the
         // admin review route, so no client (admin included) can clear one, or lift the hold's

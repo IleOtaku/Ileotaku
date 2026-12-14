@@ -66,7 +66,7 @@ const FAQS = [
   },
   {
     q: "How do referrals work?",
-    a: "Share your invite link from your profile — when someone signs up with it, they're recorded as your referral and the count shows on your profile.",
+    a: "Share your invite link from Settings. When someone signs up with it they count as your referral. If they buy Platinum or Oba within 30 days of joining, you get one spin of the referral roulette, which unlocks once their payment has gone 7 days without a refund or chargeback. Every prize is a Platinum-features pass (no Platinum credits): 30 minutes (25%), 2 hours (20%), 6 hours (15%), 1 day (15%), 2 days (10%), 5 days (9%), 7 days (4%) or 14 days (2%). One spin per friend. If you already have Platinum, Oba or a pass, the new pass starts when that ends.",
   },
 ];
 

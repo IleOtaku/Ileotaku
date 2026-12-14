@@ -62,7 +62,9 @@ export async function POST(request: Request) {
       }
       const now = new Date().toISOString();
       const oldCount = Number(referrer.referralCount ?? 0);
-      tx.create(claimRef, { newUid: caller.uid, referrerUid, code, createdAt: now });
+      // When the friend joined (from Firebase Auth): their Platinum purchase must come within
+      // REFERRAL_PURCHASE_WINDOW_DAYS of it for the referrer to get a roulette spin.
+      tx.create(claimRef, { newUid: caller.uid, referrerUid, code, createdAt: now, refereeJoinedAt: new Date(joinedAt).toISOString() });
       tx.update(referrerRef, {
         referralStats: { referred: [...referred, caller.uid], totalCoins: Number(stats.totalCoins ?? 0) },
         referralCount: Math.max(referred.length, Number.isFinite(oldCount) ? oldCount : 0) + 1,

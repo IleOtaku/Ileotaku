@@ -47,6 +47,10 @@ export interface UserProfile {
   platinumUntil?: string;
   /** Oba (lib/oba.ts), the tier above Platinum: paid-through date, server-written only. */
   obaUntil?: string;
+  /** Referral-roulette pass end (ISO, server-written): Platinum features with no credits. */
+  platinumPassUntil?: string;
+  /** In-memory only (hooks/useAuth.ts): Platinum is on because of a pass, not a payment. */
+  platinumViaPass?: boolean;
   /** Blue checkmark for verified creators. */
   verified?: boolean;
   /** Badge for creators who joined during ÍléOtaku's founding cohort. */
