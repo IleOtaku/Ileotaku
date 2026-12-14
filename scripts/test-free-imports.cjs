@@ -3,7 +3,7 @@
 // video source choice, comic page filtering/chaptering, AI short posts and
 // the Gutenberg world shelf. No network, no Firestore.
 const assert = require("node:assert/strict");
-const { classifyLicense, fileDate, pickVideoSource, plainText, cleanUploadUrl, retryDelayMs } = require("./lib/commons.cjs");
+const { classifyLicense, fileDate, pickVideoSource, plainText, cleanUploadUrl, retryDelayMs, titleBatches } = require("./lib/commons.cjs");
 const comics = require("./import-public-domain-comics.cjs");
 const shorts = require("./import-ai-shorts.cjs");
 const { parseGutenbergCatalog, matchShelf, WORLD_SHELF } = require("./classics-catalog.cjs");
@@ -26,6 +26,12 @@ assert.equal(cleanUploadUrl("https://evil.example/b.jpg?x=1"), "https://evil.exa
 assert.equal(retryDelayMs("30", 0), 30000);
 assert.equal(retryDelayMs(null, 2), 20000);
 assert.equal(retryDelayMs("9999", 0), 120000);
+// Long (Japanese) titles are split so the request URL stays short; 50 per batch at most.
+const longTitles = Array.from({ length: 60 }, (_, i) => "File:北斎漫画 第" + i + "編 " + "あ".repeat(40) + ".jpg");
+const batches = titleBatches(longTitles);
+assert.ok(batches.length > 2 && batches.every((b) => encodeURIComponent(b.join("|")).length <= 5200));
+assert.deepEqual(batches.flat(), longTitles);
+assert.deepEqual(titleBatches(Array.from({ length: 120 }, (_, i) => "File:" + i)).map((b) => b.length), [50, 50, 20]);
 
 // Dates from title first, then DateTimeOriginal.
 assert.equal(fileDate("File:Little Nemo 1906-03-04.jpg"), "1906-03-04");
@@ -54,7 +60,7 @@ assert.equal(comics.rejectReason(nemo, "File:Little Nemo 1906-03-04.jpg", page()
 assert.match(comics.rejectReason(nemo, "File:Little Nemo 1906-03-04.jpg", page("CC BY-SA 4.0"), 2026), /license/);
 assert.equal(comics.rejectReason(nemo, "File:Little Nemo mural Cincinnati 2016.jpg", page(), 2026), "not a comic page");
 assert.equal(comics.rejectReason(nemo, "File:Little Nemo 1925-01-01.jpg", page(), 2026), "outside 1905–1914");
-assert.equal(comics.rejectReason(nemo, "File:Little Nemo strip.jpg", page(), 2026), "undated");
+assert.equal(comics.rejectReason(nemo, "File:Little Nemo strip.jpg", page(), 2026), "not a dated strip");
 assert.equal(comics.rejectReason(nemo, "File:Little Nemo 1906-03-04.jpg", page("Public domain", { width: 400, height: 500 }), 2026), "too small");
 assert.equal(comics.rejectReason(nemo, "File:Little Nemo 1906-03-04.jpg", page("Public domain", { thumburl: "https://evil.example/t.jpg" }), 2026), "no image url");
 assert.equal(comics.rejectReason({ ...nemo, creatorDied: 1960 }, "File:Little Nemo 1906-03-04.jpg", page(), 2026), "creator died too recently");
@@ -62,6 +68,17 @@ assert.equal(comics.rejectReason(nemo, "File:Little Nemo 1906.pdf", page("Public
 // A still from a 1916 animated short filed under the strip's category is not a page.
 const kat = comics.CATALOG.find((w) => w.id === "pd-krazy-kat");
 assert.equal(comics.rejectReason(kat, "File:Krazy Kat Bugologist.jpg", page("Public domain", { categories: ["Krazy Kat", "1916 animated films"] }), 2026), "film still / photo / object");
+// Seen in the production dry run: film titles with no film category, books, postcards and crops.
+assert.equal(comics.rejectReason(kat, "File:Krazy Kat Goes A-Wooing.jpg", page(), 2026), "not a dated strip");
+assert.equal(comics.rejectReason(kat, "File:All the Funny Folks - page 42-43 (Biedermann).jpg", page(), 2026), "not a dated strip");
+assert.equal(comics.rejectReason(nemo, "File:Little Nemo postcard 2.jpg", page(), 2026), "not a comic page");
+assert.equal(comics.rejectReason(nemo, "File:Little Nemo 1905-11-26 middle five panels.jpg", page(), 2026), "not a comic page");
+assert.equal(comics.rejectReason(kat, "File:Krazy Kat 1917-11-04 original cropped.png", page(), 2026), "not a comic page");
+assert.equal(comics.rejectReason(nemo, "File:Little Nemo 1905-11-26.jpg", page(), 2026), null);
+const deduped = comics.onePerDate([
+  { title: "a.gif", date: "1917-12-24", width: 900 }, { title: "a.png", date: "1917-12-24", width: 1800 }, { title: "b", date: "1917-12-30", width: 1000 },
+]);
+assert.deepEqual(deduped.map((p) => p.title).sort(), ["a.png", "b"]);
 assert.equal(comics.rejectReason(kat, "File:Krazy Kat 1922-06-25.jpg", page("Public domain", { categories: ["Krazy Kat comic strips"] }), 2026), null);
 // Every catalog creator is past life+70 today, and every id is unique and prefixed.
 for (const work of comics.CATALOG) {

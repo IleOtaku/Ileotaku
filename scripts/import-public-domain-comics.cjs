@@ -30,7 +30,7 @@ const PROJECT_ID = "ileotaku-17a2d";
 if (APPLY && !CONFIRM) throw new Error("Explicit --confirm-pd-comics-import required to write Firestore.");
 
 /** Things in a comic's category that are not pages of the comic itself. */
-const NOT_A_PAGE = /mural|statue|sculpture|photograph|\bphoto\b|exhibit|poster|stamp|logo|book ?cover|dvd|\bfilm\b|movie|theat|animation|signature|portrait|grave|plaque|advert|\bad\b|shoe|toy|figurine|doll|merchandise|\.(pdf|djvu|ogv|webm|ogg|svg)$/i;
+const NOT_A_PAGE = /postcard|\bcover\b|cropped|\bcrop\b|\bpanels?\b|detail|\bdet\b|mural|statue|sculpture|photograph|\bphoto\b|exhibit|poster|stamp|logo|book ?cover|dvd|\bfilm\b|movie|theat|animation|signature|portrait|grave|plaque|advert|\bad\b|shoe|toy|figurine|doll|merchandise|\.(pdf|djvu|ogv|webm|ogg|svg)$/i;
 
 /** Commons categories on a file that mean it is a film still, photo or object, not a comic page. */
 const NOT_A_PAGE_CATEGORY = /film|animat|movie|cartoon short|theatrical|video|photograph|mural|statue|sculpture|merchandis|toy|museum exhibit/i;
@@ -41,6 +41,8 @@ const CATALOG = [
   {
     id: "pd-little-nemo", title: "Little Nemo in Slumberland", creator: "Winsor McCay", creatorDied: 1934,
     categories: ["Category:Little Nemo in Slumberland"], depth: 2, years: [1905, 1914],
+    // Only full Sunday pages named by date ("Little Nemo 1905-10-15"), one per date.
+    titlePattern: /Little Nemo[^/]*\d{4}[-_ ]\d{1,2}[-_ ]\d{1,2}/i, onePerDate: true,
     genres: ["Fantasy", "Classics", "Adventure"],
     description: "Winsor McCay's landmark Sunday comic (1905–1914): every night young Nemo dreams his way into Slumberland. Public domain.",
     contentNote: "A historical work: some early pages contain racial caricatures typical of the period.",
@@ -48,6 +50,7 @@ const CATALOG = [
   {
     id: "pd-rarebit-fiend", title: "Dream of the Rarebit Fiend", creator: "Winsor McCay", creatorDied: 1934,
     categories: ["Category:Dream of the Rarebit Fiend"], depth: 1, years: [1904, 1913],
+    titlePattern: /Rarebit Fiend[^/]*\d{4}[-_ ]\d{1,2}[-_ ]\d{1,2}/i, onePerDate: true,
     genres: ["Comedy", "Classics", "Supernatural"],
     description: "Winsor McCay's surreal newspaper strip: each night someone eats cheese on toast and has a very strange dream. Public domain.",
     contentNote: "A historical work: some strips reflect attitudes of the period.",
@@ -55,12 +58,15 @@ const CATALOG = [
   {
     id: "pd-little-sammy-sneeze", title: "Little Sammy Sneeze", creator: "Winsor McCay", creatorDied: 1934,
     categories: ["Category:Little Sammy Sneeze"], depth: 1, years: [1904, 1906],
+    titlePattern: /Sammy Sneeze[^/]*\d{4}[-_ ]\d{1,2}[-_ ]\d{1,2}/i, onePerDate: true,
     genres: ["Comedy", "Classics"],
     description: "Winsor McCay's one-joke masterpiece: every week, Sammy's sneeze wrecks everything around him. Public domain.",
   },
   {
     id: "pd-krazy-kat", title: "Krazy Kat", creator: "George Herriman", creatorDied: 1944,
     categories: ["Category:Krazy Kat"], depth: 1, years: [1913, 1930],
+    // The category also holds stills from the 1916 animated shorts; dated strips only.
+    titlePattern: /Krazy Kat[^/]*\d{4}[-_ ]\d{1,2}[-_ ]\d{1,2}/i, onePerDate: true,
     genres: ["Comedy", "Classics"],
     description: "George Herriman's poetic, absurd strip about Krazy, Ignatz the mouse and Offissa Pupp. Strips published up to 1930; public domain.",
   },
@@ -72,7 +78,7 @@ const CATALOG = [
   },
   {
     id: "pd-choju-giga", title: "Chōjū-giga: Scrolls of Frolicking Animals", creator: "Attributed to Toba Sōjō", creatorDied: 1140,
-    categories: ["Category:Chōjū-jinbutsu-giga", "Category:Chōjū-giga", "Category:Choju-giga"], depth: 1, years: null,
+    categories: ["Category:Chōjū-jimbutsu-giga", "Category:Chōjū-jinbutsu-giga", "Category:Chōjū-giga"], depth: 1, years: null,
     genres: ["Classics", "Comedy"], language: "Wordless",
     description: "Twelfth-century Japanese picture scrolls of rabbits, frogs and monkeys at play, often called the oldest ancestor of manga. Public domain.",
   },
@@ -103,6 +109,7 @@ function rejectReason(work, title, info, nowYear) {
   if (!info) return "no file info";
   if (NOT_A_PAGE.test(title)) return "not a comic page";
   if (Array.isArray(info.categories) && info.categories.some((c) => NOT_A_PAGE_CATEGORY.test(c))) return "film still / photo / object";
+  if (work.titlePattern && !work.titlePattern.test(title)) return "not a dated strip";
   if (!/^image\/(jpeg|png|tiff|gif)$/i.test(String(info.mime))) return "not an image";
   const license = classifyLicense(info.extmetadata);
   if (!license.ok || (license.kind !== "pd" && license.kind !== "cc0")) return "license " + license.label;
@@ -115,6 +122,17 @@ function rejectReason(work, title, info, nowYear) {
     if (year < work.years[0] || year > work.years[1]) return "outside " + work.years.join("–");
   }
   return null;
+}
+
+/** One page per strip date: the widest scan wins (several uploads of the same Sunday are common). */
+function onePerDate(pages) {
+  const best = new Map();
+  for (const p of pages) {
+    const key = p.date ?? p.title;
+    const current = best.get(key);
+    if (!current || p.width > current.width) best.set(key, p);
+  }
+  return [...best.values()];
 }
 
 /** Sorted pages grouped into chapters of PAGES_PER_CHAPTER. */
@@ -158,13 +176,14 @@ async function inspectWork(work, nowYear) {
     if (reason) { reasons[reason] = (reasons[reason] ?? 0) + 1; continue; }
     const date = fileDate(title, info.extmetadata);
     pages.push({
-      title, date: work.years ? date : null, image: info.thumburl,
+      title, date: work.years ? date : null, image: info.thumburl, width: Number(info.width) || 0,
       source: info.descriptionurl || "https://commons.wikimedia.org/wiki/" + encodeURIComponent(title.replace(/ /g, "_")),
       author: plainText(info.extmetadata?.Artist?.value),
     });
-    if (pages.length >= MAX_PAGES) break;
   }
-  return { titles, pages, reasons, skippedCats };
+  const kept = work.onePerDate ? onePerDate(pages) : pages;
+  if (kept.length < pages.length) reasons["duplicate date"] = pages.length - kept.length;
+  return { titles, pages: kept.slice(0, MAX_PAGES), reasons, skippedCats };
 }
 
 async function writeWork(db, work, chapters) {
@@ -246,4 +265,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
-module.exports = { CATALOG, rejectReason, planChapters, formatDate, writeWork, NOT_A_PAGE, NOT_A_PAGE_CATEGORY };
+module.exports = { CATALOG, rejectReason, planChapters, onePerDate, formatDate, writeWork, NOT_A_PAGE, NOT_A_PAGE_CATEGORY };
