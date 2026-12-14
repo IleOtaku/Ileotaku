@@ -3,7 +3,7 @@
 // video source choice, comic page filtering/chaptering, AI short posts and
 // the Gutenberg world shelf. No network, no Firestore.
 const assert = require("node:assert/strict");
-const { classifyLicense, fileDate, pickVideoSource, plainText } = require("./lib/commons.cjs");
+const { classifyLicense, fileDate, pickVideoSource, plainText, cleanUploadUrl, retryDelayMs } = require("./lib/commons.cjs");
 const comics = require("./import-public-domain-comics.cjs");
 const shorts = require("./import-ai-shorts.cjs");
 const { parseGutenbergCatalog, matchShelf, WORLD_SHELF } = require("./classics-catalog.cjs");
@@ -21,6 +21,11 @@ for (const bad of ["CC BY-NC 4.0", "CC BY-NC-SA 2.0", "CC BY-ND 4.0", "GFDL", "F
 assert.equal(classifyLicense(undefined).ok, false);
 
 assert.equal(plainText('<a href="x">Jane &amp; <b>Doe</b></a>'), "Jane & Doe");
+assert.equal(cleanUploadUrl("https://upload.wikimedia.org/a/b.jpg?utm_source=commons.wikimedia.org"), "https://upload.wikimedia.org/a/b.jpg");
+assert.equal(cleanUploadUrl("https://evil.example/b.jpg?x=1"), "https://evil.example/b.jpg?x=1");
+assert.equal(retryDelayMs("30", 0), 30000);
+assert.equal(retryDelayMs(null, 2), 20000);
+assert.equal(retryDelayMs("9999", 0), 120000);
 
 // Dates from title first, then DateTimeOriginal.
 assert.equal(fileDate("File:Little Nemo 1906-03-04.jpg"), "1906-03-04");
@@ -54,6 +59,10 @@ assert.equal(comics.rejectReason(nemo, "File:Little Nemo 1906-03-04.jpg", page("
 assert.equal(comics.rejectReason(nemo, "File:Little Nemo 1906-03-04.jpg", page("Public domain", { thumburl: "https://evil.example/t.jpg" }), 2026), "no image url");
 assert.equal(comics.rejectReason({ ...nemo, creatorDied: 1960 }, "File:Little Nemo 1906-03-04.jpg", page(), 2026), "creator died too recently");
 assert.equal(comics.rejectReason(nemo, "File:Little Nemo 1906.pdf", page("Public domain", { mime: "application/pdf" }), 2026), "not a comic page");
+// A still from a 1916 animated short filed under the strip's category is not a page.
+const kat = comics.CATALOG.find((w) => w.id === "pd-krazy-kat");
+assert.equal(comics.rejectReason(kat, "File:Krazy Kat Bugologist.jpg", page("Public domain", { categories: ["Krazy Kat", "1916 animated films"] }), 2026), "film still / photo / object");
+assert.equal(comics.rejectReason(kat, "File:Krazy Kat 1922-06-25.jpg", page("Public domain", { categories: ["Krazy Kat comic strips"] }), 2026), null);
 // Every catalog creator is past life+70 today, and every id is unique and prefixed.
 for (const work of comics.CATALOG) {
   assert.ok(work.creatorDied + 70 < 2026, work.id);
@@ -88,6 +97,13 @@ assert.equal(shorts.rejectReason("File:Trump dancing.webm", video()), "real pers
 assert.match(shorts.rejectReason("File:Long.webm", video("CC0", { duration: 900 })), /length/);
 assert.equal(shorts.rejectReason("File:Picture.png", video("CC0", { mime: "image/png" })), "not a video");
 assert.equal(shorts.rejectReason("File:No source.webm", video("CC0", { url: "https://evil.example/v.webm", derivatives: [] })), "no playable source");
+// Seen in the first production dry run: a real murder victim, government propaganda.
+assert.equal(shorts.rejectReason("File:A.I. of Murder Victim Christopher Pelkey Makes His Own Impact Statement at Sentencing.webm", video()), "real person / unsafe title");
+assert.equal(shorts.rejectReason("File:21x25 - Súper Bigote Consulta Popular 23 de Noviembre.webm", video()), "real person / unsafe title");
+assert.equal(shorts.rejectReason("File:20x25 - Súper Bigote.webm", video("Public domain", { categories: ["Súper Bigote", "Propaganda in Venezuela"] })), "unsafe category");
+assert.equal(shorts.rejectReason("File:Dancer.webm", video("CC0", { categories: ["AI-generated videos of real people"] })), "unsafe category");
+assert.equal(shorts.rejectReason("File:Koi.webm", video("CC0", { categories: ["Videos by Sora", "Fish in art"] })), null);
+assert.equal(shorts.rejectReason("File:De la pistola más chiquita al portaaviones, todas las armas hacen lo mismo.webm", video()), "real person / unsafe title");
 assert.ok(shorts.EXCLUDED_SUBCATS.test("Category:Deep Nostalgia"));
 assert.ok(shorts.EXCLUDED_SUBCATS.test("Category:Deepfakes"));
 
