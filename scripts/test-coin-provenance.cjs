@@ -244,7 +244,11 @@ assert.ok(!fs.existsSync("lib/earnings.ts"), "the scan-based earnings calculator
 // are Purchased (no promotional "bonus" coins).
 const catalogSource = fs.readFileSync("lib/catalog.ts", "utf8");
 for (const m of catalogSource.matchAll(/bonus:\s*(\d+)/g)) assert.equal(m[1], "0", "coin packs carry no free bonus coins");
-for (const removed of ["app/api/ads", "app/api/coins/reading-reward", "lib/server/adRewards.ts", "components/monetisation/CoinRoulette.tsx"]) {
+// app/api/ads is now ÍléOtaku Ads (advertisers pay us); it must never touch a coin wallet, unlike
+// the removed rewarded-ads route that used to live there.
+const adRoutes = require("node:child_process").execSync("grep -rlE 'coinWallet|creditMixedCoins|coins:' app/api/ads lib/server/adCampaigns.ts || true").toString().trim();
+assert.equal(adRoutes, "", "ad routes must not credit coins: " + adRoutes);
+for (const removed of ["app/api/ads/reward", "app/api/ads/complete", "app/api/coins/reading-reward", "lib/server/adRewards.ts", "components/monetisation/CoinRoulette.tsx"]) {
   assert.ok(!fs.existsSync(removed), removed + " (free-coin source) must stay removed");
 }
 const mintSites = require("node:child_process").execSync("grep -rln 'creditMixedCoins(' app lib --include=*.ts || true").toString().trim().split("\n").filter(Boolean)

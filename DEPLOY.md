@@ -56,9 +56,7 @@ Apply each to Production, Preview, and Development unless noted otherwise.
 | `NEXT_PUBLIC_SPOTIFY_CLIENT_ID` | Spotify app client ID |
 | `SPOTIFY_CLIENT_SECRET` | Spotify app client secret — server-only |
 | `NEXT_PUBLIC_SPOTIFY_REDIRECT_URI` | Must exactly match a Redirect URI registered in the Spotify Developer Dashboard — use `https://ileotaku.com/auth/spotify/callback` in production |
-| `NEXT_PUBLIC_PROPELLERADS_PUBLISHER_ID` | PropellerAds publisher ID — placeholder text is fine until you have a real PropellerAds account; ads simply don't render until it's set |
-| `NEXT_PUBLIC_PROPELLERADS_ZONE_BETWEEN_CHAPTERS` | PropellerAds zone ID for the reader's between-chapters ad slot — placeholder ok |
-| `NEXT_PUBLIC_PROPELLERADS_ZONE_PROFILE` | PropellerAds zone ID for the profile-sidebar ad slot — placeholder ok |
+| `AD_TOKEN_SECRET` | Optional, server-only: 32+ character secret for signing ÍléOtaku Ads view/click tokens. Without it one is derived from `FIREBASE_SERVICE_ACCOUNT`. No ad-network keys are needed: ads are in-house (docs/in-house-ads.md) |
 | `NEXT_PUBLIC_APP_URL` | `https://ileotaku.com` — used for SEO metadata and the sitemap |
 | `NEXT_TELEMETRY_DISABLED` | `1` — disables Next.js telemetry |
 | `FIREBASE_SERVICE_ACCOUNT` | Server-only. The full contents of your Firebase service account JSON (Firebase Console → Project Settings → Service Accounts → Generate new private key), collapsed to a single-line string. Used by `app/api/notifications/send/route.ts` (via firebase-admin) to deliver push notifications — never exposed to the browser. |

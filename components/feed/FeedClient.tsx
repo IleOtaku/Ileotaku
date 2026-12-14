@@ -9,7 +9,6 @@ import FeedSearch from "./FeedSearch";
 import { useUiText } from "@/lib/uiCopy";
 import TikTokFeedItem from "./TikTokFeedItem";
 import NativeAdCard from "@/components/ads/NativeAdCard";
-import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
 import OnboardingReplayButton from "@/components/onboarding/OnboardingReplayButton";
 import PostComposer from "./PostComposer";
 import FeedSoundToggle from "./FeedSoundToggle";
@@ -335,7 +334,6 @@ export default function FeedClient() {
 
   return (
     <div className="flex h-[100dvh] max-h-[100dvh] min-h-0 w-full overflow-hidden bg-[#080706] text-white">
-      <PropellerAdsScript placement="feed" />
       {/* ---------------------------- Left sidebar (desktop) ---------------------------- */}
       <aside className="hidden w-[244px] shrink-0 flex-col gap-6 overflow-y-auto border-r border-white/10 bg-[radial-gradient(ellipse_at_top_left,rgba(196,98,45,0.12),transparent_65%)] px-5 py-6 lg:flex">
         <Link href="/" className="flex items-center gap-2 font-cinzel text-lg font-bold tracking-wide text-gold transition-colors hover:text-gold2">

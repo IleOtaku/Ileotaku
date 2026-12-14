@@ -12,7 +12,6 @@ import toast from "react-hot-toast";
 import { AnimatePresence, motion } from "framer-motion";
 import { BookOpen, ChevronLeft, ChevronRight, Coins, Lock, Loader2, Moon, Settings2, Sun, X } from "lucide-react";
 import AdSlot from "@/components/ads/AdSlot";
-import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
 import NextChapterCard from "@/components/reader/NextChapterCard";
 import { isAdsFree } from "@/lib/ads";
 import CommentSection from "@/components/social/CommentSection";
@@ -557,7 +556,6 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
   return (
     <div className="min-h-screen" style={{ backgroundColor: palette.bg, color: palette.text }}>
       <div className="kente-bar" />
-      {series.isClassic && <PropellerAdsScript />}
       <p className="mx-auto max-w-2xl px-4 pt-2 font-noto text-xs text-muted" title={tReader("languageNotice")}>
         {tReader("original")}: {LANGUAGE_OPTIONS.find(l => l.value === (series.language ?? "").toLowerCase())?.label ?? series.language ?? "English"}
         <span className="ml-2 opacity-75">· {tCatalog("originalText")}</span>
@@ -567,10 +565,10 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
           just be on the sides, not imposing." Fixed, narrow, large-screens-only rails — AdSlot
           itself already renders nothing at all for Platinum readers or while auth is loading. */}
       <div className="pointer-events-none fixed inset-y-0 left-0 z-0 hidden w-40 items-center justify-center xl:flex">
-        <AdSlot placement="profile-sidebar" className="pointer-events-auto max-h-[600px] w-36" />
+        <AdSlot placement="profile-sidebar" genres={series.genres} className="pointer-events-auto max-h-[600px] w-36" />
       </div>
       <div className="pointer-events-none fixed inset-y-0 right-0 z-0 hidden w-40 items-center justify-center xl:flex">
-        <AdSlot placement="profile-sidebar" className="pointer-events-auto max-h-[600px] w-36" />
+        <AdSlot placement="profile-sidebar" genres={series.genres} className="pointer-events-auto max-h-[600px] w-36" />
       </div>
 
       <div className="fixed inset-x-0 top-1 z-20 h-1 bg-black/10">
@@ -798,7 +796,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
 
         {showClassicInterlude && series.isClassic && !isLastChapter && (
           <div className="relative mt-4 h-56">
-            <NextChapterCard onNext={() => goToChapter(chapterIndex + 1)} />
+            <NextChapterCard genres={series.genres} onNext={() => goToChapter(chapterIndex + 1)} />
           </div>
         )}
 

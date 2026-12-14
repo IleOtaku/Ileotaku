@@ -54,7 +54,7 @@ Everything else people buy (the verification badge, boosts, ad-free hours, visit
 
 **Coins are a liability until spent.** When someone buys coins, the platform owes them chapters or items. The finance overview shows unspent coins at their naira value, next to what is owed to creators. Revenue is *recognised* only when coins are spent, when a Platinum month is covered, or when a cash-only item is bought, and that recognised figure is what the platform margin is computed from.
 
-**Ads:** display ads (PropellerAds) only run if a publisher ID is configured, and their revenue is not yet recorded in the books. Rewarded ads were removed because they were a timer around the app's own promo box, not a real ad network. They should only come back with a network that confirms each view server-side and reports revenue that can be recorded.
+**Ads:** ads are sold in-house through ÍléOtaku Ads (`docs/in-house-ads.md`). All ad revenue stays with the platform; creators earn nothing from ads (`CREATOR_SPLITS.adRevenue` is 0) and no ad money ever enters the creator ledger. Prepaid ad budget is a liability until delivered: revenue is recognised per viewable impression (CPM) or click (CPC) as `spentKobo` on each campaign, and unspent budget is refundable.
 
 The numbers live in `lib/earningsConfig.ts` (`CREATOR_SHARE_BPS`). The Creator Agreement page, the pricing FAQ, the earnings chart and the server all read from there, so they can't drift apart.
 

@@ -11,7 +11,6 @@ const THIRD_PARTIES = [
   { name: "Cloudinary", href: "https://cloudinary.com/privacy" },
   { name: "Paystack", href: "https://paystack.com/terms" },
   { name: "Spotify", href: "https://www.spotify.com/legal/privacy-policy/" },
-  { name: "PropellerAds", href: "https://propellerads.com/privacy-policy/" },
 ];
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -58,6 +57,13 @@ export default function PrivacyPage() {
             <strong className="text-text">Payment data</strong> — coin purchases and Platinum
             subscription records. We never see or store your card number; that&rsquo;s handled entirely
             by Paystack (see Third Party Services below).
+          </p>
+          <p>
+            <strong className="text-text">Ads</strong> — ads come from ÍléOtaku Ads, our own system;
+            no ad network receives your data. We count which ads were viewed and tapped, per
+            account or (signed out) per one-way hash of your network address and browser, to cap
+            how often you see an ad and to bill advertisers. Advertisers only see totals, never who
+            you are. If you run ads, we keep your campaigns, creatives and payment records.
           </p>
           <p>
             <strong className="text-text">Device information</strong> — browser type, operating

@@ -41,7 +41,7 @@ export const CREATOR_SPLITS = {
   flairPackSales: CREATOR_SHARE_BPS.flairPackSale / 10000,
   gifts: CREATOR_SHARE_BPS.gift / 10000,
   platinum: CREATOR_SHARE_BPS.platinum / 10000,
-  /** Feed ads and boosts stay with the platform during the launch period. */
+  /** All ad revenue (ÍléOtaku Ads, docs/in-house-ads.md) stays with the platform; creators earn nothing from ads. */
   adRevenue: 0,
 } as const;
 
