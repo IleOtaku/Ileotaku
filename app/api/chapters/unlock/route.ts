@@ -4,7 +4,7 @@ import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseA
 import { coinWalletPatch, readCoinWallet, spendPurchasedCoinWallet, coinSpendLedgerFields, coinWalletControlPatch, mergeCoinWalletProfile } from "@/lib/server/coinWallet";
 import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
 import { profileWithMonetization } from "@/lib/server/monetization";
-import { chapterPrice } from "@/lib/chapterPricing";
+import { chapterPrice, isLicensedWork } from "@/lib/chapterPricing";
 import { inEarlyAccess, platinumActiveNow } from "@/lib/earlyAccess";
 import { coinBreakdownRefs, ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
 import { CREATOR_SHARE_BPS, periodKeyOf } from "@/lib/earningsConfig";
@@ -58,7 +58,8 @@ export async function POST(request: Request) {
       const chapter = chapterSnap.data()!;
       const reader = readerSnap.data()!;
       const walletProfile = mergeCoinWalletProfile(reader, walletControlSnap.exists ? walletControlSnap.data() ?? {} : {});
-      if (work.source !== "creator" && work.source !== "african" && work.isClassic !== true) {
+      const licensed = isLicensedWork(work);
+      if (work.source !== "creator" && work.source !== "african" && !licensed) {
         throw new HttpError(400, "This chapter does not support direct coin unlock.");
       }
 
@@ -105,7 +106,7 @@ export async function POST(request: Request) {
         }
         const creatorUid = typeof work.authorId === "string" ? work.authorId : "";
         const memberNet = await memberNetKoboInTx(tx, db, caller.uid, period);
-        const earning = creatorUid && creatorUid !== caller.uid && earnsMoney(author)
+        const earning = !licensed && creatorUid && creatorUid !== caller.uid && earnsMoney(author)
           ? Math.min(creditRateKobo(memberNet, credits.allowance) * price, Math.max(0, memberPoolKobo(memberNet) - credits.paidKobo))
           : 0;
         const at = new Date().toISOString();
@@ -121,7 +122,7 @@ export async function POST(request: Request) {
         });
         tx.create(transactionRef, {
           userId: caller.uid, type: "spend", amount: 0, balanceAfter: balance,
-          description: `Unlocked a creator chapter with ${price} Platinum credit${price === 1 ? "" : "s"}`,
+          description: `Unlocked a ${licensed ? "" : "creator "}chapter with ${price} Platinum credit${price === 1 ? "" : "s"}`,
           category: "chapter_unlock", relatedMangaId: workId, relatedChapterId: chapterId,
           platinumCreditsSpent: price, period,
           ...(creatorUid ? { creatorUid } : {}),
@@ -155,7 +156,7 @@ export async function POST(request: Request) {
       const creatorUid = typeof work.authorId === "string" ? work.authorId : "";
       // Only coins with a verified Paystack cost basis create cash; legacy unpriced coins and
       // self-unlocks earn nothing.
-      const creatorEarningKobo = creatorUid && creatorUid !== caller.uid && earnsMoney(author)
+      const creatorEarningKobo = !licensed && creatorUid && creatorUid !== caller.uid && earnsMoney(author)
         ? shareOfKobo(ngnToKobo(walletAfter.netBasisSpentNGN), CREATOR_SHARE_BPS.chapterUnlock)
         : 0;
       const transactionRef = userRef.collection("transactions").doc();
@@ -168,7 +169,7 @@ export async function POST(request: Request) {
       });
       tx.create(transactionRef, {
         userId: caller.uid, type: "spend", amount: -price, balanceAfter: remaining,
-        description: "Unlocked a creator chapter with coins",
+        description: licensed ? "Unlocked a chapter with coins" : "Unlocked a creator chapter with coins",
         category: "chapter_unlock", relatedMangaId: workId, relatedChapterId: chapterId,
         ...coinSpendLedgerFields(walletAfter),
         ...(creatorUid ? { creatorUid } : {}),

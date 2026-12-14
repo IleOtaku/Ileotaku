@@ -1,5 +1,5 @@
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { canPriceChapters } from "@/lib/chapterPricing";
+import { canPriceChapters, isLicensedWork, licensedPricingProblem } from "@/lib/chapterPricing";
 import { profileWithMonetization } from "@/lib/server/monetization";
 export const dynamic = "force-dynamic";
 type Policy = "creator" | "free" | "fixed";
@@ -24,8 +24,17 @@ export async function POST(request: Request) {
     if (!isEditorAdmin && !isOwner) throw new HttpError(403, "Not permitted to set prices.");
     if (work.pricingLockedByAdmin === true && !isEditorAdmin)
       throw new HttpError(403, "An administrator has locked pricing for this series.");
-    if (work.isClassic === true || work.source === "public_domain" || work.source === "open_license")
-      throw new HttpError(400, "Licensed free/public-domain series cannot be monetized.");
+    // Licensed/public-domain works have no creator on Ileotaku: admins price them, the platform
+    // keeps what readers pay, and only a fixed price (or free) applies. NonCommercial licences can't be sold.
+    const licensed = isLicensedWork(work);
+    if (licensed) {
+      if (!isEditorAdmin) throw new HttpError(403, "Only administrators can price licensed and public-domain series.");
+      if (mode === "creator") throw new HttpError(400, "Licensed series use a fixed price or free.");
+      if (mode === "fixed" && (body.price as number) > 0) {
+        const problem = licensedPricingProblem(work);
+        if (problem) throw new HttpError(400, problem);
+      }
+    }
     if (body.locked !== undefined && !isEditorAdmin)
       throw new HttpError(403, "Only administrators can change the pricing lock.");
     // A creator can always make their book free, but charging needs monetisation (lib/monetization.ts).
@@ -42,7 +51,7 @@ export async function POST(request: Request) {
       pricingUpdatedBy: caller.uid,
     };
     await ref.update(patch);
-    await db.collection("pricingAudit").add({ workId: body.workId, actorUid: caller.uid, mode, price: patch.fixedChapterPrice, admin: isEditorAdmin, timestamp: now });
+    await db.collection("pricingAudit").add({ workId: body.workId, actorUid: caller.uid, mode, price: patch.fixedChapterPrice, admin: isEditorAdmin, ...(licensed ? { licensed: true } : {}), timestamp: now });
     return Response.json({ success: true, ...patch });
   });
 }

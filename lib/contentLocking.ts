@@ -15,7 +15,7 @@ import { logError } from "./errorLogger";
 import { auth, db } from "./firebase";
 import { getUserProfile } from "./firestore";
 import { getPublishedSeries } from "./publishedSeries";
-import { effectiveCreatorChapterPrice } from "./chapterPricing";
+import { chapterPrice, effectiveCreatorChapterPrice, isLicensedWork } from "./chapterPricing";
 import { earlyAccessUntilMs, inEarlyAccess, platinumActiveNow } from "./earlyAccess";
 import type { UserProfile } from "@/types";
 
@@ -150,7 +150,13 @@ export async function getLockConfig(
     // after a chapter is published. Always check the live user document.
     if (chapterIndex < 5 && !inEarlyAccess({ earlyAccessUntil })) return { locked: false, reason: "creator" };
     const series = await getPublishedSeries(mangaId);
-    if (!series || series.isClassic || !series.authorId) return { locked: false, reason: "creator" };
+    if (!series) return { locked: false, reason: "creator" };
+    // Licensed/public-domain works: an admin-set fixed price, no author involved.
+    if (isLicensedWork(series)) {
+      const price = chapterPrice(series, { chapterNumber: chapterIndex + 1 }, null);
+      return price > 0 ? { locked: true, reason: "coins", coinPrice: price } : { locked: false, reason: "creator" };
+    }
+    if (!series.authorId) return { locked: false, reason: "creator" };
     // Platinum early access comes before the price: non-members wait, whatever it costs.
     const viewer = userProfile as (UserProfile & { uid?: string }) | null | undefined;
     if (inEarlyAccess({ earlyAccessUntil }) && !platinumActiveNow(viewer) && viewer?.uid !== series.authorId)

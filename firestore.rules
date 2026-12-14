@@ -808,6 +808,13 @@ service cloud.firestore {
           get(/databases/$(database)/documents/users/$(authorId)).data.get('verifiedType', null) in ['creator', 'publisher']));
     }
 
+    // A licensed/public-domain work (no creator on Ileotaku) that an admin put on a fixed price.
+    function licensedSeriesPriced(seriesId) {
+      let series = get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data;
+      return (series.get('isClassic', false) == true || series.get('source', '') in ['public_domain', 'open_license'])
+        && series.get('pricingMode', 'creator') == 'fixed';
+    }
+
     // Restrict direct client reads as well as the chapter API. A reader
     // cannot bypass an R-rated work's age gate through raw Firestore URLs.
     // Explicit (R) needs an admin-checked ID AND the reader's own opt-in (lib/agePolicy.ts
@@ -972,9 +979,12 @@ service cloud.firestore {
             || (get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.get('pricingMode', 'creator') == 'fixed'
               && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.get('fixedChapterPrice', 0) == 0)
             || resource.data.get('chapterNumber', 0) <= 5
-            || (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
-              && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.get('isClassic', false) == true)
-            || !authorCanPriceChapters(seriesId)
+            // Licensed/public-domain works are free unless an admin set a fixed price
+            // (app/api/works/pricing); then they unlock like any paid chapter.
+            || (!licensedSeriesPriced(seriesId) && (
+              (exists(/databases/$(database)/documents/publishedSeries/$(seriesId))
+                && get(/databases/$(database)/documents/publishedSeries/$(seriesId)).data.get('isClassic', false) == true)
+              || !authorCanPriceChapters(seriesId)))
           ))
           || (isSignedIn() && (
             isAdmin()

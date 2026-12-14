@@ -40,6 +40,28 @@ cannot receive gifts or earnings, and downloads are turned off on its posts.
 - Any **NC (non-commercial)** or **ND (no-derivatives)** Creative Commons work.
   IleOtaku sells subscriptions and coins, so NC works are out.
 
+## Selling imported series
+
+Imported classics and open-licensed comics are free until an admin prices
+them. In **Admin → Works → Approved**, the series card's pricing policy offers
+**Make all free** or **Fixed price** (1–15 coins). Only super and sub admins can
+set it. Creators can't, even if they somehow own a licensed work.
+
+- Chapters 1–5 always stay free; the fixed price applies from chapter 6.
+- Readers unlock with Purchased Coins or Platinum credits, like any paid
+  chapter. Founders and admins read free.
+- Nobody on Ileotaku wrote these works, so there is no creator share and no
+  creator ledger entry. The money stays with the platform.
+- Public domain and CC BY / BY-SA / CC0 / BY-ND works can be sold. A
+  NonCommercial (NC) licence, or an open-licensed work with no stated licence,
+  can't: the server refuses the price and the work stays free.
+- Prices fail free: a bad stored price, or per-chapter prices left over from an
+  import, never charge anyone. The Firestore rules lock chapters 6+ of a priced
+  licensed series against direct reads, so the API is the only way in.
+
+`lib/chapterPricing.ts` (`isLicensedWork`, `licenceAllowsSale`, `chapterPrice`)
+holds the rules. They're tested in `scripts/test-licensed-pricing.cjs`.
+
 ## Content notes
 
 Some early-1900s comics contain racial caricatures typical of their time.

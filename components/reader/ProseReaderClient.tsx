@@ -25,6 +25,7 @@ import { bumpCommunityChallengeProgress, recordChapterForChallenge } from "@/lib
 import { recordSeriesChapterProgress } from "@/lib/seriesProgress";
 import SeriesCompletedModal from "@/components/reader/SeriesCompletedModal";
 import { claimStreak } from "@/lib/payments";
+import { isLicensedWork } from "@/lib/chapterPricing";
 import {
   getLockConfig,
   isChapterUnlocked,
@@ -723,7 +724,7 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
                   <Lock className="h-5 w-5" />
                 </span>
                 <p className="font-noto text-sm" style={{ color: palette.muted }}>
-                  Unlock this chapter for {coinPrice} coins. Every coin is bought with real money, and most of it goes to {series.authorName || "the creator"}.
+                  Unlock this chapter for {coinPrice} coins. Every coin is bought with real money{isLicensedWork(series) ? ", and it keeps the ÍléOtaku library growing." : `, and most of it goes to ${series.authorName || "the creator"}.`}
                 </p>
                 {profile?.uid && (
                   <PlatinumCreditUnlock price={coinPrice} credits={platinumCredits} busy={unlocking} onUnlock={() => void handleUnlock("credits")} />

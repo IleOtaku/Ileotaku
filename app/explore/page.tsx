@@ -137,18 +137,18 @@ export default async function ExplorePage() {
       {/* Public-domain classics, separate from ranked creator works. */}
       <Reveal>
         <section id="classics" className="mb-16 scroll-mt-24">
-          <SectionHeader eyebrow="📚 Classics — free forever" title="Timeless stories, freely available" viewAllHref="/classics" />
+          <SectionHeader eyebrow="📚 Classics" title="Timeless stories, public domain" viewAllHref="/classics" />
           <AgeFilteredWorkGrid works={classics} emptyText="The Classics shelf is being prepared." accent="plat" />
-          <p className="mt-3 font-noto text-xs text-muted">Public domain text. Every chapter free.</p>
+          <p className="mt-3 font-noto text-xs text-muted">Public domain text. The first five chapters of every book are free.</p>
         </section>
       </Reveal>
 
       <Reveal>
         <section id="open-comics" className="mb-16 scroll-mt-24">
-          <SectionHeader eyebrow="📖 Open-licensed comics" title="Free comics, properly credited" />
+          <SectionHeader eyebrow="📖 Open-licensed comics" title="Open comics, properly credited" />
           <AgeFilteredWorkGrid works={openComics} emptyText="Our licensed comic collection is being prepared." />
           <p className="mt-3 font-noto text-xs text-muted">
-            Openly licensed artwork remains free to read, with creator and translation attribution.
+            Openly licensed artwork, with creator and translation attribution. The first five chapters are always free.
           </p>
         </section>
       </Reveal>
