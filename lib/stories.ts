@@ -17,17 +17,17 @@ import { logError } from "./errorLogger";
 import { uploadImage, uploadVideo } from "./cloudinary";
 import type { Story, UserProfile } from "@/types";
 
+import { VIDEO_LIMITS, assertVideoWithinLimit, videoTier } from "./videoLimits";
 const STORIES = "stories";
 const DEFAULT_DURATION_MS = 24 * 60 * 60 * 1000;
 /** A single account may have at most this many simultaneously-active stories (Sprint "Polish-2"
  * Part 7) — enforced in createStory() itself, not just the "+" badge's UI gate, so a crafted
  * client-side call can't exceed it either. */
 export const MAX_ACTIVE_STORIES = 10;
-/** Free accounts' video stories cap at 30s; Platinum gets up to 90s — checked client-side against
- * the picked file's real `video.duration` (see StoryCreateModal) before it's ever uploaded, and
- * re-validated here so a crafted call can't bypass that check either. */
-export const MAX_VIDEO_SECONDS_FREE = 30;
-export const MAX_VIDEO_SECONDS_PLATINUM = 90;
+/** Story video lengths (30s free, 90s Platinum, 3 min Oba) live in lib/videoLimits.ts with the
+ * feed and DM limits; they're checked against the file's real duration before upload. */
+export const MAX_VIDEO_SECONDS_FREE = VIDEO_LIMITS.story.free.maxSeconds;
+export const MAX_VIDEO_SECONDS_PLATINUM = VIDEO_LIMITS.story.platinum.maxSeconds;
 /** Platinum's selectable range — 5 minutes to 5 days, per the spec's duration picker. Everyone
  * else is locked to DEFAULT_DURATION_MS (enforced by createStory itself, not just the UI, so a
  * crafted client-side call can't grant a free account a longer window than they're entitled to
@@ -79,6 +79,7 @@ export async function createStory(
       const uploaded = await uploadImage(media.file, `stories/${uid}`);
       mediaUrl = uploaded.secureUrl;
     } else if (media.kind === "video" && media.file) {
+      await assertVideoWithinLimit("story", videoTier(profile), media.file);
       const uploaded = await uploadVideo(media.file, `stories/${uid}`);
       mediaUrl = uploaded.secureUrl;
     } else {

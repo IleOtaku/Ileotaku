@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { adminDb, authenticate, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { VIDEO_LIMITS } from "@/lib/videoLimits";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
     return Response.json({
       cloud, apiKey: key, publicId, timestamp, type: "authenticated", overwrite: "false",
       signature: cloudSignature(params, secret), resourceType,
-      maxBytes: resourceType === "image" ? 15 * 1024 * 1024 : 75 * 1024 * 1024,
+      maxBytes: resourceType === "image" ? 15 * 1024 * 1024 : VIDEO_LIMITS.dm.oba.maxBytes,
     }, { headers: { "Cache-Control": "private, no-store" } });
   });
 }

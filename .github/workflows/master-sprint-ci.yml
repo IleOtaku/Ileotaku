@@ -44,6 +44,7 @@ jobs:
           node scripts/test-classics-catalog.cjs
           node scripts/test-free-imports.cjs
           node scripts/test-short-series.cjs
+          node scripts/test-video-limits.cjs
           node scripts/test-reader-routes.cjs
           node scripts/test-chapter-index-auth.cjs
           node scripts/test-animation-licensing.cjs
