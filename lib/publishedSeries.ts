@@ -506,7 +506,7 @@ export async function getPublishedSeriesDetail(workId: string): Promise<MangaDet
     image: series.coverImage,
     description: series.description,
     author: series.authorName,
-    status: "ongoing",
+    status: series.updateSchedule === "Complete" ? "completed" : "ongoing",
     genres: series.genres,
     chapterList,
     source: "creator",
@@ -525,6 +525,7 @@ export async function getPublishedSeriesDetail(workId: string): Promise<MangaDet
     licenseURL: series.licenseURL,
     originalSourceURL: series.originalSourceURL,
     attribution: series.attribution,
+    isPublicDomain: series.isPublicDomain === true,
   };
 }
 

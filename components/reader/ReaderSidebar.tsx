@@ -165,6 +165,21 @@ function DetailsTab({
         >
           View creator&apos;s profile →
         </Link>
+      ) : typeof detail.attribution === "string" && detail.attribution ? (
+        // Imported, openly licensed or public-domain work: credit its real makers, never "ours".
+        <p className="mt-auto font-noto text-[11px] text-muted">
+          {detail.attribution}
+          {typeof detail.originalSourceURL === "string" && detail.originalSourceURL.startsWith("https://") && (
+            <>
+              {" "}
+              <a href={detail.originalSourceURL} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted hover:text-gold">
+                Source
+              </a>
+            </>
+          )}
+        </p>
+      ) : detail.isPublicDomain === true ? (
+        <p className="mt-auto font-noto text-[11px] text-muted">A public-domain work, free to read on ÍléOtaku.</p>
       ) : (
         <p className="mt-auto font-noto text-[11px] text-muted">An ÍléOtaku creator original.</p>
       )}
