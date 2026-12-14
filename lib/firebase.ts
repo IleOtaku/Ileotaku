@@ -21,11 +21,18 @@ export const db: Firestore = getFirestore(app);
 
 // Local development only: `NEXT_PUBLIC_FIREBASE_EMULATORS=true` points the app at the Firebase
 // Auth + Firestore emulators (see docs/local-development.md). Never set in production.
-const emulatorFlag = globalThis as { __ileotakuEmulatorsConnected?: boolean };
-if (process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "true" && !emulatorFlag.__ileotakuEmulatorsConnected) {
-  emulatorFlag.__ileotakuEmulatorsConnected = true;
-  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
-  connectFirestoreEmulator(db, "127.0.0.1", 8080);
+// Tracked per Firestore instance: the dev server can load this module in more than one bundle
+// (each with its own SDK copy), and every copy needs connecting, but only once (HMR re-runs).
+const emulatorFlag = globalThis as { __ileotakuEmulatorDbs?: WeakSet<object> };
+const connected = (emulatorFlag.__ileotakuEmulatorDbs ??= new WeakSet());
+if (process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "true" && !connected.has(db)) {
+  connected.add(db);
+  try {
+    connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+    connectFirestoreEmulator(db, "127.0.0.1", 8080);
+  } catch {
+    // Already started and connected by an earlier run of this module (hot reload).
+  }
 }
 // Firebase Storage kept for reference but all uploads now use Cloudinary (see lib/cloudinary.ts)
 // — this project's Firebase plan has never actually had a Storage bucket provisioned (it

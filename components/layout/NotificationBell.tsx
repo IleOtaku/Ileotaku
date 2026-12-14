@@ -34,6 +34,7 @@ import {
   XCircle,
   type LucideIcon,
   Repeat2,
+  ListVideo,
 } from "lucide-react";
 import { Modal } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
@@ -79,6 +80,7 @@ const TYPE_ICON: Record<NotificationType, LucideIcon> = {
   [NotificationType.INCOMING_CALL]: Phone,
   [NotificationType.MISSED_CALL]: PhoneMissed,
   [NotificationType.NEW_MESSAGE]: MessageCircle,
+  [NotificationType.NEW_SERIES_PART]: ListVideo,
 };
 
 type GroupLabel = "Today" | "This Week" | "Earlier";

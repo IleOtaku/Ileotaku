@@ -932,6 +932,8 @@ export enum NotificationType {
   /** Beta feedback: "push notifications to devices like WhatsApp" — a push-only heads-up (no bell
    * entry) that a DM/group message arrived while the recipient wasn't caught up; see lib/dms.ts. */
   NEW_MESSAGE = "NEW_MESSAGE",
+  /** A series the user follows got a new part (lib/server/shortSeries.ts). */
+  NEW_SERIES_PART = "NEW_SERIES_PART",
 }
 
 /** Named `AppNotification` (not `Notification`) to avoid colliding with the DOM Notification API. */
@@ -1353,6 +1355,11 @@ export interface CreatorPost {
   /** The creator marked this "Made with AI" (lib/aiShorts.ts). Labelled everywhere; AI videos
    * make up the feed's AI Shorts tab. */
   aiGenerated?: boolean;
+  /** Short-video series this post is a part of (lib/shortSeries.ts); set by the server only. */
+  seriesId?: string;
+  seriesTitle?: string;
+  /** Stored part number; readers renumber by position so deleted parts leave no gap. */
+  seriesPart?: number;
   uid: string;
   displayName: string;
   photoURL?: string;

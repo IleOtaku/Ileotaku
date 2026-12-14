@@ -13,6 +13,7 @@ import PropellerAdsScript from "@/components/ads/PropellerAdsScript";
 import OnboardingReplayButton from "@/components/onboarding/OnboardingReplayButton";
 import PostComposer from "./PostComposer";
 import FeedSoundToggle from "./FeedSoundToggle";
+import ContinueWatching from "./ContinueWatching";
 import { useAuth } from "@/hooks/useAuth";
 import { getBlockedUsers } from "@/lib/blocking";
 import { getFeedInterests, recordFeedSignal } from "@/lib/feedPreferences";
@@ -365,6 +366,8 @@ export default function FeedClient() {
           </button>
         </div>
 
+        {tab === "ai" && <ContinueWatching uid={user?.uid} variant="sidebar" />}
+
         <div>
           <p className="mb-3 pl-1 font-syne text-[10px] font-bold uppercase tracking-[0.22em] text-gold/75">{ui("Filter")}</p>
           <div className="flex flex-col gap-1">
@@ -454,6 +457,11 @@ export default function FeedClient() {
             AI Shorts
           </button>
         </div>
+        {tab === "ai" && (
+          <div className="absolute left-1/2 top-[6.25rem] z-30 -translate-x-1/2 lg:hidden">
+            <ContinueWatching uid={user?.uid} variant="chip" />
+          </div>
+        )}
 
         {pendingPosts.length > 0 && (
           <button

@@ -11,6 +11,7 @@ import FollowButton from "@/components/social/FollowButton";
 import MessageButton from "@/components/social/MessageButton";
 import ProfileGiftButton from "@/components/gifts/ProfileGiftButton";
 import GiftWall from "@/components/gifts/GiftWall";
+import ProfileSeriesShelf from "@/components/feed/ProfileSeriesShelf";
 import ProfileVisitRecorder from "@/components/social/ProfileVisitRecorder";
 import ReportButton from "@/components/social/ReportButton";
 import NowPlayingCard from "@/components/spotify/NowPlayingCard";
@@ -166,6 +167,8 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
           <p className="font-noto text-xs text-muted">Joined {joinedLabel}</p>
         </div>
       </div>
+
+      <ProfileSeriesShelf uid={profile.uid} />
 
       <GiftWall uid={profile.uid} />
 

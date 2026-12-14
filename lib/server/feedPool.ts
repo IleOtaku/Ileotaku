@@ -10,7 +10,7 @@ const POOL_TTL_MS = 15_000;
 
 let cached: { at: number; posts: CreatorPost[] } | null = null;
 
-function toPost(id: string, d: Record<string, unknown>): CreatorPost {
+export function toPost(id: string, d: Record<string, unknown>): CreatorPost {
   return {
     ...(d as unknown as CreatorPost),
     id,
