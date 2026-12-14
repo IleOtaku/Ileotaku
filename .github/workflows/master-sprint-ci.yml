@@ -51,6 +51,7 @@ jobs:
           node scripts/test-site-menu.cjs
           node scripts/test-paid-episodes.cjs
           node scripts/test-licensed-pricing.cjs
+          node scripts/test-upload-grant.cjs
           node scripts/test-reader-routes.cjs
           node scripts/test-chapter-index-auth.cjs
           node scripts/test-animation-licensing.cjs
