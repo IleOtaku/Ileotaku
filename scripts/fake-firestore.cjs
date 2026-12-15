@@ -46,6 +46,19 @@ function applyFields(prev, data, merge) {
   return out;
 }
 
+/** update() treats "a.b" as a nested field path, like Firestore. */
+function expandDotted(data) {
+  const out = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (!key.includes(".")) { out[key] = value; continue; }
+    const parts = key.split(".");
+    let node = out;
+    for (const part of parts.slice(0, -1)) node = node[part] = node[part] && typeof node[part] === "object" && !node[part][SENTINEL] ? node[part] : {};
+    node[parts.at(-1)] = value;
+  }
+  return out;
+}
+
 function alreadyExists(path) {
   const e = new Error("6 ALREADY_EXISTS: Document already exists: " + path);
   e.code = 6;
@@ -75,7 +88,7 @@ function createFakeFirestore(initial = {}) {
       store.set(w.path, applyFields(undefined, w.data, false));
     } else if (w.op === "update") {
       if (prev === undefined) throw notFound(w.path);
-      store.set(w.path, applyFields(prev, w.data, true));
+      store.set(w.path, applyFields(prev, expandDotted(w.data), true));
     } else if (w.op === "set") {
       store.set(w.path, applyFields(prev, w.data, !!w.merge));
     } else if (w.op === "delete") {

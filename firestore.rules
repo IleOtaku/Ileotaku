@@ -1208,7 +1208,14 @@ service cloud.firestore {
               && request.resource.data.privateMedia.size() > 0
               && request.resource.data.privateMedia.size() <= 10
               && request.resource.data.get("mediaUrl", "") == ""
-              && request.resource.data.get("mediaUrls", []).size() == 0));
+              && request.resource.data.get("mediaUrls", []).size() == 0))
+          // View-once text keeps its words server-side (privateTexts, read only through
+          // /api/dms/private-text/open). The message itself must never carry them.
+          && (request.resource.data.get("privateText", false) == false
+            || (request.resource.data.privateText == true
+              && request.resource.data.get("text", "x") == ""
+              && request.resource.data.get("mediaType", "") == ""
+              && request.resource.data.get("viewSettings", {}).get("mode", "") in ["view_once", "timed", "multi_view", "daily"]));
 
         // Four distinct update shapes, each scoped to exactly the field(s) that operation
         // touches so none of them can be used to smuggle a change to anything else on the
@@ -1220,6 +1227,7 @@ service cloud.firestore {
           && (
             // Edit own message text.
             (resource.data.senderId == request.auth.uid
+              && resource.data.get("privateText", false) != true
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["text", "isEdited", "editedAt"]))
             // Delete for everyone — the message's own sender, OR (beta feedback: "Group admin
             // should be able to delete other people's messages for everyone") a group admin
@@ -1256,7 +1264,9 @@ service cloud.firestore {
               && request.resource.data.seenBy[request.resource.data.seenBy.size() - 1].seenAt is string)
             // View-once/timed/multi-view/daily bookkeeping (recordMessageView) — any participant,
             // since the recipient opening it is exactly who needs to write this.
+            // Server-opened messages (private media and view-once text) keep their counts server-side.
             || (resource.data.get("privateMedia", null) == null
+              && resource.data.get("privateText", false) != true
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["viewSettings"]))
             // Keep / unkeep a message in a disappearing chat (lib/dms.ts keepMessage/unkeepMessage) — any
             // participant, touching only isKept/keptBy, and only ever adding or removing THEIR OWN uid
