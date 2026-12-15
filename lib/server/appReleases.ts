@@ -3,6 +3,13 @@ import { adminDb } from "./firebaseAdmin";
 
 const PROJECT_ID = "467bd371-0fc3-410b-a2e1-802740d7a4f7";
 const PACKAGE = "com.ileotaku.mobile";
+/**
+ * The oldest Android build (versionCode) that still works with the server. Apps older than this
+ * show a full-screen "please update" instead of a dismissible banner. Raise it only when a server
+ * change would break older builds; anything newer than the live release would lock everyone out.
+ */
+export const ANDROID_MIN_VERSION_CODE = 1;
+
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 export interface AndroidRelease {
