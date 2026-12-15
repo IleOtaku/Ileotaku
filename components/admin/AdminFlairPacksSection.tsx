@@ -6,6 +6,7 @@ import { collection, getDocs, limit, query, where } from "firebase/firestore";
 import { Check, Coins, EyeOff, Loader2, RotateCcw, X } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { reviewPack } from "@/lib/packsClient";
+import { FxSprite } from "@/components/oba/FxSprite";
 import { CREATOR_PACK_PRICE_COINS, MAX_PACK_PRICE_COINS, wellFormedItems, type FlairPack } from "@/lib/packs";
 import PackPreview from "@/components/packs/PackPreview";
 
@@ -74,7 +75,7 @@ export default function AdminFlairPacksSection() {
               <p className="font-syne text-sm font-semibold text-text">{row.name} <span className="font-noto text-[10px] uppercase text-muted">· {row.status}</span></p>
               <p>by {row.creatorName ?? row.creatorUid} · {row.sales ?? 0} sold · {(row.priceCoins ?? CREATOR_PACK_PRICE_COINS).toLocaleString()} coins</p>
               {row.tagline && <p className="mt-1 text-text/80">{row.tagline}</p>}
-              <p className="mt-1">Particles {row.items.aura.particles.join(" ")} · entrance {row.items.entrance.emojis.join(" ")}{row.items.entrance.banner ? ` · banner “${row.items.entrance.banner}”` : ""}</p>
+              <p className="mt-1 flex flex-wrap items-center gap-1">Particles {row.items.aura.particles.map((t, i) => <FxSprite key={i} token={t} accent={row.items.aura.ring[0]} second={row.items.aura.ring[1]} size={16} />)} · entrance {row.items.entrance.emojis.map((t, i) => <FxSprite key={i} token={t} accent={row.items.aura.ring[0]} second={row.items.aura.ring[1]} size={16} />)}{row.items.entrance.banner ? ` · banner “${row.items.entrance.banner}”` : ""}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {row.status === "pending" && (

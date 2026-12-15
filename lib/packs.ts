@@ -19,6 +19,7 @@
  */
 
 import type { FlairRecord, AuraEffect, EntranceEffect, NameEffect } from "./oba";
+import { isCreatorFxSprite } from "./fxArt";
 
 /* ----------------------------------------------------------------- styles */
 
@@ -43,6 +44,11 @@ export const STYLE_LABELS: Record<string, string> = {
 
 /* ------------------------------------------------------------------ items */
 
+/**
+ * `badge`, `particles` and `emojis` hold drawing ids from lib/fxArt.ts ("snowflake", "spark"...).
+ * Records written before the art existed hold emoji there; they render as the matching drawing
+ * (fxSpriteFor), and the field names stay so those stored records keep working.
+ */
 export interface PackNameItem { packId: string; label: string; style: PackNameStyle; colors: string[]; badge?: string }
 export interface PackAuraItem { packId: string; label: string; ring: string[]; particles: string[]; motion: PackAuraMotion }
 export interface PackEntranceItem { packId: string; label: string; style: PackEntranceStyle; emojis: string[]; banner?: string }
@@ -98,9 +104,9 @@ export const OFFICIAL_PACKS: readonly FlairPack[] = [
     accent: "#c0392b",
     windows: [CHRISTMAS_2026_WINDOW],
     items: {
-      name: { label: "Christmas Lights", style: "lights", colors: ["#ff3b3b", "#2ecc71", "#ffd76a", "#4da3ff"], badge: "🎄" },
-      aura: { label: "Snowfall Wreath", ring: ["#c0392b", "#1f8a4c"], particles: ["❄️", "✨", "❄️", "❄️"], motion: "snow" },
-      entrance: { label: "Sleigh Ride", style: "sleigh", emojis: ["❄️", "🎁", "⭐", "🎄", "🔔"], banner: "Merry Christmas 2026" },
+      name: { label: "Christmas Lights", style: "lights", colors: ["#ff3b3b", "#2ecc71", "#ffd76a", "#4da3ff"], badge: "tree" },
+      aura: { label: "Snowfall Wreath", ring: ["#c0392b", "#1f8a4c"], particles: ["snowflake", "sparkle", "snowflake", "snowflake"], motion: "snow" },
+      entrance: { label: "Sleigh Ride", style: "sleigh", emojis: ["snowflake", "gift", "star", "tree", "bell"], banner: "Merry Christmas 2026" },
     },
   },
 ];
@@ -168,14 +174,9 @@ export function wellFormedItems(items: unknown): items is FlairPack["items"] {
 /* -------------------------------------------------------- creator drafts */
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const GLYPHS = new Set(["✦", "★", "✧", "•", "✿", "❀", "♥", "♪", "☾", "☀"]);
-
-/** One emoji (with skin tones / ZWJ joins) or one of a few decorative glyphs. Nothing typed. */
-export function isEmojiToken(value: unknown): value is string {
-  if (typeof value !== "string" || value.length === 0 || value.length > 16) return false;
-  if (GLYPHS.has(value)) return true;
-  if (/[\p{L}\p{N}\s<>&"'`]/u.test(value)) return false;
-  return /^\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier}|‍\p{Extended_Pictographic}️?)*$/u.test(value);
+/** A shape a creator can scatter: one of Ileotaku's own drawings (lib/fxArt.ts), never an emoji. */
+export function isPackSprite(value: unknown): value is string {
+  return isCreatorFxSprite(value);
 }
 
 function cleanText(value: unknown, min: number, max: number): string | null {
@@ -190,9 +191,9 @@ function colors(value: unknown, min: number, max: number): string[] | null {
   return value.every((c) => typeof c === "string" && HEX.test(c)) ? value.map((c: string) => c.toLowerCase()) : null;
 }
 
-function emojis(value: unknown, min: number, max: number): string[] | null {
+function sprites(value: unknown, min: number, max: number): string[] | null {
   if (!Array.isArray(value) || value.length < min || value.length > max) return null;
-  return value.every(isEmojiToken) ? [...value] : null;
+  return value.every(isPackSprite) ? [...value] : null;
 }
 
 export type CreatorPackDraft = Pick<FlairPack, "name" | "tagline" | "accent" | "items">;
@@ -215,16 +216,16 @@ export function validCreatorPackDraft(input: unknown): { ok: true; draft: Creato
   const a = items.aura ?? {};
   const aLabel = cleanText(a.label, 2, 24);
   const ring = colors(a.ring, 2, 2);
-  const particles = emojis(a.particles, 1, 4);
+  const particles = sprites(a.particles, 1, 4);
   if (!aLabel || !ring || !particles || !(CREATOR_AURA_MOTIONS as readonly string[]).includes(a.motion as string)) {
-    return { ok: false, message: "The aura needs a title, two ring colours, 1 to 4 emoji and a motion." };
+    return { ok: false, message: "The aura needs a title, two ring colours, 1 to 4 shapes and a motion." };
   }
   const e = items.entrance ?? {};
   const eLabel = cleanText(e.label, 2, 24);
-  const eEmojis = emojis(e.emojis, 1, 5);
+  const eEmojis = sprites(e.emojis, 1, 5);
   const banner = e.banner === undefined || e.banner === "" ? "" : cleanText(e.banner, 2, 40);
   if (!eLabel || !eEmojis || banner === null || !(CREATOR_ENTRANCE_STYLES as readonly string[]).includes(e.style as string)) {
-    return { ok: false, message: "The entrance needs a title, 1 to 5 emoji, a style, and a banner under 40 characters." };
+    return { ok: false, message: "The entrance needs a title, 1 to 5 shapes, a style, and a banner under 40 characters." };
   }
   return {
     ok: true,

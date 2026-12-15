@@ -649,12 +649,31 @@ body {
 }
 .oba-particle-orbit { animation: oba-orbit 5s linear infinite; animation-delay: calc(var(--i) * -5s / var(--n)); }
 .oba-particle-rise {
-  --dx: calc((var(--i) - var(--n) / 2) * var(--oba-size) * 0.16);
-  top: auto; bottom: 10%; color: #ffb36b; text-shadow: 0 0 6px #ff6a00;
+  /* Up the sides of the ring, left and right in turn, never across the wearer's face. */
+  --dx: calc(var(--side, 1) * var(--oba-size) * (0.36 + var(--k, 0) * 0.07));
+  top: auto; bottom: 6%; color: #ffb36b; text-shadow: 0 0 6px #ff6a00;
   animation: oba-rise 2.2s ease-out infinite; animation-delay: calc(var(--i) * -2.2s / var(--n));
 }
 .oba-particle-flicker { animation: oba-zap-pos 1.8s steps(1) infinite; animation-delay: calc(var(--i) * -0.6s); }
 .oba-particle-none { top: calc(var(--oba-size) * -0.2); font-size: max(10px, calc(var(--oba-size) * 0.32)); animation: oba-crown-bob 2.6s ease-in-out infinite; text-shadow: none; }
+/* Particles are Ileotaku's own drawings (lib/fxArt.ts): a soft glow in the wearer's colour, and
+   orbiting ones tumble in 3D as they circle, so petals and coins catch the light. */
+.oba-particle > svg { display: block; filter: drop-shadow(0 0 calc(var(--oba-size) * 0.04 + 1px) var(--oba-accent)); }
+.pack-aura .oba-particle > svg { filter: drop-shadow(0 0 calc(var(--oba-size) * 0.04 + 1px) var(--r1)); }
+.oba-particle-orbit > svg { animation: oba-tumble 2.6s linear infinite; animation-delay: calc(var(--i) * -0.9s); }
+.oba-particle-snow > svg { animation: oba-tumble 4.5s linear infinite; animation-delay: calc(var(--i) * -1.3s); }
+.oba-particle-rise > svg { filter: drop-shadow(0 0 3px #ff6a00); }
+/* Entrance and arrival pieces (components/oba/ObaFx.tsx). */
+.fx-tumble { animation: fx-tumble 1.8s linear infinite; transform-style: preserve-3d; }
+.fx-coin { animation: fx-coin 0.9s linear infinite; }
+.fx-rays { animation: oba-spin 24s linear infinite; }
+.fx-floor { transform: translate(-50%, 40px) perspective(600px) rotateX(72deg); animation: fx-floor 3s linear infinite; }
+.fx-sheen { background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,0.22) 45%, transparent 60%); background-size: 250% 100%; animation: fx-sheen 2.2s ease-in-out infinite; }
+@keyframes fx-tumble { from { transform: perspective(200px) rotateX(0deg) rotateY(0deg) rotateZ(0deg); } to { transform: perspective(200px) rotateX(360deg) rotateY(180deg) rotateZ(360deg); } }
+@keyframes fx-coin { from { transform: perspective(200px) rotateY(0deg); } to { transform: perspective(200px) rotateY(360deg); } }
+@keyframes fx-floor { to { transform: translate(-50%, 40px) perspective(600px) rotateX(72deg) rotate(360deg); } }
+@keyframes fx-sheen { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+@keyframes oba-tumble { from { transform: perspective(120px) rotateY(0deg) rotateZ(0deg); } to { transform: perspective(120px) rotateY(360deg) rotateZ(180deg); } }
 
 @keyframes oba-spin { to { transform: rotate(360deg); } }
 @keyframes oba-pulse { 0%, 100% { opacity: 0.55; transform: scale(0.97); } 50% { opacity: 1; transform: scale(1.04); } }
@@ -677,7 +696,7 @@ body {
 @keyframes oba-crown-bob { 0%, 100% { transform: translate(-50%, 0) rotate(-8deg); } 50% { transform: translate(-50%, -3px) rotate(8deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .oba-name, .oba-crown, .oba-aura::before, .oba-aura::after, .oba-particle { animation: none !important; }
+  .oba-name, .oba-crown, .oba-aura::before, .oba-aura::after, .oba-particle, .oba-particle > svg, .fx-tumble, .fx-coin, .fx-rays, .fx-floor, .fx-sheen { animation: none !important; }
   .oba-particle-rise, .oba-particle-flicker { display: none; }
 }
 

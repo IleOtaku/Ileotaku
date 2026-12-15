@@ -7,6 +7,7 @@ import { useFlair } from "@/lib/flairClient";
 import type { NameEffect } from "@/lib/oba";
 import type { PackNameItem } from "@/lib/packs";
 import { cn } from "@/lib/utils";
+import { FxSprite } from "./FxSprite";
 
 /**
  * A display name that glows: an Oba member's chosen effect (lib/oba.ts NAME_EFFECTS) or a pack's
@@ -57,7 +58,9 @@ export function StyledName({ look, className, children }: {
 export function PackBadge({ item }: { item: PackNameItem }) {
   return (
     <Tooltip content={`${item.label} · limited edition`}>
-      <span className="pack-badge inline-flex shrink-0 text-[0.85em] leading-none" aria-label={`${item.label} badge`}>{item.badge}</span>
+      <span className="pack-badge inline-flex shrink-0 text-[0.95em] leading-none" role="img" aria-label={`${item.label} badge`}>
+        <FxSprite token={item.badge} accent={item.colors[0]} second={item.colors[1]} />
+      </span>
     </Tooltip>
   );
 }

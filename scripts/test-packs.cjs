@@ -1,7 +1,7 @@
 "use strict";
 // Flair packs and the Christmas 2026 season: sale windows (limited, vaulted, re-release), prices
 // (creator packs all the same, only admins raise them), creator draft validation (no exclusive
-// styles, emoji only), what renders (pack items forever, Oba effects while paid), and the REAL buy,
+// styles, Ileotaku's own shapes only, never emoji), what renders (pack items forever, Oba effects while paid), and the REAL buy,
 // equip, submit, admin and Oba-flair routes against an in-memory Firestore.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -9,6 +9,7 @@ const { loadTs } = require("./ts-loader.cjs");
 const { createFakeFirestore, FieldValue } = require("./fake-firestore.cjs");
 
 const packs = loadTs("lib/packs.ts");
+const art = loadTs("lib/fxArt.ts");
 const seasons = loadTs("lib/seasons.ts");
 const config = loadTs("lib/earningsConfig.ts");
 const read = (p) => fs.readFileSync(p, "utf8");
@@ -53,8 +54,8 @@ const goodDraft = {
   name: "Midnight Bloom", tagline: "Purple petals",
   items: {
     name: { label: "Violet Flow", style: "flow", colors: ["#9B6BFF", "#4da3ff"] },
-    aura: { label: "Night Petals", ring: ["#9b6bff", "#3fe0b0"], particles: ["🌸", "✨", "👍🏽"], motion: "orbit" },
-    entrance: { label: "Bloom", style: "burst", emojis: ["🌸", "👨‍👩‍👧"], banner: "The night arrives" },
+    aura: { label: "Night Petals", ring: ["#9b6bff", "#3fe0b0"], particles: ["petal", "sparkle", "blossom"], motion: "orbit" },
+    entrance: { label: "Bloom", style: "burst", emojis: ["petal", "moon"], banner: "The night arrives" },
   },
 };
 const ok = packs.validCreatorPackDraft(goodDraft);
@@ -65,13 +66,44 @@ const bad = (patch) => packs.validCreatorPackDraft(JSON.parse(JSON.stringify({ .
 assert.equal(bad({ items: { ...goodDraft.items, name: { ...goodDraft.items.name, style: "lights" } } }).ok, false, "official-only name style refused");
 assert.equal(bad({ items: { ...goodDraft.items, aura: { ...goodDraft.items.aura, motion: "snow" } } }).ok, false, "official-only motion refused");
 assert.equal(bad({ items: { ...goodDraft.items, entrance: { ...goodDraft.items.entrance, style: "sleigh" } } }).ok, false, "official-only entrance refused");
-assert.equal(bad({ items: { ...goodDraft.items, aura: { ...goodDraft.items.aura, particles: ["abc"] } } }).ok, false, "words aren't emoji");
+assert.equal(bad({ items: { ...goodDraft.items, aura: { ...goodDraft.items.aura, particles: ["abc"] } } }).ok, false, "only known shapes");
+assert.equal(bad({ items: { ...goodDraft.items, aura: { ...goodDraft.items.aura, particles: ["🌸"] } } }).ok, false, "emoji are refused");
+assert.equal(bad({ items: { ...goodDraft.items, entrance: { ...goodDraft.items.entrance, emojis: ["✨"] } } }).ok, false, "emoji are refused in entrances too");
+assert.equal(bad({ items: { ...goodDraft.items, aura: { ...goodDraft.items.aura, particles: ["sleigh"] } } }).ok, false, "official-only shapes are refused");
 assert.equal(bad({ items: { ...goodDraft.items, aura: { ...goodDraft.items.aura, particles: ["<b>"] } } }).ok, false);
 assert.equal(bad({ items: { ...goodDraft.items, name: { ...goodDraft.items.name, colors: ["red", "#fff"] } } }).ok, false, "hex colours only");
 assert.equal(bad({ name: "<script>" }).ok, false);
 assert.equal(bad({ items: { ...goodDraft.items, entrance: { ...goodDraft.items.entrance, banner: "x".repeat(41) } } }).ok, false);
-assert.equal(packs.isEmojiToken("1"), false);
-assert.equal(packs.isEmojiToken("❄️"), true);
+assert.equal(packs.isPackSprite("spark"), true);
+assert.equal(packs.isPackSprite("❄️"), false);
+
+/* ------------------------------------------------------------ art */
+// Every drawing is well-formed vector data, and nothing stored as an emoji renders as one.
+for (const [id, def] of Object.entries(art.FX_SPRITES)) {
+  assert.equal(def.id, id);
+  assert.ok(def.layers.length > 0, `${id} has layers`);
+  for (const l of def.layers) {
+    assert.match(l.d, /^M[-\d. MLCQZ]+$/, `${id}: absolute path commands only`);
+    for (const paint of [l.fill, l.stroke].filter(Boolean)) {
+      const ref = /^url\(#(.+)\)$/.exec(paint);
+      if (ref) assert.ok(def.gradients?.some((g) => g.id === ref[1]), `${id}: gradient ${ref[1]} exists`);
+      else assert.match(paint, /^(#[0-9a-f]{6}|\$a|\$b|none)$/i, `${id}: paint ${paint}`);
+    }
+    if (l.clip) assert.ok(def.clips?.some((c) => c.id === l.clip), `${id}: clip ${l.clip} exists`);
+  }
+}
+for (const id of art.CREATOR_FX_SPRITES) assert.ok(art.FX_SPRITES[id], `${id} is drawn`);
+for (const [emoji, id] of [["❄️", "snowflake"], ["❄", "snowflake"], ["🎄", "tree"], ["👑", "crown"], ["🌸", "petal"], ["⚡", "bolt"], ["✨", "sparkle"], ["🐉", "dragon"]]) {
+  assert.equal(art.fxSpriteFor(emoji).id, id, `old ${emoji} draws as ${id}`);
+}
+assert.equal(art.fxSpriteFor("🦄").id, "spark", "anything unknown falls back to a spark, never the emoji");
+assert.equal(art.fxSpriteFor(undefined).id, "spark");
+// The official packs and Oba entrances point at real drawings.
+for (const p of packs.OFFICIAL_PACKS) {
+  for (const t of [...p.items.aura.particles, ...p.items.entrance.emojis, ...(p.items.name.badge ? [p.items.name.badge] : [])]) assert.ok(art.FX_SPRITES[t], `${p.id}: ${t} is a drawing`);
+}
+for (const e of loadTs("lib/oba.ts").ENTRANCES) assert.ok(art.FX_SPRITES[e.sprite], `${e.id} entrance crest`);
+assert.match(art.lightningPath(1), /^M[\d. ]+( L[\d. ]+)+$/);
 
 /* -------------------------------------------------------- rendering */
 const now = Date.now();
