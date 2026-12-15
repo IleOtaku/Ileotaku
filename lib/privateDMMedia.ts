@@ -73,3 +73,9 @@ export async function openPrivateDM(conversationId: string, messageId: string) {
   return privateRequest<{ urls: string[]; expiresInSeconds: number }>(
     "/api/dms/private-media/open", { conversationId, messageId });
 }
+
+/** View-once text sent from the app: the words are released only under the message's view rule. */
+export async function openPrivateText(conversationId: string, messageId: string) {
+  return privateRequest<{ text: string; expiresAt?: string }>(
+    "/api/dms/private-text/open", { conversationId, messageId });
+}

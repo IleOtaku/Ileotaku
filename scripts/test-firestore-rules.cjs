@@ -583,6 +583,19 @@ const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, query, o
     await assertFails(updateDoc(doc(reader,"conversations","private","messages","private-once"), {
       "viewSettings.viewCount": 1,
     }));
+    // View-once text: the words live server-side, so the message must never carry them,
+    // nobody can edit words in later, and recipients can't reset the view counter.
+    const privateNote = { senderId: "creator", text: "", privateText: true, viewSettings: { mode: "multi_view", maxViews: 2, viewCount: 0 } };
+    await assertFails(setDoc(doc(creator,"conversations","private","messages","note-leak"), { ...privateNote, text: "the secret" }));
+    await assertFails(setDoc(doc(creator,"conversations","private","messages","note-media"), { ...privateNote, mediaType: "image", mediaUrl: "https://example.com/x.jpg" }));
+    await assertFails(setDoc(doc(creator,"conversations","private","messages","note-rule"), { ...privateNote, viewSettings: { mode: "unlimited" } }));
+    await assertSucceeds(setDoc(doc(creator,"conversations","private","messages","note"), privateNote));
+    await assertFails(updateDoc(doc(creator,"conversations","private","messages","note"), { text: "edited in later", isEdited: true, editedAt: "now" }));
+    await assertFails(updateDoc(doc(reader,"conversations","private","messages","note"), { "viewSettings.viewCount": 1, "viewSettings.maxViews": 10 }));
+    await assertFails(getDoc(doc(reader,"privateTexts","private__note")));
+    await assertFails(getDoc(doc(creator,"privateTexts","private__note")));
+    await assertFails(getDoc(doc(creator,"scheduledMessages","any")));
+    await assertFails(setDoc(doc(creator,"scheduledMessages","forged"), { senderId: "creator", conversationId: "private", text: "hi", sendAt: "2027-01-01T00:00:00.000Z", status: "pending" }));
     await assertFails(updateDoc(doc(reader,"creatorWorks","work"), { creatorId: "reader" }));
     await assertFails(updateDoc(doc(creator,"creatorWorks","work"), { status: "published", creatorId: "reader" }));
     await assertFails(setDoc(doc(reader,"users","reader","stickerPacks","paid"), { addedAt: "today" }));

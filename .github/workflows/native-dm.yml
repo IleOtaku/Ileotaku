@@ -19,6 +19,13 @@ on:
       - lib/server/appReleases.ts
       - public/sw.js
       - scripts/app-release.test.cjs
+      - app/api/dms/private-text/**
+      - app/api/dms/scheduled/**
+      - app/api/cron/scheduled-messages/**
+      - lib/server/dmDelivery.ts
+      - lib/server/scheduledMessages.ts
+      - lib/server/githubOidc.ts
+      - scripts/test-dm-features.cjs
   push:
     branches: [main]
     paths:
@@ -38,6 +45,13 @@ on:
       - lib/server/appReleases.ts
       - public/sw.js
       - scripts/app-release.test.cjs
+      - app/api/dms/private-text/**
+      - app/api/dms/scheduled/**
+      - app/api/cron/scheduled-messages/**
+      - lib/server/dmDelivery.ts
+      - lib/server/scheduledMessages.ts
+      - lib/server/githubOidc.ts
+      - scripts/test-dm-features.cjs
 jobs:
   view-policy:
     runs-on: ubuntu-latest
@@ -49,4 +63,5 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --test scripts/private-view-policy.test.cjs scripts/account-deletion.test.cjs scripts/app-release.test.cjs scripts/native-push.test.cjs scripts/dm-writes.test.cjs
+      - run: node scripts/test-dm-features.cjs
 
