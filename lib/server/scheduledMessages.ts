@@ -1,4 +1,4 @@
-import type { Firestore, QueryDocumentSnapshot } from "firebase-admin/firestore";
+import { FieldValue, type Firestore, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { HttpError } from "./firebaseAdmin";
 import { deliverDM, freshViewSettings, MAX_DM_TEXT, pushDelivered, validDmId } from "./dmDelivery";
 
@@ -11,6 +11,8 @@ export const MAX_LEAD_MS = 365 * 24 * 3600_000;
 export type Scheduled = {
   id: string; conversationId: string; senderId: string; participants: string[]; text: string;
   sendAt: string; createdAt: string; messageId: string; status: "pending" | "failed";
+  /** Present only while pending, so failed rows never crowd the due query. */
+  dueAt?: string;
   viewSettings?: ReturnType<typeof freshViewSettings>; failure?: string;
 };
 
@@ -36,7 +38,7 @@ export async function scheduleMessage(db: Firestore, senderId: string, input: Re
   if (mine.size >= MAX_PENDING) throw new HttpError(429, `You can have up to ${MAX_PENDING} scheduled messages.`);
   const ref = db.collection(SCHEDULED).doc();
   const item: Scheduled = {
-    id: ref.id, conversationId: input.conversationId, senderId, participants, text, sendAt: new Date(sendAt).toISOString(),
+    id: ref.id, conversationId: input.conversationId, senderId, participants, text, sendAt: new Date(sendAt).toISOString(), dueAt: new Date(sendAt).toISOString(),
     createdAt: new Date(now).toISOString(), messageId: "sch-" + ref.id, status: "pending", ...(viewSettings ? { viewSettings } : {}),
   };
   await ref.create(item);
@@ -72,7 +74,7 @@ async function release(db: Firestore, row: QueryDocumentSnapshot) {
     return !!delivered;
   } catch (error) {
     if (!(error instanceof HttpError)) throw error;
-    await row.ref.update({ status: "failed", failure: error.message.slice(0, 200), failedAt: new Date().toISOString() }).catch(() => {});
+    await row.ref.update({ status: "failed", dueAt: FieldValue.delete(), failure: error.message.slice(0, 200), failedAt: new Date().toISOString() }).catch(() => {});
     return false;
   }
 }
@@ -90,7 +92,7 @@ async function releaseRows(db: Firestore, rows: QueryDocumentSnapshot[], now: nu
 
 /** Everything due across the app, for the scheduled job. */
 export async function releaseDue(db: Firestore, now = Date.now(), batch = 100) {
-  const due = await db.collection(SCHEDULED).where("sendAt", "<=", new Date(now).toISOString()).orderBy("sendAt", "asc").limit(batch).get();
+  const due = await db.collection(SCHEDULED).where("dueAt", "<=", new Date(now).toISOString()).orderBy("dueAt", "asc").limit(batch).get();
   return releaseRows(db, due.docs, now);
 }
 
@@ -105,7 +107,7 @@ export async function sendScheduledNow(db: Firestore, senderId: string, id: unkn
   if (!validDmId(id)) throw new HttpError(400, "Invalid scheduled message.");
   const row = await db.collection(SCHEDULED).doc(id).get();
   if (!row.exists || row.data()?.senderId !== senderId) throw new HttpError(404, "That scheduled message is gone.");
-  if (row.data()?.status === "failed") await row.ref.update({ status: "pending" });
+  if (row.data()?.status === "failed") await row.ref.update({ status: "pending", dueAt: row.data()?.sendAt, failure: FieldValue.delete() });
   const fresh = await row.ref.get();
   const sent = await release(db, fresh as QueryDocumentSnapshot);
   if (!sent) {

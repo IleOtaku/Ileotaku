@@ -122,7 +122,7 @@ const json = async (r) => ({ status: r.status, body: await r.json() });
     assert.equal(await a.lib.releaseDue(fake.db), 0);
     // Due: delivered once, pushed, removed from the queue.
     const id = made.body.item.id;
-    fake.put("scheduledMessages/" + id, { ...fake.get("scheduledMessages/" + id), sendAt: new Date(Date.now() - 1000).toISOString() });
+    fake.put("scheduledMessages/" + id, { ...fake.get("scheduledMessages/" + id), sendAt: new Date(Date.now() - 1000).toISOString(), dueAt: new Date(Date.now() - 1000).toISOString() });
     assert.equal((await call(a.cron.POST, null)).status, 401, "the job needs GitHub's signed token or the manual secret");
     const run = await json(await a.cron.POST(new Request("https://x.test/api", { method: "POST", headers: { Authorization: "Bearer s3cret" } })));
     assert.equal(run.body.sent, 1);
@@ -134,7 +134,7 @@ const json = async (r) => ({ status: r.status, body: await r.json() });
 
     // Opening the app releases what's due to or from you.
     const second = await json(await call(a.scheduled.POST, "ada", { conversationId: "c1", text: "see you", sendAt: later, viewSettings: { mode: "view_once" } }));
-    fake.put("scheduledMessages/" + second.body.item.id, { ...fake.get("scheduledMessages/" + second.body.item.id), sendAt: new Date(Date.now() - 1000).toISOString() });
+    fake.put("scheduledMessages/" + second.body.item.id, { ...fake.get("scheduledMessages/" + second.body.item.id), sendAt: new Date(Date.now() - 1000).toISOString(), dueAt: new Date(Date.now() - 1000).toISOString() });
     assert.equal((await json(await call(a.release.POST, "bo", {}))).body.sent, 1);
     assert.equal(fake.get(`conversations/c1/messages/sch-${second.body.item.id}`).privateText, true, "scheduled view-once text stays private");
     assert.equal(a.pushes.at(-1).message, "Private message");
@@ -149,11 +149,16 @@ const json = async (r) => ({ status: r.status, body: await r.json() });
     assert.equal(fake.get("scheduledMessages/" + fourth.body.item.id), undefined);
     const fifth = await json(await call(a.scheduled.POST, "ada", { conversationId: "c1", text: "blocked later", sendAt: later }));
     fake.put("users/bo/blocked/ada", { at: "now" });
-    fake.put("scheduledMessages/" + fifth.body.item.id, { ...fake.get("scheduledMessages/" + fifth.body.item.id), sendAt: new Date(Date.now() - 1000).toISOString() });
+    fake.put("scheduledMessages/" + fifth.body.item.id, { ...fake.get("scheduledMessages/" + fifth.body.item.id), sendAt: new Date(Date.now() - 1000).toISOString(), dueAt: new Date(Date.now() - 1000).toISOString() });
     assert.equal(await a.lib.releaseDue(fake.db), 0);
     assert.equal(fake.get("scheduledMessages/" + fifth.body.item.id).status, "failed");
     const failed = (await json(await call(a.scheduled.GET, "ada", null, "GET"))).body.items.find((i) => i.id === fifth.body.item.id);
     assert.match(failed.failure, /can’t message/);
+    // A failed row leaves the due queue, so it can never crowd out pending ones.
+    assert.equal(fake.get("scheduledMessages/" + fifth.body.item.id).dueAt, undefined);
+    fake.store.delete("users/bo/blocked/ada");
+    assert.equal((await json(await call(a.release.POST, "ada", { id: fifth.body.item.id }))).body.sent, 1);
+    assert.equal(fake.get("scheduledMessages/" + fifth.body.item.id), undefined);
   }
 
   // ── GitHub OIDC: only this repo's main-branch workflow ─────────────────────────────────
