@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   return handle(async () => {
     await authenticate(request, "accountant");
     const runs = await listRuns(adminDb());
-    return NextResponse.json({ success: true, runs, payoutsEnabled: payoutsEnabled(), minimumPayoutKobo: MIN_PAYOUT_KOBO }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ success: true, runs, payoutsEnabled: await payoutsEnabled(adminDb()), minimumPayoutKobo: MIN_PAYOUT_KOBO }, { headers: { "Cache-Control": "no-store" } });
   });
 }
 

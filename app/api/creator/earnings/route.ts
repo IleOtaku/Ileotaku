@@ -66,7 +66,7 @@ export async function GET(request: Request) {
       recentEntries: recentEntries.docs.map((d) => ({ id: d.id, ...d.data() })),
       minimumPayoutKobo: MIN_PAYOUT_KOBO,
       payoutHold: bankHoldReason(bankSnap.data()),
-      payoutsEnabled: payoutsEnabled(),
+      payoutsEnabled: await payoutsEnabled(db),
       earnings: { totalNetNGN: summary.totalKobo / 100 },
     }, { headers: { "Cache-Control": "private, no-store" } });
   });

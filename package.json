@@ -19,7 +19,8 @@
     "finance:migrate-creator-ledger": "node scripts/migrate-creator-ledger.cjs",
     "finance:export-paystack-ledger": "node scripts/export-paystack-ledger.cjs",
     "finance:reconcile-paystack": "node scripts/reconcile-paystack-history.cjs",
-    "seed:admin": "node scripts/seed-admin.js"
+    "seed:admin": "node scripts/seed-admin.js",
+    "simulate:payouts": "node scripts/simulate-payout-month.cjs"
   },
   "dependencies": {
     "@fix-webm-duration/fix": "1.0.1",

@@ -95,6 +95,26 @@ export function getPayoutSettings(user: User) {
   return callApi<{ runs: PayoutRun[]; payoutsEnabled: boolean; minimumPayoutKobo: number }>(user, "/api/admin/payout-runs");
 }
 
+export interface PayoutSwitchInfo {
+  enabled: boolean;
+  forcedOff: boolean;
+  switchOn: boolean;
+  updatedAt: string | null;
+  updatedByName: string | null;
+  note: string | null;
+  confirmPhrase: string;
+  history: { id: string; enabled: boolean; at: string; byName: string; note: string | null }[];
+}
+
+export function getPayoutSwitch(user: User) {
+  return callApi<PayoutSwitchInfo>(user, "/api/admin/payout-switch");
+}
+
+/** Super Admin only. Turning on needs a reason and the typed confirmation phrase. */
+export function setPayoutSwitch(user: User, enabled: boolean, note: string, confirm: string) {
+  return callApi<PayoutSwitchInfo>(user, "/api/admin/payout-switch", { method: "POST", body: { enabled, note, confirm } });
+}
+
 export function liveLines(run: PayoutRun): PayoutLine[] {
   return run.lines.filter((l) => l.status !== "released");
 }

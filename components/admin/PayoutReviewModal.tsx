@@ -97,7 +97,7 @@ export default function PayoutReviewModal({ run, payoutsEnabled, onClose }: { ru
         {!payoutsEnabled && pending && (
           <p className="flex items-start gap-2 rounded-xl border border-gold/40 bg-gold/10 p-3 font-noto text-xs text-gold">
             <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-            Payouts are switched off on the server (CREATOR_PAYOUTS_ENABLED). You can review and reject runs, but nothing can be sent until the release checklist in docs/creator-ledger.md is complete.
+            Creator payouts are switched off. You can review and reject runs; to send one, switch payouts on from Finance → Payout switch first.
           </p>
         )}
         {insufficient && pending && (

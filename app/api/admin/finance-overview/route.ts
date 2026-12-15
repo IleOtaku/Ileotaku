@@ -112,7 +112,7 @@ export async function GET(request: Request) {
         lastMonthClose: lastClose.exists ? lastClose.data() : null,
         thisMonthRecognisedKobo: platinumRecognisedKobo,
       },
-      payoutsEnabled: payoutsEnabled(),
+      payoutsEnabled: await payoutsEnabled(db),
       minimumPayoutKobo: MIN_PAYOUT_KOBO,
       generatedAt: new Date().toISOString(),
       generatedFor: periodKeyOf(new Date()),
