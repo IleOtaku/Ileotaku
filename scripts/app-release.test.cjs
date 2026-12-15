@@ -31,11 +31,12 @@ function fixture() {
   const releases = load('lib/server/appReleases.ts', { './firebaseAdmin': { adminDb: () => db } });
   const build = load('app/api/app/build/route.ts', { '@/lib/server/appReleases': releases });
   const download = load('app/api/app/download/route.ts', { '@/lib/server/appReleases': releases });
+  const version = load('app/api/app/version/route.ts', { '@/lib/server/appReleases': releases });
   function request(value, signature) {
     const body = typeof value === 'string' ? value : JSON.stringify(value);
     return new Request('https://www.ileotaku.com/api/app/build', { method: 'POST', headers: { 'expo-signature': signature ?? `sha1=${createHmac('sha1', secret).update(body).digest('hex')}` }, body });
   }
-  return { releases, build, download, request, environment, setFail: v => { fail = v; }, setCurrent: v => { current = v; }, get current() { return current; }, get writes() { return writes; } };
+  return { releases, build, download, version, request, environment, setFail: v => { fail = v; }, setCurrent: v => { current = v; }, get current() { return current; }, get writes() { return writes; } };
 }
 test('A signed completed APK publishes the version and the download redirects without caching', async () => {
   const f = fixture(), event = payload();
@@ -45,6 +46,20 @@ test('A signed completed APK publishes the version and the download redirects wi
   assert.equal(redirect.status, 307); assert.equal(redirect.headers.get('location'), event.artifacts.buildUrl); assert.equal(redirect.headers.get('cache-control'), 'no-store');
   assert.equal(f.current.version, '0.10.0'); assert.equal(f.current.versionCode, 30);
   assert.equal(f.current.metadata, undefined); assert.equal(f.current.appId, undefined);
+});
+test('The app can ask for the newest build and the oldest one the server still supports', async () => {
+  const f = fixture();
+  let body = await (await f.version.GET()).json();
+  assert.equal(body.android.latest, null, 'nothing published yet');
+  await f.build.POST(f.request(payload(30)));
+  const response = await f.version.GET();
+  assert.equal(response.status, 200); assert.match(response.headers.get('cache-control'), /max-age=300/);
+  body = await response.json();
+  assert.deepEqual(body.android.latest, { version: '0.10.0', versionCode: 30 });
+  assert.ok(body.android.minimumVersionCode >= 1 && body.android.minimumVersionCode <= 30, 'never demands more than the build people can download');
+  assert.equal(body.android.downloadUrl, undefined, 'the app builds its own download link');
+  f.setFail(true);
+  assert.equal((await f.version.GET()).status, 503);
 });
 test('Missing/tampered signatures and unconfigured publishing cannot write a release', async () => {
   const f = fixture();
