@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { recordSignal } from "@/lib/server/antiCheat";
 import { NotificationType } from "@/types";
+import { NoticeOutbox } from "@/lib/server/noticePush";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,9 @@ export async function POST(request: Request) {
     if (!caseId) throw new HttpError(400, "Invalid case.");
     const caseRef = db.collection("cheatCases").doc(caseId);
 
+    const notices = new NoticeOutbox();
     const result = await db.runTransaction(async (tx) => {
+      notices.reset();
       const caseSnap = await tx.get(caseRef);
       if (!caseSnap.exists) throw new HttpError(404, "Case not found.");
       const c = caseSnap.data()!;
@@ -77,16 +80,17 @@ export async function POST(request: Request) {
           }, { merge: true });
         }
         tx.set(scoreRef, { events: [], score: 0, warnedAt: FieldValue.delete(), staffCaseId: FieldValue.delete(), clearedAt: now, updatedAt: now }, { merge: true });
-        tx.set(userRef.collection("notifications").doc(`cheat_clear_${caseId}`), {
+        notices.write(tx, userRef, {
           type: NotificationType.RESTRICTION_LIFTED,
           title: "You're all clear",
           body: "Sorry about that: our team checked the activity that put your account on hold and it was a mistake. Everything's back to normal, carry on.",
           actionURL: "/", sentByName: "ÍléOtaku Safety", isRead: false, createdAt: now,
-        });
+        }, `cheat_clear_${caseId}`);
       }
       tx.set(caseRef, close, { merge: true });
       return { uid, status: close.status };
     });
+    await notices.flush();
 
     // Tidy the "needs review" notices the admins got for this case.
     const admins = await db.collection("users").where("isAdmin", "==", true).limit(50).get();

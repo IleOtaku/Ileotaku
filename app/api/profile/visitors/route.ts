@@ -2,6 +2,7 @@ import { platinumActiveNow } from "@/lib/earlyAccess";
 import { Timestamp } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { pushNotice } from "@/lib/server/noticePush";
 
 export const dynamic = "force-dynamic";
 const validUid = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,150}$/.test(v);
@@ -63,12 +64,14 @@ export async function POST(request: Request) {
     if (!recent || Date.now()-recent>3600000) {
       const notificationBody = isAnonymous ? "Someone viewed your profile 👁" :
         `${String(caller.profile.displayName ?? "Someone")} viewed your profile`;
-      await db.collection("users").doc(body.profileUid).collection("notifications").add({
+      const notice = {
         type: "PROFILE_VISIT",
         title: "New profile visitor",
         body: notificationBody,
         actionURL: "/profile", isRead: false, createdAt: new Date().toISOString(),
-      });
+      };
+      const noticeRef = await db.collection("users").doc(body.profileUid).collection("notifications").add(notice);
+      await pushNotice(body.profileUid, noticeRef.id, notice);
       // Preserve the original event's optional push notification without
       // exposing any recipient FCM tokens or masked visitor IDs to the client.
       const targetProfile = target.data()!;

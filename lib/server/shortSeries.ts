@@ -11,6 +11,7 @@ import {
   orderParts, partLabel, resumePartFor, seriesPlayerHref, unseenAfterFurthest,
   type ContinueSeriesItem, type SeriesPartSummary, type SeriesViewerState, type ShortSeries,
 } from "@/lib/shortSeries";
+import { NoticeOutbox } from "./noticePush";
 
 /**
  * Series storage (Admin SDK only; clients go through app/api/series):
@@ -162,9 +163,10 @@ async function notifyFollowers(db: Firestore, series: ShortSeries, part: number,
   const followers = await db.collection(SERIES).doc(series.id).collection("followers").limit(NOTIFY_LIMIT).get();
   const iso = now.toISOString();
   let batch = db.batch(), n = 0;
+  const notices = new NoticeOutbox();
   for (const f of followers.docs) {
     if (f.id === series.ownerUid) continue;
-    batch.set(db.collection("users").doc(f.id).collection("notifications").doc(), {
+    notices.write(batch, db.collection("users").doc(f.id), {
       uid: f.id, type: NotificationType.NEW_SERIES_PART,
       title: `New: ${series.title} · ${partLabel(part)}`,
       body: `${series.ownerName} just posted ${partLabel(part).toLowerCase()} of a series you follow.`,
@@ -174,6 +176,7 @@ async function notifyFollowers(db: Firestore, series: ShortSeries, part: number,
     if (++n % 400 === 0) { await batch.commit(); batch = db.batch(); }
   }
   if (n % 400) await batch.commit();
+  await notices.flush();
 }
 
 async function viewerState(db: Firestore, seriesId: string, viewerUid: string | undefined, partCount: number): Promise<SeriesViewerState> {

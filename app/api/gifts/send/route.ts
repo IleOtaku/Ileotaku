@@ -15,6 +15,7 @@ import { coinWalletPatch, coinWalletControlPatch, spendPurchasedCoinWallet, coin
 import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
 import { profileWithMonetization } from "@/lib/server/monetization";
 import { coinBreakdownRefs, ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
+import { pushNotice } from "@/lib/server/noticePush";
 
 export const dynamic = "force-dynamic";
 
@@ -229,14 +230,16 @@ export async function POST(request: Request) {
 
     if (!result.duplicate) {
       try {
-        await recipientRef.collection("notifications").add({
+        const notice = {
           type: NotificationType.COINS_RECEIVED,
           title: `${gift.emoji} You got a gift!`,
           body: `${result.senderName} sent you ${result.label}${note ? `: "${note}"` : ""}.`,
           actionURL: postId ? `/feed/${postId}` : conversationId ? `/messages?c=${conversationId}` : "/creator",
           isRead: false,
           createdAt: new Date().toISOString(),
-        });
+        };
+        const ref = await recipientRef.collection("notifications").add(notice);
+        await pushNotice(recipientRef.id, ref.id, notice);
       } catch { /* Non-fatal. */ }
     }
     return Response.json({ success: true, duplicate: result.duplicate, ...(result.duplicate ? {} : { gifterLevel: result.gifterLevel, balance: result.balance }) });

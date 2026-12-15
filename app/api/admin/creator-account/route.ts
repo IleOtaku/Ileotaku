@@ -6,6 +6,7 @@ import {
 } from "@/lib/server/firebaseAdmin";
 import { readerAccountPatch } from "@/lib/creatorAccountPolicy";
 import { syncVerificationSnapshots } from "@/lib/server/verificationSnapshots";
+import { NoticeOutbox } from "@/lib/server/noticePush";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,9 @@ export async function POST(request: Request) {
     const targetRef = db.collection("users").doc(targetUid);
     const appRef = db.collection("verificationApplications").doc(targetUid);
     const auditRef = db.collection("creatorAccountAudit").doc();
+    const notices = new NoticeOutbox();
     const patch = await db.runTransaction(async (tx) => {
+      notices.reset();
       const [target, application] = await Promise.all([
         tx.get(targetRef),
         tx.get(appRef),
@@ -82,7 +85,7 @@ export async function POST(request: Request) {
           verifiedType: profile.verifiedType ?? null,
         },
       });
-      tx.set(targetRef.collection("notifications").doc(), {
+      notices.write(tx, targetRef, {
         uid: targetUid,
         type: "MODERATION_ACTION",
         title:
@@ -99,6 +102,7 @@ export async function POST(request: Request) {
       });
       return change;
     });
+    await notices.flush();
     let warning: string | undefined;
     try {
       await syncVerificationSnapshots(targetUid);

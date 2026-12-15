@@ -3,6 +3,7 @@ import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseA
 import { ADULT_AGE, ageOn, birthDateProblem, formatBirthDate, parseBirthDate } from "@/lib/agePolicy";
 import { destroyIdPhoto, profileAgeFields, signedIdUrl } from "@/lib/server/ageRecords";
 import { NotificationType } from "@/types";
+import { NoticeOutbox } from "@/lib/server/noticePush";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -49,7 +50,9 @@ export async function POST(request: Request) {
     if (body.action === "approve" || body.action === "reject") {
       const approve = body.action === "approve";
       if (!approve && !note) throw new HttpError(400, "Tell them why, so they can fix it.");
+      const notices = new NoticeOutbox();
       const publicId = await db.runTransaction(async (tx) => {
+        notices.reset();
         const [record, user] = await Promise.all([tx.get(recordRef), tx.get(userRef)]);
         const v = record.data()?.verification as { status?: string; publicId?: string } | undefined;
         if (!record.exists || v?.status !== "pending") throw new HttpError(409, "This request was already decided.");
@@ -63,17 +66,18 @@ export async function POST(request: Request) {
         tx.update(userRef, approve
           ? { adultVerifiedAt: at, adultVerification: FieldValue.delete() }
           : { adultVerification: { status: "rejected", submittedAt: at, reason: note } });
-        tx.set(userRef.collection("notifications").doc(`age_${at.replace(/[^0-9]/g, "")}`), {
+        notices.write(tx, userRef, {
           type: NotificationType.AGE_VERIFICATION,
           title: approve ? "You're verified as 18+" : "We couldn't verify your age",
           body: approve
             ? "Your ID photo has been deleted. You can now turn on explicit content in Settings."
             : `Your ID photo has been deleted. ${note} You can try again in 24 hours.`,
           actionURL: "/profile?tab=settings", sentByName: "ÍléOtaku Safety", isRead: false, createdAt: at,
-        });
+        }, `age_${at.replace(/[^0-9]/g, "")}`);
         tx.set(db.collection("ageAudit").doc(), audit(approve ? "approve" : "reject"));
         return v.publicId ?? "";
       });
+      await notices.flush();
       const deleted = publicId ? await destroyIdPhoto(publicId) : true;
       if (deleted) await recordRef.set({ verification: { photoDeleted: true, publicId: null } }, { merge: true });
       return Response.json({ success: true, photoDeleted: deleted });

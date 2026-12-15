@@ -13,6 +13,7 @@
  */
 import type { Firestore } from "firebase-admin/firestore";
 import { HttpError } from "./firebaseAdmin";
+import { NoticeOutbox } from "./noticePush";
 
 export const PAYOUT_SWITCH_PATH = { collection: "platformSettings", doc: "payouts" } as const;
 export const PAYOUT_SWITCH_AUDIT = "payoutSwitchAudit";
@@ -102,12 +103,13 @@ export async function recentSwitchChanges(db: Firestore, take = 10) {
 /** Every other admin hears about it, so a switch flipped by a compromised account is noticed. */
 async function alertOtherAdmins(db: Firestore, byUid: string, enabled: boolean, name: string, note: string, at: string) {
   const admins = await db.collection("users").where("isAdmin", "==", true).limit(50).get();
-  const batch = db.batch();
-  admins.docs.filter((d) => d.id !== byUid).forEach((d) => batch.set(d.ref.collection("notifications").doc(`payout_switch_${at.replace(/[^0-9]/g, "")}`), {
+  const batch = db.batch(), notices = new NoticeOutbox();
+  admins.docs.filter((d) => d.id !== byUid).forEach((d) => notices.write(batch, d.ref, {
     type: "ANNOUNCEMENT",
     title: enabled ? "Creator payouts were switched ON" : "Creator payouts were switched off",
     body: `${name}${note ? `: ${note}` : ""}. Check the Payout runs tab if this wasn't expected.`,
     actionURL: "/admin", sentByName: "ÍléOtaku Finance", isRead: false, createdAt: at,
-  }));
+  }, `payout_switch_${at.replace(/[^0-9]/g, "")}`));
   await batch.commit();
+  await notices.flush();
 }

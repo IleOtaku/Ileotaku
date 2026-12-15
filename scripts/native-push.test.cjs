@@ -27,7 +27,7 @@ test('Native device registration requires authentication, rejects bad tokens and
 });
 test('Native push dispatch needs a fresh persisted proof even when a recipient has no browser FCM token', async () => {
   const f = backend(); f.rows.set('users/bob', { fcmTokens: [] }); f.rows.set('users/bob/notifications/n1', { type: 'NEW_FOLLOWER', title: 'A new follower', body: 'Alice followed you.', actionURL: '/creator/alice', createdAt: new Date().toISOString() });
-  const route = load('app/api/notifications/send/route.ts', { 'node:crypto': crypto, 'firebase-admin/messaging': { getMessaging: () => { throw Error('Native pushes must not use a browser FCM token'); } }, '@/lib/server/firebaseAdmin': f.server, '@/lib/server/nativePush': { sendNativePush: async data => { f.sent.push(data); return Response.json({ success: true }); } } }, { Response, process: { env: {} } });
+  const route = load('app/api/notifications/send/route.ts', { 'node:crypto': crypto, '@/lib/notificationPreferences': load('lib/notificationPreferences.ts'), 'firebase-admin/messaging': { getMessaging: () => { throw Error('Native pushes must not use a browser FCM token'); } }, '@/lib/server/firebaseAdmin': f.server, '@/lib/server/nativePush': { sendNativePush: async data => { f.sent.push(data); return Response.json({ success: true }); } } }, { Response, process: { env: {} } });
   assert.equal((await route.POST(request({ native: true, targetUid: 'bob' }))).status, 403);
   assert.equal((await route.POST(request({ native: true, targetUid: 'bob', notificationId: 'missing' }))).status, 404);
   assert.equal((await route.POST(request({ native: true, targetUid: 'bob', notificationId: 'n1', title: 'Forged title' }))).status, 200); assert.equal(f.sent.length, 1); assert.equal(f.sent[0].title, 'A new follower');
@@ -35,7 +35,7 @@ test('Native push dispatch needs a fresh persisted proof even when a recipient h
 });
 test('Native pushes respect notification category preferences on the server', async () => {
   const f = backend(); f.rows.set('users/bob', { notificationPreferences: { newFollower: false } }); f.rows.set('users/bob/notifications/n1', { type: 'NEW_FOLLOWER', title: 'Follow', body: 'Hi', createdAt: new Date().toISOString() });
-  const route = load('app/api/notifications/send/route.ts', { 'node:crypto': crypto, 'firebase-admin/messaging': {}, '@/lib/server/firebaseAdmin': f.server, '@/lib/server/nativePush': { sendNativePush: async () => { throw Error('Should not dispatch disabled notifications'); } } }, { Response, process: { env: {} } });
+  const route = load('app/api/notifications/send/route.ts', { 'node:crypto': crypto, '@/lib/notificationPreferences': load('lib/notificationPreferences.ts'), 'firebase-admin/messaging': {}, '@/lib/server/firebaseAdmin': f.server, '@/lib/server/nativePush': { sendNativePush: async () => { throw Error('Should not dispatch disabled notifications'); } } }, { Response, process: { env: {} } });
   const result = await route.POST(request({ native: true, targetUid: 'bob', notificationId: 'n1' })); assert.equal(result.status, 200); assert.equal((await result.json()).disabled, true);
 });
 test('Expo push tickets are deduplicated and unsuccessful sends remain retryable', async () => {
@@ -89,7 +89,7 @@ test('Exact DM proof survives quick replies, respects mute/block/privacy, and ca
   const f = backend(); f.rows.set('users/bob', {});
   f.rows.set('conversations/chat', { participants: ['alice', 'bob'], participantNames: { alice: 'Alice' }, lastSenderId: 'bob', lastMessageAt: new Date().toISOString(), unreadCounts: { bob: 8 } });
   f.rows.set('conversations/chat/messages/m1', { senderId: 'alice', text: 'Secret picture', createdAt: new Date().toISOString(), viewSettings: { mode: 'view_once' } });
-  const route = load('app/api/notifications/send/route.ts', { 'node:crypto': crypto, 'firebase-admin/messaging': {}, '@/lib/server/firebaseAdmin': f.server, '@/lib/server/nativePush': { sendNativePush: async input => { f.sent.push(input); return Response.json({ success: true }); } } }, { Response });
+  const route = load('app/api/notifications/send/route.ts', { 'node:crypto': crypto, '@/lib/notificationPreferences': load('lib/notificationPreferences.ts'), 'firebase-admin/messaging': {}, '@/lib/server/firebaseAdmin': f.server, '@/lib/server/nativePush': { sendNativePush: async input => { f.sent.push(input); return Response.json({ success: true }); } } }, { Response });
   const body = { targetUid: 'bob', native: true, type: 'NEW_MESSAGE', conversationId: 'chat', messageId: 'm1' };
   assert.equal((await route.POST(request(body))).status, 200); assert.equal(f.sent.length, 1);
   assert.equal(f.sent[0].message, 'Private message'); assert.equal(f.sent[0].url, '/messages?open=chat');
@@ -112,4 +112,43 @@ test('The delayed background test is self-only, device-scoped, throttled, and ru
   const response = await route.GET(new Request('https://ileotaku.com/api?installationId=' + id, { headers: { Authorization: 'alice' } }));
   assert.equal((await response.text()).includes('private-token'), false);
   assert.equal((await route.GET(new Request('https://ileotaku.com/api?installationId=' + id, { headers: { Authorization: 'bob' } }))).status, 404);
+});
+
+test('New builds get data-only DM pushes with Reply, and branded activity pushes on fresh channels', async () => {
+  const f = backend(); f.rows.set('nativePushDevices/device', { uid: 'bob', provider: 'fcm', platform: 'android', token: 'fcm-token', soundVersion: 3 });
+  const module = load('lib/server/nativePush.ts', { 'node:crypto': crypto, './firebaseAdmin': f.server, 'firebase-admin/messaging': { getMessaging: () => ({ send: async message => { f.sent.push(message); return 'accepted'; } }) } }, { Response, AbortSignal, process: { env: {} }, fetch: async () => { throw Error('Android should not require Expo credentials'); } });
+  await module.sendNativePush({ targetUid: 'bob', type: 'NEW_MESSAGE', title: 'Alice', message: 'Hello', url: '/messages?open=chat', dispatchId: 'dm:chat:2', conversationId: 'chat' });
+  const dm = f.sent[0];
+  assert.equal(dm.notification, undefined, 'A notification payload would hide the Reply action');
+  assert.equal(dm.android.priority, 'high');
+  assert.equal(dm.data.categoryId, 'dm');
+  assert.equal(dm.data.channelId, 'messages-v3');
+  assert.equal(dm.data.title, 'Alice');
+  assert.equal(dm.data.message, 'Hello');
+  assert.equal(dm.data.tag, 'dm-chat');
+  assert.equal(JSON.parse(dm.data.body).conversationId, 'chat');
+  assert.ok(Object.values(dm.data).every(v => typeof v === 'string'), 'FCM data values must be strings');
+  await module.sendNativePush({ targetUid: 'bob', type: 'NEW_FOLLOWER', title: 'New follower', message: 'Alice followed you', url: '/profile/alice', dispatchId: 'notif:bob:n9' });
+  const activity = f.sent[1].android.notification;
+  assert.equal(activity.channelId, 'activity-v3');
+  assert.equal(activity.icon, 'notification_icon');
+  assert.equal(activity.color, '#D4A843');
+  assert.equal(activity.sound, 'notification');
+  await module.sendNativePush({ targetUid: 'bob', type: 'INCOMING_CALL', title: 'Alice', message: 'Calling', url: '/call', dispatchId: 'call:9', conversationId: 'chat' });
+  assert.equal(f.sent[2].android.notification.channelId, 'calls-v3');
+  assert.equal(f.sent[2].android.notification.sound, 'ringtone');
+  assert.equal(module.nativeChannel(2, 'NEW_FOLLOWER', false), 'messages-v2', 'Older installs keep the channels they created');
+});
+test('Server-created notifications reach phones once and respect muted categories', async () => {
+  const f = backend(); f.rows.set('users/bob', { notificationPreferences: { tipReceived: false } });
+  const pushed = [];
+  const notices = load('lib/server/noticePush.ts', { './firebaseAdmin': f.server, './nativePush': { sendNativePush: async input => { pushed.push(input); return Response.json({ success: true }); } }, '@/lib/notificationPreferences': load('lib/notificationPreferences.ts') }, { Response });
+  assert.equal(await notices.pushNotice('bob', 'n1', { type: 'MODERATION_ACTION', title: 'Monetisation is on', body: 'You can now price chapters.', actionURL: '/creator' }), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(pushed[0])), { targetUid: 'bob', type: 'MODERATION_ACTION', title: 'Monetisation is on', message: 'You can now price chapters.', url: '/creator', dispatchId: 'notif:bob:n1' });
+  assert.equal(await notices.pushNotice('bob', 'n2', { type: 'COINS_RECEIVED', title: 'You got tipped!', body: 'x' }), false, 'Muted category stays quiet');
+  assert.equal(await notices.pushNotice('bob', 'n3', { type: 'ANNOUNCEMENT', title: '' }), false, 'Nothing to show');
+  assert.equal(await notices.pushNotices([1, 2, 3].map(i => ({ uid: 'u' + i, id: 'n' + i, notice: { type: 'NEW_SERIES_PART', title: 'New part' } }))), 3);
+  assert.ok(pushed.slice(1).every(p => p.checkReceipts === false), 'Bulk pushes skip the receipt sweep');
+  const failing = load('lib/server/noticePush.ts', { './firebaseAdmin': f.server, './nativePush': { sendNativePush: async () => { throw Error('down'); } }, '@/lib/notificationPreferences': load('lib/notificationPreferences.ts') }, { Response, console: { error() {} } });
+  assert.equal(await failing.pushNotice('bob', 'n4', { title: 'Hi' }), false, 'A push failure never throws');
 });
