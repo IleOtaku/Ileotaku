@@ -740,10 +740,10 @@ body {
   background-size: 300% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
   -webkit-text-fill-color: transparent; animation: pack-flow 4s linear infinite;
 }
-.snowfall { position: fixed; inset: 0; z-index: 300; pointer-events: none; overflow: hidden; }
+.snowfall { position: fixed; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; }
 .snowflake {
-  position: absolute; top: -2rem; color: #fff; opacity: 0.85; user-select: none; line-height: 1;
-  text-shadow: 0 0 6px rgba(255, 255, 255, 0.6);
+  position: absolute; top: -2rem; color: #fff; opacity: 0.45; user-select: none; line-height: 1;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.35);
   animation: snow-fall var(--dur) linear infinite, snow-sway calc(var(--dur) / 3) ease-in-out infinite alternate;
   animation-delay: var(--delay), var(--delay);
 }
