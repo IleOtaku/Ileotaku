@@ -37,6 +37,7 @@ const AdminVerificationTab = dynamic(() => import("./AdminVerificationTab"), { s
 const UsersTable = dynamic(() => import("./UsersTable"), { ssr: false });
 const SuperRoleManager = dynamic(() => import("./SuperRoleManager"), { ssr: false });
 const PendingPayoutCard = dynamic(() => import("./PendingPayoutCard"), { ssr: false });
+const PayoutSwitchCard = dynamic(() => import("./PayoutSwitchCard"), { ssr: false });
 const PaymentIssuesTab = dynamic(() => import("./accountant/PaymentIssuesTab"), { ssr: false });
 
 type SuperAdminTab =
@@ -235,6 +236,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
 
           {isSuperAdmin && tab === "finance" && (
             <div className="flex flex-col gap-6">
+              <PayoutSwitchCard />
               <PaymentIssuesTab canReconcile />
               <AdminFinanceTab />
             </div>

@@ -7,7 +7,7 @@
  *       hold gets a line; that exact amount is RESERVED on their balance (available → reserved) in a
  *       transaction, so no other run can pay the same money. Everything else stays owed and rolls over.
  *   reject / cancel → reservations released back to available.
- *   send (a Super Admin who did NOT prepare the run; CREATOR_PAYOUTS_ENABLED must be "true")
+ *   send (a Super Admin who did NOT prepare the run; the payout switch must be on — lib/server/payoutSwitch.ts)
  *     → bank details re-read, Paystack balance checked against total + transfer fees, then per
  *       chunk: write-ahead (line → processing, `payout` ledger entry, transfer lookup) and only then
  *       the Paystack bulk transfer call.
@@ -24,6 +24,7 @@ import { balanceRef, entryRef, matureCreatorEarnings, payoutHoldReason, postEntr
 import { HttpError } from "./firebaseAdmin";
 import { notifyUser } from "./payoutHelpers";
 import { paystack } from "./paystackServer";
+import { payoutsEnabled } from "./payoutSwitch";
 import { PLATINUM_POOL_CLOSES, closableAt, closePlatinumPeriod } from "./platinumPool";
 
 export const PAYOUT_RUNS = "payoutRuns";
@@ -43,9 +44,7 @@ export function bankHoldReason(bank: Record<string, unknown> | undefined, nowMs 
 
 export interface Actor { uid: string; displayName?: string; isSuperAdmin: boolean; isAccountant: boolean }
 
-export function payoutsEnabled(): boolean {
-  return process.env.CREATOR_PAYOUTS_ENABLED === "true";
-}
+export { payoutsEnabled } from "./payoutSwitch";
 
 /** Deterministic per (run, creator): Paystack refuses a reference it has already seen, so a retried
  * send can never create a second transfer. 16–50 lowercase alphanumeric/underscore/dash chars. */
@@ -323,8 +322,8 @@ interface BulkItem { reference?: string; recipient?: string; transfer_code?: str
 
 export async function sendRun(db: Firestore, actor: Actor, runId: string): Promise<PayoutRun> {
   if (!actor.isSuperAdmin) throw new HttpError(403, "Only a Super Admin can send payouts.");
-  if (!payoutsEnabled()) {
-    throw new HttpError(403, "Creator payouts are switched off on this server. Set CREATOR_PAYOUTS_ENABLED=true once the release checklist in docs/creator-ledger.md is complete.");
+  if (!(await payoutsEnabled(db))) {
+    throw new HttpError(403, "Creator payouts are switched off. A Super Admin can switch them on from the Payout runs tab.");
   }
   const runRef = db.collection(PAYOUT_RUNS).doc(runId);
   const run = await db.runTransaction(async (tx) => {

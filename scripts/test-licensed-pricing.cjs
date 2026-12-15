@@ -61,7 +61,7 @@ function harness(initial) {
     "./firebaseAdmin": firebaseAdmin,
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
   };
-  const globals = { process: { env: { CREATOR_PAYOUTS_ENABLED: "true" } }, Response, Request };
+  const globals = { process: { env: {} }, Response, Request };
   const load = (file) => loadTs(file, mocks, globals);
   return {
     fake,

@@ -79,7 +79,7 @@ export default function AccountantOverviewTab() {
     <div className="flex flex-col gap-6">
       {!data.payoutsEnabled && (
         <p className="rounded-xl border border-gold/40 bg-gold/10 p-3 font-noto text-xs text-gold">
-          Payout sending is switched off on the server. Creator earnings still accrue in the ledger and nothing is lost.
+          Payout sending is switched off. A Super Admin can switch it on from the Payout runs tab. Creator earnings still accrue in the ledger and nothing is lost.
         </p>
       )}
 

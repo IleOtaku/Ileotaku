@@ -96,7 +96,7 @@ Earnings are posted inside the same Firestore transaction as the reader's coin s
    - Everyone else is listed as *held* or *below minimum*, and their money stays owed.
    - Only one run can be open at a time.
 2. **Review** (a different Super Admin): Overview → payout card. This shows the frozen lines, held creators, the live Paystack balance and transfer fees. The reviewer can approve and send, or reject with a note (which releases the reservations).
-3. **Send.** This needs `CREATOR_PAYOUTS_ENABLED=true` on the server, and the person sending must not be the one who prepared the run.
+3. **Send.** This needs the **payout switch** to be on (see below), and the person sending must not be the one who prepared the run.
    - Bank details and holds are re-checked.
    - The Paystack balance must cover the amounts plus fees.
    - The server writes each `payout` ledger entry *before* calling Paystack, and uses a deterministic transfer reference, so a retry can never pay twice.
@@ -137,14 +137,25 @@ Add `--apply` to post. Entry IDs are deterministic, so running it again never do
 
 `scripts/retire-phantom-coins.cjs` (workflow operations `retire-phantom-coins-dry-run` / `-apply`) removes any coin balance without a Paystack purchase behind it. Purchased Coins and their cost basis are never touched, and every removal is recorded in that user's coin ledger as `phantom_retired`.
 
-## Release checklist (before setting `CREATOR_PAYOUTS_ENABLED=true`)
+## Payout switch
+
+Sending money to creators is controlled by a switch stored in Firestore at `platformSettings/payouts`. It is **off** until a Super Admin turns it on, and a missing document counts as off.
+
+- **Where:** Super Admin → Finance tab → *Payout switch*. The same card is shown, read-only, on the Accountant's Payout runs tab.
+- **Turning on:** Super Admin only. They must write a reason (at least 5 characters) and type `TURN ON PAYOUTS`.
+- **Turning off:** any Super Admin, at once, with no phrase.
+- **Record:** every change is written to `payoutSwitchAudit` with who made it, when and why, and the other admins are notified.
+- **What it guards:** only *sending* is blocked while it is off. Earnings keep accruing and runs can still be prepared and reviewed.
+- **Emergency override:** `CREATOR_PAYOUTS_FORCE_OFF=true` on the server holds payouts off whatever the switch says, and the switch can't be turned on until it is removed. The old `CREATOR_PAYOUTS_ENABLED` variable is no longer read.
+
+## Release checklist (before turning the payout switch on)
 
 - [ ] Deploy indexes and rules: GitHub → Actions → *Firebase release operations* → `deploy-firestore-indexes`, then `deploy-firestore-rules` (both need the `CONFIRM-ILEOTAKU-PRODUCTION` confirmation). Wait for the indexes to show *Enabled* in the Firebase console. Until then, the finance overview and the creator Payout tab can error.
 - [ ] Run `creator-ledger-dry-run` from the same workflow. Have the accountant review it against the Paystack reconciliation (`docs/finance-reconciliation.md`), then run `creator-ledger-apply`. (To also record old paid payouts, run the script locally with `--include-legacy-payouts`.)
 - [ ] Confirm the Paystack webhook URL is `https://<domain>/api/paystack/webhook`, with transfer events enabled.
 - [ ] Get a qualified reviewer to sign off on the economics above and the updated Creator Agreement. In particular, confirm the VAT position: `VAT_BPS` is 7.5%. If the business is VAT-exempt (for example as a small company under the Nigeria Tax Act 2025), set it to 0 so creators aren't short-changed.
 - [ ] Test in staging with Paystack test keys: prepare → reject; prepare → send; force a failed transfer and watch it return to the balance; run *Check status*.
-- [ ] Set `CREATOR_PAYOUTS_ENABLED=true` in production only after a separate, explicit approval.
+- [ ] Turn on the payout switch (Super Admin → Finance) only after a separate, explicit decision by the owner.
 
 Earnings accrue in the ledger whether or not payouts are switched on, so nothing is lost while the switch is off.
 

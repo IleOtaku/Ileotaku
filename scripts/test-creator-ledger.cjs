@@ -10,7 +10,7 @@ const { loadTs } = require("./ts-loader.cjs");
 const { createFakeFirestore, FieldValue } = require("./fake-firestore.cjs");
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
-const env = { CREATOR_PAYOUTS_ENABLED: "true" };
+const env = {};
 const NotificationType = { EARNINGS_MILESTONE: "earnings_milestone", COINS_RECEIVED: "coins_received" };
 
 /* ------------------------------------------------------------------ pure maths */
@@ -128,7 +128,8 @@ function pureTests() {
 /* ------------------------------------------------------------------ integration harness */
 
 function harness(initial) {
-  const fake = createFakeFirestore(initial);
+  // Payouts switched on by a Super Admin (lib/server/payoutSwitch.ts); tests flip it explicitly.
+  const fake = createFakeFirestore({ "platformSettings/payouts": { enabled: true }, ...initial });
   const paystackCalls = [];
   let paystackHandler = async () => { throw new HttpError(502, "unscripted Paystack call"); };
   const firebaseAdmin = {
@@ -167,6 +168,7 @@ function harness(initial) {
     pool: load("lib/server/platinumPool.ts"),
     runs: load("lib/server/payoutRuns.ts"),
     adjustments: load("lib/server/ledgerAdjustments.ts"),
+    payoutSwitch: load("lib/server/payoutSwitch.ts"),
   };
 }
 
@@ -456,9 +458,32 @@ async function payoutTests() {
 
   // Separation of duties and the kill switch.
   await assert.rejects(h.runs.sendRun(h.fake.db, actor(h, "acct"), run.id), /Only a Super Admin/);
-  env.CREATOR_PAYOUTS_ENABLED = "false";
+  const sw = h.payoutSwitch;
+  await sw.setPayoutSwitch(h.fake.db, actor(h, "boss"), { enabled: false });
+  assert.equal(await sw.payoutsEnabled(h.fake.db), false, "off is one step, no reason needed");
   await assert.rejects(h.runs.sendRun(h.fake.db, actor(h, "boss"), run.id), /switched off/);
-  env.CREATOR_PAYOUTS_ENABLED = "true";
+  assert.equal(h.fake.get(`payoutRuns/${run.id}`).status, "pending_approval", "a refused send changes nothing");
+  // Only a Super Admin can switch it on, with a reason and the typed phrase.
+  await assert.rejects(sw.setPayoutSwitch(h.fake.db, actor(h, "acct"), { enabled: true, note: "month end", confirm: sw.PAYOUT_ON_PHRASE }), /Only a Super Admin/);
+  await assert.rejects(sw.setPayoutSwitch(h.fake.db, actor(h, "boss"), { enabled: true, note: "month end", confirm: "yes" }), /Type TURN ON PAYOUTS/);
+  await assert.rejects(sw.setPayoutSwitch(h.fake.db, actor(h, "boss"), { enabled: true, note: "", confirm: sw.PAYOUT_ON_PHRASE }), /reason/);
+  await assert.rejects(sw.setPayoutSwitch(h.fake.db, actor(h, "boss"), { enabled: "yes" }), /on or off/);
+  // The host's emergency override beats the dashboard.
+  env.CREATOR_PAYOUTS_FORCE_OFF = "true";
+  await assert.rejects(sw.setPayoutSwitch(h.fake.db, actor(h, "boss"), { enabled: true, note: "month end", confirm: sw.PAYOUT_ON_PHRASE }), /emergency override/);
+  h.fake.put("platformSettings/payouts", { enabled: true });
+  assert.equal(await sw.payoutsEnabled(h.fake.db), false, "forced off even if the switch says on");
+  await assert.rejects(h.runs.sendRun(h.fake.db, actor(h, "boss"), run.id), /switched off/);
+  delete env.CREATOR_PAYOUTS_FORCE_OFF;
+  h.fake.put("platformSettings/payouts", { enabled: false });
+  const on = await sw.setPayoutSwitch(h.fake.db, actor(h, "boss"), { enabled: true, note: "December payouts", confirm: sw.PAYOUT_ON_PHRASE });
+  assert.equal(on.enabled, true);
+  assert.equal(on.note, "December payouts");
+  const audit = h.fake.paths("payoutSwitchAudit/").map((p) => h.fake.get(p));
+  assert.equal(audit.length, 2, "every real change is logged, repeats are not");
+  assert.deepEqual(audit.map((a) => a.enabled).sort(), [false, true]);
+  assert.ok(audit.every((a) => a.by === "boss" && typeof a.at === "string"));
+  assert.ok(h.fake.paths("users/acct/notifications/").length >= 1, "other admins hear about it");
 
   // Balance must cover amounts + platform-paid fees, else back to pending with nothing sent.
   h.setPaystack(async (path) => (path === "/balance" ? { data: [{ currency: "NGN", balance: 430_000 }] } : assert.fail("must not transfer")));

@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { ChevronRight, Loader2, RefreshCw, Send, TriangleAlert } from "lucide-react";
 import { Modal, Skeleton } from "@/components/ui";
 import PayoutBreakdownTable, { RunStatusBadge } from "@/components/admin/PayoutBreakdownTable";
+import PayoutSwitchCard from "@/components/admin/PayoutSwitchCard";
 import { useAuth } from "@/hooks/useAuth";
 import { formatKobo, formatNGN, periodLabel } from "@/lib/earningsConfig";
 import { getPayoutSettings, payoutAction, subscribeToLegacyPayoutRuns, subscribeToPayoutRuns } from "@/lib/payouts";
@@ -55,10 +56,11 @@ export default function PayoutHistoryTab() {
 
   return (
     <div className="flex flex-col gap-5">
+      <PayoutSwitchCard onChange={(enabled) => setSettings((previous) => (previous ? { ...previous, payoutsEnabled: enabled } : previous))} />
       {settings && !settings.payoutsEnabled && (
         <p className="flex items-start gap-2 rounded-xl border border-gold/40 bg-gold/10 p-3 font-noto text-xs text-gold">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          Sending is switched off on the server until the release checklist is complete. You can still prepare runs to check the numbers; cancel them afterwards to release the balances.
+          Sending is switched off. You can still prepare runs to check the numbers; cancel them afterwards to release the balances.
         </p>
       )}
 
