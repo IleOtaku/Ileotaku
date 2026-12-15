@@ -77,7 +77,7 @@ function bands(widths: number[], angle: number): string[] {
   let x = -60;
   let i = 0;
   while (x < 160) {
-    const w = widths[i % widths.length];
+    const w = widths[i % widths.length] ?? 6;
     out.push(rotate(`M${round(x)} -60 L${round(x + w)} -60 L${round(x + w)} 160 L${round(x)} 160Z`, angle));
     x += w;
     i++;
@@ -387,6 +387,8 @@ export const FX_SPRITES: Record<string, FxSpriteDef> = {
 export type FxSpriteId = keyof typeof FX_SPRITES;
 
 /** Shapes creators can scatter in their packs (the dragon, sleigh and festive set stay official). */
+const SPARK_SPRITE = FX_SPRITES.spark as FxSpriteDef;
+
 export const CREATOR_FX_SPRITES = ["spark", "sparkle", "star", "coin", "crown", "ember", "petal", "blossom", "bolt", "heart", "moon", "sun", "note", "gem", "leaf", "snowflake"] as const;
 export type CreatorFxSprite = (typeof CREATOR_FX_SPRITES)[number];
 
@@ -406,10 +408,8 @@ const LEGACY: Record<string, FxSpriteId> = {
 
 /** The drawing to use for a stored token: a sprite id, or an emoji from an older record. */
 export function fxSpriteFor(token: string | null | undefined): FxSpriteDef {
-  if (token && FX_SPRITES[token]) return FX_SPRITES[token];
-  if (token && LEGACY[token]) return FX_SPRITES[LEGACY[token]];
-  if (token && LEGACY[token.replace(/️/g, "")]) return FX_SPRITES[LEGACY[token.replace(/️/g, "")]];
-  return FX_SPRITES.spark;
+  const legacy = token ? LEGACY[token] ?? LEGACY[token.replace(/\uFE0F/g, "")] : undefined;
+  return (token ? FX_SPRITES[token] : undefined) ?? (legacy ? FX_SPRITES[legacy] : undefined) ?? SPARK_SPRITE;
 }
 
 /** Resolve "$a" / "$b" to the wearer's colours. */
