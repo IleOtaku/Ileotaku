@@ -10,13 +10,14 @@ import { db } from "@/lib/firebase";
 import { submitPack } from "@/lib/packsClient";
 import {
   CREATOR_AURA_MOTIONS, CREATOR_ENTRANCE_STYLES, CREATOR_NAME_STYLES, CREATOR_PACK_PRICE_COINS, STYLE_LABELS,
-  isEmojiToken, validCreatorPackDraft, type FlairPack, type PackAuraMotion, type PackEntranceStyle, type PackNameStyle,
+  validCreatorPackDraft, type FlairPack, type PackAuraMotion, type PackEntranceStyle, type PackNameStyle,
 } from "@/lib/packs";
 import { CREATOR_SPLITS } from "@/lib/earningsConfig";
 import PackPreview from "./PackPreview";
+import { FxSprite } from "@/components/oba/FxSprite";
+import { CREATOR_FX_SPRITES, FX_SPRITES } from "@/lib/fxArt";
 
 const SWATCHES = ["#ff3b3b", "#ff8a3d", "#ffd76a", "#2ecc71", "#3fe0b0", "#4da3ff", "#9b6bff", "#ff6bd6", "#ffffff", "#c9d6e8"];
-const EMOJI_IDEAS = ["✨", "🔥", "🌸", "⚡", "💎", "🌙", "⭐", "🦋", "🍥", "🐉", "👑", "💜", "🌊", "🍀", "🎵", "🪷"];
 
 interface Mine { id: string; name: string; status: string; rejectionReason?: string; sales?: number; priceCoins?: number }
 
@@ -33,11 +34,11 @@ export default function PackBuilder() {
   const [nameColors, setNameColors] = useState<string[]>(["#9b6bff", "#4da3ff", "#3fe0b0"]);
   const [auraLabel, setAuraLabel] = useState("");
   const [ring, setRing] = useState<string[]>(["#9b6bff", "#3fe0b0"]);
-  const [particles, setParticles] = useState<string[]>(["✨", "💜"]);
+  const [particles, setParticles] = useState<string[]>(["sparkle", "blossom"]);
   const [motion, setMotion] = useState<PackAuraMotion>("orbit");
   const [entLabel, setEntLabel] = useState("");
   const [entStyle, setEntStyle] = useState<PackEntranceStyle>("burst");
-  const [entEmojis, setEntEmojis] = useState<string[]>(["✨", "💜", "⭐"]);
+  const [entEmojis, setEntEmojis] = useState<string[]>(["sparkle", "petal", "star"]);
   const [banner, setBanner] = useState("");
   const [sending, setSending] = useState(false);
   const [mine, setMine] = useState<Mine[]>([]);
@@ -62,8 +63,8 @@ export default function PackBuilder() {
     id: "draft", name: name || "Your pack", tagline, official: false, priceCoins: CREATOR_PACK_PRICE_COINS, accent: nameColors[0],
     items: {
       name: { label: nameLabel || "Name", style: nameStyle, colors: nameColors },
-      aura: { label: auraLabel || "Aura", ring, particles: particles.length ? particles : ["✨"], motion },
-      entrance: { label: entLabel || "Preview entrance", style: entStyle, emojis: entEmojis.length ? entEmojis : ["✨"], ...(banner ? { banner } : {}) },
+      aura: { label: auraLabel || "Aura", ring, particles: particles.length ? particles : ["sparkle"], motion },
+      entrance: { label: entLabel || "Preview entrance", style: entStyle, emojis: entEmojis.length ? entEmojis : ["sparkle"], ...(banner ? { banner } : {}) },
     },
   };
 
@@ -107,14 +108,14 @@ export default function PackBuilder() {
           <Card title="Aura">
             <Text label="Title" value={auraLabel} onChange={setAuraLabel} max={24} placeholder="Night Petals" />
             <Colours label="Ring colours (2)" value={ring} onChange={setRing} min={2} max={2} />
-            <Emojis label="Particles (1 to 4 emoji)" value={particles} onChange={setParticles} max={4} />
+            <Shapes label="Particles (1 to 4 shapes)" value={particles} onChange={setParticles} max={4} accent={ring[0]} second={ring[1]} />
             <Choices label="Motion" options={CREATOR_AURA_MOTIONS} value={motion} onChange={(v) => setMotion(v as PackAuraMotion)} />
           </Card>
 
           <Card title="Entrance">
             <Text label="Title" value={entLabel} onChange={setEntLabel} max={24} placeholder="Bloom Burst" />
             <Choices label="Style" options={CREATOR_ENTRANCE_STYLES} value={entStyle} onChange={(v) => setEntStyle(v as PackEntranceStyle)} />
-            <Emojis label="Emoji (1 to 5)" value={entEmojis} onChange={setEntEmojis} max={5} />
+            <Shapes label="Shapes (1 to 5)" value={entEmojis} onChange={setEntEmojis} max={5} accent={ring[0]} second={ring[1]} />
             <Text label="Banner (optional)" value={banner} onChange={setBanner} max={40} placeholder="The night has arrived" />
           </Card>
         </div>
@@ -217,32 +218,28 @@ function Colours({ label, value, onChange, min, max }: { label: string; value: s
   );
 }
 
-function Emojis({ label, value, onChange, max }: { label: string; value: string[]; onChange: (v: string[]) => void; max: number }) {
-  const [typed, setTyped] = useState("");
-  const add = (e: string) => {
-    const t = e.trim();
-    if (!isEmojiToken(t)) { toast.error("One emoji at a time."); return; }
+/** Pick shapes from Ileotaku's own art (lib/fxArt.ts). Tap a chosen one to remove it. */
+function Shapes({ label, value, onChange, max, accent, second }: { label: string; value: string[]; onChange: (v: string[]) => void; max: number; accent?: string; second?: string }) {
+  const add = (id: string) => {
     if (value.length >= max) { toast.error(`Up to ${max}.`); return; }
-    onChange([...value, t]);
-    setTyped("");
+    onChange([...value, id]);
   };
   return (
     <div>
       <p className="mb-1 font-noto text-xs text-muted">{label}</p>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {value.map((e, i) => (
-          <button key={`${e}-${i}`} type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} title="Remove"
-            className="rounded-xl border border-gold/40 bg-gold/10 px-2 py-1 text-lg">{e}</button>
+      <div className="flex min-h-[40px] flex-wrap items-center gap-1.5">
+        {value.map((id, i) => (
+          <button key={`${id}-${i}`} type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} title={`Remove ${FX_SPRITES[id]?.label ?? "shape"}`}
+            aria-label={`Remove ${FX_SPRITES[id]?.label ?? "shape"}`}
+            className="rounded-xl border border-gold/40 bg-gold/10 p-1.5"><FxSprite token={id} accent={accent} second={second} size={24} /></button>
         ))}
-        {value.length < max && (
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(typed); } }}
-            placeholder="type an emoji ↵" className="w-32 rounded-xl border border-bg4 bg-bg3 px-2 py-1 font-noto text-sm text-text outline-none focus:border-gold" />
-        )}
+        {!value.length && <span className="font-noto text-xs text-muted">Pick at least one below.</span>}
       </div>
       {value.length < max && (
         <div className="mt-2 flex flex-wrap gap-1">
-          {EMOJI_IDEAS.map((e) => (
-            <button key={e} type="button" onClick={() => add(e)} className="rounded-lg px-1.5 py-0.5 text-lg hover:bg-bg4">{e}</button>
+          {CREATOR_FX_SPRITES.map((id) => (
+            <button key={id} type="button" onClick={() => add(id)} title={FX_SPRITES[id].label} aria-label={`Add ${FX_SPRITES[id].label}`}
+              className="rounded-lg p-1.5 hover:bg-bg4"><FxSprite token={id} accent={accent} second={second} size={22} /></button>
           ))}
         </div>
       )}

@@ -10,6 +10,7 @@ import {
   type AuraEffect, type EntranceEffect, type FlairRecord, type NameEffect,
 } from "@/lib/oba";
 import { resolveFlair } from "@/lib/packs";
+import { FxSprite } from "./FxSprite";
 import { AuraFrame } from "./AuraFrame";
 import { previewEntrance } from "./ObaFx";
 
@@ -101,7 +102,7 @@ export default function FlairStudio({ mode }: { mode: "demo" | "own" }) {
         <Section title="Entrance">
           {ENTRANCES.map((e) => (
             <Chip key={e.id} active={current.entrance === e.id} onClick={() => set({ entrance: e.id as EntranceEffect })} hint={e.hint}>
-              {e.emoji} {e.label}
+              <FxSprite token={e.sprite} accent={current.accent} size={20} /> {e.label}
             </Chip>
           ))}
         </Section>
