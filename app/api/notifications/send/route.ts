@@ -1,5 +1,6 @@
 import { sendNativePush } from '@/lib/server/nativePush';
 import { createHash } from "node:crypto";
+import { noticeMuted } from "@/lib/notificationPreferences";
 import { getMessaging } from "firebase-admin/messaging";
 import { adminDb, authenticate, handle, HttpError } from "@/lib/server/firebaseAdmin";
 
@@ -94,8 +95,7 @@ export async function POST(request: Request) {
     if (!title || title.length > 120 || message.length > 1000)
       throw new HttpError(400, "Invalid notification content.");
     if (native) {
-      const keys: Record<string, string> = { NEW_CHAPTER: 'newChapterFollowedCreator', COMMENT_REPLY: 'commentReply', NEW_FOLLOWER: 'newFollower', GROUP_MENTION: 'mention', WORK_APPROVED: 'workApprovedRejected', WORK_REJECTED: 'workApprovedRejected', COINS_RECEIVED: 'tipReceived', ANNOUNCEMENT: 'announcements', PROFILE_VISIT: 'profileVisit', POST_LIKE: 'postLike' };
-      if (keys[type] && userSnap.data()?.notificationPreferences?.[keys[type]] === false) return Response.json({ success: true, disabled: true });
+      if (noticeMuted(type, userSnap.data()?.notificationPreferences)) return Response.json({ success: true, disabled: true });
       return sendNativePush({ targetUid, type, title, message, url, dispatchId, ...(validId(conversationId) ? { conversationId } : {}) });
     }
     const id = createHash("sha256").update(dispatchId).update("\0").update(token as string).digest("hex");

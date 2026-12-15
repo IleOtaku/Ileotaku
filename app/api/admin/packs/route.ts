@@ -2,6 +2,7 @@ import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseA
 import { PACK_ID } from "@/lib/server/packs";
 import { NotificationType } from "@/types";
 import { validAdminPrice } from "@/lib/packs";
+import { NoticeOutbox } from "@/lib/server/noticePush";
 
 export const dynamic = "force-dynamic";
 
@@ -28,17 +29,19 @@ export async function POST(request: Request) {
     const db = adminDb();
     const ref = db.collection("flairPacks").doc(packId);
     const now = new Date().toISOString();
+    const notices = new NoticeOutbox();
     const out = await db.runTransaction(async (tx) => {
+      notices.reset();
       const snap = await tx.get(ref);
       if (!snap.exists) throw new HttpError(404, "Pack not found.");
       const pack = snap.data()!;
       const creatorUid = String(pack.creatorUid ?? "");
       const notify = (title: string, text: string) => {
         if (!creatorUid) return;
-        tx.set(db.collection("users").doc(creatorUid).collection("notifications").doc(`pack_${packId}_${action}_${Date.now()}`), {
+        notices.write(tx, db.collection("users").doc(creatorUid), {
           type: NotificationType.ANNOUNCEMENT, title, body: text, actionURL: "/packs/create",
           sentByName: "ÍléOtaku", isRead: false, createdAt: now,
-        });
+        }, `pack_${packId}_${action}_${Date.now()}`);
       };
       if (action === "approve") {
         if (pack.status !== "pending" && pack.status !== "rejected") throw new HttpError(409, "Only a waiting pack can be approved.");
@@ -71,6 +74,7 @@ export async function POST(request: Request) {
       tx.update(ref, { priceCoins: price, priceSetBy: caller.uid, updatedAt: now });
       return { priceCoins: price };
     });
+    await notices.flush();
     return Response.json({ success: true, ...out });
   });
 }

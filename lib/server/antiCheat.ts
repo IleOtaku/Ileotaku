@@ -4,6 +4,7 @@ import {
   type CheatEvent, type RateBucket, type SignalKind,
 } from "@/lib/antiCheat";
 import { adminDb, HttpError } from "@/lib/server/firebaseAdmin";
+import { NoticeOutbox } from "./noticePush";
 
 /**
  * Server half of anti-cheat (lib/antiCheat.ts explains the policy).
@@ -29,7 +30,9 @@ export async function recordSignal(uid: string, kind: SignalKind, input: SignalI
       ...(input.detail ? { detail: input.detail.slice(0, 200) } : {}),
     };
 
+    const notices = new NoticeOutbox();
     const outcome = await db.runTransaction(async (tx) => {
+      notices.reset();
       const [scoreSnap, userSnap] = await Promise.all([tx.get(scoreRef), tx.get(userRef)]);
       const user = userSnap.data() ?? {};
       if (!userSnap.exists || user.isBanned === true) return { decision: "none" as const };
@@ -84,7 +87,7 @@ export async function recordSignal(uid: string, kind: SignalKind, input: SignalI
       }
       tx.set(scoreRef, scorePatch, { merge: true });
       for (const n of notifications) {
-        tx.set(userRef.collection("notifications").doc(), {
+        notices.write(tx, userRef, {
           type: NOTIFY, title: n.title, body: n.body, actionURL: "/help", sentByName: "ÍléOtaku Safety",
           isRead: false, createdAt: now,
         });
@@ -92,6 +95,7 @@ export async function recordSignal(uid: string, kind: SignalKind, input: SignalI
       return { decision, caseId, name: typeof user.displayName === "string" ? user.displayName : uid };
     });
 
+    await notices.flush();
     if (outcome.caseId) await alertAdmins(db, outcome.caseId, outcome.name ?? uid, SIGNALS[kind].label).catch((e) => console.error("[anti-cheat alert]", e));
     return outcome.decision;
   } catch (error) {
@@ -104,13 +108,14 @@ export async function recordSignal(uid: string, kind: SignalKind, input: SignalI
 export async function alertAdmins(db: Firestore, caseId: string, name: string, reason: string) {
   const admins = await db.collection("users").where("isAdmin", "==", true).limit(50).get();
   const now = new Date().toISOString();
-  const batch = db.batch();
-  admins.docs.forEach((d) => batch.set(d.ref.collection("notifications").doc(`cheat_${caseId}`), {
+  const batch = db.batch(), notices = new NoticeOutbox();
+  admins.docs.forEach((d) => notices.write(batch, d.ref, {
     type: NOTIFY, title: "Anti-cheat case needs review",
     body: `${name}: ${reason}. The account is on hold until someone reviews it.`,
     actionURL: "/admin?tab=anticheat", sentByName: "ÍléOtaku Safety", isRead: false, createdAt: now,
-  }));
+  }, `cheat_${caseId}`));
   await batch.commit();
+  await notices.flush();
 }
 
 /** Refuse spending and creating while an account is on hold. */

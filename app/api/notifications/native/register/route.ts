@@ -21,7 +21,7 @@ export async function POST(request: Request) {
       if (Number(old.data()?.epoch || 0) > Number(body.epoch)) return;
       const sameDevice = old.data()?.uid === caller.uid && old.data()?.token === body.token;
       tx.set(ref, { uid: caller.uid, token: body.token, provider, platform: body.platform, enabled: true,
-        soundVersion: body.soundVersion === 2 ? 2 : 1, epoch: body.epoch, updatedAt: new Date().toISOString(),
+        soundVersion: body.soundVersion === 3 ? 3 : body.soundVersion === 2 ? 2 : 1, epoch: body.epoch, updatedAt: new Date().toISOString(),
         ...(sameDevice && old.data()?.lastDelivery ? { lastDelivery: old.data()!.lastDelivery } : {}) });
     });
     return Response.json({ success: true });

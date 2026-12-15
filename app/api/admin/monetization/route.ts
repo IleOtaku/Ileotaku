@@ -1,5 +1,6 @@
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { monetizationRef, monetizationStatus } from "@/lib/server/monetization";
+import { NoticeOutbox } from "@/lib/server/noticePush";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,9 @@ export async function POST(request: Request) {
     const db = adminDb();
     const userRef = db.collection("users").doc(targetUid);
     const now = new Date().toISOString();
+    const notices = new NoticeOutbox();
     await db.runTransaction(async (tx) => {
+      notices.reset();
       const [user, record] = await Promise.all([tx.get(userRef), tx.get(monetizationRef(db, targetUid))]);
       if (!user.exists) throw new HttpError(404, "Account not found.");
       const p = user.data()!;
@@ -47,7 +50,7 @@ export async function POST(request: Request) {
       tx.set(db.collection("monetizationAudit").doc(), {
         targetUid, actorUid: caller.uid, action, reason: reason.trim(), previous: record.exists ? record.data()?.status ?? null : null, timestamp: now,
       });
-      tx.set(userRef.collection("notifications").doc(), {
+      notices.write(tx, userRef, {
         uid: targetUid, type: "MODERATION_ACTION",
         title: grant ? "Monetisation is on" : "Monetisation paused",
         body: grant
@@ -56,6 +59,7 @@ export async function POST(request: Request) {
         actionURL: "/creator", isRead: false, createdAt: now,
       });
     });
+    await notices.flush();
     return Response.json({ success: true, active: action === "grant" });
   });
 }

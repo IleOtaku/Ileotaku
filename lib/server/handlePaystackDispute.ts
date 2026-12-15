@@ -2,6 +2,7 @@ import "server-only";
 import { adminDb } from "@/lib/server/firebaseAdmin";
 import { formatKobo } from "@/lib/earningsConfig";
 import { NotificationType } from "@/types";
+import { pushNotice } from "./noticePush";
 
 /**
  * Card disputes (chargebacks), from Paystack's signed webhook:
@@ -133,9 +134,12 @@ export async function handlePaystackDisputeEvent(event: PaystackDisputeEvent): P
       : `${formatKobo(amountKobo)} on ${reference} went back to the cardholder. Reconcile it in Admin → Finance → Payment issues.`;
     await Promise.all((admins?.docs ?? [])
       .filter((d) => { const t = d.data().adminType; return t === undefined || t === "super" || t === "accountant"; })
-      .map((d) => d.ref.collection("notifications").doc(`dispute_${disputeId}_${state}${event.kind === "charge.dispute.remind" ? "_remind" : ""}`).set({
-        type: NotificationType.PAYMENT_ISSUE, title, body, actionURL: "/admin?tab=finance", sentByName: "ÍléOtaku Finance", isRead: false, createdAt: now,
-      }).catch(() => {})));
+      .map(async (d) => {
+        const id = `dispute_${disputeId}_${state}${event.kind === "charge.dispute.remind" ? "_remind" : ""}`;
+        const notice = { type: NotificationType.PAYMENT_ISSUE, title, body, actionURL: "/admin?tab=finance", sentByName: "ÍléOtaku Finance", isRead: false, createdAt: now };
+        try { await d.ref.collection("notifications").doc(id).set(notice); } catch { return; }
+        await pushNotice(d.id, id, notice, { checkReceipts: false });
+      }));
   }
   return { recorded: result.recorded, matched: result.matched, state };
 }

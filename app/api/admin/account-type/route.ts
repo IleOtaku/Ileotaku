@@ -1,6 +1,7 @@
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { readerAccountPatch } from "@/lib/creatorAccountPolicy";
 import { syncVerificationSnapshots } from "@/lib/server/syncVerificationSnapshots";
+import { NoticeOutbox } from "@/lib/server/noticePush";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,7 +18,9 @@ export async function POST(request: Request) {
     const db = adminDb();
     const target = db.collection("users").doc(targetUid);
     const audit = db.collection("accountTypeAudit").doc();
+    const notices = new NoticeOutbox();
     const patch = await db.runTransaction(async tx => {
+      notices.reset();
       const [actor, current, application, restriction] = await Promise.all([
         tx.get(db.collection("users").doc(caller.uid)), tx.get(target),
         tx.get(db.collection("verificationApplications").doc(targetUid)),
@@ -46,13 +49,14 @@ export async function POST(request: Request) {
       });
       tx.create(audit, { actorUid: caller.uid, targetUid, accountType, reason,
         previous: { isCreator: p.isCreator === true, isPublisher: p.isPublisher === true, role: p.role ?? "reader" }, createdAt: now });
-      tx.create(target.collection("notifications").doc(), {
+      notices.write(tx, target, {
         type: "moderation_action", title: accountType === "reader" ? "Account changed to reader" : "Creator access updated",
         body: accountType === "reader" ? `${reason} Your content and purchases are preserved. Contact support to appeal.` : `Your ${accountType} account is active.`,
         actionURL: accountType === "reader" ? "/contact" : "/creator", isRead: false, createdAt: now,
       });
       return next;
     });
+    await notices.flush();
     const snapshotsSynced = await syncVerificationSnapshots(targetUid);
     return Response.json({ success: true, patch, snapshotsSynced });
   });

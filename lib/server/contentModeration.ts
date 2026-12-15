@@ -16,6 +16,7 @@ import {
   type Maturity,
 } from "@/lib/contentRatings";
 import { getPostVideoPoster } from "@/lib/feedMedia";
+import { NoticeOutbox } from "./noticePush";
 
 const FEED = "creatorFeed";
 const REPORTS = "reports";
@@ -174,7 +175,9 @@ export async function moderatePost(db: Firestore, admin: { uid: string; name: st
   const reportSnap = await db.collection(REPORTS).where("targetId", "==", postId).limit(500).get();
   const openReports = reportSnap.docs.filter((d) => d.data().status === "pending" && d.data().targetType === "post");
 
-  return db.runTransaction(async (tx) => {
+  const notices = new NoticeOutbox();
+  const result = await db.runTransaction(async (tx) => {
+    notices.reset();
     const snap = await tx.get(postRef);
     if (!snap.exists) {
       // The post is gone (its author deleted it): only the reports are left to close.
@@ -239,7 +242,7 @@ export async function moderatePost(db: Firestore, admin: { uid: string; name: st
       adminUid: admin.uid, adminName: admin.name, note, reports: openReports.length, createdAt: at,
     });
     if (notice && typeof d.uid === "string" && d.uid) {
-      tx.set(db.collection("users").doc(d.uid).collection("notifications").doc(), {
+      notices.write(tx, db.collection("users").doc(d.uid), {
         type: "MODERATION_ACTION", title: notice.title, body: notice.body,
         actionURL: action === "remove" ? "/help" : `/feed/${postId}`, sentByName: "ÍléOtaku Safety",
         isRead: false, createdAt: at,
@@ -247,6 +250,8 @@ export async function moderatePost(db: Firestore, admin: { uid: string; name: st
     }
     return { postId, action, closedReports: openReports.length };
   });
+  await notices.flush();
+  return result;
 }
 
 export async function recentDecisions(db: Firestore, take = 50): Promise<Array<Record<string, unknown>>> {

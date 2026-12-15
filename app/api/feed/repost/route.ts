@@ -2,6 +2,7 @@ import { assertNotOnHold, guardRate } from "@/lib/server/antiCheat";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
+import { pushNotice } from "@/lib/server/noticePush";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
     });
     if (result.changed && body.repost && result.authorUid) {
       const name = typeof caller.profile.displayName === "string" ? caller.profile.displayName : "Someone";
-      await db.collection("users").doc(result.authorUid).collection("notifications").add({
+      const notice = {
         type: "POST_REPOST",
         title: "New repost",
         body: `${name} reposted your post.`,
@@ -62,7 +63,9 @@ export async function POST(request: Request) {
         ...(typeof caller.profile.photoURL === "string" && caller.profile.photoURL ? { imageURL: caller.profile.photoURL } : {}),
         isRead: false,
         createdAt: new Date().toISOString(),
-      }).catch(() => {});
+      };
+      const ref = await db.collection("users").doc(result.authorUid).collection("notifications").add(notice).catch(() => null);
+      if (ref) await pushNotice(result.authorUid, ref.id, notice);
     }
     return NextResponse.json({ success: true, reposted: body.repost, changed: result.changed });
   });

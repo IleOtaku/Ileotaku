@@ -3,7 +3,16 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { adminDb } from './firebaseAdmin';
 
 type Ticket = { id?: string; status?: string; details?: { error?: string } };
-type PushInput = { targetUid: string; type: string; title: string; message: string; url: string; dispatchId: string; deviceId?: string; conversationId?: string };
+type PushInput = { targetUid: string; type: string; title: string; message: string; url: string; dispatchId: string; deviceId?: string; conversationId?: string; checkReceipts?: boolean };
+/** Brand gold behind the white status-bar icon. */
+const ACCENT = '#D4A843';
+/** Android channels are immutable once created, so each sound/icon generation gets new ids. */
+export function nativeChannel(soundVersion: unknown, type: string, dm: boolean): string {
+  const call = type === 'INCOMING_CALL';
+  if (Number(soundVersion) >= 3) return call ? 'calls-v3' : dm ? 'messages-v3' : 'activity-v3';
+  if (soundVersion === 2) return call ? 'calls-v2' : 'messages-v2';
+  return call ? 'calls' : 'messages';
+}
 function headers() { return { 'Content-Type': 'application/json', ...(process.env.EXPO_ACCESS_TOKEN ? { Authorization: `Bearer ${process.env.EXPO_ACCESS_TOKEN}` } : {}) }; }
 function errorCode(error: unknown) { return String((error as { code?: string })?.code || 'delivery-failed').slice(0, 100); }
 async function recordDelivery(deviceId: string, uid: string, token: string, delivery: Record<string, unknown>, invalid = false) {
@@ -52,19 +61,31 @@ export async function sendNativePush(input: PushInput) {
     try {
       const latest = (await device.ref.get()).data();
       if (latest?.uid !== input.targetUid || latest.token !== token || latest.enabled === false) { await marker.delete(); return; }
-      const call = input.type === 'INCOMING_CALL', custom = current.soundVersion === 2;
-      const channelId = custom ? (call ? 'calls-v2' : 'messages-v2') : (call ? 'calls' : 'messages');
-      const data = { url: input.url, type: input.type, targetUid: input.targetUid, eventId: input.dispatchId, ...(input.type === 'PUSH_TEST' ? { kind: 'notification-test' } : {}) };
+      const call = input.type === 'INCOMING_CALL', version = Number(current.soundVersion) || 1, custom = version >= 2;
+      const dm = input.type === 'NEW_MESSAGE' && !!input.conversationId, channelId = nativeChannel(current.soundVersion, input.type, dm);
+      const data = { url: input.url, type: input.type, targetUid: input.targetUid, eventId: input.dispatchId, ...(dm ? { conversationId: input.conversationId! } : {}), ...(input.type === 'PUSH_TEST' ? { kind: 'notification-test' } : {}) };
       if (provider === 'fcm') {
-        // Android displays this notification even when the JavaScript process is closed.
         // body retains Expo's native tap/foreground data serialization contract.
-        const tag = input.conversationId ? 'dm-' + input.conversationId : id;
-        await getMessaging().send({
-          token, notification: { title: input.title, body: input.message },
-          data: { ...data, body: JSON.stringify(data), message: input.message, tag },
-          android: { priority: 'high', ttl: call ? 60000 : 24 * 3600000,
-            notification: { channelId, tag, sound: custom ? (call ? 'ringtone' : 'notification') : 'default', visibility: 'private', defaultVibrateTimings: true } },
-        });
+        const tag = input.conversationId ? 'dm-' + input.conversationId : id, ttl = call ? 60000 : 24 * 3600000;
+        if (dm && version >= 3) {
+          // Data-only, so the app draws it with Reply and Mark as read. Expo presents it natively
+          // while the app is closed and hands it to the JS handler while the app is open.
+          await getMessaging().send({
+            token,
+            data: { ...data, body: JSON.stringify(data), title: input.title, message: input.message, tag, channelId,
+              categoryId: 'dm', color: ACCENT, sound: 'notification.mp3', vibrate: 'true' },
+            android: { priority: 'high', ttl },
+          });
+        } else {
+          // Android displays this notification even when the JavaScript process is closed.
+          await getMessaging().send({
+            token, notification: { title: input.title, body: input.message },
+            data: { ...data, body: JSON.stringify(data), message: input.message, tag },
+            android: { priority: 'high', ttl,
+              notification: { channelId, tag, sound: custom ? (call ? 'ringtone' : 'notification') : 'default', visibility: 'private', defaultVibrateTimings: true,
+                ...(version >= 3 ? { icon: 'notification_icon', color: ACCENT } : {}) } },
+          });
+        }
       } else {
         const response = await fetch('https://exp.host/--/api/v2/push/send', {
           method: 'POST', headers: headers(), signal: AbortSignal.timeout(10000),
@@ -89,7 +110,7 @@ export async function sendNativePush(input: PushInput) {
     }
   }));
   // Current pushes have already been handed off. Legacy Expo installations still need receipt checks.
-  await checkNativePushReceipts().catch(error => console.error('[native push receipts]', errorCode(error)));
+  if (input.checkReceipts !== false) await checkNativePushReceipts().catch(error => console.error('[native push receipts]', errorCode(error)));
   return Response.json({ success: failures === 0, registeredDevices: unique.length, accepted: sent, duplicates, failures }, { status: failures && !sent ? 502 : 200 });
 }
 

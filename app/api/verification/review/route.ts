@@ -5,6 +5,7 @@ import {
   HttpError,
 } from "@/lib/server/firebaseAdmin";
 import { syncVerificationSnapshots } from "@/lib/server/verificationSnapshots";
+import { NoticeOutbox } from "@/lib/server/noticePush";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,9 @@ export async function POST(request: Request) {
     )
       throw new HttpError(400, "Give a rejection reason of 5–500 characters.");
     const db = adminDb();
+    const notices = new NoticeOutbox();
     await db.runTransaction(async (tx) => {
+      notices.reset();
       const profileRef = db.collection("users").doc(targetUid);
       const appRef = db.collection("verificationApplications").doc(targetUid);
       const [profile, application] = await Promise.all([
@@ -79,7 +82,7 @@ export async function POST(request: Request) {
         reviewedBy: caller.uid,
         ...(action === "reject" ? { rejectionReason: reason.trim() } : {}),
       });
-      tx.set(profileRef.collection("notifications").doc(), {
+      notices.write(tx, profileRef, {
         type: action === "approve" ? "BADGE_APPROVED" : "MODERATION_ACTION",
         title:
           action === "approve"
@@ -94,6 +97,7 @@ export async function POST(request: Request) {
         createdAt: now,
       });
     });
+    await notices.flush();
     if (action === "approve") {
       try {
         await syncVerificationSnapshots(targetUid);

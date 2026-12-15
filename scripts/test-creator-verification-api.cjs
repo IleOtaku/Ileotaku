@@ -12,7 +12,7 @@ function load(path, mocks = {}) {
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 let caller, evidence, badgeSyncs = 0, sequence = 0;
 const documents = new Map();
-const ref = path => ({ path,
+const ref = path => ({ path, id: path.split("/").at(-1),
   collection: name => collection(`${path}/${name}`),
   get: async () => snapshot(path),
   update: async patch => { documents.set(path, { ...documents.get(path), ...patch }); },
@@ -40,6 +40,12 @@ const mocks = {
   "@/lib/creatorAccountPolicy": load("lib/creatorAccountPolicy.ts"),
   "@/lib/server/verificationSnapshots": { syncVerificationSnapshots: async () => { badgeSyncs++; } },
 };
+const phonePushes = [];
+mocks["@/lib/server/noticePush"] = load("lib/server/noticePush.ts", {
+  "@/lib/notificationPreferences": load("lib/notificationPreferences.ts"),
+  "./firebaseAdmin": helpers,
+  "./nativePush": { sendNativePush: async input => { phonePushes.push(input); return Response.json({ success: true }); } },
+});
 const application = load("app/api/verification/application/route.ts", mocks);
 const review = load("app/api/verification/review/route.ts", mocks);
 const account = load("app/api/admin/creator-account/route.ts", mocks);
@@ -68,6 +74,8 @@ const input = { reason: "I create original artwork and stories for the IleOtaku 
   assert.equal((await review.POST(request({ targetUid: "artist", action: "approve", verifiedType: "creator" }))).status, 409, "A stale admin tab cannot approve an application invalidated by demotion.");
   const notice = [...documents].find(([path]) => path.startsWith("users/artist/notifications/"))[1];
   assert.equal(notice.isRead, false); assert.equal(notice.actionURL, "/creator");
+  const noticeId = [...documents.keys()].find(path => path.startsWith("users/artist/notifications/")).split("/").at(-1);
+  assert.ok(phonePushes.some(p => p.targetUid === "artist" && p.dispatchId === "notif:artist:" + noticeId && p.url === "/creator"), "The demotion notice reaches the creator's phone, once, after the transaction commits.");
   assert.equal([...documents.keys()].filter(path => path.startsWith("creatorAccountAudit/")).length, 1);
   assert.equal(badgeSyncs, 1);
   assert.equal((await account.POST(request({ targetUid: "artist", action: "restore", reason: "Review complete, access restored" }))).status, 200);

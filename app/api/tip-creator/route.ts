@@ -8,6 +8,7 @@ import { coinWalletPatch, coinWalletControlPatch, spendPurchasedCoinWallet, coin
 import { earnsMoney, postEntryInTransaction } from "@/lib/server/creatorLedger";
 import { profileWithMonetization } from "@/lib/server/monetization";
 import { coinBreakdownRefs, ngnToKobo, shareOfKobo } from "@/lib/server/ledgerMath";
+import { pushNotice } from "@/lib/server/noticePush";
 
 export const dynamic = "force-dynamic";
 
@@ -141,7 +142,7 @@ export async function POST(request: Request) {
     });
 
     try {
-      await creatorRef.collection("notifications").add({
+      const notice = {
         type: NotificationType.COINS_RECEIVED,
         title: "You got tipped!",
         body: postId
@@ -150,7 +151,9 @@ export async function POST(request: Request) {
         actionURL: result.creatorEarningKobo > 0 ? "/creator" : postId ? `/feed/${postId}` : "/profile",
         isRead: false,
         createdAt: new Date().toISOString(),
-      });
+      };
+      const ref = await creatorRef.collection("notifications").add(notice);
+      await pushNotice(creatorRef.id, ref.id, notice);
     } catch {
       // Non-fatal.
     }
