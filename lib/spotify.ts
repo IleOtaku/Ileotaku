@@ -199,13 +199,17 @@ export interface CurrentlyPlayingTrack {
 interface SpotifyCurrentlyPlayingResponse {
   is_playing: boolean;
   progress_ms: number | null;
+  // Spotify has stopped sending preview_url for most tracks, and podcast episodes carry no
+  // artists/album at all, so every field here is treated as possibly missing.
   item: {
-    name: string;
-    artists: { name: string }[];
-    album: { images: { url: string }[] };
-    duration_ms: number;
-    preview_url: string | null;
-    external_urls: { spotify: string };
+    name?: string;
+    artists?: { name: string }[];
+    album?: { images?: { url: string }[] };
+    show?: { name?: string; images?: { url: string }[] };
+    images?: { url: string }[];
+    duration_ms?: number;
+    preview_url?: string | null;
+    external_urls?: { spotify?: string };
   } | null;
 }
 
@@ -220,15 +224,17 @@ export async function getCurrentlyPlaying(uid: string): Promise<CurrentlyPlaying
     const data = (await res.json()) as SpotifyCurrentlyPlayingResponse;
     if (!data.item) return null;
 
+    const item = data.item;
+    // Firestore rejects undefined, so every value falls back to a concrete one.
     return {
-      trackName: data.item.name,
-      artistName: data.item.artists.map((a) => a.name).join(", "),
-      albumArt: data.item.album.images[0]?.url ?? "",
-      trackUrl: data.item.external_urls.spotify,
-      previewUrl: data.item.preview_url,
+      trackName: item.name ?? "",
+      artistName: item.artists?.map((a) => a.name).join(", ") || item.show?.name || "",
+      albumArt: item.album?.images?.[0]?.url ?? item.images?.[0]?.url ?? item.show?.images?.[0]?.url ?? "",
+      trackUrl: item.external_urls?.spotify ?? "",
+      previewUrl: item.preview_url ?? null,
       progressMs: data.progress_ms ?? 0,
-      durationMs: data.item.duration_ms,
-      isPlaying: data.is_playing,
+      durationMs: item.duration_ms ?? 0,
+      isPlaying: !!data.is_playing,
     };
   } catch (error) {
     if (!isExpectedSpotifyFailure(error)) await logError(error, { operation: "spotify.getCurrentlyPlaying", uid });
@@ -246,13 +252,13 @@ export interface RecentlyPlayedTrack {
 
 interface SpotifyRecentlyPlayedResponse {
   items: {
-    track: {
-      name: string;
-      artists: { name: string }[];
-      album: { images: { url: string }[] };
-      external_urls: { spotify: string };
+    track?: {
+      name?: string;
+      artists?: { name: string }[];
+      album?: { images?: { url: string }[] };
+      external_urls?: { spotify?: string };
     };
-    played_at: string;
+    played_at?: string;
   }[];
 }
 
@@ -262,15 +268,15 @@ export async function getRecentlyPlayed(uid: string): Promise<RecentlyPlayedTrac
     if (res.status === 204) return null;
 
     const data = (await res.json()) as SpotifyRecentlyPlayedResponse;
-    const last = data.items[0];
-    if (!last) return null;
+    const last = data.items?.[0];
+    if (!last?.track) return null;
 
     return {
-      trackName: last.track.name,
-      artistName: last.track.artists.map((a) => a.name).join(", "),
-      albumArt: last.track.album.images[0]?.url ?? "",
-      trackUrl: last.track.external_urls.spotify,
-      playedAt: last.played_at,
+      trackName: last.track.name ?? "",
+      artistName: last.track.artists?.map((a) => a.name).join(", ") ?? "",
+      albumArt: last.track.album?.images?.[0]?.url ?? "",
+      trackUrl: last.track.external_urls?.spotify ?? "",
+      playedAt: last.played_at ?? new Date().toISOString(),
     };
   } catch (error) {
     if (!isExpectedSpotifyFailure(error)) await logError(error, { operation: "spotify.getRecentlyPlayed", uid });
@@ -320,8 +326,8 @@ export async function getTrackPreview(trackId: string, uid: string): Promise<str
       cache: "no-store",
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as { preview_url: string | null };
-    return data.preview_url;
+    const data = (await res.json()) as { preview_url?: string | null };
+    return data.preview_url ?? null;
   } catch (error) {
     await logError(error, { operation: "spotify.getTrackPreview", uid, trackId });
     return null;
