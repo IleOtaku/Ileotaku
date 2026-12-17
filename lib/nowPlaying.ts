@@ -39,6 +39,11 @@ export function nextSyncDelay(error: unknown): number {
   return 60_000;
 }
 
+/** Firestore rejects undefined field values; a missing Spotify field must never fail the whole sync. */
+export function defined<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
+}
+
 export async function updateNowPlaying(uid: string): Promise<number | null> {
   try {
     const current = await getCurrentlyPlaying(uid);
@@ -55,7 +60,7 @@ export async function updateNowPlaying(uid: string): Promise<number | null> {
         durationMs: current.durationMs,
         syncedAtMs,
       };
-      await setDoc(nowPlayingRef(uid), { ...payload, updatedAt: serverTimestamp() });
+      await setDoc(nowPlayingRef(uid), { ...defined(payload), updatedAt: serverTimestamp() });
       return null;
     }
     // A real 204 means no active Spotify playback item. Only then display "Last played".
@@ -71,7 +76,7 @@ export async function updateNowPlaying(uid: string): Promise<number | null> {
         lastPlayedAt: recent.playedAt,
       } : {}),
     };
-    await setDoc(nowPlayingRef(uid), { ...payload, updatedAt: serverTimestamp() });
+    await setDoc(nowPlayingRef(uid), { ...defined(payload), updatedAt: serverTimestamp() });
     return null;
   } catch (error) {
     // Rate limits, outages and lost connections are waited out, not reported as bugs.

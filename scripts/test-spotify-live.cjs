@@ -14,6 +14,13 @@ const types = read("types/index.ts");
 
 assert.match(spotify, /Spotify playback request failed/);
 assert.match(spotify, /Spotify connection expired or unavailable/);
+// Spotify no longer sends preview_url for most tracks (and episodes have no artists/album):
+// a missing field must never reach Firestore as undefined (diagnostics: nowPlaying setDoc failures).
+assert.match(spotify, /previewUrl: item\.preview_url \?\? null/);
+assert.match(spotify, /item\.artists\?\.map/);
+assert.match(spotify, /last\.track\.artists\?\.map/);
+assert.doesNotMatch(sync, /\{ \.\.\.payload, updatedAt/, "nowPlaying writes must drop undefined fields first.");
+assert.equal((sync.match(/\.\.\.defined\(payload\)/g) || []).length, 2);
 assert.match(sync, /if \(current\)/, "Pauses must retain current track details.");
 assert.match(sync, /isPlaying: current\.isPlaying/);
 assert.match(sync, /progressMs: current\.progressMs/);
