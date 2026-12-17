@@ -26,6 +26,16 @@ const lib = require("./resolve-fixed-errors.cjs");
   assert.equal(fake.get("errors/c").status, "open", "Unrelated errors stay open.");
   assert.match(fake.get("errors/a").resolvedNote, /PR #122/);
 
+  const masked = lib.redact("Missing doc users/Xy7Kq2LmNp9RsT4uVw1zAb3cDe5f for a.b@c.com at https://x.io/p?id=9 after 42 tries");
+  assert.equal(masked, "Missing doc users/<id> for <email> at <url> after # tries");
+  assert.equal(lib.redact("Missing or insufficient permissions."), "Missing or insufficient permissions.");
+  assert.equal(lib.redact("verification.getActivePaidVerifications"), "verification.getActivePaidVerifications");
+  assert.equal(lib.redact("doc kQPWzXyRtUvLmNoPaBcDeF gone"), "doc <id> gone");
+  assert.equal(lib.signature({ message: "boom 7", context: { operation: "sendDM" } }), "[sendDM] boom #");
+  assert.equal(lib.signature({ message: "x".repeat(200) }).length, 4 + 140 + 1);
+  assert.equal(dry.remaining[0][1], 1);
+  assert.equal(dry.remaining[0][0], "[-] Something else broke");
+
   assert.equal(lib.parseArgs(["--apply"]).confirmed, false);
   await assert.rejects(lib.run(["--project-id", "other"]), /ileotaku-17a2d/);
   await assert.rejects(lib.run(["--project-id", "ileotaku-17a2d", "--apply"]), /confirm-resolve-fixed/);
