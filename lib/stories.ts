@@ -1,3 +1,4 @@
+import { obaActiveNow } from "./oba";
 import {
   addDoc,
   arrayUnion,
@@ -174,6 +175,11 @@ export function subscribeToStories(callback: (grouped: Map<string, Story[]>) => 
     },
     () => callback(new Map())
   );
+}
+
+/** Oba's ghost mode: a member who turned it on watches without joining the viewer list. */
+export function shouldRecordStoryView(viewer: { ghostStoryViews?: unknown; obaUntil?: unknown } | null | undefined, now = Date.now()): boolean {
+  return !(viewer?.ghostStoryViews === true && obaActiveNow(viewer, now));
 }
 
 export async function viewStory(storyId: string, viewerUid: string): Promise<void> {

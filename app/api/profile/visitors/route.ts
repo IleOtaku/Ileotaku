@@ -26,6 +26,15 @@ export async function GET(request: Request) {
     const until = reveal.exists && typeof reveal.data()?.expiresAt === "string"
       ? new Date(reveal.data()!.expiresAt).getTime() : 0;
     const revealActive = Number.isFinite(until) && until > Date.now();
+    // Who viewed your profile is a Platinum perk: free accounts get the count and the times, with
+    // every name locked, so they can see the interest without seeing who.
+    if (!platinumActiveNow(caller.profile)) {
+      const visitors = latest.docs.map((entry, i) => ({
+        visitorUid: `locked-${i}`, visitedAt: iso(entry.data().visitedAt), isAnonymous: false, locked: true,
+      }));
+      return Response.json({ visitors, weeklyCount: week.size, revealActive: false, locked: true },
+        { headers: { "Cache-Control": "private, no-store" } });
+    }
     let hiddenIndex = 0;
     const visitors = latest.docs.map((entry, i) => {
       const row = entry.data();
@@ -38,7 +47,7 @@ export async function GET(request: Request) {
         isAnonymous: anonymous,
       };
     });
-    return Response.json({ visitors, weeklyCount: week.size, revealActive },
+    return Response.json({ visitors, weeklyCount: week.size, revealActive, locked: false },
       { headers: { "Cache-Control": "private, no-store" } });
   });
 }
@@ -62,13 +71,16 @@ export async function POST(request: Request) {
       visitorUid: caller.uid, visitedAt: Timestamp.now(), isAnonymous,
     });
     if (!recent || Date.now()-recent>3600000) {
-      const notificationBody = isAnonymous ? "Someone viewed your profile 👁" :
-        `${String(caller.profile.displayName ?? "Someone")} viewed your profile`;
+      // A free account isn't told who it was (that's Platinum's "who viewed your profile").
+      const ownerIsMember = platinumActiveNow(target.data());
+      const notificationBody = isAnonymous ? "Someone viewed your profile."
+        : !ownerIsMember ? "Someone viewed your profile. See who with Platinum."
+        : `${String(caller.profile.displayName ?? "Someone")} viewed your profile`;
       const notice = {
         type: "PROFILE_VISIT",
         title: "New profile visitor",
         body: notificationBody,
-        actionURL: "/profile", isRead: false, createdAt: new Date().toISOString(),
+        actionURL: !isAnonymous && !ownerIsMember ? "/pricing" : "/profile", isRead: false, createdAt: new Date().toISOString(),
       };
       const noticeRef = await db.collection("users").doc(body.profileUid).collection("notifications").add(notice);
       await pushNotice(body.profileUid, noticeRef.id, notice);

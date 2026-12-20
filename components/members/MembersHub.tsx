@@ -2,9 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import {
-  BarChart3, BookOpenCheck, Clock3, Crown, Download, Gem, Image as ImageIcon, Mic, Palette, ShieldOff, Sparkles, Timer,
-} from "lucide-react";
+import { BarChart3, BookOpenCheck, Clock3, Crown, Download, Gem, Image as ImageIcon, Mic, Palette, ShieldOff, Sparkles, Timer, Eye, Headphones, CalendarClock, Ghost } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { platinumActiveNow } from "@/lib/earlyAccess";
 import { MEMBERSHIP_LIMITS, obaActiveNow } from "@/lib/oba";
@@ -121,9 +119,23 @@ export default function MembersHub() {
           <Perk icon={<Mic />} title={`${duration(limits.voiceSeconds)} voice notes`} href="/messages" cta="Open messages">
             Say it all in one voice note.
           </Perk>
+          <Perk icon={<Eye />} title="Who viewed your profile" href="/profile" cta="See your visitors">
+            Names and times for everyone who stopped by your profile. Free accounts only see a count.
+          </Perk>
+          <Perk icon={<Headphones />} title="Listen mode" href="/classics" cta="Pick a book">
+            Tap the headphones in any prose chapter to have it read aloud, at the speed you like.
+          </Perk>
+          <Perk icon={<CalendarClock />} title={`${limits.scheduled} scheduled messages`} href="/messages" cta="Open messages">
+            Long-press Send in the app to schedule. Free accounts can have {MEMBERSHIP_LIMITS.free.scheduled} waiting.
+          </Perk>
           <Perk icon={<Gem />} title="Flair packs" href="/packs" cta="Open the pack store">
             Limited packs like Christmas 2026, and packs made by creators. Yours to wear for good.
           </Perk>
+          {oba && (
+            <Perk icon={<Ghost />} title="Ghost mode" href="/profile" cta="Turn it on in Settings">
+              Watch stories without appearing in anyone&apos;s viewer list.
+            </Perk>
+          )}
           {oba && (
             <Perk icon={<Sparkles />} title="Presence" cta="Preview above">
               Your animated name, aura, crown, profile entrance and live-comment arrivals.

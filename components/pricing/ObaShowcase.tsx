@@ -28,6 +28,8 @@ const PERKS = [
   "An arrival banner when you drop into a post's live comments",
   "The Oba crown beside your name",
   `${MEMBERSHIP_LIMITS.oba.storySeconds / 60}-minute stories and ${MEMBERSHIP_LIMITS.oba.voiceSeconds / 60}-minute voice notes`,
+  "Ghost mode: watch stories without showing up in the viewer list",
+  `Up to ${MEMBERSHIP_LIMITS.oba.scheduled} scheduled messages at once`,
   "Every premium profile cover included",
 ];
 

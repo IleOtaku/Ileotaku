@@ -9,7 +9,7 @@ import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import { useAuth } from "@/hooks/useAuth";
 import { sendDM, startConversation } from "@/lib/dms";
 import { getUserProfile } from "@/lib/firestore";
-import { deleteStory, subscribeToStoryViews, viewStory } from "@/lib/stories";
+import { deleteStory, shouldRecordStoryView, subscribeToStoryViews, viewStory } from "@/lib/stories";
 import { formatPostTimestamp } from "@/lib/utils";
 import type { Story, UserProfile } from "@/types";
 
@@ -99,8 +99,9 @@ export default function StoryViewer({ uids, startUid, storiesByUid, onClose, onA
   // Marks the current segment viewed once, when it first becomes the active one.
   useEffect(() => {
     if (!user || !story) return;
+    if (!shouldRecordStoryView(profile)) return;
     viewStory(story.id, user.uid);
-  }, [story, user]);
+  }, [story, user, profile]);
 
   // Live view count/list — only actually rendered for the author, but harmless to keep
   // subscribed for whichever segment is current regardless.

@@ -4,6 +4,7 @@ import { deliverDM, freshViewSettings, MAX_DM_TEXT, pushDelivered, validDmId } f
 
 /** Server-only queue (default-deny rules): the app reads its own items through /api/dms/scheduled. */
 export const SCHEDULED = "scheduledMessages";
+/** The default cap; the route passes the sender's own (MEMBERSHIP_LIMITS.*.scheduled). */
 export const MAX_PENDING = 50;
 export const MIN_LEAD_MS = 60_000;
 export const MAX_LEAD_MS = 365 * 24 * 3600_000;
@@ -22,7 +23,7 @@ export function publicItem(item: Scheduled) {
     ...(item.viewSettings ? { viewSettings: item.viewSettings } : {}), ...(item.failure ? { failure: item.failure } : {}) };
 }
 
-export async function scheduleMessage(db: Firestore, senderId: string, input: Record<string, unknown>, now = Date.now()) {
+export async function scheduleMessage(db: Firestore, senderId: string, input: Record<string, unknown>, now = Date.now(), maxPending = MAX_PENDING) {
   const text = typeof input.text === "string" ? input.text.trim() : "";
   if (!validDmId(input.conversationId)) throw new HttpError(400, "Invalid conversation.");
   if (!text || text.length > MAX_DM_TEXT) throw new HttpError(400, "Messages can contain 1 to 10,000 characters.");
@@ -35,7 +36,11 @@ export async function scheduleMessage(db: Firestore, senderId: string, input: Re
   const participants: string[] = conversation.data()?.participants ?? [];
   if (!conversation.exists || !participants.includes(senderId)) throw new HttpError(403, "Not a participant.");
   const mine = await db.collection(SCHEDULED).where("senderId", "==", senderId).get();
-  if (mine.size >= MAX_PENDING) throw new HttpError(429, `You can have up to ${MAX_PENDING} scheduled messages.`);
+  if (mine.size >= maxPending) {
+    throw new HttpError(429, maxPending < MAX_PENDING
+      ? `Free accounts can have ${maxPending} scheduled messages waiting. Platinum lets you schedule up to ${MAX_PENDING}.`
+      : `You can have up to ${maxPending} scheduled messages.`);
+  }
   const ref = db.collection(SCHEDULED).doc();
   const item: Scheduled = {
     id: ref.id, conversationId: input.conversationId, senderId, participants, text, sendAt: new Date(sendAt).toISOString(), dueAt: new Date(sendAt).toISOString(),

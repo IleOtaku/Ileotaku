@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { UserRound } from "lucide-react";
+import { Lock, UserRound } from "lucide-react";
 import toast from "react-hot-toast";
 import { Avatar } from "@/components/ui/Avatar";
 import { useAuth } from "@/hooks/useAuth";
@@ -57,7 +57,7 @@ export default function ProfileVisitorsSection() {
       Promise.all(
         raw.map(async (v) => ({
           ...v,
-          profile: !v.isAnonymous || (revealActive && newestThree.has(v.visitorUid))
+          profile: !v.locked && (!v.isAnonymous || (revealActive && newestThree.has(v.visitorUid)))
             ? await getUserProfile(v.visitorUid).catch(() => null) : null,
         }))
       ).then((rows) => {
@@ -72,6 +72,7 @@ export default function ProfileVisitorsSection() {
   if (!user || !loaded || visitors.length === 0) return null;
 
   const anonymousCount = visitors.filter((v) => v.isAnonymous).length;
+  const locked = visitors.some((v) => v.locked);
   const shown = expanded ? visitors : visitors.slice(0, 3);
 
   async function handleReveal() {
@@ -93,11 +94,30 @@ export default function ProfileVisitorsSection() {
   return (
     <div className="mt-8 rounded-2xl border border-bg4 bg-bg2 p-5">
       <p className="font-syne text-sm font-semibold text-text">
-        👁 {weeklyCount.toLocaleString()} {weeklyCount === 1 ? "person" : "people"} visited your
+        {weeklyCount.toLocaleString()} {weeklyCount === 1 ? "person" : "people"} visited your
         profile this week
       </p>
 
-      <div className="mt-4 flex flex-col gap-3">
+      {locked && (
+        <div className="mt-4">
+          <div className="flex flex-col gap-3" aria-hidden="true">
+            {visitors.slice(0, 3).map((v) => (
+              <div key={v.visitorUid} className="flex items-center gap-3">
+                <span className="h-9 w-9 shrink-0 rounded-full bg-gradient-to-br from-gold/40 to-bg4 blur-[2px]" />
+                <span className="min-w-0 flex-1">
+                  <span className="block h-3 w-32 max-w-full rounded-full bg-bg4 blur-[1.5px]" />
+                  <span className="mt-1.5 block font-noto text-xs text-muted">{formatTime(v.visitedAt)}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+          <Link href="/pricing" className="btn-primary mt-4 inline-flex text-xs">
+            <Lock className="h-3.5 w-3.5" /> See who with Platinum
+          </Link>
+        </div>
+      )}
+
+      {!locked && <div className="mt-4 flex flex-col gap-3">
         {shown.map((v) => {
           const isKnown = !v.isAnonymous || (revealActive && v.profile !== null);
           const name = isKnown ? v.profile?.displayName ?? "Someone" : "Someone";
@@ -126,9 +146,9 @@ export default function ProfileVisitorsSection() {
             <div key={v.visitorUid}>{row}</div>
           );
         })}
-      </div>
+      </div>}
 
-      <div className="mt-4 flex flex-wrap items-center gap-3">
+      {!locked && <div className="mt-4 flex flex-wrap items-center gap-3">
         {!expanded && visitors.length > 3 && (
           <button type="button" onClick={() => setExpanded(true)} className="font-syne text-xs text-muted hover:text-gold">
             See all visitors
@@ -141,10 +161,10 @@ export default function ProfileVisitorsSection() {
             disabled={revealing}
             className="btn-ghost ml-auto text-xs disabled:opacity-60"
           >
-            Reveal anonymous visitors — 10 🪙
+            Reveal anonymous visitors — 10 coins
           </button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
