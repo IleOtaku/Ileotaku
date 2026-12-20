@@ -61,6 +61,7 @@ jobs:
           node scripts/test-custom-player-privacy.cjs
           node scripts/test-stories-dm-media-ads-seo.cjs
           node scripts/test-spotify-live.cjs
+          node scripts/test-quick-reply.cjs
           node scripts/test-resolve-fixed-errors.cjs
           node scripts/test-android-app-prompt.cjs
           node scripts/test-daily-announcements.cjs
