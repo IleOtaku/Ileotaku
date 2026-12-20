@@ -36,6 +36,8 @@ async function recentlyPlayed(uid: string): Promise<RecentlyPlayedTrack | null> 
 export function nextSyncDelay(error: unknown): number {
   if (error instanceof SpotifyRequestError && error.status === 429) return Math.max(60_000, error.retryAfterMs ?? 60_000);
   if (error instanceof Error && error.message === "Spotify connection expired or unavailable.") return 5 * 60_000;
+  // A 403 doesn't clear up on its own (the account isn't allowed to use the app): check rarely.
+  if (error instanceof SpotifyRequestError && error.status === 403) return 30 * 60_000;
   return 60_000;
 }
 
