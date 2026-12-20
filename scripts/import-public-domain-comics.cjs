@@ -89,6 +89,53 @@ const CATALOG = [
     genres: ["Comedy", "Classics"], language: "Japanese",
     description: "Comic drawings by Okamoto Ippei, who popularised the manga-manga (comic story) form in 1910s–20s Japan. Public domain.",
   },
+  {
+    id: "pd-yellow-kid", title: "The Yellow Kid (Hogan's Alley)", creator: "Richard F. Outcault", creatorDied: 1928,
+    categories: ["Category:The Yellow Kid", "Category:Hogan's Alley", "Category:Hogan's Alley (comic strip)", "Category:Yellow Kid"], depth: 1, years: [1894, 1898],
+    genres: ["Comedy", "Classics"],
+    description: "Richard F. Outcault's Yellow Kid, the bald, grinning street kid whose full-colour Sunday panels helped invent the newspaper comic. Public domain.",
+    contentNote: "A historical work: some panels contain ethnic caricatures typical of the period.",
+  },
+  {
+    id: "pd-buster-brown", title: "Buster Brown", creator: "Richard F. Outcault", creatorDied: 1928,
+    categories: ["Category:Buster Brown (comic strip)", "Category:Buster Brown comic strips", "Category:Buster Brown"], depth: 1, years: [1902, 1921],
+    titlePattern: /Buster Brown/i, onePerDate: true,
+    genres: ["Comedy", "Classics", "Slice of Life"],
+    description: "A rich, mischievous boy, his dog Tige and a prank every Sunday, each ending in a solemn resolution he will break next week. Public domain.",
+    contentNote: "A historical work: some strips reflect attitudes of the period.",
+  },
+  {
+    id: "pd-happy-hooligan", title: "Happy Hooligan", creator: "Frederick Burr Opper", creatorDied: 1937,
+    categories: ["Category:Happy Hooligan"], depth: 1, years: [1900, 1930],
+    genres: ["Comedy", "Classics"],
+    description: "Frederick Burr Opper's good-hearted tramp with a tin can for a hat, whose kindness lands him in trouble every single time. Public domain.",
+    contentNote: "A historical work: some strips reflect attitudes of the period.",
+  },
+  {
+    id: "pd-upside-downs", title: "The Upside-Downs", creator: "Gustave Verbeek", creatorDied: 1937,
+    categories: ["Category:The Upside-Downs of Little Lady Lovekins and Old Man Muffaroo", "Category:The Upside Downs", "Category:Gustave Verbeek"], depth: 1, years: [1903, 1905],
+    genres: ["Fantasy", "Classics", "Comedy"],
+    description: "Gustave Verbeek's impossible comic: read six panels, turn the page upside down, and the same drawings tell the second half of the story. Public domain.",
+  },
+  {
+    id: "pd-max-und-moritz", title: "Max and Moritz", creator: "Wilhelm Busch", creatorDied: 1908,
+    categories: ["Category:Max und Moritz", "Category:Max and Moritz"], depth: 1, years: null,
+    genres: ["Comedy", "Classics"], language: "German",
+    description: "Wilhelm Busch's 1865 picture story of two boys and their seven pranks, a grandparent of the comic strip. Public domain.",
+    contentNote: "A historical work for adults' and older readers' interest: the pranks end harshly.",
+  },
+  {
+    id: "pd-shigisan-engi", title: "Legends of Mount Shigi (Shigisan Engi Emaki)", creator: "Unknown court painter", creatorDied: 1200,
+    categories: ["Category:Shigisan-engi emaki", "Category:Shigisan Engi Emaki", "Category:Shigisan engi emaki"], depth: 1, years: null,
+    genres: ["Classics", "Supernatural"], language: "Wordless",
+    description: "Twelfth-century Japanese picture scrolls: a monk's flying alms bowl carries away a rich man's storehouse. Continuous visual storytelling centuries before manga. Public domain.",
+  },
+  {
+    id: "pd-ban-dainagon", title: "The Tale of Great Minister Ban (Ban Dainagon Emaki)", creator: "Attributed to Tokiwa Mitsunaga", creatorDied: 1200,
+    categories: ["Category:Ban Dainagon Ekotoba", "Category:Ban Dainagon emaki", "Category:Ban Dainagon Ekotoba Emaki"], depth: 1, years: null,
+    genres: ["Classics", "Mystery", "Drama"], language: "Wordless",
+    description: "A late-twelfth-century scroll about the burning of Kyoto's Ōtenmon gate and the plot behind it, with crowds, chases and a palace intrigue drawn like an action sequence. Public domain.",
+  },
 ];
 
 /**
