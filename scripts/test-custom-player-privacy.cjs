@@ -41,9 +41,12 @@ const viewer = fs.readFileSync("components/messages/ImageViewer.tsx", "utf8");
 const dmVideo = fs.readFileSync("components/messages/DMVideoMessage.tsx", "utf8");
 assert.doesNotMatch(privateMedia, /<img loading="lazy" src=\{m\.mediaUrls/, "no private preview before opening");
 assert.match(privateMedia, /await recordMessageView/, "must record view before rendering");
-assert.match(privateMedia, /addEventListener\("blur", hide\)/);
-assert.match(privateMedia, /addEventListener\("visibilitychange", check\)/);
-assert.match(privateMedia, /privacyViewerUid=\{isViewOnce \? viewerUid/);
+// The capture guard (blur, visibility, screenshot and print shortcuts) covers every private mode.
+const guard = fs.readFileSync("lib/captureGuard.ts", "utf8");
+assert.match(guard, /addEventListener\("blur", hideNow\)/);
+assert.match(guard, /addEventListener\("visibilitychange", check\)/);
+assert.match(privateMedia, /useCaptureGuard\(revealed && !!settings\)/);
+assert.match(privateMedia, /privacyViewerUid=\{viewerUid\}/);
 assert.match(privateMedia, /PRIVATE · \{viewerUid/);
 assert.match(viewer, /privacyViewerUid && privateHidden/);
 assert.match(viewer, /data-ileotaku-private-media/);
