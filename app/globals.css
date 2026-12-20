@@ -784,3 +784,8 @@ html[data-season="christmas"] .btn-gold { box-shadow: 0 0 0 1px rgba(255, 59, 59
   .pack-name, .pack-badge, .oba-particle-snow, .xmas-banner, .xmas-lights { animation: none !important; }
   .snowfall, .oba-particle-snow { display: none; }
 }
+
+/* Private messages never print. */
+@media print {
+  [data-ileotaku-private-media] { visibility: hidden !important; }
+}

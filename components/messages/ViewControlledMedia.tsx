@@ -7,6 +7,7 @@ import { recordMessageView, isMessageViewable } from "@/lib/dms";
 import { openPrivateDM, openPrivateText } from "@/lib/privateDMMedia";
 import type { DMMessage } from "@/types";
 import DMMediaContent, { type DMMediaContentProps } from "./DMMediaContent";
+import { useCaptureGuard } from "@/lib/captureGuard";
 
 function lockedLabel(settings: NonNullable<DMMessage["viewSettings"]>): string {
   switch (settings.mode) {
@@ -66,27 +67,11 @@ export default function ViewControlledMedia({
   const [opening, setOpening] = useState(false);
   const [privateUrls, setPrivateUrls] = useState<string[] | null>(null);
   const [privateWords, setPrivateWords] = useState<string | null>(null);
-  // Best-effort screenshot deterrent for view-once content: switching away from the tab hides the
-  // revealed media behind the lock card again (without touching `revealed` itself, so coming back
-  // doesn't re-trigger recordMessageView or fall foul of isMessageViewable already being spent).
-  const [tabHidden, setTabHidden] = useState(false);
   const settings = m.viewSettings;
   const isViewOnce = settings?.mode === "view_once";
-
-  useEffect(() => {
-    if (!revealed || !isViewOnce) return;
-    const hide = () => setTabHidden(true);
-    const check = () => setTabHidden(document.hidden || !document.hasFocus());
-    check();
-    document.addEventListener("visibilitychange", check);
-    window.addEventListener("blur", hide);
-    window.addEventListener("focus", check);
-    return () => {
-      document.removeEventListener("visibilitychange", check);
-      window.removeEventListener("blur", hide);
-      window.removeEventListener("focus", check);
-    };
-  }, [revealed, isViewOnce]);
+  // Every private message (view once, timed, limited views, daily), not only view once: the
+  // content hides whenever a screenshot or recording is likely. Coming back doesn't re-open it.
+  const tabHidden = useCaptureGuard(revealed && !!settings);
 
   async function revealMedia() {
     if (opening || revealed || !settings) return;
@@ -140,26 +125,31 @@ export default function ViewControlledMedia({
     );
   }
 
-  if (isViewOnce && tabHidden) {
+  if (tabHidden) {
     return (
       <div data-ileotaku-private-media className="relative mb-1 flex h-40 w-56 flex-col items-center justify-center gap-2 overflow-hidden rounded-xl bg-black/60 text-ivory">
         <Lock className="h-6 w-6" />
-        <span className="font-noto text-xs font-semibold">Hidden while the app is in the background</span>
+        <span className="px-4 text-center font-noto text-xs font-semibold">Private messages hide while the page isn&apos;t in front. Screenshots and recordings aren&apos;t allowed.</span>
       </div>
     );
   }
 
   if (privateWords !== null) {
     return (
-      <p
+      <div
         data-ileotaku-private-media
-        className="mb-1 max-w-xs whitespace-pre-wrap font-noto text-sm"
-        style={isViewOnce ? { userSelect: "none", WebkitUserSelect: "none" } : undefined}
-        onCopy={e => { if (isViewOnce) e.preventDefault(); }}
-        onContextMenu={e => { if (isViewOnce) e.preventDefault(); }}
+        className="relative mb-1 max-w-xs overflow-hidden"
+        style={{ userSelect: "none", WebkitUserSelect: "none" }}
+        onCopy={e => e.preventDefault()}
+        onCut={e => e.preventDefault()}
+        onDragStart={e => e.preventDefault()}
+        onContextMenu={e => e.preventDefault()}
       >
-        {privateWords}
-      </p>
+        <p className="whitespace-pre-wrap break-words font-noto text-sm">{privateWords}</p>
+        <span aria-hidden="true" className="pointer-events-none mt-1 block select-none font-noto text-[9px] font-semibold uppercase tracking-widest opacity-40">
+          Private · {viewerUid.slice(0, 10)} · no screenshots
+        </span>
+      </div>
     );
   }
 
@@ -168,25 +158,25 @@ export default function ViewControlledMedia({
   return (
     <div
       className="relative overflow-hidden"
-      onDragStart={e => { if (isViewOnce) e.preventDefault(); }}
-      onCopy={e => { if (isViewOnce) e.preventDefault(); }}
-      data-ileotaku-private-media={isViewOnce ? "true" : undefined}
-      style={isViewOnce ? { userSelect: "none", WebkitUserSelect: "none" } : undefined}
-      onContextMenu={(e) => { if (isViewOnce) e.preventDefault(); }}
+      onDragStart={e => e.preventDefault()}
+      onCopy={e => e.preventDefault()}
+      data-ileotaku-private-media="true"
+      style={{ userSelect: "none", WebkitUserSelect: "none" }}
+      onContextMenu={(e) => e.preventDefault()}
       data-view-once={isViewOnce ? "true" : undefined}
     >
-      <DMMediaContent message={display} isOwn={isOwn} accentColor={accentColor} allowDownload={false} privacyViewerUid={isViewOnce ? viewerUid : undefined} />
+      <DMMediaContent message={display} isOwn={isOwn} accentColor={accentColor} allowDownload={false} privacyViewerUid={viewerUid} />
       {/* Private view-controlled text/captions must not be rendered by the
           surrounding message bubble before reveal. Image/video captions are
           already rendered inside their media components. */}
       {m.text && m.mediaType !== "image" && m.mediaType !== "video" && (
         <p className="whitespace-pre-wrap break-words font-noto text-sm">{m.text}</p>
       )}
-      {isViewOnce && (
+      {(
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 flex select-none flex-col justify-around overflow-hidden text-center font-noto text-[10px] font-semibold tracking-widest text-white/35 [text-shadow:0_1px_3px_rgba(0,0,0,.8)]">
-          <span className="-rotate-12">VIEW ONCE · {viewerUid.slice(0, 10)} · ÍLÉOTAKU</span>
+          <span className="-rotate-12">{isViewOnce ? "VIEW ONCE" : "PRIVATE"} · {viewerUid.slice(0, 10)} · ÍLÉOTAKU</span>
           <span className="-rotate-12">PRIVATE · {viewerUid.slice(0, 10)} · NO SAVING</span>
-          <span className="-rotate-12">VIEW ONCE · {viewerUid.slice(0, 10)} · ÍLÉOTAKU</span>
+          <span className="-rotate-12">{isViewOnce ? "VIEW ONCE" : "PRIVATE"} · {viewerUid.slice(0, 10)} · ÍLÉOTAKU</span>
         </div>
       )}
       {settings.mode === "timed" && settings.expiresAt && <CountdownBadge expiresAt={settings.expiresAt} />}

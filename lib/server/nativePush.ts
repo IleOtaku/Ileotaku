@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { getMessaging } from 'firebase-admin/messaging';
 import { adminDb } from './firebaseAdmin';
+import { signReplyToken } from './replyTokens';
 
 type Ticket = { id?: string; status?: string; details?: { error?: string } };
 type PushInput = { targetUid: string; type: string; title: string; message: string; url: string; dispatchId: string; deviceId?: string; conversationId?: string; checkReceipts?: boolean };
@@ -63,7 +64,8 @@ export async function sendNativePush(input: PushInput) {
       if (latest?.uid !== input.targetUid || latest.token !== token || latest.enabled === false) { await marker.delete(); return; }
       const call = input.type === 'INCOMING_CALL', version = Number(current.soundVersion) || 1, custom = version >= 2;
       const dm = input.type === 'NEW_MESSAGE' && !!input.conversationId, channelId = nativeChannel(current.soundVersion, input.type, dm);
-      const data = { url: input.url, type: input.type, targetUid: input.targetUid, eventId: input.dispatchId, ...(dm ? { conversationId: input.conversationId! } : {}), ...(input.type === 'PUSH_TEST' ? { kind: 'notification-test' } : {}) };
+      const replyToken = dm ? (() => { try { return signReplyToken(input.targetUid, input.conversationId!); } catch { return undefined; } })() : undefined;
+      const data = { url: input.url, type: input.type, targetUid: input.targetUid, eventId: input.dispatchId, ...(dm ? { conversationId: input.conversationId! } : {}), ...(replyToken ? { replyToken } : {}), ...(input.type === 'PUSH_TEST' ? { kind: 'notification-test' } : {}) };
       if (provider === 'fcm') {
         // body retains Expo's native tap/foreground data serialization contract.
         const tag = input.conversationId ? 'dm-' + input.conversationId : id, ttl = call ? 60000 : 24 * 3600000;
