@@ -11,7 +11,10 @@
  */
 "use strict";
 
-/** Each entry: a shipped fix and the exact error messages it removes. Add new ones as fixes ship. */
+/** Each entry: a shipped fix and the exact error logs it removes (message, plus the logging
+ * operation where the same message could come from elsewhere). Add new ones as fixes ship. */
+const SPOTIFY_SYNC = ["nowPlaying.updateNowPlaying", "spotify.getCurrentlyPlaying", "spotify.getRecentlyPlayed"];
+
 const FIXED = [
   {
     id: "nowplaying-undefined-field",
@@ -19,11 +22,62 @@ const FIXED = [
     matches: (message) =>
       /Unsupported field value: undefined/.test(message) && /\/nowPlaying\//.test(message),
   },
+  {
+    id: "spotify-expected-failures",
+    fix: "Spotify rate limits, expired and refused connections now back off quietly (web PRs #112, #123)",
+    matches: (message, operation) =>
+      SPOTIFY_SYNC.includes(operation) &&
+      (/^Spotify (recent-track|playback) request failed: (401|403|429|5\d\d)$/.test(message) ||
+        message === "Spotify connection expired or unavailable."),
+  },
+  {
+    id: "browser-offline",
+    fix: "The browser's no-network errors are no longer logged (web PR #112)",
+    matches: (message) =>
+      /^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.)$/.test(message),
+  },
+  {
+    id: "spotify-auth-signed-out",
+    fix: "The Spotify token read is only reported for the signed-in owner (web PR #112)",
+    matches: (message, operation) =>
+      operation === "spotify.getSpotifyAuth" && message === "Missing or insufficient permissions.",
+  },
+  {
+    id: "push-no-active-worker",
+    fix: "Push sign-up waits for the service worker to activate (web PR #112)",
+    matches: (message, operation) =>
+      operation === "fcm.requestNotificationPermission" && /no active Service Worker/.test(message),
+  },
+  {
+    id: "series-details-undefined",
+    fix: "Series edits drop empty fields before saving (web PR #112)",
+    matches: (message, operation) =>
+      operation === "updateSeriesDetails" && /Unsupported field value: undefined/.test(message),
+  },
+  {
+    id: "group-report-undefined",
+    fix: "Group reports store message ids and blank text safely",
+    matches: (message, operation) =>
+      operation === "submitGroupReport" && /Unsupported field value: undefined/.test(message),
+  },
+  {
+    id: "referral-window",
+    fix: "A refused referral code is the rule working and is no longer logged",
+    matches: (message, operation) =>
+      operation === "referrals.applyReferral" && /first 7 days after signup/.test(message),
+  },
+  {
+    id: "daily-reads-signed-out",
+    fix: "Rules let signed-out readers count a daily read",
+    matches: (message, operation) =>
+      operation === "analytics.bumpDailyReads" && message === "Missing or insufficient permissions.",
+  },
 ];
 
-function fixFor(message) {
+function fixFor(message, operation) {
   if (typeof message !== "string") return null;
-  return FIXED.find((entry) => entry.matches(message)) ?? null;
+  const op = typeof operation === "string" ? operation : "";
+  return FIXED.find((entry) => entry.matches(message, op)) ?? null;
 }
 
 function parseArgs(argv) {
@@ -41,7 +95,8 @@ async function resolveFixed(db, { apply, now = new Date().toISOString() }) {
   const counts = Object.fromEntries(FIXED.map((entry) => [entry.id, 0]));
   const targets = [];
   for (const doc of open.docs) {
-    const entry = fixFor(doc.data().message);
+    const data = doc.data();
+    const entry = fixFor(data.message, data.context?.operation);
     if (!entry) continue;
     counts[entry.id] += 1;
     targets.push({ ref: doc.ref, entry });

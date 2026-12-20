@@ -19,6 +19,9 @@ assert.match(spotify, /Spotify connection expired or unavailable/);
 assert.match(spotify, /previewUrl: item\.preview_url \?\? null/);
 assert.match(spotify, /item\.artists\?\.map/);
 assert.match(spotify, /last\.track\.artists\?\.map/);
+// Diagnostics: a 403 (account not allowed to use the app) repeats forever; back off, don't log it.
+assert.match(spotify, /\[0, 401, 403, 429\]\.includes\(error\.status\)/);
+assert.match(sync, /error\.status === 403\) return 30 \* 60_000/);
 assert.doesNotMatch(sync, /\{ \.\.\.payload, updatedAt/, "nowPlaying writes must drop undefined fields first.");
 assert.equal((sync.match(/\.\.\.defined\(payload\)/g) || []).length, 2);
 assert.match(sync, /if \(current\)/, "Pauses must retain current track details.");

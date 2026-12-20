@@ -150,10 +150,11 @@ export function isNetworkFailure(error: unknown): boolean {
   return error instanceof Error && error.name === "TypeError" && /failed to fetch|load failed|networkerror|network request failed/i.test(error.message);
 }
 
-/** Rate limits, Spotify outages, dropped connections and expired grants: expected, retried later, never logged. */
+/** Rate limits, Spotify outages, dropped connections, expired grants and accounts Spotify won't
+ * serve (403: not on the app's user list, or a missing scope): expected, retried later, never logged. */
 export function isExpectedSpotifyFailure(error: unknown): boolean {
   if (isNetworkFailure(error)) return true;
-  if (error instanceof SpotifyRequestError) return error.status === 0 || error.status === 401 || error.status === 429 || error.status >= 500;
+  if (error instanceof SpotifyRequestError) return [0, 401, 403, 429].includes(error.status) || error.status >= 500;
   return error instanceof Error && error.message === "Spotify connection expired or unavailable.";
 }
 
