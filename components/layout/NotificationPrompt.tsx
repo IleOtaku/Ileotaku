@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { Bell } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getNotificationPermissionStatus, requestNotificationPermission } from "@/lib/fcm";
+import { isAndroidUserAgent } from "@/lib/platform";
 
 const DISMISSED_UNTIL_KEY = "ileotaku-notif-prompt-dismissed-until";
 // On the Messages page the ask is different (messages and calls, not chapters), so dismissing it
@@ -42,6 +43,9 @@ export default function NotificationPrompt() {
       return;
     }
     if (getNotificationPermissionStatus() !== "default") return;
+    // On Android the app is where notifications live: GetAppPrompt asks instead, so the two
+    // cards never stack. Web push stays available from Settings.
+    if (isAndroidUserAgent(navigator.userAgent)) return;
     if (dismissedRecently(dismissKey)) return;
     setVisible(true);
   }, [loading, user, dismissKey]);

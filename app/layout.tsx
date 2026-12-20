@@ -8,6 +8,7 @@ import ErrorBoundary from "@/components/layout/ErrorBoundary";
 import I18nProvider from "@/components/layout/I18nProvider";
 import MaintenanceGate from "@/components/layout/MaintenanceGate";
 import NotificationPrompt from "@/components/layout/NotificationPrompt";
+import GetAppPrompt from "@/components/layout/GetAppPrompt";
 import Preloader from "@/components/layout/Preloader";
 import ServiceWorkerRegister from "@/components/layout/ServiceWorkerRegister";
 import SiteChrome from "@/components/layout/SiteChrome";
@@ -120,6 +121,7 @@ export default function RootLayout({
                 </BannedGate>
               </MaintenanceGate>
               <NotificationPrompt />
+              <GetAppPrompt />
               <IncomingCallListener />
               <GlobalDMListener />
               <GroupCallHost />
