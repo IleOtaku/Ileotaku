@@ -58,7 +58,7 @@ export default function Footer() {
       <div className="kente-bar" />
       <div className="mx-auto grid max-w-7xl grid-cols-2 gap-10 px-4 py-12 sm:px-6 md:grid-cols-4">
         <div className="col-span-2 md:col-span-1">
-          <Link href="/" className="flex items-center gap-2 font-cinzel text-xl font-bold text-gold">
+          <Link href="/" className="inline-flex items-center gap-2 whitespace-nowrap font-cinzel text-lg font-bold text-gold lg:text-xl">
             <Image src="/icons/icon-32.png" alt="ÍléOtaku" width={28} height={28} className="h-6 w-6 rounded-md md:h-7 md:w-7" />
             Ílé<span className="text-clay">Otaku</span>
           </Link>

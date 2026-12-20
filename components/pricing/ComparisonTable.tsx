@@ -15,6 +15,9 @@ const FEATURES: FeatureRow[] = [
   { label: "HD page quality", free: false, platinum: true, coins: false },
   { label: "Offline downloads", free: false, platinum: true, coins: false },
   { label: "Custom reader themes", free: false, platinum: true, coins: false },
+  { label: "See who viewed your profile", free: "Count only", platinum: true, coins: false },
+  { label: "Listen mode (chapters read aloud)", free: false, platinum: true, coins: false },
+  { label: "Scheduled messages waiting at once", free: "3", platinum: "50", coins: "3" },
   { label: "Platinum badge", free: false, platinum: true, coins: false },
   {
     label: "Premium chapter unlocks",
