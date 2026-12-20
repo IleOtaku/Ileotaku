@@ -10,6 +10,7 @@ import { formatTime } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import type { Announcement, AnnouncementTarget } from "@/types";
 import AdminPopupGiftSection from "./AdminPopupGiftSection";
+import AdminDailyBroadcast from "./AdminDailyBroadcast";
 
 const TARGET_OPTIONS = ANNOUNCEMENT_TARGETS;
 
@@ -99,7 +100,8 @@ export default function AdminAnnouncementsTab() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-      <div className="flex flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-6">
+        <AdminDailyBroadcast />
         <div className="rounded-2xl border border-bg4 bg-bg2 p-5">
           <h3 className="mb-4 font-syne text-sm font-semibold text-text">Compose Announcement</h3>
 
