@@ -957,6 +957,24 @@ export async function sendAnnouncement(input: SendAnnouncementInput): Promise<{ 
   };
 }
 
+/** The daily 12:00 WAT broadcast switch (app/api/admin/daily-announcements, Super Admin only). */
+export async function dailyBroadcastApi(enabled?: boolean): Promise<{ enabled: boolean; updatedAt: string | null; updatedByName: string | null }> {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in again.");
+  const res = await fetch("/api/admin/daily-announcements", {
+    method: enabled === undefined ? "GET" : "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${await user.getIdToken()}` },
+    ...(enabled === undefined ? {} : { body: JSON.stringify({ enabled }) }),
+  });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok || data.success !== true) throw new Error(typeof data.message === "string" ? data.message : "Couldn't reach the daily broadcast.");
+  return {
+    enabled: data.enabled !== false,
+    updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : null,
+    updatedByName: typeof data.updatedByName === "string" ? data.updatedByName : null,
+  };
+}
+
 /** Takes a live banner/modal down before it expires. */
 export async function endAnnouncement(id: string): Promise<void> {
   await announcementsApi({ action: "end", id });

@@ -153,8 +153,9 @@ export function flairActive(flair: Pick<FlairRecord, "until"> | null | undefined
 }
 
 /** What each membership gets, in one place, so the pricing page, members hub and server limits agree. */
+/** `scheduled`: how many scheduled messages can be waiting to send at once. */
 export const MEMBERSHIP_LIMITS = {
-  free: { credits: 0, storySeconds: 30, voiceSeconds: 90 },
-  platinum: { credits: 300, storySeconds: 90, voiceSeconds: 600 },
-  oba: { credits: OBA_MONTHLY_CREDITS, storySeconds: 180, voiceSeconds: 1200 },
+  free: { credits: 0, storySeconds: 30, voiceSeconds: 90, scheduled: 3 },
+  platinum: { credits: 300, storySeconds: 90, voiceSeconds: 600, scheduled: 50 },
+  oba: { credits: OBA_MONTHLY_CREDITS, storySeconds: 180, voiceSeconds: 1200, scheduled: 200 },
 } as const;

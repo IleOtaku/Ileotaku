@@ -2,6 +2,8 @@
 
 import { getDownloadedProse } from "@/lib/offlineReader";
 import ProseDownloadButton from "./ProseDownloadButton";
+import ReadAloudButton from "./ReadAloudButton";
+import { platinumActiveNow } from "@/lib/earlyAccess";
 import EarlyAccessGate from "./EarlyAccessGate";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -608,6 +610,14 @@ export default function ProseReaderClient({ workId, initialChapterNumber }: Pros
               coverURL: series?.coverImage ?? "",
               chapterLabel: currentChapter.title?.trim() || `Chapter ${currentChapter.chapterNumber}`,
             }}
+          />
+        )}
+        {currentChapter && chapterBody && gate.status === "open" && (
+          <ReadAloudButton
+            paragraphs={paragraphs}
+            paragraphRefs={paragraphRefs}
+            member={platinumActiveNow(profile)}
+            chapterKey={currentChapter.id}
           />
         )}
         <button

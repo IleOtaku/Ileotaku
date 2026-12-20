@@ -6,6 +6,8 @@ export interface ProfileVisitor {
   visitorUid: string;
   visitedAt: string;
   isAnonymous: boolean;
+  /** Free accounts: the visit is real but who it was is a Platinum perk. */
+  locked?: boolean;
 }
 
 async function authorizedVisitorRequest<T>(

@@ -34,6 +34,7 @@ import { replayOnboarding } from "@/lib/onboarding";
 import VerificationApplicationSection from "./VerificationApplicationSection";
 import BubbleStylePicker from "@/components/messages/BubbleStylePicker";
 import ChatColorPicker from "@/components/messages/ChatColorPicker";
+import { obaActiveNow } from "@/lib/oba";
 import { useAuth } from "@/hooks/useAuth";
 import { deleteMyAccount, friendlyError, hasPasswordProvider, resetPassword } from "@/lib/auth";
 import { subscribeToBlockedUsers, unblockUser } from "@/lib/blocking";
@@ -141,6 +142,7 @@ export default function SettingsTab() {
   const prefs = profile?.preferences ?? DEFAULT_PREFS;
   const notifPrefs: NotificationCategoryPreferences = profile?.notificationPreferences ?? {};
   const isPlatinum = profile?.isPlatinum === true;
+  const isOba = obaActiveNow(profile);
   const tLanguage = useTranslations("settings");
   const activeLocale = useLocale();
   const [myBugReports, setMyBugReports] = useState<BugReport[]>([]);
@@ -245,6 +247,16 @@ export default function SettingsTab() {
       toast.error("Couldn't save your preferences.");
     } finally {
       setSavingPrefs(false);
+    }
+  }
+
+  async function handleGhostStories(value: boolean) {
+    if (!user || !isOba) return;
+    try {
+      await updateUserPrefs(user.uid, { ghostStoryViews: value });
+      await refreshProfile();
+    } catch {
+      toast.error("Couldn't save your privacy setting.");
     }
   }
 
@@ -1196,8 +1208,23 @@ export default function SettingsTab() {
               {!isPlatinum && <Lock className="h-3 w-3 text-muted" />}
             </div>
             <p className="mt-2 font-noto text-xs text-muted">
-              Free users can see that someone visited but not who. Platinum visitors are anonymous
-              by default.
+              Seeing who visited your profile is a Platinum perk; free accounts see how many people
+              did. Turn this on to visit other profiles anonymously.
+            </p>
+          </div>
+
+          <div className="border-t border-bg4 pt-4">
+            <div className="flex items-center gap-1.5">
+              <Toggle
+                checked={isOba && profile?.ghostStoryViews === true}
+                onChange={(v) => handleGhostStories(v)}
+                disabled={!isOba}
+                label={isOba ? "Ghost mode for stories" : "Ghost mode for stories (Oba)"}
+              />
+              {!isOba && <Lock className="h-3 w-3 text-muted" />}
+            </div>
+            <p className="mt-2 font-noto text-xs text-muted">
+              Watch stories without appearing in anyone&apos;s viewer list.
             </p>
           </div>
         </div>

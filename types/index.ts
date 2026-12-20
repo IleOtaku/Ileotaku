@@ -203,6 +203,9 @@ export interface UserProfile {
    * recorded as anonymous (see lib/profileVisits.ts's recordVisit) rather than attributed. Has
    * no effect on visits made by free accounts, which are always attributed regardless. */
   hideProfileVisits?: boolean;
+  /** Oba: watch other people's stories without being added to their viewer list. Honoured by the
+   * viewer's own app (lib/stories.ts shouldRecordStoryView), so it only hides the member's own views. */
+  ghostStoryViews?: boolean;
   /** DM overhaul (Platinum-exclusive): this account's own default message-bubble style/color,
    * applied to every message THEY send, everywhere it renders — a group chat naturally ends up
    * with each member's bubbles looking different, styled by their own preference rather than the
