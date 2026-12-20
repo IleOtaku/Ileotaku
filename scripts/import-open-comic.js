@@ -18,7 +18,8 @@
 const APPLY = process.argv.includes("--apply");
 const CONFIRM = process.argv.includes("--confirm-open-comic-import");
 const LIMIT_ARG = process.argv.find(arg => arg.startsWith("--limit="));
-const LIMIT = LIMIT_ARG ? Math.min(39, Math.max(1, Number(LIMIT_ARG.slice(8)) || 39)) : 39;
+// Every English episode the author has published; --limit=N only narrows a dry run.
+const LIMIT = LIMIT_ARG ? Math.min(200, Math.max(1, Number(LIMIT_ARG.slice(8)) || 200)) : null;
 const ORIGIN = "https://www.peppercarrot.com";
 const INDEX_URL = "https://peppercarrot.com/0_sources/episodes.json";
 const SERIES_ID = "open-pepper-carrot";
@@ -46,8 +47,9 @@ async function fetchEpisodes() {
   if (!res.ok) throw new Error("Official comic API returned " + res.status);
   const index = await res.json();
   if (!Array.isArray(index)) throw new Error("Official episode index is invalid");
-  const episodes = index.map(parseEpisode).filter(Boolean).sort((a,b) => a.chapterNumber - b.chapterNumber).slice(0,LIMIT);
-  if (episodes.length !== LIMIT) throw new Error("Only " + episodes.length + " of " + LIMIT + " English episodes found.");
+  const all = index.map(parseEpisode).filter(Boolean).sort((a,b) => a.chapterNumber - b.chapterNumber);
+  const episodes = LIMIT ? all.slice(0, LIMIT) : all;
+  if (episodes.length < Math.min(LIMIT ?? 39, 39)) throw new Error("Only " + episodes.length + " English episodes found.");
   return episodes;
 }
 async function verifyImage(url) {
@@ -79,9 +81,27 @@ async function main() {
   try {
     const db = getFirestore(app);
     const work = db.collection("publishedSeries").doc(SERIES_ID);
-    if ((await work.get()).exists) throw new Error("Series exists. Import is intentionally create-only.");
     const now = new Date().toISOString();
     const seriesParent = db.collection("series").doc(SERIES_ID);
+    if ((await work.get()).exists) {
+      // Already on the site: add only the episodes published since, never touching existing ones.
+      const missing = [];
+      for (const chapter of episodes) {
+        const ref = seriesParent.collection("chapters").doc("episode-" + String(chapter.chapterNumber).padStart(2,"0"));
+        if (!(await ref.get()).exists) missing.push({ ref, chapter });
+      }
+      if (!missing.length) { console.log("Pepper&Carrot is up to date: no new episodes."); return; }
+      const batch = db.batch();
+      for (const { ref, chapter } of missing) batch.create(ref, {
+        chapterNumber: chapter.chapterNumber, title: chapter.title, images: chapter.images, content: "", coinPrice: 0,
+        status: "published", publishedAt: now, license: "CC BY 4.0", sourceURL: chapter.source,
+      });
+      const total = (await seriesParent.collection("chapters").count().get()).data().count + missing.length;
+      batch.update(work, { chapterCount: total, updatedAt: now, lastChapterAt: now });
+      await batch.commit();
+      console.log("Added", missing.length, "new Pepper&Carrot episodes.");
+      return;
+    }
     try {
       const batch = db.batch();
       for (const chapter of episodes) {

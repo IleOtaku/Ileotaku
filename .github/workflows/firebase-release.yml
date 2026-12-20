@@ -169,7 +169,7 @@ jobs:
             import-ai-shorts)
               node scripts/import-ai-shorts.cjs --apply --confirm-ai-shorts-import "--include=${AI_PICKS:-}" ;;
             open-comic-dry-run)
-              node scripts/import-open-comic.js --limit=3 ;;
+              node scripts/import-open-comic.js ;;
             import-open-comic)
               node scripts/import-open-comic.js --apply --confirm-open-comic-import ;;
             open-animation-dry-run)
