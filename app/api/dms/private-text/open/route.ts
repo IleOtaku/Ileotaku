@@ -2,16 +2,19 @@ import "server-only";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, authenticate, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { privateTextRef, validDmId } from "@/lib/server/dmDelivery";
+import { detectClient } from "@/lib/server/usageMetrics";
 import { privateViewAllowed, privateViewExpiry, validPrivateSettings } from "@/lib/privateViewPolicy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+const VIEW_ONCE_APP_ONLY = "View-once messages open only in the IleOtaku app.";
 
 /** Reveals a view-once text under the same rules as private photos: one receipt per viewer,
  * timers from the first open, shared view limits and once-a-day access. */
 export async function POST(request: Request) {
   return handle(async () => {
     const caller = await authenticate(request);
+    const fromApp = detectClient(request.headers.get("user-agent"), request.headers.get("x-ileotaku-client")) === "app";
     const body = await request.json().catch(() => ({})) as Record<string, unknown>;
     if (!validDmId(body.conversationId) || !validDmId(body.messageId)) throw new HttpError(400, "Invalid message.");
     const db = adminDb(), convoRef = db.collection("conversations").doc(body.conversationId);
@@ -24,6 +27,8 @@ export async function POST(request: Request) {
       const message = latest.data(), settings = message?.viewSettings;
       if (!latest.exists || !message || message.privateText !== true || message.isDeleted || message.deletedFor?.includes(caller.uid) || !validPrivateSettings(settings))
         throw new HttpError(404, "This message is unavailable.");
+      // The website can't stop screenshots, so a view-once message only opens in the app.
+      if (settings.mode === "view_once" && message.senderId !== caller.uid && !fromApp) throw new HttpError(403, VIEW_ONCE_APP_ONLY);
       const words = stored.data();
       if (!stored.exists || words?.senderId !== message.senderId || typeof words?.text !== "string")
         throw new HttpError(410, "This message has expired.");

@@ -37,8 +37,8 @@ function app(fake, env = {}) {
     delivery: loadTs("lib/server/dmDelivery.ts", mocks, globals),
   };
 }
-const call = (handler, uid, body, method = "POST", query = "") => handler(new Request("https://x.test/api" + query, {
-  method, headers: { "Content-Type": "application/json", ...(uid ? { Authorization: "Bearer " + uid } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
+const call = (handler, uid, body, method = "POST", query = "", client = "app") => handler(new Request("https://x.test/api" + query, {
+  method, headers: { "Content-Type": "application/json", "x-ileotaku-client": client, ...(uid ? { Authorization: "Bearer " + uid } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
 }));
 const json = async (r) => ({ status: r.status, body: await r.json() });
 
@@ -58,6 +58,12 @@ const json = async (r) => ({ status: r.status, body: await r.json() });
     const mine = await json(await call(a.open.POST, "ada", { conversationId: "c1", messageId: "n1" }));
     assert.equal(mine.body.text, "meet at 6", "the sender can see their own words");
     assert.equal(fake.get("conversations/c1/messages/n1").viewSettings.viewCount, 0, "without spending a view");
+    assert.equal((await call(a.open.POST, "ada", { conversationId: "c1", messageId: "n1" }, "POST", "", "web")).status, 200, "the sender can read their own on the website");
+    const onWeb = await json(await call(a.open.POST, "bo", { conversationId: "c1", messageId: "n1" }, "POST", "", "web"));
+    assert.equal(onWeb.status, 403, "a view-once text never opens on the website");
+    assert.match(onWeb.body.message, /only in the IleOtaku app/);
+    assert.equal(fake.get("conversations/c1/messages/n1").viewSettings.viewCount, 0, "and the website doesn't spend the view");
+    assert.ok(fake.get("privateTexts/c1__n1"), "the words are still there for the app");
     const seen = await json(await call(a.open.POST, "bo", { conversationId: "c1", messageId: "n1" }));
     assert.equal(seen.status, 200); assert.equal(seen.body.text, "meet at 6");
     assert.equal(fake.get("conversations/c1/messages/n1").viewSettings.viewCount, 1);
@@ -208,6 +214,13 @@ const json = async (r) => ({ status: r.status, body: await r.json() });
     assert.equal(outside.sweepScheduledSoon({}, t0), false, "never breaks the request it rides on");
     for (const route of ["app/api/feed/for-you/route.ts", "app/api/dms/scheduled/release/route.ts", "app/api/metrics/ping/route.ts"])
       assert.match(require("node:fs").readFileSync(route, "utf8"), /sweepScheduledSoon\(/, route);
+  }
+  {
+    // The website shows "Open this in the app" instead of a view-once message.
+    const ui = require("node:fs").readFileSync("components/messages/ViewControlledMedia.tsx", "utf8");
+    assert.match(ui, /if \(!revealed && isViewOnce && !isOwn\) return <OpenInAppCard/);
+    assert.match(ui, /Open this in the app/);
+    assert.match(ui, /scheme=ileotaku;package=com\.ileotaku\.mobile/);
   }
   console.log("View-once text, scheduled DMs and signed delivery tests passed.");
 })().catch((error) => { console.error(error); process.exit(1); });

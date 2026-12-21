@@ -37,10 +37,12 @@ function fixture(mode, extra = {}) {
   class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
   const { POST } = load('app/api/dms/private-media/open/route.ts', {
     'server-only': {}, 'node:crypto': crypto, '@/lib/privateViewPolicy': policy,
+    '@/lib/server/usageMetrics': { detectClient: (ua, header) => header === 'app' || /okhttp\//i.test(ua || '') ? 'app' : 'web' },
     'firebase-admin/firestore': { FieldValue: { increment: increment => ({ increment }), arrayUnion: union => ({ union }) } },
     '@/lib/server/firebaseAdmin': { adminDb: () => db, authenticate: async req => ({ uid: req.uid }), HttpError, handle: async fn => { try { return await fn(); } catch (error) { return Response.json({ error: error.message }, { status: error.status || 500 }); } } },
   }, { process: { env: { NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: 'example', CLOUDINARY_API_KEY: 'test', CLOUDINARY_API_SECRET: 'test-secret' } }, fetch: async () => { state.duringFetch(); return { ok: !state.missingUpload, json: async () => ({ public_id: publicId, resource_type: 'image', type: 'authenticated', format: 'jpg' }) }; } });
-  return { state, open: uid => POST({ uid, json: async () => ({ conversationId: 'chat', messageId: 'message' }) }) };
+  const request = (uid, client) => ({ uid, headers: new Headers(client === 'web' ? { 'user-agent': 'Mozilla/5.0' } : { 'user-agent': 'okhttp/4.12.0' }), json: async () => ({ conversationId: 'chat', messageId: 'message' }) });
+  return { state, open: (uid, client = 'app') => POST(request(uid, client)) };
 }
 test('Concurrent limited-view opens cannot overspend the global view budget', async () => {
   const f = fixture('multi_view', { maxViews: 2 });
@@ -55,6 +57,16 @@ test('View once is per recipient, sender previews spend no views, and orphaned u
   assert.equal((await f.open('viewer2')).status, 200);
   const missing = fixture('view_once'); missing.state.missingUpload = true;
   assert.equal((await missing.open('viewer')).status, 404); assert.equal(missing.state.message.viewSettings.viewCount, 0);
+});
+test('View-once media opens only in the app for recipients, without spending the view on the website', async () => {
+  const f = fixture('view_once');
+  const web = await f.open('viewer', 'web');
+  assert.equal(web.status, 403); assert.match((await web.json()).error, /only in the IleOtaku app/);
+  assert.equal(f.state.message.viewSettings.viewCount, 0);
+  assert.equal((await f.open('owner', 'web')).status, 200, 'the sender can still check their own upload on the website');
+  assert.equal((await f.open('viewer')).status, 200, 'the same person can still open it in the app');
+  const timed = fixture('timed', { deleteAfterMinutes: 5 });
+  assert.equal((await timed.open('viewer', 'web')).status, 200, 'other private modes still open on the website');
 });
 test('Timed links respect first-open expiry and daily views respect the latest server receipt', async () => {
   const f = fixture('timed', { deleteAfterMinutes: 1 });

@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { adminDb, authenticate, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { FieldValue } from "firebase-admin/firestore";
+import { detectClient } from "@/lib/server/usageMetrics";
 import { validPrivateSettings, privateViewAllowed, privateViewExpiry } from "@/lib/privateViewPolicy";
 
 export const runtime = "nodejs";
@@ -63,6 +64,11 @@ export async function POST(request: Request) {
         !Array.isArray(message?.privateMedia) || message.privateMedia.length < 1 ||
         message.privateMedia.length > 10 || !message.privateMedia.every(safeAsset))
       throw new HttpError(404, "Private media unavailable.");
+    // The website can't stop screenshots, so view-once media only opens in the app. Checked before
+    // anything is fetched or the single view is spent.
+    if (message.viewSettings.mode === "view_once" && message.senderId !== caller.uid &&
+        detectClient(request.headers.get("user-agent"), request.headers.get("x-ileotaku-client")) !== "app")
+      throw new HttpError(403, "View-once messages open only in the IleOtaku app.");
 
     const assets = message.privateMedia as PrivateAsset[];
     const senderKey = createHash("sha256").update(String(message.senderId)).digest("hex").slice(0, 32);
