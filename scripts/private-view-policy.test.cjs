@@ -37,11 +37,11 @@ function fixture(mode, extra = {}) {
   class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
   const { POST } = load('app/api/dms/private-media/open/route.ts', {
     'server-only': {}, 'node:crypto': crypto, '@/lib/privateViewPolicy': policy,
-    '@/lib/server/usageMetrics': { detectClient: (ua, header) => header === 'app' || /okhttp\//i.test(ua || '') ? 'app' : 'web' },
+    '@/lib/server/usageMetrics': { detectClient: (ua, header) => header === 'app' || /^[a-z.]*otaku[a-z.]*\//i.test(ua || '') ? 'app' : 'web' },
     'firebase-admin/firestore': { FieldValue: { increment: increment => ({ increment }), arrayUnion: union => ({ union }) } },
     '@/lib/server/firebaseAdmin': { adminDb: () => db, authenticate: async req => ({ uid: req.uid }), HttpError, handle: async fn => { try { return await fn(); } catch (error) { return Response.json({ error: error.message }, { status: error.status || 500 }); } } },
   }, { process: { env: { NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: 'example', CLOUDINARY_API_KEY: 'test', CLOUDINARY_API_SECRET: 'test-secret' } }, fetch: async () => { state.duringFetch(); return { ok: !state.missingUpload, json: async () => ({ public_id: publicId, resource_type: 'image', type: 'authenticated', format: 'jpg' }) }; } });
-  const request = (uid, client) => ({ uid, headers: new Headers(client === 'web' ? { 'user-agent': 'Mozilla/5.0' } : { 'user-agent': 'okhttp/4.12.0' }), json: async () => ({ conversationId: 'chat', messageId: 'message' }) });
+  const request = (uid, client) => ({ uid, headers: new Headers(client === 'web' ? { 'user-agent': 'Mozilla/5.0' } : { 'user-agent': 'lOtaku/0.14.1' }), json: async () => ({ conversationId: 'chat', messageId: 'message' }) });
   return { state, open: (uid, client = 'app') => POST(request(uid, client)) };
 }
 test('Concurrent limited-view opens cannot overspend the global view budget', async () => {

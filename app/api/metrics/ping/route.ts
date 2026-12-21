@@ -1,6 +1,6 @@
 import { getAuth } from "firebase-admin/auth";
 import { adminDb, handle } from "@/lib/server/firebaseAdmin";
-import { cleanVersion, detectClient, recordPresence, visitorKey } from "@/lib/server/usageMetrics";
+import { appVersionFromAgent, cleanVersion, detectClient, recordPresence, visitorKey } from "@/lib/server/usageMetrics";
 import { sweepScheduledSoon } from "@/lib/server/dueSweep";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     if (key) {
       const client = detectClient(request.headers.get("user-agent"), request.headers.get("x-ileotaku-client"));
       sweepScheduledSoon(adminDb());
-      await recordPresence(adminDb(), { key, uid, client, appVersion: cleanVersion(body?.appVersion) }).catch(() => false);
+      await recordPresence(adminDb(), { key, uid, client, appVersion: cleanVersion(body?.appVersion) ?? (client === "app" ? appVersionFromAgent(request.headers.get("user-agent")) : null) }).catch(() => false);
     }
     return new Response(null, { status: 204 });
   });

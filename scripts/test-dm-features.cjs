@@ -37,8 +37,9 @@ function app(fake, env = {}) {
     delivery: loadTs("lib/server/dmDelivery.ts", mocks, globals),
   };
 }
+// Installed apps send React Native's default agent ("lOtaku/<version>"), no client header.
 const call = (handler, uid, body, method = "POST", query = "", client = "app") => handler(new Request("https://x.test/api" + query, {
-  method, headers: { "Content-Type": "application/json", "x-ileotaku-client": client, ...(uid ? { Authorization: "Bearer " + uid } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
+  method, headers: { "Content-Type": "application/json", "User-Agent": client === "app" ? "lOtaku/0.14.1" : "Mozilla/5.0 (Linux; Android 14) Chrome/131", ...(uid ? { Authorization: "Bearer " + uid } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
 }));
 const json = async (r) => ({ status: r.status, body: await r.json() });
 
