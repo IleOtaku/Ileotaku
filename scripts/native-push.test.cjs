@@ -10,11 +10,13 @@ function backend() {
   const db = { collection, runTransaction: async fn => fn({ get: async ref => refSnap(ref.path), delete: ref => rows.delete(ref.path), set: (ref, data) => rows.set(ref.path, data) }) };
   class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
   const server = { HttpError, adminDb: () => db, authenticate: async request => { const uid = request.headers.get('authorization'); if (!uid) throw new HttpError(401, 'Sign in'); return { uid, profile: {}, isSuperAdmin: false }; }, handle: async fn => { try { return await fn(); } catch (error) { return Response.json({ message: error.message }, { status: error.status || 500 }); } } };
-  return { rows, sent, db, server };
+  const presence = [];
+  const usage = { recordPresence: async (_db, input) => { presence.push(input); return true; } };
+  return { rows, sent, db, server, usage, presence };
 }
 const request = (body, uid = 'alice') => new Request('https://ileotaku.com/api', { method: 'POST', headers: { ...(uid ? { Authorization: uid } : {}), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 test('Native device registration requires authentication, rejects bad tokens and cannot unregister another account’s device', async () => {
-  const f = backend(), route = load('app/api/notifications/native/register/route.ts', { '@/lib/server/firebaseAdmin': f.server }, { Response });
+  const f = backend(), route = load('app/api/notifications/native/register/route.ts', { '@/lib/server/firebaseAdmin': f.server, '@/lib/server/usageMetrics': f.usage }, { Response });
   const body = { epoch: Date.now(), installationId: 'device_12345678901234567890', token: 'ExpoPushToken[valid_token_123456789]', platform: 'android' };
   assert.equal((await route.POST(request(body, ''))).status, 401); assert.equal((await route.POST(request({ ...body, token: 'bad' }))).status, 400);
   assert.equal((await route.POST(request(body))).status, 200); assert.equal(f.rows.get('nativePushDevices/' + body.installationId).uid, 'alice');
@@ -46,7 +48,7 @@ test('Expo push tickets are deduplicated and unsuccessful sends remain retryable
 });
 
 test('Android registers a native FCM token without requiring Expo delivery credentials', async () => {
-  const f = backend(), route = load('app/api/notifications/native/register/route.ts', { '@/lib/server/firebaseAdmin': f.server }, { Response });
+  const f = backend(), route = load('app/api/notifications/native/register/route.ts', { '@/lib/server/firebaseAdmin': f.server, '@/lib/server/usageMetrics': f.usage }, { Response });
   const body = { epoch: Date.now(), installationId: 'device_12345678901234567890', token: 'native_fcm_token_' + 'a'.repeat(100), provider: 'fcm', platform: 'android' };
   assert.equal((await route.POST(request(body))).status, 200);
   assert.equal(f.rows.get('nativePushDevices/' + body.installationId).provider, 'fcm');

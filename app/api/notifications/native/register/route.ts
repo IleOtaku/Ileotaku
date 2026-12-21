@@ -1,3 +1,4 @@
+import { recordPresence } from '@/lib/server/usageMetrics';
 import { authenticate, adminDb, handle, HttpError } from '@/lib/server/firebaseAdmin';
 export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
         soundVersion: body.soundVersion === 3 ? 3 : body.soundVersion === 2 ? 2 : 1, epoch: body.epoch, updatedAt: new Date().toISOString(),
         ...(sameDevice && old.data()?.lastDelivery ? { lastDelivery: old.data()!.lastDelivery } : {}) });
     });
+    await recordPresence(adminDb(), { key: `u_${caller.uid}`, uid: caller.uid, client: "app" }).catch(() => false);
     return Response.json({ success: true });
   });
 }
