@@ -1,6 +1,7 @@
 import "server-only";
 import { adminDb, authenticate, handle } from "@/lib/server/firebaseAdmin";
 import { releaseDueFor, sendScheduledNow } from "@/lib/server/scheduledMessages";
+import { sweepScheduledSoon } from "@/lib/server/dueSweep";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
     const caller = await authenticate(request);
     const body = await request.json().catch(() => ({})) as Record<string, unknown>;
     const db = adminDb();
+    sweepScheduledSoon(db);
     const sent = body.id !== undefined ? (await sendScheduledNow(db, caller.uid, body.id) ? 1 : 0) : await releaseDueFor(db, caller.uid);
     return Response.json({ sent }, { headers: { "Cache-Control": "private, no-store" } });
   });

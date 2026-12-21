@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
 import { detectClient, recordPresence } from "@/lib/server/usageMetrics";
+import { sweepScheduledSoon } from "@/lib/server/dueSweep";
 import { loadAiPool, loadPool, loadViewer } from "@/lib/server/feedPool";
 import { rankForYou } from "@/lib/server/feedRanker";
 import { FEATURE_CAP, isFeatureKey } from "@/lib/feedFeatures";
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
     const pageSize = Number.isInteger(body.pageSize) ? Math.min(20, Math.max(1, body.pageSize as number)) : 10;
     const interests = (body.interests && typeof body.interests === "object" ? body.interests : {}) as Record<string, unknown>;
     const db = adminDb();
+    sweepScheduledSoon(db);
     // App versions before the usage ping still open the feed: count those signed-in app visits here.
     if (uid && detectClient(request.headers.get("user-agent"), request.headers.get("x-ileotaku-client")) === "app")
       await recordPresence(db, { key: `u_${uid}`, uid, client: "app" }).catch(() => false);
