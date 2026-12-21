@@ -23,6 +23,7 @@ function app(fake, env = {}) {
   const mocks = {
     "firebase-admin/firestore": { FieldValue }, "@/lib/server/firebaseAdmin": firebaseAdmin, "./firebaseAdmin": firebaseAdmin,
     "./nativePush": { sendNativePush: async (input) => { pushes.push(input); return Response.json({ success: true }); } },
+    "@/lib/server/dueSweep": { sweepScheduledSoon: () => false },
   };
   const globals = { Response, Request, process: { env } };
   return {
@@ -185,6 +186,28 @@ const json = async (r) => ({ status: r.status, body: await r.json() });
     assert.equal(oidc.bearerMatches("Bearer abc", "abc"), true);
     assert.equal(oidc.bearerMatches("Bearer abd", "abc"), false);
     assert.equal(oidc.bearerMatches("Bearer ", undefined), false);
+  }
+  {
+    // Everyday traffic delivers due messages too, so the five-minute job can be paused.
+    const queued = [], released = [];
+    const sweep = loadTs("lib/server/dueSweep.ts", {
+      "next/server": { after: (fn) => queued.push(fn) },
+      "@/lib/server/scheduledMessages": { releaseDue: async (db, now, batch) => { released.push(batch); return 1; } },
+    }, { console });
+    const t0 = Date.parse("2026-12-21T10:00:00.000Z");
+    assert.equal(sweep.sweepScheduledSoon({}, t0), true);
+    assert.equal(sweep.sweepScheduledSoon({}, t0 + 30_000), false, "at most once a minute per instance");
+    assert.equal(sweep.sweepScheduledSoon({}, t0 + 61_000), true);
+    assert.equal(released.length, 0, "nothing runs before the response is sent");
+    await Promise.all(queued.map((fn) => fn()));
+    assert.deepEqual(released, [25, 25]);
+    const outside = loadTs("lib/server/dueSweep.ts", {
+      "next/server": { after: () => { throw new Error("outside a request"); } },
+      "@/lib/server/scheduledMessages": { releaseDue: async () => 0 },
+    }, { console });
+    assert.equal(outside.sweepScheduledSoon({}, t0), false, "never breaks the request it rides on");
+    for (const route of ["app/api/feed/for-you/route.ts", "app/api/dms/scheduled/release/route.ts", "app/api/metrics/ping/route.ts"])
+      assert.match(require("node:fs").readFileSync(route, "utf8"), /sweepScheduledSoon\(/, route);
   }
   console.log("View-once text, scheduled DMs and signed delivery tests passed.");
 })().catch((error) => { console.error(error); process.exit(1); });
