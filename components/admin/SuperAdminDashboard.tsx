@@ -30,6 +30,7 @@ const AdminModerationTab = dynamic(() => import("./AdminModerationTab"), { ssr: 
 const PaystackRecoveryTab = dynamic(() => import("./PaystackRecoveryTab"), { ssr: false });
 const AdminGroupReportsTab = dynamic(() => import("./AdminGroupReportsTab"), { ssr: false });
 const AdminOverviewTab = dynamic(() => import("./AdminOverviewTab"), { ssr: false });
+const AdminUsageTab = dynamic(() => import("./AdminUsageTab"), { ssr: false });
 const AdminReportsTab = dynamic(() => import("./AdminReportsTab"), { ssr: false });
 const AdminWorksTab = dynamic(() => import("./AdminWorksTab"), { ssr: false });
 const AdminAnimationReview = dynamic(() => import("./AdminAnimationReview"), { ssr: false });
@@ -42,6 +43,7 @@ const PaymentIssuesTab = dynamic(() => import("./accountant/PaymentIssuesTab"), 
 
 type SuperAdminTab =
   | "overview"
+  | "usage"
   | "users"
   | "works"
   | "animation"
@@ -116,7 +118,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("tab");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the URL after mount
-    if (wanted === "anticheat" || wanted === "age" || wanted === "ads" || wanted === "moderation" || (wanted === "finance" && isSuperAdmin)) setTab(wanted);
+    if (wanted === "usage" || wanted === "anticheat" || wanted === "age" || wanted === "ads" || wanted === "moderation" || (wanted === "finance" && isSuperAdmin)) setTab(wanted);
   }, [isSuperAdmin]);
 
   useEffect(
@@ -135,6 +137,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
 
   const TABS: { label: string; value: SuperAdminTab }[] = [
     { label: "Overview", value: "overview" },
+    { label: "Usage", value: "usage" },
     { label: "Users", value: "users" },
     { label: "Works", value: "works" },
     { label: "Animation", value: "animation" },
@@ -221,6 +224,7 @@ export default function SuperAdminDashboard({ adminName, isSuperAdmin = true }: 
               />
             ))}
 
+          {tab === "usage" && <AdminUsageTab />}
           {tab === "works" && <AdminWorksTab users={users} />}
           {tab === "animation" && <AdminAnimationReview />}
 

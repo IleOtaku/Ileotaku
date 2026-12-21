@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Toaster } from "react-hot-toast";
 import AuthProvider from "@/components/layout/AuthProvider";
+import UsagePing from "@/components/layout/UsagePing";
 import GlobalSpotifyPlayer from "@/components/spotify/GlobalSpotifyPlayer";
 import AgeGate from "@/components/layout/AgeGate";
 import BannedGate from "@/components/layout/BannedGate";
@@ -122,6 +123,7 @@ export default function RootLayout({
               </MaintenanceGate>
               <NotificationPrompt />
               <GetAppPrompt />
+              <UsagePing />
               <IncomingCallListener />
               <GlobalDMListener />
               <GroupCallHost />
