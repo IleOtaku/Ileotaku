@@ -256,6 +256,29 @@ export async function getClassicsShelf(take = 12): Promise<PublishedSeries[]> {
   }
 }
 
+/** Public-domain comic strips and early manga, newest arrivals first. */
+export async function getVintageComicsShelf(take = 12): Promise<PublishedSeries[]> {
+  try {
+    // Equality-only filters: served by single-field indexes, no composite index needed.
+    const snapshot = await getDocs(query(
+      collection(db, PUBLISHED_SERIES), where("isClassic", "==", true), where("format", "==", "comic"), limit(60)
+    ));
+    const at = (v: unknown) => {
+      if (typeof v === "string") return Date.parse(v) || 0;
+      const t = v as { toMillis?: () => number } | null;
+      return typeof t?.toMillis === "function" ? t.toMillis() : 0;
+    };
+    return snapshot.docs
+      .map((d) => ({ id: d.id, ...d.data() }) as PublishedSeries)
+      .filter((s) => !s.isHidden && s.source === "public_domain")
+      .sort((a, b) => at((b as { publishedAt?: unknown }).publishedAt) - at((a as { publishedAt?: unknown }).publishedAt))
+      .slice(0, take);
+  } catch (error) {
+    await logError(error, { operation: "getVintageComicsShelf" });
+    return [];
+  }
+}
+
 /** Curated licensed comics are separate from author-submitted African originals. */
 export async function getOpenLicensedComicsShelf(take = 12): Promise<PublishedSeries[]> {
   try {
