@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticate, adminDb, handle, HttpError } from "@/lib/server/firebaseAdmin";
-import { detectClient, recordPresence } from "@/lib/server/usageMetrics";
+import { appVersionFromAgent, detectClient, recordPresence } from "@/lib/server/usageMetrics";
 import { sweepScheduledSoon } from "@/lib/server/dueSweep";
 import { loadAiPool, loadPool, loadViewer } from "@/lib/server/feedPool";
 import { rankForYou } from "@/lib/server/feedRanker";
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     sweepScheduledSoon(db);
     // App versions before the usage ping still open the feed: count those signed-in app visits here.
     if (uid && detectClient(request.headers.get("user-agent"), request.headers.get("x-ileotaku-client")) === "app")
-      await recordPresence(db, { key: `u_${uid}`, uid, client: "app" }).catch(() => false);
+      await recordPresence(db, { key: `u_${uid}`, uid, client: "app", appVersion: appVersionFromAgent(request.headers.get("user-agent")) }).catch(() => false);
     const [pool, viewer] = await Promise.all([
       body.feed === "ai" ? loadAiPool(db) : loadPool(db),
       loadViewer(db, uid, {

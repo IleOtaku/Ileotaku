@@ -18,6 +18,12 @@ assert.deepEqual(plain(U.recentDays(NOW, 3)), ["2026-12-19", "2026-12-20", "2026
 
 // The installed Android app (OkHttp) is recognised even before it sends a client header.
 assert.equal(U.detectClient("okhttp/4.12.0", null), "app");
+assert.equal(U.detectClient("lOtaku/0.14.1", null), "app", "React Native's default agent for the installed app");
+assert.equal(U.detectClient("com.ileotaku.mobile/0.14.1", null), "app");
+assert.equal(U.detectClient("Mozilla/5.0 (Linux; Android 14; IleOtaku/1.0) Chrome/131", null), "web", "a browser mentioning the name is still a browser");
+assert.equal(U.appVersionFromAgent("lOtaku/0.14.1"), "0.14.1");
+assert.equal(U.appVersionFromAgent("okhttp/4.12.0"), null);
+assert.equal(U.appVersionFromAgent("Mozilla/5.0"), null);
 assert.equal(U.detectClient("Mozilla/5.0 (Linux; Android 14) Chrome/131", null), "web");
 assert.equal(U.detectClient("Mozilla/5.0", "app"), "app");
 assert.equal(U.detectClient("okhttp/4.12.0", "web"), "web");

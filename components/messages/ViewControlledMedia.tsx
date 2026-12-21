@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import toast from "react-hot-toast";
-import { Calendar, Clock, Eye, FileText, Lock, Mic } from "lucide-react";
+import { Calendar, Clock, Eye, FileText, Lock, Mic, Smartphone } from "lucide-react";
 import { recordMessageView, isMessageViewable } from "@/lib/dms";
 import { openPrivateDM, openPrivateText } from "@/lib/privateDMMedia";
 import type { DMMessage } from "@/types";
@@ -40,6 +40,29 @@ function CountdownBadge({ expiresAt }: { expiresAt: string }) {
     <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 font-noto text-[10px] font-semibold text-ivory">
       Disappears in {m}:{String(s).padStart(2, "0")}
     </span>
+  );
+}
+
+/** The website can't stop screenshots, so someone receiving a view-once message is sent to the
+ * app. On Android the button opens this chat in the app, or the download if it isn't installed. */
+const noSubscription = () => () => {};
+
+function OpenInAppCard({ conversationId }: { conversationId: string }) {
+  // false while server-rendering, the real answer in the browser: no hydration mismatch.
+  const android = useSyncExternalStore(noSubscription, () => /Android/i.test(navigator.userAgent), () => false);
+  const intent = android
+    ? `intent://chat/${encodeURIComponent(conversationId)}#Intent;scheme=ileotaku;package=com.ileotaku.mobile;S.browser_fallback_url=${encodeURIComponent(`${window.location.origin}/api/app/download`)};end`
+    : null;
+  return (
+    <div data-ileotaku-private-media className="relative mb-1 flex w-56 flex-col items-center justify-center gap-2 overflow-hidden rounded-xl bg-black/40 px-4 py-5 text-center text-ivory">
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#38231c] via-black to-[#12110f]" />
+      <Smartphone className="relative h-6 w-6" />
+      <span className="relative font-noto text-xs font-semibold">View once · Open this in the app</span>
+      <span className="relative font-noto text-[11px] leading-snug text-ivory/70">For privacy, view-once messages only open in the IleOtaku app.</span>
+      <a href={intent ?? "/api/app/download"} className="btn-primary relative mt-1 px-3 py-1.5 text-xs">
+        {intent ? "Open in the app" : "Get the Android app"}
+      </a>
+    </div>
   );
 }
 
@@ -104,6 +127,8 @@ export default function ViewControlledMedia({
   if (!viewable) {
     return <p className="mb-1 font-noto text-sm italic text-muted">This message has expired</p>;
   }
+
+  if (!revealed && isViewOnce && !isOwn) return <OpenInAppCard conversationId={conversationId} />;
 
   if (!revealed) {
     const Icon = m.mediaType === "voice" ? Mic : m.mediaType === "file" ? FileText : settings.mode === "timed" ? Clock : settings.mode === "daily" ? Calendar : Eye;

@@ -24,10 +24,23 @@ export function recentDays(now: number, count: number): string[] {
   return Array.from({ length: count }, (_, i) => dayKey(now - (count - 1 - i) * DAY_MS));
 }
 
-/** The Android app's fetch is OkHttp (versions before 0.14.2 send no client header). */
+/**
+ * The Android app's requests carry React Native's default User-Agent: the app's name reduced to
+ * plain ASCII letters plus its version, e.g. "lOtaku/0.14.1" (from "ÍléOtaku"), or the package
+ * name. Browsers always start with "Mozilla/". Builds from 0.14.2 also send x-ileotaku-client.
+ * Bare OkHttp ("okhttp/4.12.0") is kept for safety.
+ */
+const APP_AGENT = /^(?:[A-Za-z0-9._-]*otaku[A-Za-z0-9._-]*|okhttp)\/([0-9][\w.-]*)$/i;
+
 export function detectClient(userAgent: string | null, header: string | null): UsageClient {
   if (header === "app" || header === "web") return header;
-  return /\bokhttp\//i.test(userAgent ?? "") ? "app" : "web";
+  return APP_AGENT.test((userAgent ?? "").trim()) ? "app" : "web";
+}
+
+/** The app version in the app's User-Agent ("lOtaku/0.14.1" -> "0.14.1"), when it is one. */
+export function appVersionFromAgent(userAgent: string | null): string | null {
+  const match = APP_AGENT.exec((userAgent ?? "").trim());
+  return match && !/^okhttp$/i.test((userAgent ?? "").trim().split("/")[0]) ? cleanVersion(match[1]) : null;
 }
 
 export function cleanVersion(value: unknown): string | null {
