@@ -12,6 +12,7 @@ import { SectionEyebrow } from "@/components/ui";
 import {
   getAfricanOriginals,
   getClassicsShelf,
+  getVintageComicsShelf,
   getOpenLicensedComicsShelf,
   getFeaturedPublishedSeries,
   getTopRatedPublishedSeries,
@@ -60,6 +61,7 @@ export default async function ExplorePage() {
   const topRated = await getTopRatedPublishedSeries(6);
   const classics = await getClassicsShelf(12);
   const openComics = await getOpenLicensedComicsShelf(12);
+  const vintageComics = await getVintageComicsShelf(12);
 
   const trendingSounds = await getTrendingSounds(6);
 
@@ -133,6 +135,18 @@ export default async function ExplorePage() {
           <AgeFilteredWorkGrid works={latestProse} emptyText="No prose stories published yet — be the first creator to publish one!" accent="plat" showCta />
         </section>
       </Reveal>
+
+      {vintageComics.length > 0 && (
+        <Reveal>
+          <section id="vintage-comics" className="mb-16 scroll-mt-24">
+            <SectionHeader eyebrow="🖋️ Vintage comics & early manga" title="Newly added from the public domain" />
+            <AgeFilteredWorkGrid works={vintageComics} emptyText="" accent="plat" />
+            <p className="mt-3 font-noto text-xs text-muted">
+              Comic strips and picture scrolls whose creators died over 70 years ago, scanned from Wikimedia Commons.
+            </p>
+          </section>
+        </Reveal>
+      )}
 
       {/* Public-domain classics, separate from ranked creator works. */}
       <Reveal>

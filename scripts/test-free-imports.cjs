@@ -75,6 +75,19 @@ assert.equal(comics.rejectReason(nemo, "File:Little Nemo postcard 2.jpg", page()
 assert.equal(comics.rejectReason(nemo, "File:Little Nemo 1905-11-26 middle five panels.jpg", page(), 2026), "not a comic page");
 assert.equal(comics.rejectReason(kat, "File:Krazy Kat 1917-11-04 original cropped.png", page(), 2026), "not a comic page");
 assert.equal(comics.rejectReason(nemo, "File:Little Nemo 1905-11-26.jpg", page(), 2026), null);
+// Seen in the second production dry run: later artists' strips, ephemera and theme-park photos.
+const yk = comics.CATALOG.find((w) => w.id === "pd-yellow-kid");
+assert.equal(comics.rejectReason(yk, "File:Katzenjammer Kids (1898-03-27).jpg", page(), 2026), "later artist");
+assert.equal(comics.rejectReason(yk, "File:Claim for copyright on The Yellow Dugan Kid.jpg", page(), 2026), "not this work");
+assert.equal(comics.rejectReason(yk, "File:Yellow Kid 1898-01-09.jpg", page("Public domain", { extmetadata: { ...meta("Public domain"), Artist: { value: "Rudolph Dirks" } } }), 2026), "later artist");
+assert.equal(comics.rejectReason(yk, "File:Yellow Kid 1898-01-09.jpg", page(), 2026), null);
+const hh = comics.CATALOG.find((w) => w.id === "pd-happy-hooligan");
+assert.equal(comics.rejectReason(hh, "File:Such a Mix-Up (Opper, Dirks, Swinnerton, Dirks).jpg", page(), 2026), "not a dated strip");
+assert.equal(comics.rejectReason(hh, "File:Happy Hooligan 1905-04-09.jpg", page(), 2026), null);
+const mm = comics.CATALOG.find((w) => w.id === "pd-max-und-moritz");
+assert.equal(comics.rejectReason(mm, "File:Coaster Efteling.jpg", page(), 2026), "not a dated strip");
+assert.equal(comics.rejectReason(mm, "File:Gatersleben - 50Pf. 1921 (2)a.png", page(), 2026), "not a dated strip");
+assert.equal(comics.rejectReason(mm, "File:Max und Moritz (Busch) 012.png", page(), 2026), null);
 const deduped = comics.onePerDate([
   { title: "a.gif", date: "1917-12-24", width: 900 }, { title: "a.png", date: "1917-12-24", width: 1800 }, { title: "b", date: "1917-12-30", width: 1000 },
 ]);

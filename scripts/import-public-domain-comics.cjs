@@ -92,6 +92,7 @@ const CATALOG = [
   {
     id: "pd-yellow-kid", title: "The Yellow Kid (Hogan's Alley)", creator: "Richard F. Outcault", creatorDied: 1928,
     categories: ["Category:The Yellow Kid", "Category:Hogan's Alley", "Category:Hogan's Alley (comic strip)", "Category:Yellow Kid"], depth: 1, years: [1894, 1898],
+    titleExclude: /Claim for copyright|sheet music|Shults/i,
     genres: ["Comedy", "Classics"],
     description: "Richard F. Outcault's Yellow Kid, the bald, grinning street kid whose full-colour Sunday panels helped invent the newspaper comic. Public domain.",
     contentNote: "A historical work: some panels contain ethnic caricatures typical of the period.",
@@ -99,7 +100,7 @@ const CATALOG = [
   {
     id: "pd-buster-brown", title: "Buster Brown", creator: "Richard F. Outcault", creatorDied: 1928,
     categories: ["Category:Buster Brown (comic strip)", "Category:Buster Brown comic strips", "Category:Buster Brown"], depth: 1, years: [1902, 1921],
-    titlePattern: /Buster Brown/i, onePerDate: true,
+    titlePattern: /Buster Brown/i, titleExclude: /Chorus girls|Boy Scout|Valentine/i, onePerDate: true,
     genres: ["Comedy", "Classics", "Slice of Life"],
     description: "A rich, mischievous boy, his dog Tige and a prank every Sunday, each ending in a solemn resolution he will break next week. Public domain.",
     contentNote: "A historical work: some strips reflect attitudes of the period.",
@@ -107,6 +108,7 @@ const CATALOG = [
   {
     id: "pd-happy-hooligan", title: "Happy Hooligan", creator: "Frederick Burr Opper", creatorDied: 1937,
     categories: ["Category:Happy Hooligan"], depth: 1, years: [1900, 1930],
+    titlePattern: /Happy Hooligan/i, titleExclude: /Cocoliche|all fun show|PlayRibbon/i,
     genres: ["Comedy", "Classics"],
     description: "Frederick Burr Opper's good-hearted tramp with a tin can for a hat, whose kindness lands him in trouble every single time. Public domain.",
     contentNote: "A historical work: some strips reflect attitudes of the period.",
@@ -120,6 +122,8 @@ const CATALOG = [
   {
     id: "pd-max-und-moritz", title: "Max and Moritz", creator: "Wilhelm Busch", creatorDied: 1908,
     categories: ["Category:Max und Moritz", "Category:Max and Moritz"], depth: 1, years: null,
+    // Only Busch's own plates: the categories also hold banknotes, photos and theme-park rides.
+    titlePattern: /^File:Max und Moritz (\(Busch\) \d+|tinted \d+)/i,
     genres: ["Comedy", "Classics"], language: "German",
     description: "Wilhelm Busch's 1865 picture story of two boys and their seven pranks, a grandparent of the comic strip. Public domain.",
     contentNote: "A historical work for adults' and older readers' interest: the pranks end harshly.",
@@ -152,6 +156,9 @@ function formatDate(iso) {
   return d ? `${MONTHS[m - 1]} ${d}, ${y}` : `${MONTHS[m - 1]} ${y}`;
 }
 
+/** Artists who shared pages with these strips but died too recently for their work to be public domain. */
+const LATER_HANDS = /Katzenjammer|\bDirks\b|Swinnerton/i;
+
 /** Why a file is not a usable page of `work`, or null when it is. */
 function rejectReason(work, title, info, nowYear) {
   if (work.creatorDied + 70 >= nowYear) return "creator died too recently";
@@ -159,6 +166,9 @@ function rejectReason(work, title, info, nowYear) {
   if (NOT_A_PAGE.test(title)) return "not a comic page";
   if (Array.isArray(info.categories) && info.categories.some((c) => NOT_A_PAGE_CATEGORY.test(c))) return "film still / photo / object";
   if (work.titlePattern && !work.titlePattern.test(title)) return "not a dated strip";
+  if (work.titleExclude && work.titleExclude.test(title)) return "not this work";
+  // Shared pages often carry strips by artists who died after 1955 (still in copyright).
+  if (LATER_HANDS.test(title) || LATER_HANDS.test(plainText(info.extmetadata?.Artist?.value) ?? "")) return "later artist";
   if (!/^image\/(jpeg|png|tiff|gif)$/i.test(String(info.mime))) return "not an image";
   const license = classifyLicense(info.extmetadata);
   if (!license.ok || (license.kind !== "pd" && license.kind !== "cc0")) return "license " + license.label;
